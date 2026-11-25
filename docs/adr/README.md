@@ -13,3 +13,4 @@
 | [0009](0009-poste-agentique.md) | Terminal d’agent et revue des sources |
 | [0010](0010-banc-programmable.md) | Banc programmable et scénarios reproductibles |
 | [0011](0011-agent-mcp.md) | L’agent agit sur la fenêtre par MCP |
+| [0012](0012-double-nature-et-mode-saas.md) | Double nature : une session par URL dans un seul exécutable (épique #90) |

@@ -1,0 +1,225 @@
+# ADR 0012 — La double nature de SiliconForge et le mode SaaS
+
+- Statut : proposée
+- Date : 2026-11-25
+- Épique : #90 (stories #92, #93, #94, #95)
+
+## Contexte
+
+SiliconForge est un poste de travail : la fenêtre native, ou le navigateur avec `--browser` et `--no-browser`. Un
+processus contient **une** `Simulation`, et `WebBridge` envoie son état à toutes les pages connectées. Le démonstrateur
+SaaS de l'épique #90 demande la même application en service en ligne : chaque visite obtient sa propre émulation,
+identifiée par une URL `/s/<id>/`, retrouvée plus tard et partageable.
+
+Plusieurs fonctions supposent que l'application tourne pour son propriétaire, sur sa machine :
+
+- le terminal d'agent (`sf.terminal.*`, pseudoterminal, [ADR 0009](0009-poste-agentique.md)) ;
+- le serveur MCP (`/mcp/`, [ADR 0011](0011-agent-mcp.md)) ;
+- l'éditeur (`sf.files.*`) et le banc (`sf.bench.*`, [ADR 0010](0010-banc-programmable.md)), qui travaillent dans
+  `std::filesystem::current_path()` et son `scenarios/` ;
+- les chemins de la ligne de commande (`--circuit <fichier>`, `--mcu-file`, le firmware).
+
+Ce que WebFront 1.2.0 fournit et ne fournit pas, vérifié dans ses sources :
+
+- `WebFrontBridge.defaultUrl()` ouvre le WebSocket sur `ws(s)://<host>`, **sans chemin** : une page servie sous
+  `/s/<id>/` se connecte à `/`, et rien dans la poignée de main ne dit de quelle session elle vient.
+- Un `WebFront` a un seul ensemble de fonctions (`cppFunction`) et de pages (`onUIStarted`) : il n'y a pas de notion
+  de plusieurs applications dans un même serveur.
+- Les routes (`addRoute`) ne masquent un chemin secret dans les journaux que sous `/webfront/services/`.
+- Il n'a ni client TCP ni relais HTTP/WebSocket : une passerelle sur WebFront demanderait de les écrire.
+- Il sert le HTTPS lui-même (TLS 1.3 intégré, [WebFront ADR-024](https://github.com/ambroise-leclerc/WebFront/blob/develop/docs/adr/ADR-024-tls-integre.md)),
+  mais sa documentation le réserve aux réseaux maîtrisés tant qu'il n'est pas audité.
+
+## Décision
+
+### 1. Une session, c'est une émulation et un répertoire de travail
+
+La double nature tient dans un seul objet. Une **session** réunit une `Simulation`, un `WebBridge` et un **répertoire
+de travail**, avec des **capacités** fixées à sa création :
+
+| | Poste (aujourd'hui) | SaaS |
+| --- | --- | --- |
+| Sessions par processus | une | plusieurs, une par `/s/<id>/` |
+| Répertoire de travail | le répertoire courant (le projet) | `<données>/sessions/<id>/` |
+| Fenêtre native | oui, sauf `--browser` / `--no-browser` | non |
+| Terminal d'agent, serveur MCP | oui, sur une adresse de bouclage | non |
+| Contenu téléversé, vitesse | sans limite | plafonnés |
+
+Ce qui est commun aux deux modes, et ne change pas : le cœur, les MCU, les circuits, les instruments, le moteur du banc
+et toutes les fonctions `sf.*` qui agissent sur l'émulation. Ce qui dépend du poste : la fenêtre, le pseudoterminal,
+le serveur MCP et le répertoire courant.
+
+Le code l'exprime par des **options**, pas par des modules ni des interfaces virtuelles :
+
+- `WebBridge` reçoit le répertoire de travail et une structure `Capabilities` (`terminal`, `agent`,
+  `uploadLimit`, `maxSpeed`…) au lieu de lire `current_path()` et de déduire le terminal de l'adresse d'écoute.
+  `Project`, `bench::list/open/run` et `terminal::registerClients` reçoivent ce répertoire en paramètre.
+- Une fonction retirée n'est **pas enregistrée** : la page reçoit l'erreur « fonction inconnue » de WebFront, comme
+  aujourd'hui pour le serveur MCP quand l'interface n'écoute pas sur une adresse de bouclage. Aucun test « si SaaS »
+  ne reste dans le corps des fonctions.
+- `sf.mode()` renvoie les capacités de la session (JSON) : la page masque l'onglet Terminal et les commandes absentes
+  au lieu de laisser des boutons qui échouent.
+
+Le poste devient le cas particulier d'une seule session, dont le répertoire est le projet et qui a toutes les
+capacités. La persistance de la décision 6 lui servira aussi (rouvrir le dernier circuit et ses réglages).
+
+### 2. Surface exposée en mode SaaS
+
+| Fonctions | Mode SaaS |
+| --- | --- |
+| `sf.chip`, `sf.mcus`, `sf.selectMcu`, `sf.circuit`, `sf.circuits`, `sf.selectCircuit`, `sf.component.set`, `sf.component.move`, `sf.screen`, `sf.examples`, `sf.loadExample`, `sf.signals`, `sf.run`, `sf.pause`, `sf.step`, `sf.reset`, `sf.serialSend`, `sf.setPin`, `sf.setVoltage`, `sf.addBreakpoint`, `sf.clearBreakpoints`, `sf.agent.state` | conservées (`sf.agent.state` répond `enabled: false`) |
+| `sf.setSpeed` | limitée : au plus `maxSpeed` (temps réel par défaut) ; « aussi vite que possible » (0) est refusé |
+| `sf.loadFirmware` | limitée : au plus 1 Mio de HEX ou d'ELF |
+| `sf.loadMcu`, `sf.loadCircuit` | limitées : contenu téléversé seulement, au plus 256 Kio de JSON |
+| `sf.files.*` | limitées au répertoire de la session, avec les contrôles de chemin existants (pas de chemin absolu, de `..`, de `.git`, de lien qui sort), et un quota (16 Mio, 256 fichiers) |
+| `sf.bench.list`, `sf.bench.open`, `sf.bench.run` | limitées au `scenarios/` et aux preuves de la session ; un essai à la fois par session, durée simulée plafonnée (60 s) |
+| `sf.terminal.*`, `sf.agent.drive`, route `/mcp/` | retirées |
+| `--circuit <fichier>`, `--mcu-file`, firmware en argument | lus au démarrage par l'administrateur, comme valeurs initiales des nouvelles sessions ; jamais un chemin venu du navigateur |
+
+Les limites sont des options de l'exécutable, avec des valeurs par défaut prudentes. Un dépassement est refusé par une
+`BridgeError` dont le message dit la limite.
+
+### 3. Sessions identifiées par l'URL, sans cookie
+
+- **Identifiant** : 128 bits tirés du générateur du système (`getentropy`, `BCryptGenRandom`), écrits en base32
+  minuscule sans remplissage (26 caractères). La base32 survit à une recopie à la main et aux outils qui changent la
+  casse. `std::random_device` n'est pas retenu : la norme ne le garantit pas cryptographique.
+- **Création** : `GET /` crée le répertoire de la session (un `session.json` avec sa date) et répond `303` vers
+  `/s/<id>/`. L'émulation ne démarre qu'à la connexion du premier WebSocket : un robot qui suit le lien ne coûte qu'un
+  répertoire vide.
+- **Session inconnue ou expirée** : `/s/<id>/` sans répertoire répond `404` avec une page qui l'explique et propose
+  d'ouvrir une nouvelle session. Un identifiant n'est jamais accepté parce qu'il est bien formé : seul le serveur en
+  crée.
+- **Expiration** : une session jamais connectée est purgée après une heure ; une session utilisée, 30 jours après sa
+  dernière activité (`--session-days`). La purge tourne au démarrage puis toutes les heures.
+- **Partage** : le lien donne tous les droits, et l'interface le rappelle à côté du bouton qui le copie. Les liens en
+  lecture seule et la copie (« fork ») d'une session partagée sont reportés : le second se réduira à copier un
+  répertoire.
+- **Fuites du lien** : les pages portent `Referrer-Policy: no-referrer`, et l'identifiant n'apparaît pas dans les
+  journaux du serveur.
+
+### 4. Pas de passerelle : un seul exécutable sert toutes les sessions
+
+`siliconforge --saas` est l'unique processus du service. Il sert le site, crée les sessions à la demande et héberge
+chacune dans un **espace** WebFront attaché au préfixe `/s/<id>/`. Chaque session garde son propre fil d'émulation
+(`Simulation`), comme aujourd'hui. Lancer le service, c'est lancer cet exécutable :
+
+```sh
+siliconforge --saas                     # http://localhost:8080, sessions dans .siliconforge/sessions/
+siliconforge --saas --address 0.0.0.0 --port 8080 --data /var/lib/siliconforge --origin https://forge.example.org
+```
+
+`WebBridge` est déjà un modèle sur le type de l'application (`WebBridge<App>`). Si l'espace offre la même interface
+que `WebFront` (`cppFunction`, `onUIStarted`, `subscribeUIClosed`, `addRoute`), le pont s'y attache sans changement,
+et deux sessions ne partagent ni fonctions ni pages.
+
+Cette décision demande à WebFront des évolutions générales, suivies chacune dans une issue de WebFront :
+
+1. **Espaces d'application par préfixe de chemin.** `app.spaces("/s/", resolver)` : une requête HTTP ou un WebSocket
+   dont le chemin commence par `/s/<segment>/` appartient à l'espace `<segment>`. Le résolveur, appelé pour un
+   segment encore inconnu, crée l'espace ou le refuse (page 404, serveur complet). L'espace a ses propres fonctions,
+   ses pages et ses routes relatives. Les fichiers du `documentRoot` sont servis sous le préfixe. WebFront prévient
+   l'application quand la dernière page d'un espace se ferme, pour qu'elle l'arrête après un délai.
+2. **WebSocket sur le chemin de la page.** `WebFrontBridge.defaultUrl()` garde le répertoire de `location.pathname`
+   (`wss://host/s/<id>/`), et le serveur rattache la connexion à l'espace de ce chemin. À la racine, rien ne change.
+3. **Segment secret hors des journaux.** Le segment qui suit le préfixe d'un espace est déclaré secret et n'est jamais
+   journalisé, comme `secretPath` le fait aujourd'hui sous `/webfront/services/`.
+4. **En-têtes de déploiement.** `Referrer-Policy` (et la politique d'origine déjà configurable,
+   `bridgeAllowedOrigins`) réglés par la configuration, pour les pages et les réponses générées.
+5. **Interface embarquée.** `ui/` est embarquée dans l'exécutable (`wf embed`, ou une fonction CMake équivalente),
+   pour qu'un seul fichier suffise au déploiement. Aujourd'hui l'exécutable lit `ui/` dans les sources
+   (`SILICONFORGE_UI_DIR`).
+
+Les espaces servent d'autres applications que SiliconForge : un tableau de bord par appareil, un atelier par élève,
+une démonstration par visiteur.
+
+### 5. Isolation et quotas
+
+L'isolation est celle du **processus du service**, pas celle de chaque session :
+
+- **Système** : un utilisateur dédié, sous systemd, avec `NoNewPrivileges`, `ProtectSystem=strict`,
+  `ReadWritePaths=<données>`, `PrivateTmp`, `MemoryMax`, `CPUQuota` et `TasksMax`. Le firmware n'est jamais exécuté :
+  le cœur l'interprète. Le risque est un défaut du simulateur, pas un code natif de l'utilisateur.
+- **Sessions actives** : au plus `--max-sessions` émulations en mémoire (par défaut, le nombre de cœurs). Au-delà, la
+  page dit que le serveur est complet. Une session sans page connectée est arrêtée 10 minutes après la dernière
+  (`--grace`), après enregistrement.
+- **Temps de calcul** : une session occupe au plus un fil, et la vitesse plafonnée au temps réel le garde le plus
+  souvent bien en dessous d'un cœur. Les essais du banc passent par une file commune de `max(1, cœurs / 2)` fils.
+- **Panne** : un défaut du simulateur arrête toutes les sessions. systemd relance le service, et chaque session
+  repart de son état enregistré (décision 6). C'est le prix accepté pour un démonstrateur.
+
+Un processus par session (utilisateur dédié, rlimits, cgroups) ou un conteneur par session est reporté au service de
+production. La frontière d'une session est déjà tracée par la décision 4 : la déplacer dans un processus fils
+changera l'hôte de l'espace, pas le pont.
+
+### 6. Persistance d'une session
+
+Le répertoire d'une session contient :
+
+```text
+<données>/sessions/<id>/
+  session.json      # version du format, dates, MCU, circuit, firmware, vitesse, états des composants, réglages de la page
+  firmware.hex|elf  # le dernier firmware chargé
+  mcu.json          # un MCU téléversé (sf.loadMcu)
+  src/              # les sources de l'éditeur (sf.files.*)
+  scenarios/  .siliconforge/runs/   # le banc de la session
+```
+
+- `session.json` décrit le circuit **complet**, déplacements de composants compris, ou nomme un circuit intégré. Les
+  réglages des instruments et des sondes appartiennent à la page : elle les confie au pont (`sf.session.save`,
+  JSON opaque d'au plus 64 Kio) qui les rend à la reconnexion.
+- L'écriture suit les changements, regroupés sur une seconde, puis a lieu à l'arrêt de la session. Elle est atomique
+  (fichier temporaire puis renommage).
+- Au retour sur l'URL, une session encore en mémoire est retrouvée telle quelle, émulation comprise. Sinon elle est
+  rechargée depuis son répertoire et le microcontrôleur repart d'un **reset**, firmware chargé. Un `session.json`
+  illisible ou d'une version inconnue n'empêche pas l'ouverture : la session part de ce qui a pu être relu et la page
+  le signale.
+- **Pas d'instantané du cœur** pour le démonstrateur. Reprendre au cycle près demanderait de sérialiser les registres,
+  la SRAM, l'EEPROM, chaque périphérique, l'échéancier et l'état du circuit, pour chaque MCU de l'architecture
+  multi-cible ([ADR 0001](0001-architecture-multi-cible.md)). Le délai de grâce couvre le retour rapide, qui est le cas
+  courant. Un `Mcu::snapshot()` servira plus tard aussi le banc (points de départ reproductibles) et le débogueur.
+
+### 7. Déploiement
+
+- **Local** : `siliconforge --saas` sert `http://localhost:8080`, avec les sessions dans `.siliconforge/sessions/`,
+  déjà ignoré par Git. Ni conteneur ni script. Les specs UI visent ce même exécutable.
+- **VPS** : le même exécutable, en service systemd (décision 5), derrière **Caddy** pour le HTTPS et ses certificats
+  automatiques (`reverse_proxy 127.0.0.1:8080`). Caddy ne fait que terminer TLS : il ne connaît pas les sessions.
+  `--origin https://<domaine>` déclare l'origine publique au pont. Quand le TLS intégré de WebFront sera qualifié
+  pour Internet, Caddy deviendra facultatif.
+- Les options ont un équivalent en variables d'environnement (`SILICONFORGE_DATA`, `SILICONFORGE_MAX_SESSIONS`…).
+  `docs/SAAS.md` décrit l'installation, la mise à jour et la purge.
+
+## Alternatives écartées
+
+- **Caddy ou nginx avec un orchestrateur** qui lance un `siliconforge --saas` par session sur un port de bouclage :
+  trois pièces à installer et à maintenir (proxy, orchestrateur, application), une attribution de ports, un relais
+  WebSocket qui ne connaît pas les sessions. Le déploiement local ne serait plus un seul exécutable, et WebFront
+  n'apprendrait rien.
+- **Passerelle C++ sur WebFront qui lance un processus par session** : elle donne l'isolation par processus, mais
+  demande à WebFront un client TCP, un relais HTTP et WebSocket, et la supervision de processus fils. C'est la suite
+  naturelle si la production l'exige ; les espaces (décision 4) en sont la première marche, car ils tracent déjà la
+  frontière d'une session.
+- **Un cookie de session** : il empêche de partager une session par son lien et d'en ouvrir deux dans le même
+  navigateur.
+- **Un conteneur par session** : le plus isolé, mais lourd à démarrer et sans objet tant que le firmware est
+  interprété et non exécuté.
+
+## Conséquences
+
+- Le démonstrateur se lance avec un seul exécutable, en local comme sur le VPS, où seul Caddy s'y ajoute.
+- WebFront gagne les espaces, le WebSocket sous un chemin, les segments secrets et l'interface embarquée. Ces
+  évolutions servent toute application multi-utilisateur, pas seulement SiliconForge.
+- Les sessions d'un service partagent un processus : un défaut du simulateur les arrête toutes, et la persistance les
+  relance.
+- Le poste local ne change pas de comportement. Il reçoit son répertoire de travail et ses capacités explicitement au
+  lieu de les déduire de `current_path()` et de l'adresse d'écoute.
+
+## Suivi dans l'épique
+
+| Story | Décisions |
+| --- | --- |
+| #92 Option `--saas` | 1, 2 |
+| #93 Sessions par URL | 3, 4, et les issues WebFront de la décision 4 |
+| #94 Persistance et reprise | 6 |
+| #95 Déploiement | 5, 7 |
