@@ -115,18 +115,18 @@ et deux sessions ne partagent ni fonctions ni pages.
 
 Cette décision demande à WebFront des évolutions générales, suivies chacune dans une issue de WebFront :
 
-1. **Espaces d'application par préfixe de chemin.** `app.spaces("/s/", resolver)` : une requête HTTP ou un WebSocket
+1. **Espaces d'application par préfixe de chemin** ([WebFront #671](https://github.com/ambroise-leclerc/WebFront/issues/671)). `app.spaces("/s/", resolver)` : une requête HTTP ou un WebSocket
    dont le chemin commence par `/s/<segment>/` appartient à l'espace `<segment>`. Le résolveur, appelé pour un
    segment encore inconnu, crée l'espace ou le refuse (page 404, serveur complet). L'espace a ses propres fonctions,
    ses pages et ses routes relatives. Les fichiers du `documentRoot` sont servis sous le préfixe. WebFront prévient
    l'application quand la dernière page d'un espace se ferme, pour qu'elle l'arrête après un délai.
-2. **WebSocket sur le chemin de la page.** `WebFrontBridge.defaultUrl()` garde le répertoire de `location.pathname`
+2. **WebSocket sur le chemin de la page** ([WebFront #672](https://github.com/ambroise-leclerc/WebFront/issues/672)). `WebFrontBridge.defaultUrl()` garde le répertoire de `location.pathname`
    (`wss://host/s/<id>/`), et le serveur rattache la connexion à l'espace de ce chemin. À la racine, rien ne change.
-3. **Segment secret hors des journaux.** Le segment qui suit le préfixe d'un espace est déclaré secret et n'est jamais
+3. **Segment secret hors des journaux** ([WebFront #673](https://github.com/ambroise-leclerc/WebFront/issues/673)). Le segment qui suit le préfixe d'un espace est déclaré secret et n'est jamais
    journalisé, comme `secretPath` le fait aujourd'hui sous `/webfront/services/`.
-4. **En-têtes de déploiement.** `Referrer-Policy` (et la politique d'origine déjà configurable,
+4. **En-têtes de déploiement** ([WebFront #674](https://github.com/ambroise-leclerc/WebFront/issues/674)). `Referrer-Policy` (et la politique d'origine déjà configurable,
    `bridgeAllowedOrigins`) réglés par la configuration, pour les pages et les réponses générées.
-5. **Interface embarquée.** `ui/` est embarquée dans l'exécutable (`wf embed`, ou une fonction CMake équivalente),
+5. **Interface embarquée** ([WebFront #675](https://github.com/ambroise-leclerc/WebFront/issues/675)). `ui/` est embarquée dans l'exécutable (`wf embed`, ou une fonction CMake équivalente),
    pour qu'un seul fichier suffise au déploiement. Aujourd'hui l'exécutable lit `ui/` dans les sources
    (`SILICONFORGE_UI_DIR`).
 
@@ -220,6 +220,6 @@ Le répertoire d'une session contient :
 | Story | Décisions |
 | --- | --- |
 | #92 Option `--saas` | 1, 2 |
-| #93 Sessions par URL | 3, 4, et les issues WebFront de la décision 4 |
+| #93 Sessions par URL | 3, 4 (WebFront #671, #672, #673, #674) |
 | #94 Persistance et reprise | 6 |
-| #95 Déploiement | 5, 7 |
+| #95 Déploiement | 5, 7 (WebFront #675) |
