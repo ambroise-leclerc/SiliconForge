@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <expected>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,7 +15,7 @@
 #include <vector>
 
 /// The bench of the window (ADR 0010, #60): the same engine and the same evidence as `siliconforge bench`, on the
-/// scenarios and runs of the project directory. The page names a scenario or a run from the lists below and never
+/// scenarios and runs of the working directory. The page names a scenario or a run from the lists below and never
 /// gives a path, so that an interface served to other machines cannot read or write elsewhere.
 namespace siliconforge::app::bench {
 
@@ -21,6 +23,14 @@ namespace siliconforge::app::bench {
 inline const std::filesystem::path scenarioDirectory{"scenarios"};
 /// Where the runs of the project are kept, relative to the working directory: what the command line writes by default.
 inline const std::filesystem::path runDirectory{std::filesystem::path{".siliconforge"} / "runs"};
+
+/// The working directory of the bench and what its scenarios may do (ADR 0012). An empty root is the current
+/// directory, as for the command line; a session of the service gives its own directory, with bounds whose root is
+/// that directory, so that a scenario reads no file outside it and runs for a bounded simulated time.
+struct Workspace {
+    std::filesystem::path root;
+    scenario::Bounds      bounds;
+};
 
 /// Why a bench call was refused; `code` is one of the codes of WebBridge's error_code.
 struct Refusal {
@@ -33,11 +43,11 @@ struct Refusal {
     return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\") == std::string_view::npos;
 }
 
-/// True when `path`, relative to the working directory, and each directory above it that exists are what they seem:
-/// no link anywhere on the way. A link could lead the bench outside the project; the files of the evidence are
-/// refused as links by the library, at the open itself.
-[[nodiscard]] inline bool withoutLinks(const std::filesystem::path& path) {
-    std::filesystem::path walked;
+/// True when `path`, relative to `root` (the working directory when empty), and each directory above it that exists
+/// are what they seem: no link anywhere on the way. A link could lead the bench outside the project; the files of the
+/// evidence are refused as links by the library, at the open itself.
+[[nodiscard]] inline bool withoutLinks(const std::filesystem::path& path, const std::filesystem::path& root = {}) {
+    std::filesystem::path walked = root;
     for (const auto& part : path) {
         walked /= part;
         std::error_code error;
@@ -49,13 +59,14 @@ struct Refusal {
 }
 
 /// Names the scenarios (`scenarios/*.json`) and the runs that hold a report, sorted.
-[[nodiscard]] inline nlohmann::json list() {
+[[nodiscard]] inline nlohmann::json list(const Workspace& workspace = {}) {
+    const auto&    root      = workspace.root;
     auto           scenarios = nlohmann::json::array();
     auto           runs      = nlohmann::json::array();
     std::error_code error;
     std::vector<std::filesystem::path> files;
-    if (withoutLinks(scenarioDirectory))
-        for (std::filesystem::directory_iterator it{scenarioDirectory, error}, end; !error && it != end; it.increment(error))
+    if (withoutLinks(scenarioDirectory, root))
+        for (std::filesystem::directory_iterator it{root / scenarioDirectory, error}, end; !error && it != end; it.increment(error))
             if (it->path().extension() == ".json" && std::filesystem::is_regular_file(it->symlink_status(error)))
                 files.push_back(it->path());
     std::ranges::sort(files);
@@ -63,8 +74,8 @@ struct Refusal {
         scenarios.push_back(file.filename().string());
     std::vector<std::filesystem::path> directories;
     error.clear();
-    if (withoutLinks(runDirectory))
-        for (std::filesystem::directory_iterator it{runDirectory, error}, end; !error && it != end; it.increment(error))
+    if (withoutLinks(runDirectory, root))
+        for (std::filesystem::directory_iterator it{root / runDirectory, error}, end; !error && it != end; it.increment(error))
             if (std::filesystem::is_directory(it->symlink_status(error)))
                 directories.push_back(it->path());
     std::ranges::sort(directories);
@@ -87,10 +98,10 @@ struct Refusal {
 }
 
 /// Opens the evidence kept for a run, whoever ran it.
-[[nodiscard]] inline std::expected<nlohmann::json, Refusal> open(std::string_view name) {
-    if (!plainName(name) || !withoutLinks(runDirectory / name))
+[[nodiscard]] inline std::expected<nlohmann::json, Refusal> open(std::string_view name, const Workspace& workspace = {}) {
+    if (!plainName(name) || !withoutLinks(runDirectory / name, workspace.root))
         return std::unexpected(Refusal{"siliconforge.unknownRun", std::string{"Unknown run: "} + std::string{name}});
-    auto evidence = scenario::readEvidence(runDirectory / name);
+    auto evidence = scenario::readEvidence(workspace.root / runDirectory / name);
     if (!evidence)
         return std::unexpected(Refusal{"siliconforge.unknownRun", evidence.error()});
     return describe(name, *evidence);
@@ -99,17 +110,25 @@ struct Refusal {
 /// Runs a scenario of the project and keeps its evidence where the command line does, replacing the run of the same
 /// scenario. `previous` is the report that was there before, `identical` whether this run reproduced it byte for byte:
 /// the same inputs on the same engine give the same report, so a difference is a change of inputs or of behavior.
-[[nodiscard]] inline std::expected<nlohmann::json, Refusal> run(std::string_view file) {
+[[nodiscard]] inline std::expected<nlohmann::json, Refusal> run(std::string_view file, const Workspace& workspace = {}) {
     const std::filesystem::path path = scenarioDirectory / std::string{file};
+    const auto&                 root = workspace.root;
     std::error_code error;
-    if (!plainName(file) || !withoutLinks(path) || !std::filesystem::is_regular_file(path, error))
+    if (!plainName(file) || !withoutLinks(path, root) || !std::filesystem::is_regular_file(root / path, error))
         return std::unexpected(Refusal{"siliconforge.unknownScenario", std::string{"Unknown scenario: "} + std::string{file}});
-    const auto directory = scenario::defaultEvidenceDirectory(path);
-    if (!withoutLinks(directory))
-        return std::unexpected(Refusal{"siliconforge.evidenceNotKept", directory.generic_string() + " is or goes through a link: the evidence stays inside the project"});
-    const auto before    = scenario::readReport(directory);
-    const auto report    = scenario::run(path);
-    const auto kept      = scenario::keepEvidence(report, directory);
+    const auto evidence  = scenario::defaultEvidenceDirectory(path);
+    const auto directory = root / evidence;
+    if (!withoutLinks(evidence, root))
+        return std::unexpected(Refusal{"siliconforge.evidenceNotKept", evidence.generic_string() + " is or goes through a link: the evidence stays inside the project"});
+    const auto before = scenario::readReport(directory);
+    // Read here and prepared from its text, so that the report names the scenario relative to the working directory,
+    // as the command line run from that directory does.
+    std::ifstream stream{root / path, std::ios::binary};
+    std::string   text{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+    const auto    report = stream.bad() ? scenario::run(std::unexpected(scenario::Problem{scenario::Problem::Cause::Unreadable, {}, {},
+                                                                                         "Cannot read the scenario " + path.generic_string(), {}}))
+                                        : scenario::run(scenario::Scenario::prepare(text, root / scenarioDirectory, path.generic_string(), workspace.bounds));
+    const auto kept = scenario::keepEvidence(report, directory);
     if (!kept)
         return std::unexpected(Refusal{"siliconforge.evidenceNotKept", kept.error()});
     // What was just written, not read back: another client may be replacing it, and the result must be this run.

@@ -51,6 +51,7 @@ inline constexpr std::string_view tooLarge    = "siliconforge.tooLarge";     ///
 inline constexpr std::string_view fileChanged = "siliconforge.fileChanged";  ///< The file is no longer the version the editor read.
 inline constexpr std::string_view notEditable = "siliconforge.notEditable";  ///< Mixed line endings: saving would alter them.
 inline constexpr std::string_view writeFailed = "siliconforge.writeFailed";  ///< The file could not be written.
+inline constexpr std::string_view overQuota   = "siliconforge.overQuota";    ///< The directory would exceed its quota (Quota).
 }  // namespace code
 
 /// Largest file the editor opens, in bytes.
@@ -63,6 +64,13 @@ inline constexpr std::size_t maxDiffBytes = 1024 * 1024;
 struct Failure {
     std::string code;
     std::string message;
+};
+
+/// What the directory of a session of the service may hold (ADR 0012): a save that would go beyond is refused with
+/// code::overQuota. Zero is no limit.
+struct Quota {
+    std::uintmax_t bytes{0};
+    std::size_t    files{0};
 };
 
 /// Whether `text` is UTF-8 without NUL: what the editor accepts as text.
@@ -331,6 +339,9 @@ public:
 
     [[nodiscard]] const std::filesystem::path& directory() const { return root; }
 
+    /// The quota sf.files.write keeps to; none by default.
+    Quota quota;
+
     /// Called by write() once the new content is ready and the file was found at the expected version, just before the
     /// replacement: a seam for tests, which play the agent writing in that interval.
     std::function<void()> beforeReplace;
@@ -425,6 +436,8 @@ public:
             return std::unexpected{Failure{std::string{code::tooLarge}, "The file would be larger than 1 MiB: " + std::string{name}}};
         if (!isText(bytes))
             return std::unexpected{Failure{std::string{code::notText}, "Not UTF-8 text: " + std::string{name}}};
+        if (const auto refused = overQuota(current->size(), bytes.size(), name))
+            return std::unexpected{*refused};
         // Written to a file of its own next to the target, then put in its place: the agent never reads half a file.
         const auto created = detail::createTemporary(*target, bytes);
         if (!created)
@@ -494,6 +507,32 @@ public:
 
 private:
     std::filesystem::path root;
+
+    /// Why replacing a file of `before` bytes by `after` bytes would break the quota, if it would. Every regular file
+    /// under the directory counts, the evidence of the bench included; links are not followed.
+    [[nodiscard]] std::optional<Failure> overQuota(std::uintmax_t before, std::uintmax_t after, std::string_view name) const {
+        if (quota.bytes == 0 && quota.files == 0)
+            return std::nullopt;
+        std::uintmax_t  total = 0;
+        std::size_t     files = 0;
+        std::error_code error;
+        for (std::filesystem::recursive_directory_iterator it{root, std::filesystem::directory_options::skip_permission_denied, error}, end;
+             !error && it != end; it.increment(error)) {
+            std::error_code ignored;
+            if (!std::filesystem::is_regular_file(it->symlink_status(ignored)))
+                continue;
+            ++files;
+            total += it->file_size(ignored);
+        }
+        if (quota.files != 0 && files > quota.files)
+            return Failure{std::string{code::overQuota},
+                           std::format("The working directory holds {} files, more than its quota of {}: {} was not saved", files, quota.files, name)};
+        const auto next = total - std::min(total, before) + after;
+        if (quota.bytes != 0 && after > before && next > quota.bytes)
+            return Failure{std::string{code::overQuota},
+                           std::format("The working directory would hold {} bytes, more than its quota of {} bytes: {} was not saved", next, quota.bytes, name)};
+        return std::nullopt;
+    }
 
     /// Puts `temporary` in the place of `target`, provided `target` still is the version `expected` at the moment of the
     /// replacement: true when done, false when the file had changed (nothing of it is lost), a failure otherwise.

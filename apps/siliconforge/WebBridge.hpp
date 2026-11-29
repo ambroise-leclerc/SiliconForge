@@ -3,6 +3,7 @@
 #include "Simulation.hpp"
 
 #include "Bench.hpp"
+#include "Capabilities.hpp"
 #include "Mcp.hpp"
 #include "Project.hpp"
 #include "Terminal.hpp"
@@ -56,6 +57,7 @@ inline constexpr std::string_view invalidPlacement = "siliconforge.invalidPlacem
 inline constexpr std::string_view unknownScenario  = "siliconforge.unknownScenario";   ///< sf.bench.run: not in sf.bench.list().scenarios.
 inline constexpr std::string_view unknownRun       = "siliconforge.unknownRun";        ///< sf.bench.open: no evidence of that name in sf.bench.list().runs.
 inline constexpr std::string_view evidenceNotKept  = "siliconforge.evidenceNotKept";   ///< sf.bench.run: the run finished but its files could not be written.
+inline constexpr std::string_view overLimit        = "siliconforge.overLimit";         ///< A limit of the session (Capabilities): the message names it.
 // sf.files.*: see project::code, which holds unknownFile, notText, tooLarge, fileChanged, notEditable and writeFailed.
 }  // namespace error_code
 
@@ -102,10 +104,17 @@ public:
     /// `circuit` is the description of the circuit the chip is plugged in (already validated), null for a bare board.
     /// `listenAddress` is where the interface is served: on a loopback address, the agent clients of the terminal are
     /// given the MCP server of the window at http://<listenAddress>:<port>/mcp/.
+    /// `directory` is the working directory of the session (the editor, the bench, the terminal), the current directory
+    /// when empty, and `capabilities` what the session may do (ADR 0012): a function it lacks is not registered.
     WebBridge(App& app, Simulation& simulation, std::string firmware, std::optional<std::string_view> catalogName = std::nullopt,
-              nlohmann::json circuit = nullptr, std::string circuitLabel = {}, std::string listenAddress = "127.0.0.1")
-        : app(app), simulation(simulation), firmwareName(std::move(firmware)), mcuId(catalogName ? catalogId(*catalogName) : std::nullopt),
+              nlohmann::json circuit = nullptr, std::string circuitLabel = {}, std::string listenAddress = "127.0.0.1",
+              std::filesystem::path directory = {}, Capabilities capabilities = Capabilities::workstation())
+        : app(app), simulation(simulation), workspace(directory.empty() ? std::filesystem::current_path() : std::move(directory)),
+          capabilities(std::move(capabilities)), firmwareName(std::move(firmware)), mcuId(catalogName ? catalogId(*catalogName) : std::nullopt),
           description(std::move(circuit)), circuitName(std::move(circuitLabel)) {
+        sources.quota = {.bytes = this->capabilities.workspaceBytes, .files = this->capabilities.workspaceFiles};
+        if (this->capabilities.maxSpeed > 0 && (simulation.speedFactor() <= 0 || simulation.speedFactor() > this->capabilities.maxSpeed))
+            simulation.setSpeed(this->capabilities.maxSpeed);
         simulation.access([this](Mcu& mcu) {
             observe(mcu);
         });
@@ -416,6 +425,8 @@ private:
 
     /// Serves the MCP server on the loopback interface only, with a token the clients of the terminal are given.
     void serveAgent(const std::string& listenAddress) {
+        if (!capabilities.agent)
+            return;
         if constexpr (requires { app.allowsPtyPages(); app.port(); app.addRoute(std::string{}, webfront::http::RouteHandler{}, webfront::http::RouteOptions{}); }) {
             if (!app.allowsPtyPages())
                 return;  // Served to other machines: the agent's tools would be theirs too.
@@ -425,7 +436,7 @@ private:
             const auto  token  = chosen && std::string_view{chosen}.size() >= 16 ? std::string{chosen} : mcp::newToken();
             const auto host  = listenAddress.find(':') != std::string::npos ? "[" + listenAddress + "]" : listenAddress;
             agentServer      = terminal::AgentServer{std::format("http://{}:{}/mcp/", host, app.port()), token,
-                                                     std::filesystem::current_path().string()};
+                                                     workspace.string()};
             registerAgentTools();
             agent.allowsChanges = [this] { return agentDrives.load(); };
             agent.onActivity    = [this](const mcp::Activity& event) { pushAgent(event); };
@@ -734,7 +745,7 @@ private:
                                            arguments.contains("window") ? mcp::number(arguments, "window") : 0.001);
                    }});
         agent.add({"bench_list", "List the scenarios and runs", "The scenarios of scenarios/ and the runs kept in .siliconforge/runs.", schema(), false,
-                   [](const Json&) { return bench::list(); }});
+                   [this](const Json&) { return bench::list(benchSpace()); }});
         agent.add({"bench_run", "Run a scenario", "Runs a scenario of scenarios/ (its file name) with its own MCU, as `siliconforge bench run` "
                    "does, keeps the evidence and returns the verdict and the measurements; the window opens the run. With load, the "
                    "circuit and the firmware of the scenario are then loaded and run in the emulation of the window, unless the person "
@@ -746,7 +757,7 @@ private:
                        const auto file = mcp::text(arguments, "scenario");
                        const auto load = mcp::flag(arguments, "load", false);
                        // On the worker of the Bench panel: two runs of a scenario never write its evidence at once.
-                       auto done   = ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then([&] { return bench::run(file); })));
+                       auto done   = ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then([&] { return bench::run(file, benchSpace()); })));
                        auto result = std::get<0>(std::move(done).value());
                        if (!result)
                            throw mcp::ToolError{result.error().message};
@@ -770,12 +781,29 @@ private:
                    }});
         agent.add({"bench_open", "Open a run", "The report of a run kept in .siliconforge/runs (its name).",
                    schema({{"run", {{"type", "string"}}}}, {"run"}), false,
-                   [](const Json& arguments) {
-                       auto result = bench::open(mcp::text(arguments, "run"));
+                   [this](const Json& arguments) {
+                       auto result = bench::open(mcp::text(arguments, "run"), benchSpace());
                        if (!result)
                            throw mcp::ToolError{result.error().message};
                        return result->at("report");
                    }});
+    }
+
+    /// The working directory of the bench and the bounds of its scenarios.
+    [[nodiscard]] bench::Workspace benchSpace() const {
+        bench::Workspace space{workspace, {}};
+        if (capabilities.confined)
+            space.bounds.root = workspace;
+        if (capabilities.benchSeconds > 0)
+            space.bounds.maxSeconds = capabilities.benchSeconds;
+        return space;
+    }
+
+    /// Refuses what the page sent when it is larger than `limit` bytes (0: no limit), with a message that names the limit.
+    static void checkSize(std::string_view what, std::size_t size, std::size_t limit) {
+        if (limit != 0 && size > limit)
+            throw webfront::BridgeError{std::string{error_code::overLimit},
+                                        std::format("The {} is {} bytes, more than the {} this session accepts", what, size, byteSize(limit))};
     }
 
     static std::string benchReply(std::expected<nlohmann::json, bench::Refusal> result) {
@@ -872,6 +900,7 @@ private:
             replace(std::move(device), catalogId(name));
         });
         app.cppFunction("sf.loadMcu", [this](std::string text) {
+            checkSize("MCU description", text.size(), capabilities.jsonLimit);
             auto device = mcu::loadJson(text);
             if (!device)
                 throw webfront::BridgeError{std::string{error_code::invalidMcu}, device.error().path + ": " + device.error().message};
@@ -887,6 +916,7 @@ private:
             useCircuit(circuit::builtinDescription(name), name);
         });
         app.cppFunction("sf.loadCircuit", [this](std::string name, std::string text) {
+            checkSize("circuit description", text.size(), capabilities.jsonLimit);
             auto parsed = circuit::parseDescription(text);
             if (!parsed)
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, parsed.error().path + ": " + parsed.error().message};
@@ -954,28 +984,34 @@ private:
         });
         // The bench (ADR 0010): the engine of `siliconforge bench` on the scenarios of the project, with its own MCU, so the
         // emulation shown in the window is left as it is. They return JSON text, see Bench.hpp.
-        app.cppFunction("sf.bench.list", [] { return bench::list().dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); });
-        app.cppFunction("sf.bench.open", [](std::string name) {
-            return benchReply(bench::open(name));
+        app.cppFunction("sf.bench.list", [this] { return bench::list(benchSpace()).dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); });
+        app.cppFunction("sf.bench.open", [this](std::string name) {
+            return benchReply(bench::open(name, benchSpace()));
         });
         // A scenario can simulate up to an hour: the run goes to a worker thread and the Promise settles when it is
         // done, so the server thread keeps serving every browser meanwhile. The pool has one thread, so two runs of
         // the same scenario never write the same files at once. The answer is sent from the server context.
         app.cppFunction("sf.bench.run", [this](std::string file) {
             namespace ex = webfront::networking::ex;
-            return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(file)) | ex::then([](std::string name) {
-                                                                  return benchReply(bench::run(name));
+            return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(file)) | ex::then([space = benchSpace()](std::string name) {
+                                                                  return benchReply(bench::run(name, space));
                                                               }));
         });
         // The agent terminal (ADR 0009): the programs the page may open in a pseudoterminal, as JSON text. The sessions
         // themselves are the callbacks of WebFront's PTY page, registered here under sf.terminal.<client>.
-        terminals = terminal::registerClients(app, std::filesystem::current_path(), agentServer).dump();
-        app.cppFunction("sf.terminal.clients", [this] { return terminals; });
+        // Not registered at all in a session without a terminal (ADR 0012): the page gets "unknown function".
+        if (capabilities.terminal) {
+            terminals = terminal::registerClients(app, workspace, agentServer).dump();
+            app.cppFunction("sf.terminal.clients", [this] { return terminals; });
+        }
         // The MCP server of the agent (ADR 0011): whether there is one, and whether the agent may change the emulation.
         app.cppFunction("sf.agent.state", [this] {
             return nlohmann::json{{"enabled", agentServer.has_value()}, {"drives", agentDrives.load()}}.dump();
         });
-        app.cppFunction("sf.agent.drive", [this](bool drives) { agentDrives = drives; });
+        if (capabilities.agent)
+            app.cppFunction("sf.agent.drive", [this](bool drives) { agentDrives = drives; });
+        // What this session may do, as JSON text (Capabilities::toJson): the page hides what is not there.
+        app.cppFunction("sf.mode", [this] { return capabilities.toJson().dump(); });
         // The sources of the project directory for the editor (ADR 0009, #56), as JSON text, see Project.hpp. They reject
         // with a webfront::BridgeError whose code is one of project::code. sf.files.write refuses, with fileChanged, to
         // replace a file that is no longer the version the page read.
@@ -996,7 +1032,7 @@ private:
         app.cppFunction("sf.pause", [this] { simulation.pause(); });
         app.cppFunction("sf.step", [this] { simulation.step(); });
         app.cppFunction("sf.reset", [this] { reset(); });
-        app.cppFunction("sf.setSpeed", [this](double factor) { simulation.setSpeed(factor); });
+        app.cppFunction("sf.setSpeed", [this](double factor) { setSpeed(factor); });
         app.cppFunction("sf.serialSend", [this](std::string text) {
             simulation.access([&](Mcu& mcu) {
                 if (auto* port = mcu.serial(0))
@@ -1019,12 +1055,24 @@ private:
         app.cppFunction("sf.setVoltage", [this](std::string name, double volts) { return setVoltage(name, volts); });
         // Firmware sent by the browser (Intel HEX or ELF content). Rejects with a BridgeError when it cannot be loaded.
         app.cppFunction("sf.loadFirmware", [this](std::string name, std::vector<std::uint8_t> bytes) {
+            checkSize("firmware", bytes.size(), capabilities.firmwareLimit);
             loadFirmware(std::move(name), bytes);
         });
         app.cppFunction("sf.addBreakpoint", [this](double address) {
             simulation.access([&](Mcu& mcu) { mcu.debugger().addBreakpoint(static_cast<Address>(address)); });
         });
         app.cppFunction("sf.clearBreakpoints", [this] { simulation.access([](Mcu& mcu) { mcu.debugger().clearBreakpoints(); }); });
+    }
+
+    /// 1 is real time, 0 as fast as possible: a session with a maximum speed refuses what goes beyond it.
+    void setSpeed(double factor) {
+        const auto limit = capabilities.maxSpeed;
+        if (limit > 0 && (!std::isfinite(factor) || factor <= 0 || factor > limit))
+            throw webfront::BridgeError{std::string{error_code::overLimit},
+                                        std::format("This session runs at most at x{} real time: {} was refused", limit,
+                                                    factor == 0 ? std::string{"as fast as possible"} : std::format("x{}", factor))};
+        // Without a limit, as before: the factor goes to the simulation as it is.
+        simulation.setSpeed(factor);
     }
 
     void resetSerialOffsets() {
@@ -1127,6 +1175,8 @@ private:
 
     App&                     app;
     Simulation&              simulation;
+    std::filesystem::path    workspace;     // The working directory of the session: the project of the workstation.
+    Capabilities             capabilities;  // What the session may do; fixed at its creation.
     std::string              firmwareName;
     std::optional<std::string> mcuId;  // Catalog ID, or null for a directly loaded description; simulation lock.
     std::vector<Activity>    activity;
@@ -1135,7 +1185,7 @@ private:
     std::string                        circuitName;
     std::unique_ptr<circuit::Circuit>  circuit;      // The selected circuit when the present MCU is the one it names.
     std::string                        terminals;       // sf.terminal.clients
-    project::Project                   sources{std::filesystem::current_path()};  // The project directory of the editor (sf.files.*)
+    project::Project                   sources{workspace};  // The working directory, for the editor (sf.files.*)
     std::string                        circuitView{"null"};
     unsigned                           circuitRevision{0};
     instruments::SignalRecorder        recorder;

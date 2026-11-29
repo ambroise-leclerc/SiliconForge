@@ -674,6 +674,7 @@ struct Scenario::State {
     std::vector<std::tuple<std::string, std::string, double>> initialComponents;
     std::vector<std::pair<std::string, double>>               initialProbes;
     std::vector<Step>                                         steps;
+    Bounds                                                    bounds;
 
     // One run.
     std::unique_ptr<Mcu>                 device;
@@ -754,14 +755,44 @@ struct Scenario::State {
     }
 
     void parse(const Json& document, const std::filesystem::path& directory);
+
+    /// The file `name` of the scenario, relative to `directory`, within the bounds: a scenario of a confined session
+    /// names a file under its root, by a relative path that stays there once normalized, without a link on the way.
+    [[nodiscard]] std::filesystem::path input(const std::filesystem::path& directory, const std::string& name, const std::string& path) const;
 };
+
+std::filesystem::path Scenario::State::input(const std::filesystem::path& directory, const std::string& name, const std::string& path) const {
+    const auto file = directory / name;
+    if (!bounds.root)
+        return file;
+    const std::filesystem::path given{name};
+    const auto outside = [&] {
+        reject(Problem::Cause::Resource, path, std::format("{} is outside the working directory of the session", name));
+    };
+    if (given.empty() || given.has_root_path() || given.has_root_name())
+        outside();
+    // `..` is how a scenario of scenarios/ names the circuits and the firmware beside it: the path counts once
+    // normalized. It is then walked from the root as written, before any link is resolved: a link on the way, even one
+    // that stays inside, is refused as the editor and the bench refuse them.
+    const auto relative = file.lexically_normal().lexically_relative(bounds.root->lexically_normal());
+    if (relative.empty() || *relative.begin() == "..")
+        outside();
+    std::error_code       error;
+    std::filesystem::path walked = *bounds.root;
+    for (const auto& part : relative) {
+        walked /= part;
+        if (std::filesystem::is_symlink(std::filesystem::symlink_status(walked, error)))
+            outside();
+    }
+    return file;
+}
 
 void Scenario::State::parse(const Json& document, const std::filesystem::path& directory) {
     name = document.at("name").get<std::string>();
 
     // Circuit, then the MCU its chip names, then the firmware.
     circuitFile            = document.at("circuit").get<std::string>();
-    const auto circuitText = readFile(directory / circuitFile);
+    const auto circuitText = readFile(input(directory, circuitFile, "/circuit"));
     if (!circuitText)
         reject(Problem::Cause::Unreadable, "/circuit", std::format("Cannot read the circuit {}", circuitFile));
     inputs.push_back({"circuit", circuitFile, hash(*circuitText)});
@@ -778,11 +809,12 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
         reject(Problem::Cause::Resource, "/chip/mcu", std::format("Unknown microcontroller {} (available: {})", mcuName, known), circuitFile);
     }
     const auto firmwareFile = document.at("firmware").get<std::string>();
-    const auto firmwareData = readFile(directory / firmwareFile);
+    const auto firmwarePath = input(directory, firmwareFile, "/firmware");
+    const auto firmwareData = readFile(firmwarePath);
     if (!firmwareData)
         reject(Problem::Cause::Unreadable, "/firmware", std::format("Cannot read the firmware {}", firmwareFile));
     inputs.push_back({"firmware", firmwareFile, hash(*firmwareData)});
-    auto loaded = loadProgram(directory / firmwareFile);
+    auto loaded = loadProgram(firmwarePath);
     if (!loaded)
         reject(Problem::Cause::Unreadable, loaded.error().line ? std::format("/line/{}", loaded.error().line) : "", loaded.error().message, firmwareFile);
     image = std::move(*loaded);
@@ -835,6 +867,7 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
     // Steps: references, capacity, and a schedule the previous steps can keep (their shortest duration).
     std::set<std::string> ids;
     Cycles                earliest = 0;
+    Cycles                latest   = 0;  // When the steps end at the latest: every wait and window, every timeout reached.
     const auto&           list     = document.at("steps");
     for (std::size_t i = 0; i < list.size(); ++i) {
         const auto& entry = list[i];
@@ -848,6 +881,7 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
                        path + "/at",
                        std::format("Step {} is scheduled at {} cycles, but the steps before it last at least {} cycles", i, *step.at, earliest));
             earliest = *step.at;
+            latest   = std::max(latest, *step.at);
         }
         if (entry.contains("wait")) {
             step.kind     = Step::Kind::Wait;
@@ -905,7 +939,7 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
                        path + "/screen/component",
                        std::format("{} is not a display of the circuit: a screen step needs a tft component", step.component),
                        circuitFile);
-            const auto imageText = readFile(directory / step.imageFile);
+            const auto imageText = readFile(input(directory, step.imageFile, path + "/screen/image"));
             if (!imageText)
                 reject(Problem::Cause::Unreadable, path + "/screen/image", std::format("Cannot read the image {}", step.imageFile));
             inputs.push_back({"image", step.imageFile, hash(*imageText)});
@@ -969,13 +1003,20 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
                 expectation(step, measure.at("expect"), wherePath + "/expect", clockHz);
             earliest += step.duration;
         }
+        if (step.kind == Step::Kind::Wait || step.kind == Step::Kind::WaitFor || step.kind == Step::Kind::Measure)
+            latest += step.duration;
         steps.push_back(std::move(step));
     }
+    if (static_cast<double>(latest) > bounds.maxSeconds * static_cast<double>(clockHz))
+        reject(Problem::Cause::Capacity,
+               "/steps",
+               std::format("The steps may last {} s of simulated time, beyond the limit of {} s", formatNumber(seconds(latest, clockHz)),
+                           formatNumber(bounds.maxSeconds)));
 }
 
 namespace {
 /// Reads, checks and resolves a scenario; collects the identity of every input it could read.
-std::unique_ptr<Scenario::State> load(std::string_view text, const std::filesystem::path& directory, std::vector<Input>& inputs) {
+std::unique_ptr<Scenario::State> load(std::string_view text, const std::filesystem::path& directory, std::vector<Input>& inputs, const Bounds& bounds = {}) {
     Json document;
     try {
         document = Json::parse(text);
@@ -994,7 +1035,8 @@ std::unique_ptr<Scenario::State> load(std::string_view text, const std::filesyst
     if (errors.first)
         reject(Problem::Cause::Schema, errors.first->path, errors.first->message);
 
-    auto state = std::make_unique<Scenario::State>();
+    auto state    = std::make_unique<Scenario::State>();
+    state->bounds = bounds;
     try {
         state->parse(document, directory);
     } catch (const Problem&) {
@@ -1031,13 +1073,14 @@ std::expected<std::unique_ptr<Scenario>, Problem> Scenario::prepare(const std::f
     }
 }
 
-std::expected<std::unique_ptr<Scenario>, Problem> Scenario::prepare(std::string_view text, const std::filesystem::path& directory, std::string name) {
+std::expected<std::unique_ptr<Scenario>, Problem> Scenario::prepare(std::string_view text, const std::filesystem::path& directory, std::string name,
+                                                                    const Bounds& bounds) {
     std::vector<Input> inputs{
         {"scenario", std::move(name), hash(text)}
     };
     try {
         std::unique_ptr<Scenario> scenario{new Scenario};
-        scenario->state = load(text, directory, inputs);
+        scenario->state = load(text, directory, inputs, bounds);
         return scenario;
     } catch (Problem& problem) {
         problem.inputs = std::move(inputs);
@@ -1342,7 +1385,10 @@ Report Scenario::run() {
 }
 
 Report run(const std::filesystem::path& file) {
-    auto prepared = Scenario::prepare(file);
+    return run(Scenario::prepare(file));
+}
+
+Report run(std::expected<std::unique_ptr<Scenario>, Problem> prepared) {
     if (prepared)
         return (*prepared)->run();
     Report report;

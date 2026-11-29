@@ -145,15 +145,25 @@ struct Report {
 /// The report as JSON (`formatVersion` 1). `traceFile` is recorded as the place of the trace, when it was saved.
 [[nodiscard]] nlohmann::json toJson(const Report& report, std::string_view traceFile = {});
 
+/// Where a scenario may read its files and how long it may run: what a session of the service is given (ADR 0012).
+/// By default, anywhere and an hour, the bench's own limit.
+struct Bounds {
+    /// When set, the circuit, the firmware and the images must be under it: relative paths that stay there once
+    /// normalized (`../circuits/...` from scenarios/ does), and no link on the way from it.
+    std::optional<std::filesystem::path> root;
+    /// Simulated seconds the steps may need at most: every wait and measurement window, every timeout reached.
+    double maxSeconds{3600};
+};
+
 /// A scenario checked against the bench: circuit, MCU and firmware loaded, every reference resolved, every request
 /// within capacity. run() executes it once; prepare it again for another run.
 class Scenario {
 public:
     /// Reads and checks a scenario file. Its circuit and firmware paths are relative to its directory.
     [[nodiscard]] static std::expected<std::unique_ptr<Scenario>, Problem> prepare(const std::filesystem::path& file);
-    /// The same from scenario text, with `directory` for the relative paths and `name` for the report.
+    /// The same from scenario text, with `directory` for the relative paths and `name` for the report, within `bounds`.
     [[nodiscard]] static std::expected<std::unique_ptr<Scenario>, Problem>
-    prepare(std::string_view text, const std::filesystem::path& directory, std::string name);
+    prepare(std::string_view text, const std::filesystem::path& directory, std::string name, const Bounds& bounds = {});
 
     ~Scenario();
     Scenario(const Scenario&)            = delete;
@@ -174,6 +184,8 @@ private:
 
 /// prepare() then run(); a problem gives an Incompatible report that names it.
 [[nodiscard]] Report run(const std::filesystem::path& file);
+/// Runs a scenario prepared by the caller, or gives the Incompatible report of the problem that prevented it.
+[[nodiscard]] Report run(std::expected<std::unique_ptr<Scenario>, Problem> prepared);
 
 /// Where a run of `file` keeps its evidence unless told otherwise: `.siliconforge/runs/<file name>` in the working
 /// directory. The command line and the window share it, so each finds the other's runs.

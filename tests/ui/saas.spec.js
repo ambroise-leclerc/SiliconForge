@@ -1,0 +1,74 @@
+// The interface served by `siliconforge --saas` (ADR 0012, #92): the session says what it may do (sf.mode()), and the
+// page hides the Terminal tab and the speeds beyond its limit instead of leaving controls that fail. The functions it
+// lacks are not registered at all, and what goes beyond its limits is refused with a message that names them.
+jasmine.getEnv().configure({random: false});
+
+describe("The interface of the service", () => {
+  const sf = () => window.siliconForge;
+  const $ = (id) => document.getElementById(id);
+  const rejection = async (promise) => {
+    try {
+      await promise;
+    } catch (error) {
+      return error;
+    }
+    throw new Error("the call was not refused");
+  };
+
+  beforeAll(async () => {
+    await webFront.ready;
+    await sf().terminal.ready;
+    while (!sf().mode) await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
+  it("knows the mode of the session and its limits", () => {
+    expect(sf().mode.mode).toBe("saas");
+    expect(sf().mode.terminal).toBe(false);
+    expect(sf().mode.agent).toBe(false);
+    expect(sf().mode.maxSpeed).toBe(1);
+    expect(document.body.dataset.session).toBe("saas");
+  });
+
+  it("hides the Terminal tab and stays on the bench when it is asked for", () => {
+    expect($("terminal-toggle").hidden).toBe(true);
+    sf().side.select("terminal");
+    expect(sf().side.selected).toBe("bench");
+    expect($("terminal").hidden).toBe(true);
+    expect(sf().terminal.enabled).toBe(false);
+  });
+
+  it("offers no speed beyond real time", () => {
+    const factors = [...$("speed").options].map((option) => Number(option.value));
+    expect(factors).toEqual([0.1, 0.5, 1]);
+  });
+
+  it("has no terminal and no agent on the C++ side", async () => {
+    const error = await rejection(webFront.cppFunction("sf.terminal.clients")());
+    expect(error.code).toBe("webfront.notFound");
+    expect((await rejection(webFront.cppFunction("sf.agent.drive")(true))).code).toBe("webfront.notFound");
+    expect(JSON.parse(await webFront.cppFunction("sf.agent.state")()).enabled).toBe(false);
+  });
+
+  it("refuses as fast as possible", async () => {
+    const error = await rejection(sf().setSpeed(0));
+    expect(error.code).toBe("siliconforge.overLimit");
+    expect(error.message).toContain("at most at x1 real time");
+  });
+
+  it("refuses a firmware larger than its limit with a clear message", async () => {
+    const error = await rejection(sf().load("big.hex", new Uint8Array(1024 * 1024 + 1).fill(58)));
+    expect(error.code).toBe("siliconforge.overLimit");
+    expect(error.message).toBe("The firmware is 1048577 bytes, more than the 1 MiB this session accepts");
+  });
+
+  it("refuses a circuit larger than its limit", async () => {
+    const error = await rejection(sf().loadCircuit("big", " ".repeat(256 * 1024 + 1)));
+    expect(error.code).toBe("siliconforge.overLimit");
+    expect(error.message).toContain("256 KiB");
+  });
+
+  it("keeps the emulation: an example runs", async () => {
+    await sf().loadExample("blink");
+    await sf().waitFor((state) => state.running && state.firmware === "blink.hex");
+  });
+});

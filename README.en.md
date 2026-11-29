@@ -205,6 +205,15 @@ and OpenCode. Mistral Vibe needs a one-off configuration, described in the [guid
 Give the agent the requirement, ideally as a scenario in `scenarios/`, and follow its work on the board, in the
 **Agent** log and in the **Sources** tab.
 
+### As an online service
+
+`siliconforge --saas` serves the interface without a window, on port 8080, for a public demonstrator
+([ADR 0012, French](docs/adr/0012-double-nature-et-mode-saas.md)). What gives access to the machine is removed or
+bounded: no **Terminal** tab and no MCP server, an editor and a bench confined to the working directory
+(`--workspace`, `.siliconforge/workspace` by default, at most 16 MiB and 256 files), bounded uploads (256 KiB of JSON,
+1 MiB of firmware), a speed capped at real time (`--max-speed`) and scenarios limited to 60 simulated seconds. For
+now every visitor shares the same emulation: one session per URL comes with #93.
+
 ## Automate your checks
 
 You can run firmware headlessly, accelerate simulated time and collect its serial output:

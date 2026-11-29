@@ -24,6 +24,7 @@
   let editor = null;
   let side = null;
   let agent = null;
+  let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
   const forced = new Map();  // Pin name -> level forced from this page (0, 1)
   const waiters = new Set();
 
@@ -82,6 +83,11 @@
     get editor() { return editor; },
     /** The tabs of the side column: `select("bench" | "terminal" | "editor")`, `selected`. */
     get side() { return side; },
+    /**
+     * What the session may do, from sf.mode() once connected: `mode` ("workstation" or "saas"), `terminal`, `agent`, and
+     * the limits (`maxSpeed`, `jsonLimit`, `firmwareLimit`...; null when there is none). Null before the connection.
+     */
+    get mode() { return mode; },
     /** The calls of the agent's MCP tools: `entries`, `drives`, `setDrives(bool)`; see ui/agent.js. */
     get agent() { return agent; },
     /** Called by the application for each call of a tool of the agent (JSON text). */
@@ -537,6 +543,7 @@
       get selected() { return selected; },
       select(name) {
         if (!(name in panes)) throw new Error(`No side tab ${name}`);
+        if (tabs.find((tab) => tab.dataset.side === name)?.hidden) name = "bench";  // Not in this session (sf.mode()).
         selected = name;
         for (const tab of tabs) {
           const on = tab.dataset.side === name;
@@ -559,18 +566,39 @@
     };
     for (const tab of tabs) {
       tab.addEventListener("click", () => controller.select(tab.dataset.side));
-      // The arrows, Home and End move between the tabs (ARIA tabs pattern, automatic activation).
+      // The arrows, Home and End move between the tabs (ARIA tabs pattern, automatic activation); a hidden tab (the
+      // terminal of a session without one) is skipped.
       tab.addEventListener("keydown", (event) => {
-        const index = tabs.indexOf(tab);
-        const next = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1}[event.key];
+        const shown = tabs.filter((candidate) => !candidate.hidden);
+        const index = shown.indexOf(tab);
+        const next = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: shown.length - 1}[event.key];
         if (next === undefined) return;
         event.preventDefault();
-        const target = tabs[(next + tabs.length) % tabs.length];
+        const target = shown[(next + shown.length) % shown.length];
         controller.select(target.dataset.side);
         target.focus();
       });
     }
     return controller;
+  }
+
+  /**
+   * Hides what the session cannot do instead of leaving controls that fail (ADR 0012): the Terminal tab without a
+   * terminal, and the speeds beyond the limit of the session.
+   */
+  function applyMode(next) {
+    mode = next;
+    document.body.dataset.session = next.mode;
+    if (!next.terminal) {
+      $("terminal-toggle").hidden = true;
+      if (side.selected === "terminal") side.select("bench");
+    }
+    if (next.maxSpeed) {
+      for (const option of [...$("speed").options]) {
+        const factor = Number(option.value);
+        if (factor === 0 || factor > next.maxSpeed) option.remove();
+      }
+    }
   }
 
   let theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
@@ -593,7 +621,14 @@
     // A run of the agent opens in the Bench panel, as a run of the person would.
     onActivity: (entry) => { if (entry.run) bench.open(entry.run).catch(() => {}); },
   });
-  terminal = window.SiliconForgeTerminal($("terminal"), {call, ready: webFront.ready, select: (visible) => side.select(visible ? "terminal" : "bench")});
+  const modeReady = webFront.ready.then(async () => {
+    applyMode(JSON.parse(await call("sf.mode")));
+    return mode;
+  });
+  terminal = window.SiliconForgeTerminal($("terminal"), {
+    call, ready: webFront.ready, available: modeReady.then((session) => session.terminal),
+    select: (visible) => side.select(visible ? "terminal" : "bench"),
+  });
   editor = window.SiliconForgeEditor($("editor"), {call, ready: webFront.ready, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();
   bindControls();

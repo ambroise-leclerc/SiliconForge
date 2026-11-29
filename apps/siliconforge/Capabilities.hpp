@@ -1,0 +1,78 @@
+#pragma once
+
+#include <nlohmann/json.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <string>
+
+/// What a session of SiliconForge may do (ADR 0012, decisions 1 and 2): the workstation has everything, the service
+/// served by `siliconforge --saas` keeps the emulation and confines the rest. A function that a session lacks is not
+/// registered at all, so that the page gets WebFront's "unknown function" error; the page reads these capabilities with
+/// `sf.mode()` and hides what is not there.
+namespace siliconforge::app {
+
+struct Capabilities {
+    /// "workstation" or "saas": what `sf.mode()` names.
+    std::string mode{"workstation"};
+    /// The agent terminal (`sf.terminal.*`, ADR 0009). WebFront still refuses it unless the page is allowed PTYs.
+    bool terminal{true};
+    /// The MCP server of the agent (`/mcp/`, `sf.agent.drive`, ADR 0011), served on a loopback address only.
+    bool agent{true};
+    /// Largest JSON description the page may send (`sf.loadMcu`, `sf.loadCircuit`), in bytes; 0 for no limit.
+    std::size_t jsonLimit{0};
+    /// Largest firmware the page may send (`sf.loadFirmware`), in bytes; 0 for no limit.
+    std::size_t firmwareLimit{0};
+    /// Fastest emulation `sf.setSpeed` accepts, as a factor of real time; 0 for no limit, "as fast as possible" included.
+    double maxSpeed{0};
+    /// Longest scenario `sf.bench.run` accepts, in simulated seconds; 0 for the limit of the bench itself (one hour).
+    double benchSeconds{0};
+    /// Quota of the working directory that `sf.files.write` keeps to: total bytes and number of files; 0 for none.
+    std::uintmax_t workspaceBytes{0};
+    std::size_t    workspaceFiles{0};
+    /// The files of a scenario (circuit, firmware) must stay inside the working directory.
+    bool confined{false};
+
+    /// The workstation: the project directory, every function, no limit.
+    [[nodiscard]] static Capabilities workstation() { return {}; }
+
+    /// The service (`--saas`): no terminal, no agent, uploads, speed and bench bounded, files kept in the session.
+    [[nodiscard]] static Capabilities saas() {
+        return {.mode           = "saas",
+                .terminal       = false,
+                .agent          = false,
+                .jsonLimit      = 256 * 1024,
+                .firmwareLimit  = 1024 * 1024,
+                .maxSpeed       = 1.0,
+                .benchSeconds   = 60,
+                .workspaceBytes = 16 * 1024 * 1024,
+                .workspaceFiles = 256,
+                .confined       = true};
+    }
+
+    /// What `sf.mode()` returns. A limit of 0 is written null: there is none.
+    [[nodiscard]] nlohmann::json toJson() const {
+        const auto limit = [](auto value) { return value == 0 ? nlohmann::json(nullptr) : nlohmann::json(value); };
+        return {{"mode", mode},
+                {"terminal", terminal},
+                {"agent", agent},
+                {"jsonLimit", limit(jsonLimit)},
+                {"firmwareLimit", limit(firmwareLimit)},
+                {"maxSpeed", limit(maxSpeed)},
+                {"benchSeconds", limit(benchSeconds)},
+                {"workspaceBytes", limit(workspaceBytes)},
+                {"workspaceFiles", limit(workspaceFiles)}};
+    }
+};
+
+/// A size as people read it in a message: "256 KiB", "1 MiB", "1500 bytes".
+[[nodiscard]] inline std::string byteSize(std::uintmax_t bytes) {
+    if (bytes >= 1024 * 1024 && bytes % (1024 * 1024) == 0)
+        return std::format("{} MiB", bytes / (1024 * 1024));
+    if (bytes >= 1024 && bytes % 1024 == 0)
+        return std::format("{} KiB", bytes / 1024);
+    return std::format("{} bytes", bytes);
+}
+
+}  // namespace siliconforge::app

@@ -214,6 +214,16 @@ Claude Code, Codex et OpenCode. Mistral Vibe se configure une fois, comme l’in
 Décrivez la consigne à l’agent, de préférence sous forme d’un scénario dans `scenarios/`, et suivez son travail sur la
 carte, dans le journal **Agent** et dans l’onglet **Sources**.
 
+### En service en ligne
+
+`siliconforge --saas` sert l’interface sans fenêtre, sur le port 8080, pour un démonstrateur public
+([ADR 0012](docs/adr/0012-double-nature-et-mode-saas.md)). Ce qui donne accès à la machine est retiré ou limité :
+ni onglet **Terminal** ni serveur MCP, un éditeur et un banc enfermés dans le répertoire de travail
+(`--workspace`, `.siliconforge/workspace` par défaut, 16 Mio et 256 fichiers au plus), des fichiers téléversés
+bornés (256 Kio de JSON, 1 Mio de firmware), une vitesse plafonnée au temps réel (`--max-speed`) et des scénarios
+limités à 60 s simulées. Pour l’instant, tous les visiteurs partagent la même émulation : une session par URL
+viendra avec #93.
+
 ## Automatiser les vérifications
 
 Vous pouvez exécuter un firmware sans affichage, accélérer le temps simulé et récupérer sa sortie série :

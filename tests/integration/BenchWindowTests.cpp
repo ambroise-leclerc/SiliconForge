@@ -373,3 +373,81 @@ const Scenario theEvidenceOfARunIsAlways{"The evidence of a run is always a repo
         });
     });
 }};
+
+namespace {
+
+/// The scenario of the project with one of its fields replaced, written as scenarios/<name>.
+void variant(const Project& project, const std::string& name, const std::string& field, const Json& value) {
+    auto document   = Json::parse(text(sourceDir / "scenarios" / "pwm-setpoint.json"));
+    document[field] = value;
+    std::ofstream{project.root / "scenarios" / name} << document.dump(2);
+}
+
+}  // namespace
+
+const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs its scenarios in its directory, for a bounded time", {"app", "bench", "saas"}, [] {
+    given("the working directory of a session, which is not the current directory", [&] {
+        Project                    project;
+        const app::bench::Workspace session{project.root, {.root = project.root, .maxSeconds = 60}};
+        fs::current_path(fs::temp_directory_path());
+        when("its scenario names its circuit and firmware through ../, inside the directory", [&] {
+            const auto result = app::bench::run("pwm-setpoint.json", session);
+            require(result);
+            then("it runs, and its evidence is kept and listed in that directory", [&] {
+                checkEqual(result->at("report").at("verdict"), "pass");
+                check(fs::exists(project.root / ".siliconforge" / "runs" / "pwm-setpoint" / "report.json"));
+                const auto runs = app::bench::list(session).at("runs");
+                requireEqual(runs.size(), 1);
+                checkEqual(runs[0].at("name"), "pwm-setpoint");
+                check(app::bench::open("pwm-setpoint", session));
+            });
+        });
+        when("a scenario names a firmware by an absolute path", [&] {
+            variant(project, "absolute.json", "firmware", fs::absolute(sourceDir / "firmware" / "prebuilt" / "pwm_setpoint.hex").generic_string());
+            const auto result = app::bench::run("absolute.json", session);
+            require(result);
+            then("it is incompatible: the file is outside the working directory", [&] {
+                const auto& report = result->at("report");
+                checkEqual(report.at("verdict"), "incompatible");
+                checkEqual(report.at("problem").at("path"), "/firmware");
+                check(report.at("problem").at("message").get<std::string>().contains("outside the working directory"));
+            });
+        });
+        when("a scenario names a circuit above the working directory", [&] {
+            variant(project, "above.json", "circuit", "../../circuits/arduino-demo.json");
+            const auto result = app::bench::run("above.json", session);
+            require(result);
+            then("it is incompatible and reads nothing there", [&] {
+                const auto& report = result->at("report");
+                checkEqual(report.at("verdict"), "incompatible");
+                checkEqual(report.at("problem").at("path"), "/circuit");
+                checkEqual(report.at("inputs").size(), 1);  // The scenario only: no hash of the file outside.
+            });
+        });
+        when("a scenario reaches its firmware through a link", [&] {
+            std::error_code error;
+            fs::create_symlink(sourceDir / "firmware", project.root / "linked", error);
+            if (error)
+                return;  // No links on this system (Windows without the privilege): nothing to refuse.
+            variant(project, "linked.json", "firmware", "../linked/prebuilt/pwm_setpoint.hex");
+            const auto result = app::bench::run("linked.json", session);
+            require(result);
+            then("it is incompatible", [&] {
+                checkEqual(result->at("report").at("verdict"), "incompatible");
+                checkEqual(result->at("report").at("problem").at("path"), "/firmware");
+            });
+        });
+        when("a scenario may last longer than the session allows", [&] {
+            variant(project, "long.json", "steps", Json::array({{{"label", "Long wait"}, {"wait", "45s"}}, {{"label", "And more"}, {"wait", "20s"}}}));
+            const auto result = app::bench::run("long.json", session);
+            require(result);
+            then("it is incompatible, with the limit named, before anything runs", [&] {
+                const auto& report = result->at("report");
+                checkEqual(report.at("verdict"), "incompatible");
+                checkEqual(report.at("problem").at("cause"), "capacity");
+                check(report.at("problem").at("message").get<std::string>().contains("beyond the limit of 60 s"));
+                check(result->at("trace").is_null());
+            });
+        });
+    });
+}};
