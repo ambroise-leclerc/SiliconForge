@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <iostream>
 #include <sstream>
 #include <thread>
@@ -105,12 +106,15 @@ Options:
                       (<data>/sessions/<id>/, 16 MiB, 256 files), seeded with the sources and the scenario of the
                       examples; whoever has the link drives the session. Uploads are bounded (256 KiB of JSON, 1 MiB of
                       firmware), and so are the speed and the scenarios (60 s simulated). The circuit, the
-                      microcontroller and the firmware of the command line are those of every new session.
+                      microcontroller and the firmware of the command line are those of every new session. A
+                      session saves its state in its directory: once its emulation stopped, its link opens it again
+                      from there, the microcontroller starting from a reset.
                       Port 8080 unless --port or WEBFRONT_PORT gives one
   --max-speed <factor> With --saas, the fastest emulation a page may ask for (default 1, real time)
   --data <dir>        With --saas, where the sessions are kept (default .siliconforge, created if needed)
   --max-sessions <n>  With --saas, emulations at once (default: the number of cores); beyond, "server full"
-  --grace <seconds>   With --saas, how long a session without a page keeps its emulation (default 600)
+  --grace <seconds>   With --saas, how long a session without a page keeps its emulation (default 600), which is
+                      then saved and stopped
   --max-pending <n>   With --saas, sessions handed out and never opened, kept in memory (default 1024)
   --max-stored-sessions <n>  With --saas, sessions kept on disk (default 10000); beyond, "server full"
   --session-days <d>  With --saas, a session unused for that many days is deleted (default 30)
@@ -386,9 +390,13 @@ int serveSessions(App& web, app::session::Store& store, app::SessionStart start,
 
 /// The service: the options of the command line become what every new session starts with.
 int runService(const Options& options, SelectedCircuit circuit, std::optional<ProgramImage> image, const std::string& firmwareName) {
-    app::SessionStart start{.mcuName = std::nullopt, .mcuDescription = {}, .firmware = std::move(image), .firmwareName = firmwareName,
+    app::SessionStart start{.mcuName = std::nullopt, .mcuDescription = {}, .firmware = std::move(image), .firmwareBytes = {}, .firmwareName = firmwareName,
                             .circuit = std::move(circuit.description), .circuitName = std::move(circuit.name), .speed = options.speed,
                             .capabilities = capabilities(options)};
+    if (options.firmware && start.firmware) {  // A session saves the firmware as it was given, HEX text or ELF image.
+        std::ifstream stream{*options.firmware, std::ios::binary};
+        start.firmwareBytes.assign(std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{});
+    }
     if (options.mcuFile) {
         std::ifstream      stream{*options.mcuFile, std::ios::binary};
         std::ostringstream text;

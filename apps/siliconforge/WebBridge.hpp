@@ -6,6 +6,7 @@
 #include "Capabilities.hpp"
 #include "Mcp.hpp"
 #include "Project.hpp"
+#include "SessionState.hpp"
 #include "Terminal.hpp"
 #include "EmbeddedFirmware.hpp"
 
@@ -22,6 +23,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <condition_variable>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -143,8 +145,95 @@ public:
         pusher.request_stop();
         if (pusher.joinable())
             pusher.join();
+        saver.request_stop();
+        if (saver.joinable())
+            saver.join();
+        if (writer)
+            (void)writer->save(savedState());  // The last state, the run state of the moment included.
         simulation.shutdown();  // The pin observers refer to this bridge: no instruction may run after it is gone.
     }
+
+    // Persistence (ADR 0012, decision 6, #94) ------------------------------------------------------------------------
+
+    /// What the session was started from, for the state it saves: the text of an MCU description that is not of the
+    /// catalog, and the bytes of the firmware loaded (HEX text or ELF image). The bridge keeps them up to date afterwards.
+    void keepSources(std::string mcuDescription, std::vector<std::uint8_t> firmware) {
+        simulation.access([&](Mcu&) {
+            mcuText = std::move(mcuDescription);
+            std::scoped_lock lock{clientsMutex};
+            firmwareBytes = std::move(firmware);
+        });
+    }
+
+    /// Gives back what the person had set on the components and the settings of the page, and what could not be read
+    /// back from the saved state (`warnings`, which the page shows). `origin` says where the session comes from: "new",
+    /// "disk". A component setting that no longer applies is said, not fatal.
+    void restore(const nlohmann::json& components, nlohmann::json page, std::vector<std::string> warnings, std::string origin) {
+        simulation.access([&](Mcu&) {
+            for (const auto& [id, states] : components.items())
+                for (const auto& [name, value] : states.items()) {
+                    if (circuit && circuit->set(id, name, value.get<double>()))
+                        continue;
+                    warnings.push_back(std::format("{}.{} could not be set back to {}.", id, name, value.get<double>()));
+                }
+        });
+        std::scoped_lock lock{pageMutex};
+        pageSettings = std::move(page);
+        restoreWarnings = std::move(warnings);
+        resumedFrom = std::move(origin);
+    }
+
+    /// Saves the state of the session in `directory` from now on: at once, then within a second of each change, and
+    /// when the bridge is destroyed. `created` is the date of the session, kept in each save.
+    void persist(std::filesystem::path directory, std::string created) {
+        sources.reserved = session::reserved;  // The state is not a file of the project, nor the reverse.
+        writer.emplace(std::move(directory), std::move(created));
+        // A first save that fails is tried again, as any change would be.
+        auto saved = writer->save(savedState()) ? changes.load() : changes.load() - 1;
+        saver = std::jthread([this, saved](std::stop_token stop) mutable {
+            std::mutex                  mutex;
+            std::condition_variable_any wake;
+            for (;;) {
+                {
+                    std::unique_lock lock{mutex};
+                    if (wake.wait_for(lock, stop, std::chrono::seconds{1}, [] { return false; }), stop.stop_requested())
+                        return;
+                }
+                // The changes of a second are written together; a failed write is tried again the next second.
+                if (const auto now = changes.load(); now != saved && writer->save(savedState()))
+                    saved = now;
+            }
+        });
+    }
+
+    /// The state the session saves: the MCU, the circuit as it is now, the firmware, the speed, the run state, what was
+    /// set by hand on the components, and the settings of the page.
+    [[nodiscard]] session::State savedState() {
+        session::State state;
+        simulation.access([&](Mcu&) {
+            if (mcuId)
+                state.mcu = session::SavedMcu{mcuId, {}};
+            else if (!mcuText.empty())
+                state.mcu = session::SavedMcu{std::nullopt, mcuText};
+            state.circuit = session::SavedCircuit{description, circuitName};
+            state.speed   = simulation.speedFactor();
+            state.running = simulation.isRunning();
+            if (circuit)
+                for (const auto& component : circuit->view().at("components"))
+                    for (const auto& [name, entry] : component.at("state").items())
+                        if (entry.at("interactive").get<bool>())
+                            if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
+                                state.components[component.at("id").get<std::string>()][name] = *value;
+            std::scoped_lock lock{clientsMutex};
+            state.firmware = session::SavedFirmware{firmwareName, firmwareBytes};
+        });
+        std::scoped_lock lock{pageMutex};
+        state.page = pageSettings;
+        return state;
+    }
+
+    /// Increases with each change of the state the session saves.
+    [[nodiscard]] std::uint64_t changeCount() const { return changes.load(); }
 
     /// Pushes the state to a page that connected before the bridge existed: the first page of a session of the service
     /// creates its emulation (SessionHost.hpp). A page already known is left as it is.
@@ -291,20 +380,24 @@ private:
     }
 
     /// `next`, when given, is the circuit (description and name) to plug the new MCU in.
+    /// `text` is the description of an MCU that is not of the catalog, kept for the state of the session.
     void replace(std::unique_ptr<Mcu> next, std::optional<std::string> id = std::nullopt,
-                 std::optional<std::pair<nlohmann::json, std::string>> nextCircuit = std::nullopt) {
+                 std::optional<std::pair<nlohmann::json, std::string>> nextCircuit = std::nullopt, std::string text = {}) {
         simulation.replace(std::move(next), [&](Mcu& mcu) {
             // Always acquire the simulation lock before clientsMutex, as pushState does.
             std::scoped_lock lock{clientsMutex};
             mcuId.swap(id);
+            mcuText = mcuId ? std::string{} : std::move(text);
             if (nextCircuit) {
                 description = std::move(nextCircuit->first);
                 circuitName = std::move(nextCircuit->second);
             }
             observe(mcu);  // Publishes observers only after all allocations and subscriptions succeed.
             firmwareName.clear();
+            firmwareBytes.clear();
             resetSerialOffsetsLocked();
         });
+        changed();
     }
 
     /// Selects a validated circuit. The MCU is replaced when the circuit names another one of the catalog.
@@ -340,6 +433,7 @@ private:
             }
             restartActivity(mcu);
         });
+        changed();
     }
 
     /// Moves terminals of a component of the plugged circuit. The simulation lock is held.
@@ -368,9 +462,11 @@ private:
         }
         for (const auto& [component, name, value] : kept)
             (void)circuit->set(component, name, value);
+        changed();
     }
 
-    void installFirmware(std::string name, const ProgramImage& image) {
+    /// `bytes` is the firmware as it was sent (HEX text or ELF image), kept for the state of the session.
+    void installFirmware(std::string name, const ProgramImage& image, std::span<const std::uint8_t> bytes) {
         simulation.pause();
         try {
             simulation.access([&](Mcu& mcu) {
@@ -381,11 +477,13 @@ private:
                 restartCapture(mcu);
                 std::scoped_lock lock{clientsMutex};
                 firmwareName = std::move(name);
+                firmwareBytes.assign(bytes.begin(), bytes.end());
                 resetSerialOffsetsLocked();
             });
         } catch (const std::exception& e) {
             throw webfront::BridgeError{std::string{error_code::firmwareRejected}, e.what()};
         }
+        changed();
     }
 
     /// Serves components/<type>/render.js from the component library (ADR 0005): a dynamic route, since the modules
@@ -834,8 +932,10 @@ private:
                 reason = circuit->refusal(id, name, value).value_or(std::string{});
             return done;
         });
-        if (result)
+        if (result) {
+            changed();
             return;
+        }
         const auto unknown = result.error() == circuit::SetError::UnknownComponent || result.error() == circuit::SetError::UnknownState;
         throw webfront::BridgeError{std::string{unknown ? error_code::unknownComponent : error_code::invalidValue},
                                     std::format("{}.{} cannot be set to {}{}", id, name, value,
@@ -888,7 +988,7 @@ private:
         if (!image)
             throw webfront::BridgeError{std::string{error_code::invalidFirmware},
                                         image.error().line ? std::format("{} (line {})", image.error().message, image.error().line) : image.error().message};
-        installFirmware(std::move(name), *image);
+        installFirmware(std::move(name), *image, bytes);
     }
 
     void registerFunctions() {
@@ -915,7 +1015,7 @@ private:
             auto device = mcu::loadJson(text);
             if (!device)
                 throw webfront::BridgeError{std::string{error_code::invalidMcu}, device.error().path + ": " + device.error().message};
-            replace(std::move(*device));
+            replace(std::move(*device), std::nullopt, std::nullopt, std::move(text));
         });
         // The circuit the chip is plugged in, as JSON ("null" for a bare board), and the built-in ones.
         app.cppFunction("sf.circuit", [this] { return simulation.access([this](Mcu&) { return circuitView; }); });
@@ -970,8 +1070,10 @@ private:
             simulation.pause();
             simulation.reset();
             useCircuit(circuit::builtinDescription(example->circuit), std::string{example->circuit});
-            installFirmware(std::string{example->firmware}, parseIntelHex(hex).value());
+            installFirmware(std::string{example->firmware}, parseIntelHex(hex).value(),
+                            std::span{reinterpret_cast<const std::uint8_t*>(hex.data()), hex.size()});
             simulation.run();
+            changed();  // Running now: a save made in between recorded it paused.
         });
         // The capture of the instruments after sample `cursor` of capture `epoch`: [epoch, first sample held, next
         // cursor, present cycle, cycles (Float64Array), pin indexes (Uint16Array), volts (Float32Array), states
@@ -1039,10 +1141,37 @@ private:
         app.cppFunction("sf.files.write", [this, reply](std::string path, std::string content, std::string version) {
             return reply(sources.write(path, content, version));
         });
-        app.cppFunction("sf.run", [this] { simulation.run(); });
-        app.cppFunction("sf.pause", [this] { simulation.pause(); });
-        app.cppFunction("sf.step", [this] { simulation.step(); });
+        app.cppFunction("sf.run", [this] { simulation.run(); changed(); });
+        app.cppFunction("sf.pause", [this] { simulation.pause(); changed(); });
+        app.cppFunction("sf.step", [this] { simulation.step(); changed(); });
         app.cppFunction("sf.reset", [this] { reset(); });
+        // The settings of the page (instruments, probes), which it hands to the session (ADR 0012, decision 6): opaque
+        // JSON text of at most session::pageLimit bytes, given back to each page that connects, with what could not be
+        // read back from the saved state: {"page", "warnings", "origin"} ("new", "disk", or "memory" for a session whose
+        // emulation kept running).
+        app.cppFunction("sf.session.save", [this](std::string text) {
+            checkSize("page settings", text.size(), session::pageLimit);
+            nlohmann::json parsed;
+            try {
+                parsed = nlohmann::json::parse(text);
+            } catch (const std::exception& e) {
+                throw webfront::BridgeError{std::string{error_code::invalidValue}, std::string{"Invalid page settings: "} + e.what()};
+            }
+            {
+                std::scoped_lock lock{pageMutex};
+                if (parsed == pageSettings)
+                    return;
+                pageSettings = std::move(parsed);
+            }
+            changed();
+        });
+        app.cppFunction("sf.session.restore", [this] {
+            std::scoped_lock lock{pageMutex};
+            auto answer = nlohmann::json{{"page", pageSettings}, {"warnings", restoreWarnings}, {"origin", resumedFrom}}.dump(
+                -1, ' ', true, nlohmann::json::error_handler_t::replace);
+            resumedFrom = "memory";  // The next page finds the emulation as this one left it.
+            return answer;
+        });
         app.cppFunction("sf.setSpeed", [this](double factor) { setSpeed(factor); });
         app.cppFunction("sf.serialSend", [this](std::string text) {
             simulation.access([&](Mcu& mcu) {
@@ -1084,8 +1213,11 @@ private:
                                                     factor == 0 ? std::string{"as fast as possible"} : std::format("x{}", factor))};
         // Without a limit, as before: the factor goes to the simulation as it is.
         simulation.setSpeed(factor);
+        changed();
     }
 
+    /// The state the session saves changed: the saver writes it within a second.
+    void changed() { ++changes; }
     void resetSerialOffsets() {
         std::scoped_lock lock{clientsMutex};
         resetSerialOffsetsLocked();
@@ -1189,7 +1321,9 @@ private:
     std::filesystem::path    workspace;     // The working directory of the session: the project of the workstation.
     Capabilities             capabilities;  // What the session may do; fixed at its creation.
     std::string              firmwareName;
+    std::vector<std::uint8_t> firmwareBytes;  // The firmware as it was sent, for the saved state; clientsMutex, like its name.
     std::optional<std::string> mcuId;  // Catalog ID, or null for a directly loaded description; simulation lock.
+    std::string              mcuText;  // The description loaded when mcuId is null, for the saved state; simulation lock.
     std::vector<Activity>    activity;
     // The circuit and the capture are only touched with the simulation lock held.
     nlohmann::json                     description;  // Selected circuit, null for none.
@@ -1214,6 +1348,14 @@ private:
     std::map<webfront::WebLinkId, Client> clients;
     webfront::UISubscription closed;
     std::jthread             pusher;
+    // Persistence (#94): the settings of the page and what the restore said, the changes counted, and their saver.
+    std::mutex                       pageMutex;
+    nlohmann::json                   pageSettings;
+    std::vector<std::string>         restoreWarnings;
+    std::string                      resumedFrom{"new"};
+    std::atomic<std::uint64_t>       changes{0};
+    std::optional<session::Writer>   writer;  // Set by persist(): only the sessions of the service are saved.
+    std::jthread                     saver;
 };
 
 }  // namespace siliconforge::app

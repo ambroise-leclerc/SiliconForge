@@ -15,6 +15,8 @@
 #include <random>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <thread>
 #include <type_traits>
 
 using namespace webfront::bdd;
@@ -72,6 +74,8 @@ struct TestApp {
     std::function<std::string(std::string)> filesRead;
     std::function<std::string()> mode;
     std::function<void(double)> setSpeed;
+    std::function<void(std::string)> sessionSave;
+    std::function<std::string()> sessionRestore;
     std::vector<std::string> registered;  ///< Every function name, in the order of registration.
     template <typename F>
     void cppFunction(std::string_view name, F f) {
@@ -85,6 +89,8 @@ struct TestApp {
                 selectCircuit = std::move(f);
             else if (name == "sf.loadExample")
                 loadExample = std::move(f);
+            else if (name == "sf.session.save")
+                sessionSave = std::move(f);
             else if constexpr (std::is_invocable_r_v<std::string, F, std::string>) {
                 if (name == "sf.files.read")
                     filesRead = std::move(f);
@@ -117,6 +123,8 @@ struct TestApp {
                 filesList = std::move(f);
             else if (name == "sf.mode")
                 mode = std::move(f);
+            else if (name == "sf.session.restore")
+                sessionRestore = std::move(f);
         } else if constexpr (std::is_invocable_v<F, double> && !std::is_invocable_v<F, double, double>) {
             if (name == "sf.setSpeed")
                 setSpeed = std::move(f);
@@ -609,4 +617,101 @@ const Scenario theEditorOfASessionStaysInItsDirectory{"The editor of a session s
             }
         });
     });
+}};
+
+// One path through the life of a session: each step builds on the previous one, so the checks follow each other
+// instead of being sections, which would each start the scenario again.
+const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves its state, and a new emulation starts again from it",
+                                                 {"app", "bridge", "saas", "persistence"}, [] {
+    Workspace directory;
+    {
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        std::ofstream{directory.path / "firmware.hex", std::ios::binary} << "a file of the project\n";
+        bridge.persist(directory.path, "2026-11-29T10:00:00Z");
+        // The state is not a file of the project: the editor neither lists nor reads it, and a file of the project with
+        // the name of a file of the state is left alone.
+        {
+            const auto listed = nlohmann::json::parse(web.filesList()).at("files");
+            check(std::ranges::none_of(listed, [](const nlohmann::json& file) {
+                const auto path = file.at("path").get<std::string>();
+                return path == "session.json" || path.starts_with(".session");
+            }));
+            check(std::ranges::any_of(listed, [](const nlohmann::json& file) { return file.at("path") == "firmware.hex"; }));
+            checkEqual(rejection([&] { (void)web.filesRead("session.json"); }).code(), "siliconforge.unknownFile");
+            checkEqual(rejection([&] { (void)web.filesRead(".SESSION/firmware.hex"); }).code(), "siliconforge.unknownFile");
+        }
+        // It is saved at once, as a session with no firmware.
+        {
+            const auto saved = app::session::read(directory.path);
+            check(saved.saved);
+            checkEqual(saved.created, "2026-11-29T10:00:00Z");
+            check(saved.warnings.empty());
+            require(saved.state.firmware.has_value());
+            check(saved.state.firmware->bytes.empty());
+        }
+        // The page loads an example, moves a component, turns another, slows it down and hands its settings.
+        web.loadExample("demo");
+        web.moveComponent("r-d13", R"({"b": "h21"})");
+        web.setComponent("pot-a0", "position", 0.25);
+        web.setSpeed(0.5);
+        web.sessionSave(R"({"instruments": {"mode": "scope"}})");
+        // The changes are written within a second.
+        {
+            std::optional<app::session::Restored> saved;
+            for (int wait = 0; wait < 40; ++wait) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{100});
+                saved = app::session::read(directory.path);
+                if (saved->state.speed == 0.5 && saved->state.page.is_object())
+                    break;
+            }
+            checkEqual(saved->state.speed.value_or(0), 0.5);
+            checkEqual(saved->state.firmware->name, "demo.hex");
+            check(std::filesystem::is_regular_file(directory.path / ".session" / "firmware.hex"));
+            checkEqual(saved->state.circuit->name, "arduino-demo");
+            checkEqual(saved->state.page.at("instruments").at("mode"), "scope");
+        }
+        // Settings larger than 64 KiB, or that are not JSON, are refused.
+        checkEqual(rejection([&] { web.sessionSave(std::string(app::session::pageLimit + 1, ' ')); }).code(), "siliconforge.overLimit");
+        checkEqual(rejection([&] { web.sessionSave("{"); }).code(), "siliconforge.invalidValue");
+    }
+    // The end of the emulation saves its last state, run state included; the file of the project is as it was.
+    {
+        std::ifstream stream{directory.path / "firmware.hex", std::ios::binary};
+        checkEqual(std::string{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}}, "a file of the project\n");
+    }
+    auto saved = app::session::read(directory.path);
+    check(saved.warnings.empty());
+    checkEqual(saved.state.mcu->catalog.value_or(""), "atmega328p");
+    checkEqual(saved.state.speed.value_or(0), 0.5);
+    checkEqual(saved.state.running.value_or(false), true);
+    checkEqual(saved.state.components.at("pot-a0").at("position").get<double>(), 0.25);
+    const auto& components = saved.state.circuit->description.at("components");
+    const auto  resistor   = std::ranges::find_if(components, [](const nlohmann::json& c) { return c.at("id") == "r-d13"; });
+    require(resistor != components.end());
+    checkEqual(resistor->at("at").at("b"), "h21");
+    checkEqual(saved.state.page.at("instruments").at("mode"), "scope");
+
+    // A new emulation given that state finds the components and the settings of the page.
+    auto        device = mcu::create("atmega328p");
+    const auto& hex    = saved.state.firmware->bytes;
+    device->load(parseIntelHex(std::string_view{reinterpret_cast<const char*>(hex.data()), hex.size()}).value());
+    app::Simulation simulation{std::move(device)};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, saved.state.firmware->name, "atmega328p", saved.state.circuit->description,
+                          saved.state.circuit->name, "127.0.0.1", directory.path, app::Capabilities::saas()};
+    bridge.restore(saved.state.components, saved.state.page, {"one warning"}, "disk");
+    checkEqual(bridge.savedState().components.at("pot-a0").at("position").get<double>(), 0.25);
+    const auto first = nlohmann::json::parse(web.sessionRestore());
+    checkEqual(first.at("origin"), "disk");
+    checkEqual(first.at("page").at("instruments").at("mode"), "scope");
+    checkEqual(first.at("warnings").size(), 1);
+    checkEqual(nlohmann::json::parse(web.sessionRestore()).at("origin"), "memory");  // The next page finds it running.
+
+    // A setting of a component that is gone is said, not fatal.
+    bridge.restore(nlohmann::json{{"no-such-part", {{"position", 1.0}}}}, nullptr, {}, "disk");
+    const auto said = nlohmann::json::parse(web.sessionRestore());
+    requireEqual(said.at("warnings").size(), 1);
+    check(said.at("warnings").at(0).get<std::string>().contains("no-such-part.position"));
 }};

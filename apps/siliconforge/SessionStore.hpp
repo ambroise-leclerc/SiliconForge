@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Seed.hpp"
+#include "SessionState.hpp"
 
 #include <algorithm>
 #include <array>
@@ -105,8 +106,8 @@ public:
     using Clock = std::chrono::steady_clock;
     using FileTime = std::filesystem::file_time_type;
 
-    /// The file whose date is the last activity of a session.
-    static constexpr std::string_view sessionFile = "session.json";
+    /// The file whose date is the last activity of a session: its state, written again by each save.
+    static constexpr std::string_view sessionFile = stateFile;
 
     /// `root` holds a directory per session (<data>/sessions); it is created if needed. Throws when it cannot be.
     explicit Store(std::filesystem::path root, StoreLimits bounds = {}) : directory(std::move(root)), bounds(bounds) {
@@ -239,16 +240,8 @@ private:
             std::filesystem::last_write_time(file, FileTime::clock::now(), error);
             return !error;
         }
-        const auto created = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-        const auto temporary = where / (std::string{sessionFile} + ".tmp");
-        {
-            std::ofstream stream{temporary, std::ios::binary | std::ios::trunc};
-            stream << std::format("{{\n  \"format\": 1,\n  \"created\": \"{:%FT%TZ}\"\n}}\n", created);
-            if (!stream)
-                return false;
-        }
-        std::filesystem::rename(temporary, file, error);
-        return !error;
+        // Opened, never saved: the emulation saves its state there once it runs (SessionState.hpp).
+        return writeFile(file, std::format("{{\n  \"format\": {},\n  \"created\": \"{}\"\n}}\n", stateFormat, timestamp()));
     }
 
     /// The date of the last activity of a session: that of its session.json, else of its directory.

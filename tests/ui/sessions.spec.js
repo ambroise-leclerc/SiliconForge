@@ -1,7 +1,8 @@
 // The sessions of the service by URL (ADR 0012, decision 3, #93): the window opens /new/, which hands out a session and
 // redirects to /s/<id>/. The page shows the link of the session and copies it; an unknown identifier gets a page that
 // offers a new session. Each session has its own emulation: the spec loads an example in a first session, opens a
-// second one, then comes back to the first by its URL, which finds the same emulation. Last, the root of the service
+// second one, then comes back to the first by its URL, which finds the same emulation, still running, and the settings
+// of its page (#94; tests/ui/sessions-restore.spec.js opens one again from its directory). Last, the root of the service
 // leads to a new session. The window goes from page to
 // page, and the specs start again in each: sessionStorage tells them where they are.
 jasmine.getEnv().configure({random: false});
@@ -13,8 +14,12 @@ describe("The sessions of the service", () => {
   const key = "siliconforge.sessions.spec";
   const memory = JSON.parse(sessionStorage.getItem(key) ?? "{}");
   const remember = (next) => sessionStorage.setItem(key, JSON.stringify(next));
-  const until = async (condition) => {
-    while (!condition()) await new Promise((resolve) => setTimeout(resolve, 20));
+  const until = async (condition, what = "a condition", timeout = 10000) => {
+    const deadline = performance.now() + timeout;
+    while (!condition()) {
+      if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   };
   // Leaves for another page: the specs go on there, so this one never ends. The page is replaced, not added to the
   // history, so that the last page can still close the window of the test.
@@ -72,9 +77,13 @@ describe("The sessions of the service", () => {
     });
 
     it("runs an emulation of its own, then opens another session", async () => {
+      await until(() => sf().session, "the settings of the session");
+      expect(sf().session.origin).toBe("new");
       await sf().loadExample("blink");
-      await sf().waitFor((state) => state.running && state.firmware === "blink.hex");
-      remember({phase: "second", first: location.pathname});
+      const state = await sf().waitFor((s) => s.running && s.firmware === "blink.hex");
+      sf().instruments.set({mode: "scope", span: 0.01});
+      await sf().saveSettings();
+      remember({phase: "second", first: location.pathname, cycles: state.cycles});
       await leaveFor("/new/");
     });
   } else if (memory.phase === "second") {
@@ -90,8 +99,14 @@ describe("The sessions of the service", () => {
   } else if (memory.phase === "back") {
     it("finds the first session by its URL, with the same emulation", async () => {
       expect(location.pathname).toBe(memory.first);
-      await sf().waitFor((state) => state.running && state.firmware === "blink.hex");
+      const state = await sf().waitFor((s) => s.running && s.firmware === "blink.hex");
+      expect(state.cycles).toBeGreaterThan(memory.cycles);  // It kept running: no reset.
       expect($("session-url").value).toBe(location.origin + memory.first);
+      await until(() => sf().session, "the settings of the session");
+      expect(sf().session.origin).toBe("memory");
+      expect($("session-restored").hidden).toBe(true);
+      expect(sf().instruments.view.mode).toBe("scope");
+      expect(sf().instruments.view.span).toBe(0.01);
       remember({...memory, phase: "root"});
       await leaveFor("/");
     });

@@ -240,6 +240,15 @@ ses sessions :
 
 Le circuit, le microcontrôleur et le firmware de la ligne de commande sont ceux de chaque nouvelle session.
 
+Une session survit à l’arrêt de son émulation. Son état est enregistré dans `session.json`, qui nomme le dernier firmware
+chargé et une description de MCU téléversée, rangés dans `.session/` (l’éditeur ne voit ni ne modifie ces fichiers), dans la seconde qui suit
+chaque changement puis à l’arrêt : le microcontrôleur, le circuit avec ses composants déplacés, le firmware, la vitesse,
+ce qui a été réglé sur les composants et les réglages de la page (instruments, appareils affichés, broches forcées). Les
+sources de l’éditeur et les essais du banc sont déjà des fichiers de la session. Qui revient sur l’URL pendant le délai
+de grâce retrouve l’émulation telle quelle ; après, la session est rechargée depuis son répertoire et le
+microcontrôleur repart d’un reset, firmware chargé. Un état illisible, en tout ou en partie, ou d’une autre version
+n’empêche pas l’ouverture : la session part de ce qui a pu être relu, et la page dit ce qui manque.
+
 ## Automatiser les vérifications
 
 Vous pouvez exécuter un firmware sans affichage, accélérer le temps simulé et récupérer sa sortie série :

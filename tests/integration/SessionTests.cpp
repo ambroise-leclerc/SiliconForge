@@ -2,12 +2,14 @@
 // the directories of the opened ones and their purge. The pages of /s/<id>/ are tested by tests/ui/sessions.spec.js.
 
 #include "../../apps/siliconforge/SessionStore.hpp"
+#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 
 #include <chrono>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <random>
 #include <set>
 #include <string>
@@ -160,4 +162,181 @@ const Scenario unusedSessionsArePurged{"A session unused for the retention perio
         check(fs::last_write_time(store.path(busy) / "session.json") > now - 1h);
         checkEqual(store.purge(start, now), 0);
     });
+}};
+
+// The state a session saves in its directory (ADR 0012, decision 6, #94). The bridge that writes it and the emulation
+// started again from it are tested by tests/integration/WebBridgeTests.cpp and tests/ui/sessions-restore.spec.js.
+
+namespace {
+
+void write(const fs::path& file, std::string_view text) {
+    std::ofstream{file, std::ios::binary | std::ios::trunc} << text;
+}
+
+session::State fullState() {
+    session::State state;
+    state.mcu        = session::SavedMcu{"atmega328p", {}};
+    state.circuit    = session::SavedCircuit{nlohmann::json{{"chip", {{"mcu", "atmega328p"}}}, {"components", nlohmann::json::array()}}, "custom"};
+    state.firmware   = session::SavedFirmware{"blink.hex", {':', '0', '0', '0', '0', '0', '0', '0', '1', 'F', 'F', '\n'}};
+    state.speed      = 0.5;
+    state.running    = false;
+    state.components = {{"pot-a0", {{"position", 0.25}}}};
+    state.page       = {{"instruments", {{"mode", "scope"}}}};
+    return state;
+}
+
+}  // namespace
+
+const Scenario aSavedStateIsReadBack{"The state a session saves is read back as it was written", {"app", "session", "persistence"}, [] {
+    Directory directory;
+    fs::create_directories(directory.path);
+    session::Writer writer{directory.path, "2026-11-29T10:00:00Z"};
+    require(writer.save(fullState()));
+    const auto read = session::read(directory.path);
+    check(read.saved);
+    check(read.warnings.empty());
+    checkEqual(read.created, "2026-11-29T10:00:00Z");
+    checkEqual(read.state.mcu->catalog.value_or(""), "atmega328p");
+    checkEqual(read.state.circuit->name, "custom");
+    checkEqual(read.state.circuit->description, fullState().circuit->description);
+    checkEqual(read.state.firmware->name, "blink.hex");
+    checkEqual(read.state.firmware->bytes, fullState().firmware->bytes);
+    check(fs::is_regular_file(directory.path / ".session" / "firmware.hex"));
+    checkEqual(read.state.speed.value_or(0), 0.5);
+    checkEqual(read.state.running.value_or(true), false);
+    checkEqual(read.state.components, fullState().components);
+    checkEqual(read.state.page, fullState().page);
+    check(!fs::exists(directory.path / "session.json.tmp"));
+
+    // Another HEX goes to the other place of its kind, even for a writer made again on the same directory: the file
+    // the state on the disk names is never written over before the new state replaces it.
+    {
+        auto newer     = fullState();
+        newer.firmware = session::SavedFirmware{"counter.hex", {':', '0', '0', '\n'}};
+        session::Writer again{directory.path, "2026-11-29T10:00:00Z"};
+        require(again.save(newer));
+        check(fs::is_regular_file(directory.path / ".session" / "firmware-2.hex"));
+        check(!fs::exists(directory.path / ".session" / "firmware.hex"));
+        checkEqual(session::read(directory.path).state.firmware->name, "counter.hex");
+        require(again.save(fullState()));
+        check(fs::is_regular_file(directory.path / ".session" / "firmware.hex"));
+        check(!fs::exists(directory.path / ".session" / "firmware-2.hex"));
+        checkEqual(session::read(directory.path).state.firmware->bytes, fullState().firmware->bytes);
+    }
+
+    // A description of its own and an ELF image take the files of their kind; the files no longer named go.
+    auto other     = fullState();
+    other.mcu      = session::SavedMcu{std::nullopt, R"({"name": "custom"})"};
+    other.firmware = session::SavedFirmware{"app.elf", {0x7F, 'E', 'L', 'F', 1, 2, 3}};
+    require(writer.save(other));
+    check(!fs::exists(directory.path / ".session" / "firmware.hex"));
+    check(fs::is_regular_file(directory.path / ".session" / "firmware.elf"));
+    const auto again = session::read(directory.path);
+    check(again.warnings.empty());
+    check(!again.state.mcu->catalog);
+    checkEqual(again.state.mcu->description, R"({"name": "custom"})");
+    checkEqual(again.state.firmware->bytes, other.firmware->bytes);
+
+    // No firmware at all is saved as such: the session does not take that of a new session.
+    other.mcu      = session::SavedMcu{"atmega328p", {}};
+    other.firmware = session::SavedFirmware{};
+    require(writer.save(other));
+    check(!fs::exists(directory.path / ".session" / "firmware.elf"));
+    check(!fs::exists(directory.path / ".session" / "mcu.json"));
+    const auto none = session::read(directory.path);
+    require(none.state.firmware.has_value());
+    check(none.state.firmware->bytes.empty());
+}};
+
+const Scenario aDamagedStateNeverPreventsTheSessionFromOpening{"A damaged or older saved state opens the session with what could be read, and says so",
+                                                              {"app", "session", "persistence"}, [] {
+    Directory directory;
+    fs::create_directories(directory.path);
+    const auto state = directory.path / "session.json";
+    given("no state at all", [&] {
+        const auto read = session::read(directory.path);
+        check(!read.saved);
+        check(read.warnings.empty());
+    });
+    given("a state that is not JSON, or not an object", [&] {
+        for (const auto* text : {"{\"format\": 2, \"saved\": ", "[1, 2]", ""}) {
+            write(state, text);
+            const auto read = session::read(directory.path);
+            check(!read.saved);
+            requireEqual(read.warnings.size(), 1);
+            check(read.warnings[0].contains("damaged"));
+        }
+    });
+    given("a state without a format", [&] {
+        write(state, R"({"saved": "2026-11-29T10:00:00Z", "speed": 0.5})");
+        const auto read = session::read(directory.path);
+        check(!read.saved);
+        requireEqual(read.warnings.size(), 1);
+        check(!read.state.speed);
+    });
+    given("a state of format 1, written by the sessions of #93", [&] {
+        write(state, R"({"format": 1, "created": "2026-11-20T08:00:00Z"})");
+        const auto read = session::read(directory.path);
+        check(!read.saved);
+        checkEqual(read.created, "2026-11-20T08:00:00Z");  // Kept by the next save.
+        requireEqual(read.warnings.size(), 1);
+        check(read.warnings[0].contains("earlier version"));
+    });
+    given("a state of a later format", [&] {
+        write(state, R"({"format": 9, "created": "2026-11-20T08:00:00Z", "saved": "x", "speed": 0.5, "hologram": {}})");
+        const auto read = session::read(directory.path);
+        check(read.saved);
+        checkEqual(read.state.speed.value_or(0), 0.5);  // What this version knows is read.
+        requireEqual(read.warnings.size(), 1);
+        check(read.warnings[0].contains("later version"));
+    });
+    given("a state whose members are damaged one by one", [&] {
+        write(state, R"({"format": 2, "saved": "x", "mcu": {"file": "mcu.json"}, "circuit": {"name": "c"},
+                         "firmware": {"name": "f.hex", "file": "../../../etc/passwd"}, "speed": -1, "running": "yes",
+                         "components": {"pot-a0": {"position": 0.75, "label": "text"}}, "page": {"probes": {"D2": 1}}})");
+        const auto read = session::read(directory.path);
+        check(read.saved);
+        then("each one is said, and left to what a new session starts with", [&] {
+            checkEqual(read.warnings.size(), 5);  // The MCU file, the circuit, the firmware, the speed, the run state.
+            check(!read.state.mcu);
+            check(!read.state.circuit);
+            check(!read.state.firmware);  // A path out of the directory is never read.
+            check(!read.state.speed);
+            check(!read.state.running);
+        });
+        then("the others are read", [&] {
+            checkEqual(read.state.components, nlohmann::json{{"pot-a0", {{"position", 0.75}}}});
+            checkEqual(read.state.page.at("probes").at("D2"), 1);
+        });
+    });
+    given("a firmware file that went missing", [&] {
+        write(state, R"({"format": 2, "saved": "x", "firmware": {"name": "f.hex", "file": "firmware.hex"}, "speed": 0.5})");
+        const auto read = session::read(directory.path);
+        requireEqual(read.warnings.size(), 1);
+        check(read.warnings[0].contains("firmware"));
+        check(!read.state.firmware);
+        checkEqual(read.state.speed.value_or(0), 0.5);
+    });
+}};
+
+const Scenario aSavedSessionIsPurgedAfterItsLastSave{"A session that saved its state is purged once it has not been saved for the retention period",
+                                                    {"app", "session", "persistence"}, [] {
+    Directory      directory;
+    session::Store store{directory.path / "sessions", {.retention = std::chrono::hours{24}}};
+    const auto     id = store.create(start);
+    const auto     opened = store.open(id, start);
+    require(opened.has_value());
+    const auto created = session::read(*opened);
+    check(!created.saved);  // Opened, never saved: a new session, dated.
+    check(created.warnings.empty());
+    check(!created.created.empty());
+    session::Writer writer{*opened, created.created};
+    require(writer.save(fullState()));
+    store.release(id);
+    const auto now = fs::file_time_type::clock::now();
+    checkEqual(store.purge(start, now), 0);  // Saved just now.
+    fs::last_write_time(*opened / "session.json", now - std::chrono::hours{25});
+    checkEqual(store.purge(start, now), 1);
+    check(!fs::exists(*opened));
+    check(!store.exists(id, start));
 }};
