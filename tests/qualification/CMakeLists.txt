@@ -92,13 +92,15 @@ else()
     message(STATUS "Differential tests against simavr skipped: they need avr-libc (avr/iom328p.h) on a Unix host")
 endif()
 
-# The whole qualification from a clean slate, then the matrix written into docs/qualification (committed at each
-# release). The CI runs the same tests and writes the matrix as an artifact.
+# The whole qualification from a clean slate, then the matrix of every built-in chip written into docs/qualification
+# (committed at each release): the ATmega328P must be qualified, the other targets are published at their level. The CI runs the same tests and writes the matrix as an artifact.
 add_custom_target(qualification
     COMMAND ${CMAKE_COMMAND} -E rm -rf ${SILICONFORGE_QUALIFICATION_DIR}/coverage ${SILICONFORGE_QUALIFICATION_DIR}/programs
     COMMAND ${CMAKE_COMMAND} -E make_directory ${SILICONFORGE_QUALIFICATION_DIR}/programs
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -L fast
     COMMAND siliconforge_qualification matrix --results ${SILICONFORGE_QUALIFICATION_DIR} --out ${PROJECT_SOURCE_DIR}/docs/qualification
+    COMMAND siliconforge_qualification matrix --mcu atmega2560 --require none --results ${SILICONFORGE_QUALIFICATION_DIR} --out ${PROJECT_SOURCE_DIR}/docs/qualification
+    COMMAND siliconforge_qualification matrix --mcu attiny424 --require none --results ${SILICONFORGE_QUALIFICATION_DIR} --out ${PROJECT_SOURCE_DIR}/docs/qualification
     WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
     USES_TERMINAL
     COMMENT "Qualification of the CPU core: tests, then docs/qualification")

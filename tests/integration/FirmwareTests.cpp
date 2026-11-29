@@ -1,6 +1,7 @@
 // End-to-end tests: real firmware built with avr-gcc (sources in firmware/, built by CMake when avr-gcc is present, otherwise taken from firmware/prebuilt/) run on the
 // emulated ATmega328P and are checked through the test bench, as a developer would check them on a board.
 
+#include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
@@ -147,4 +148,69 @@ const Scenario attiny424ReadsRodataThroughItsFlashAlias{
         checkEqual(bench.mcu().readMemory(MemorySpace::Data, 0x8100, 1), std::vector<u8>{0x42});
         checkEqual(bench.runFor(1ms).reason, StopReason::BreakInstruction);
 #endif
+    }};
+
+namespace {
+testing::Bench benchFor(const char* target, const char* firmware) {
+    const auto path = firmwareDir / firmware;
+    if (!std::filesystem::exists(path))
+        skip(path.string(), " is missing: build the firmware (see firmware/README.md)");
+    testing::Bench bench{mcu::create(target)};
+    bench.load(path);
+    return bench;
+}
+}  // namespace
+
+const Scenario attiny424TogglesAPinFromTca0AndReports{
+    "attiny424_tca: the TCA0 interrupt toggles PA7 with PORT.OUTTGL and USART0 reports", {"firmware", "avrxt"}, [] {
+        auto bench = benchFor("attiny424", "attiny424_tca.hex");
+        require(bench.waitForSerial("ATtiny424 ready\r\n", 10ms));
+        require(bench.waitForSerial("TCA0 200\r\n", 250ms));
+        // A toggle every 3333 clocks of 3.33 MHz (PER = 3332): a 500 Hz square wave.
+        const auto period = bench.period("PA7");
+        require(period);
+        check(*period == approx(2 * 3333.0 / 3333333).epsilon(0.0001));
+        check(*bench.dutyCycle("PA7") == approx(0.5).epsilon(0.001));
+        // The frames reach TXD (PB2), the default pin of USART0, as a logic analyser would see them.
+        check(bench.transitions("PB2").size() > 100);
+    }};
+
+const Scenario atmega2560ReturnsFromFarCodeAndUsesTwoUsarts{
+    "atmega2560_far: calls and interrupts beyond 128 KiB return, and two USARTs carry distinct messages", {"firmware"}, [] {
+        auto  bench  = benchFor("atmega2560", "atmega2560_far.hex");
+        auto& device = static_cast<avr::Device&>(bench.mcu());
+        auto& core   = device.avrCore();
+        const auto stacked = [&] {  // The return address pushed by the last CALL or interrupt, as a byte address.
+            const auto bytes = bench.mcu().readMemory(MemorySpace::Data, core.sp + 1, 3);
+            return (Address{bytes[0]} << 16 | Address{bytes[1]} << 8 | bytes[2]) * 2;
+        };
+        constexpr Address farRoutine = 0x30000;
+        const Address     overflowVector = 23 * 4;  // TIMER0_OVF, two words per vector.
+
+        device.debugger().addBreakpoint(farRoutine);
+        require(bench.runFor(10ms).reason == StopReason::Breakpoint);
+        checkEqual(bench.mcu().programCounter(), farRoutine);
+        const auto caller = stacked();
+        check(caller < 0x20000);  // CALL pushed the three bytes of a return address in main.
+        device.debugger().removeBreakpoint(farRoutine);
+
+        // An overflow interrupt that lands in the far routine pushes a return address beyond 128 KiB.
+        device.debugger().addBreakpoint(overflowVector);
+        bool interruptedFarCode = false;
+        for (int i = 0; i < 20 && !interruptedFarCode; ++i) {
+            require(bench.runFor(10ms).reason == StopReason::Breakpoint);
+            interruptedFarCode = stacked() >= farRoutine;
+        }
+        check(interruptedFarCode);
+        device.debugger().removeBreakpoint(overflowVector);
+
+        require(bench.waitForSerial("USART0: far call at 0x30000 returned\r\n", 50ms, 0));
+        require(bench.waitForSerial("USART1: far code interrupted 0x", 50ms, 1));
+        require(bench.waitForSerial(" times\r\n", 50ms, 1));
+        check(bench.serial(0).output().find("USART1") == std::string::npos);
+        check(bench.serial(1).output().find("USART0") == std::string::npos);
+        check(bench.serial(1).output().find("never") == std::string::npos);
+        // The Timer0 interrupt keeps toggling PE4: 1.024 ms per half-period.
+        bench.runFor(50ms);
+        check(*bench.period("PE4") == approx(2.048e-3).epsilon(0.001));
     }};

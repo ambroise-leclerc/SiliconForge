@@ -1,4 +1,4 @@
-# Test firmware for the emulated AVR targets.
+# Test firmware for the emulated AVR targets (ATmega328P unless a target says otherwise).
 #   make            builds every firmware and the test variants into $(BUILD) (default build/; CMake uses its own)
 #   make prebuilt   also refreshes the binaries committed in prebuilt/, used by the integration tests
 BUILD  ?= build
@@ -6,15 +6,25 @@ MCU    ?= atmega328p
 F_CPU  ?= 16000000UL
 CC     := avr-gcc
 OBJCOPY:= avr-objcopy
-CFLAGS := -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
+# Recursive: a firmware for another chip sets MCU and F_CPU for its own target below.
+CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
 
-FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint tft_spi tft_parallel lcd1602 lcd1602_i2c
+FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint tft_spi tft_parallel lcd1602 lcd1602_i2c \
+            attiny424_tca atmega2560_far
 # Variants are built for the tests only and are not committed: blink with a 250 ms half-period (2 Hz).
 VARIANTS := blink_250ms
 ELF := $(FIRMWARE:%=$(BUILD)/%.elf)
 HEX := $(FIRMWARE:%=$(BUILD)/%.hex)
 
 all: $(ELF) $(HEX) $(VARIANTS:%=$(BUILD)/%.hex) $(BUILD)/atmega2560_startup.elf $(BUILD)/attiny424_rodata.elf
+
+# The acceptance firmware of the other targets (#98). The ATtiny424 runs at its reset clock, 20 MHz / 6; the far routine
+# of the ATmega2560 is linked beyond the first 128 KiB of Flash.
+$(BUILD)/attiny424_tca.elf: MCU := attiny424
+$(BUILD)/attiny424_tca.elf: F_CPU := 3333333UL
+$(BUILD)/atmega2560_far.elf: MCU := atmega2560
+$(BUILD)/atmega2560_far.elf: src/atmega2560_far.c | $(BUILD)
+	$(CC) $(CFLAGS) -Wl,--section-start=.fartext=0x30000 -o $@ $<
 
 $(BUILD)/atmega2560_startup.elf: src/atmega2560_startup.c | $(BUILD)
 	$(CC) $(filter-out -mmcu=%,$(CFLAGS)) -mmcu=atmega2560 -o $@ $<

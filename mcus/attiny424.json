@@ -879,30 +879,33 @@
         "ADDRH": "NVMCTRL_ADDRH"
       }
     },
-    {
-      "type": "avr.unmodeled",
+{
+      "type": "avr.port",
       "name": "PORTA",
       "registers": {
-        "DIR": "PORTA_DIR",
-        "DIRSET": "PORTA_DIRSET",
-        "DIRCLR": "PORTA_DIRCLR",
-        "DIRTGL": "PORTA_DIRTGL",
-        "OUT": "PORTA_OUT",
-        "OUTSET": "PORTA_OUTSET",
-        "OUTCLR": "PORTA_OUTCLR",
-        "OUTTGL": "PORTA_OUTTGL",
-        "IN": "PORTA_IN",
-        "INTFLAGS": "PORTA_INTFLAGS",
-        "PORTCTRL": "PORTA_PORTCTRL",
-        "PIN0CTRL": "PORTA_PIN0CTRL",
-        "PIN1CTRL": "PORTA_PIN1CTRL",
-        "PIN2CTRL": "PORTA_PIN2CTRL",
-        "PIN3CTRL": "PORTA_PIN3CTRL",
-        "PIN4CTRL": "PORTA_PIN4CTRL",
-        "PIN5CTRL": "PORTA_PIN5CTRL",
-        "PIN6CTRL": "PORTA_PIN6CTRL",
-        "PIN7CTRL": "PORTA_PIN7CTRL"
+        "dir": "VPORTA_DIR",
+        "out": "VPORTA_OUT",
+        "in": "VPORTA_IN",
+        "portDir": "PORTA_DIR",
+        "dirSet": "PORTA_DIRSET",
+        "dirClear": "PORTA_DIRCLR",
+        "dirToggle": "PORTA_DIRTGL",
+        "portOut": "PORTA_OUT",
+        "outSet": "PORTA_OUTSET",
+        "outClear": "PORTA_OUTCLR",
+        "outToggle": "PORTA_OUTTGL",
+        "portIn": "PORTA_IN"
       },
+      "pinControls": [
+        "PORTA_PIN0CTRL",
+        "PORTA_PIN1CTRL",
+        "PORTA_PIN2CTRL",
+        "PORTA_PIN3CTRL",
+        "PORTA_PIN4CTRL",
+        "PORTA_PIN5CTRL",
+        "PORTA_PIN6CTRL",
+        "PORTA_PIN7CTRL"
+      ],
       "pins": [
         "PA0",
         "PA1",
@@ -914,30 +917,30 @@
         "PA7"
       ]
     },
-    {
-      "type": "avr.unmodeled",
+{
+      "type": "avr.port",
       "name": "PORTB",
       "registers": {
-        "DIR": "PORTB_DIR",
-        "DIRSET": "PORTB_DIRSET",
-        "DIRCLR": "PORTB_DIRCLR",
-        "DIRTGL": "PORTB_DIRTGL",
-        "OUT": "PORTB_OUT",
-        "OUTSET": "PORTB_OUTSET",
-        "OUTCLR": "PORTB_OUTCLR",
-        "OUTTGL": "PORTB_OUTTGL",
-        "IN": "PORTB_IN",
-        "INTFLAGS": "PORTB_INTFLAGS",
-        "PORTCTRL": "PORTB_PORTCTRL",
-        "PIN0CTRL": "PORTB_PIN0CTRL",
-        "PIN1CTRL": "PORTB_PIN1CTRL",
-        "PIN2CTRL": "PORTB_PIN2CTRL",
-        "PIN3CTRL": "PORTB_PIN3CTRL",
-        "PIN4CTRL": "PORTB_PIN4CTRL",
-        "PIN5CTRL": "PORTB_PIN5CTRL",
-        "PIN6CTRL": "PORTB_PIN6CTRL",
-        "PIN7CTRL": "PORTB_PIN7CTRL"
+        "dir": "VPORTB_DIR",
+        "out": "VPORTB_OUT",
+        "in": "VPORTB_IN",
+        "portDir": "PORTB_DIR",
+        "dirSet": "PORTB_DIRSET",
+        "dirClear": "PORTB_DIRCLR",
+        "dirToggle": "PORTB_DIRTGL",
+        "portOut": "PORTB_OUT",
+        "outSet": "PORTB_OUTSET",
+        "outClear": "PORTB_OUTCLR",
+        "outToggle": "PORTB_OUTTGL",
+        "portIn": "PORTB_IN"
       },
+      "pinControls": [
+        "PORTB_PIN0CTRL",
+        "PORTB_PIN1CTRL",
+        "PORTB_PIN2CTRL",
+        "PORTB_PIN3CTRL"
+      ],
+      "implementedMask": 15,
       "pins": [
         "PB0",
         "PB1",
@@ -1044,42 +1047,60 @@
         "REVID": "SYSCFG_REVID"
       }
     },
-    {
-      "type": "avr.unmodeled",
+{
+      "type": "avr.tca",
       "name": "TCA0",
       "registers": {
-        "CTRLA": "TCA0_CTRLA",
-        "CTRLB": "TCA0_CTRLB",
-        "CTRLC": "TCA0_CTRLC",
-        "CTRLD": "TCA0_CTRLD",
-        "CTRLECLR": "TCA0_CTRLECLR",
-        "CTRLESET": "TCA0_CTRLESET",
-        "CTRLFCLR": "TCA0_CTRLFCLR",
-        "CTRLFSET": "TCA0_CTRLFSET",
-        "EVCTRL": "TCA0_EVCTRL",
-        "INTCTRL": "TCA0_INTCTRL",
-        "INTFLAGS": "TCA0_INTFLAGS",
-        "DBGCTRL": "TCA0_DBGCTRL",
-        "TEMP": "TCA0_TEMP",
-        "CNTL": "TCA0_CNTL",
-        "CNTH": "TCA0_CNTH",
-        "PERL": "TCA0_PERL",
-        "PERH": "TCA0_PERH",
-        "CMP0L": "TCA0_CMP0L",
-        "CMP0H": "TCA0_CMP0H",
-        "CMP1L": "TCA0_CMP1L",
-        "CMP1H": "TCA0_CMP1H",
-        "CMP2L": "TCA0_CMP2L",
-        "CMP2H": "TCA0_CMP2H",
-        "PERBUFL": "TCA0_PERBUFL",
-        "PERBUFH": "TCA0_PERBUFH",
-        "CMP0BUFL": "TCA0_CMP0BUFL",
-        "CMP0BUFH": "TCA0_CMP0BUFH",
-        "CMP1BUFL": "TCA0_CMP1BUFL",
-        "CMP1BUFH": "TCA0_CMP1BUFH",
-        "CMP2BUFL": "TCA0_CMP2BUFL",
-        "CMP2BUFH": "TCA0_CMP2BUFH"
-      }
+        "ctrlA": "TCA0_CTRLA",
+        "ctrlB": "TCA0_CTRLB",
+        "ctrlC": "TCA0_CTRLC",
+        "ctrlD": "TCA0_CTRLD",
+        "ctrlEClear": "TCA0_CTRLECLR",
+        "ctrlESet": "TCA0_CTRLESET",
+        "ctrlFClear": "TCA0_CTRLFCLR",
+        "ctrlFSet": "TCA0_CTRLFSET",
+        "intCtrl": "TCA0_INTCTRL",
+        "intFlags": "TCA0_INTFLAGS",
+        "temp": "TCA0_TEMP",
+        "cntL": "TCA0_CNTL",
+        "cntH": "TCA0_CNTH",
+        "perL": "TCA0_PERL",
+        "perH": "TCA0_PERH",
+        "perBufL": "TCA0_PERBUFL",
+        "perBufH": "TCA0_PERBUFH",
+        "cmp0L": "TCA0_CMP0L",
+        "cmp0H": "TCA0_CMP0H",
+        "cmp1L": "TCA0_CMP1L",
+        "cmp1H": "TCA0_CMP1H",
+        "cmp2L": "TCA0_CMP2L",
+        "cmp2H": "TCA0_CMP2H",
+        "cmp0BufL": "TCA0_CMP0BUFL",
+        "cmp0BufH": "TCA0_CMP0BUFH",
+        "cmp1BufL": "TCA0_CMP1BUFL",
+        "cmp1BufH": "TCA0_CMP1BUFH",
+        "cmp2BufL": "TCA0_CMP2BUFL",
+        "cmp2BufH": "TCA0_CMP2BUFH"
+      },
+      "vectors": {
+        "overflow": "TCA0_OVF",
+        "compare0": "TCA0_CMP0",
+        "compare1": "TCA0_CMP1",
+        "compare2": "TCA0_CMP2"
+      },
+      "outputs": [
+        {
+          "port": "PORTB",
+          "bit": 0
+        },
+        {
+          "port": "PORTB",
+          "bit": 1
+        },
+        {
+          "port": "PORTB",
+          "bit": 2
+        }
+      ]
     },
     {
       "type": "avr.unmodeled",
@@ -1137,71 +1158,59 @@
         "SADDRMASK": "TWI0_SADDRMASK"
       }
     },
-    {
-      "type": "avr.unmodeled",
+{
+      "type": "avr.usartxt",
       "name": "USART0",
       "registers": {
-        "RXDATAL": "USART0_RXDATAL",
-        "RXDATAH": "USART0_RXDATAH",
-        "TXDATAL": "USART0_TXDATAL",
-        "TXDATAH": "USART0_TXDATAH",
-        "STATUS": "USART0_STATUS",
-        "CTRLA": "USART0_CTRLA",
-        "CTRLB": "USART0_CTRLB",
-        "CTRLC": "USART0_CTRLC",
-        "BAUDL": "USART0_BAUDL",
-        "BAUDH": "USART0_BAUDH",
-        "CTRLD": "USART0_CTRLD",
-        "DBGCTRL": "USART0_DBGCTRL",
-        "EVCTRL": "USART0_EVCTRL",
-        "TXPLCTRL": "USART0_TXPLCTRL",
-        "RXPLCTRL": "USART0_RXPLCTRL"
-      }
+        "rxDataL": "USART0_RXDATAL",
+        "rxDataH": "USART0_RXDATAH",
+        "txDataL": "USART0_TXDATAL",
+        "txDataH": "USART0_TXDATAH",
+        "status": "USART0_STATUS",
+        "ctrlA": "USART0_CTRLA",
+        "ctrlB": "USART0_CTRLB",
+        "ctrlC": "USART0_CTRLC",
+        "baudL": "USART0_BAUDL",
+        "baudH": "USART0_BAUDH"
+      },
+      "vectors": {
+        "rxComplete": "USART0_RXC",
+        "dataEmpty": "USART0_DRE",
+        "txComplete": "USART0_TXC"
+      },
+      "port": "PORTB",
+      "rx": 3,
+      "tx": 2,
+      "receiveFifoDepth": 2
     },
-    {
-      "type": "avr.unmodeled",
+{
+      "type": "avr.usartxt",
       "name": "USART1",
       "registers": {
-        "RXDATAL": "USART1_RXDATAL",
-        "RXDATAH": "USART1_RXDATAH",
-        "TXDATAL": "USART1_TXDATAL",
-        "TXDATAH": "USART1_TXDATAH",
-        "STATUS": "USART1_STATUS",
-        "CTRLA": "USART1_CTRLA",
-        "CTRLB": "USART1_CTRLB",
-        "CTRLC": "USART1_CTRLC",
-        "BAUDL": "USART1_BAUDL",
-        "BAUDH": "USART1_BAUDH",
-        "CTRLD": "USART1_CTRLD",
-        "DBGCTRL": "USART1_DBGCTRL",
-        "EVCTRL": "USART1_EVCTRL",
-        "TXPLCTRL": "USART1_TXPLCTRL",
-        "RXPLCTRL": "USART1_RXPLCTRL"
-      }
+        "rxDataL": "USART1_RXDATAL",
+        "rxDataH": "USART1_RXDATAH",
+        "txDataL": "USART1_TXDATAL",
+        "txDataH": "USART1_TXDATAH",
+        "status": "USART1_STATUS",
+        "ctrlA": "USART1_CTRLA",
+        "ctrlB": "USART1_CTRLB",
+        "ctrlC": "USART1_CTRLC",
+        "baudL": "USART1_BAUDL",
+        "baudH": "USART1_BAUDH"
+      },
+      "vectors": {
+        "rxComplete": "USART1_RXC",
+        "dataEmpty": "USART1_DRE",
+        "txComplete": "USART1_TXC"
+      },
+      "port": "PORTA",
+      "rx": 2,
+      "tx": 1,
+      "receiveFifoDepth": 2
     },
     {
       "type": "avr.unmodeled",
       "name": "USERROW"
-    },
-    {
-      "type": "avr.unmodeled",
-      "name": "VPORTA",
-      "registers": {
-        "DIR": "VPORTA_DIR",
-        "OUT": "VPORTA_OUT",
-        "IN": "VPORTA_IN",
-        "INTFLAGS": "VPORTA_INTFLAGS"
-      }
-    },
-    {
-      "type": "avr.unmodeled",
-      "name": "VPORTB",
-      "registers": {
-        "DIR": "VPORTB_DIR",
-        "OUT": "VPORTB_OUT",
-        "IN": "VPORTB_IN",
-        "INTFLAGS": "VPORTB_INTFLAGS"
-      }
     },
     {
       "type": "avr.unmodeled",

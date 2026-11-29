@@ -176,9 +176,15 @@ vérifiées de trois façons :
 
 Voir la [matrice de qualification](docs/qualification/README.md).
 
+**Autres cibles AVR :** l’ATtiny424 (tinyAVR série 2, cœur AVRxt) et l’ATmega2560 se choisissent au lancement
+(`--mcu`), par le circuit d’un projet de banc (`chip.mcu`) ou par leurs exemples. Sur l’ATtiny424, les ports, le
+timer TCA0 et les deux USART sont émulés ; sur l’ATmega2560, le code au-delà de 128 Kio de Flash, Timer0, les quatre
+USART, le SPI, le TWI et l’EEPROM. La matrice publie pour chaque cible la couverture de ses instructions et de ses
+périphériques, avec leurs limites.
+
 **Limites actuelles :** Timer1/2, les modes esclaves du SPI et du TWI, watchdog, comparateur analogique et
 interruptions externes ne sont pas encore émulés. Leurs noms sur le brochage ne signifient pas qu’ils sont
-utilisables. D’autres microcontrôleurs, dont l’ATmega2560, ainsi que des cibles ARM et RISC-V sont prévus.
+utilisables. Des cibles ARM et RISC-V sont prévues.
 
 ## Essayer SiliconForge
 

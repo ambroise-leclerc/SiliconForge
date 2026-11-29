@@ -1853,8 +1853,11 @@
           "type": {
             "enum": [
               "avr.gpio",
+              "avr.port",
               "avr.timer8",
+              "avr.tca",
               "avr.usart",
+              "avr.usartxt",
               "avr.spi",
               "avr.twi",
               "avr.eeprom",
@@ -1893,6 +1896,492 @@
                   "uniqueItems": true
                 }
               },
+              "additionalProperties": false
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "avr.port"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "avr.port"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "registers": {
+                  "type": "object",
+                  "properties": {
+                    "dir": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "out": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "in": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "portDir": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dirSet": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dirClear": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dirToggle": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "portOut": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outSet": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outClear": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "outToggle": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "portIn": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "dir",
+                    "out",
+                    "in",
+                    "portDir",
+                    "dirSet",
+                    "dirClear",
+                    "dirToggle",
+                    "portOut",
+                    "outSet",
+                    "outClear",
+                    "outToggle",
+                    "portIn"
+                  ],
+                  "additionalProperties": false
+                },
+                "pinControls": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "implementedMask": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "pins": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^P[A-Z][0-7]$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 8
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "registers",
+                "pinControls",
+                "pins"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "avr.tca"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "avr.tca"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "registers": {
+                  "type": "object",
+                  "properties": {
+                    "ctrlA": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlB": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlC": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlD": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlEClear": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlESet": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlFClear": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlFSet": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "intCtrl": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "intFlags": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "temp": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cntL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cntH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "perL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "perH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "perBufL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "perBufH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp0L": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp0H": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp1L": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp1H": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp2L": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp2H": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp0BufL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp0BufH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp1BufL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp1BufH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp2BufL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "cmp2BufH": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ctrlA",
+                    "ctrlB",
+                    "ctrlC",
+                    "ctrlD",
+                    "ctrlEClear",
+                    "ctrlESet",
+                    "ctrlFClear",
+                    "ctrlFSet",
+                    "intCtrl",
+                    "intFlags",
+                    "temp",
+                    "cntL",
+                    "cntH",
+                    "perL",
+                    "perH",
+                    "perBufL",
+                    "perBufH",
+                    "cmp0L",
+                    "cmp0H",
+                    "cmp1L",
+                    "cmp1H",
+                    "cmp2L",
+                    "cmp2H",
+                    "cmp0BufL",
+                    "cmp0BufH",
+                    "cmp1BufL",
+                    "cmp1BufH",
+                    "cmp2BufL",
+                    "cmp2BufH"
+                  ],
+                  "additionalProperties": false
+                },
+                "vectors": {
+                  "type": "object",
+                  "properties": {
+                    "overflow": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "compare0": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "compare1": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "compare2": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "overflow",
+                    "compare0",
+                    "compare1",
+                    "compare2"
+                  ],
+                  "additionalProperties": false
+                },
+                "outputs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "port": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "bit": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 7
+                      }
+                    },
+                    "required": [
+                      "port",
+                      "bit"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "registers",
+                "vectors",
+                "outputs"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "avr.usartxt"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "avr.usartxt"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "registers": {
+                  "type": "object",
+                  "properties": {
+                    "rxDataL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "rxDataH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "txDataL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "txDataH": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "status": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlA": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlB": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ctrlC": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baudL": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baudH": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "rxDataL",
+                    "rxDataH",
+                    "txDataL",
+                    "txDataH",
+                    "status",
+                    "ctrlA",
+                    "ctrlB",
+                    "ctrlC",
+                    "baudL",
+                    "baudH"
+                  ],
+                  "additionalProperties": false
+                },
+                "vectors": {
+                  "type": "object",
+                  "properties": {
+                    "rxComplete": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "dataEmpty": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "txComplete": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "rxComplete",
+                    "dataEmpty",
+                    "txComplete"
+                  ],
+                  "additionalProperties": false
+                },
+                "port": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "rx": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                },
+                "tx": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 7
+                },
+                "receiveFifoDepth": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                }
+              },
+              "required": [
+                "type",
+                "name",
+                "registers",
+                "vectors",
+                "port",
+                "rx",
+                "tx",
+                "receiveFifoDepth"
+              ],
               "additionalProperties": false
             }
           },

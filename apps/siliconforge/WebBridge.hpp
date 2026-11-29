@@ -87,6 +87,10 @@ inline constexpr Example examples[] = {
     {"lcd1602_i2c", "Character LCD 1602 over I2C", "lcd1602-i2c-demo", "lcd1602_i2c.hex", "LCD1602 behind a PCF8574 backpack at 0x27, driven by the hardware TWI at 100 kHz, busy flag read back through the expander",
      R"({"pins": ["A4", "A5"], "trigger": "A4", "rising": false, "span": 0.0002})"},
     {"timer0_isr", "Timer interrupt", "arduino-demo", "timer0_isr.hex", "A Timer0 interrupt service routine toggling a pin"},
+    {"attiny424_tca", "ATtiny424: TCA0 and USART", "attiny424-demo", "attiny424_tca.hex", "On an ATtiny424, the TCA0 interrupt toggles PA7 at 500 Hz through PORT.OUTTGL; USART0 counts the overflows",
+     R"({"pins": ["PA7", "PB2"], "trigger": "PA7", "rising": true, "span": 0.004})"},
+    {"atmega2560_far", "ATmega2560: far code, two USARTs", "atmega2560-demo", "atmega2560_far.hex", "On an ATmega2560, a routine beyond 128 KiB of Flash is called and interrupted; USART0 and USART1 report, PE4 blinks",
+     R"({"pins": ["PE4", "PE1", "PD3"], "trigger": "PE4", "rising": true, "span": 0.004})"},
 };
 
 /// Connects a Simulation to the browsers of a WebFront application.

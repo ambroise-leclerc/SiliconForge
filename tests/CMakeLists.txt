@@ -44,6 +44,7 @@ add_executable(siliconforge_tests
     unit/GpioTests.cpp
     unit/Timer0Tests.cpp
     unit/UsartTests.cpp
+    unit/AvrXtPeripheralTests.cpp
     unit/EepromAdcTests.cpp
     unit/AtdfTests.cpp
     unit/GifTests.cpp

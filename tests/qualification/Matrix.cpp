@@ -4,7 +4,8 @@
 //
 // Reads target-matched cycles, differential and program reports, and the opcodes executed by the
 // test suite (coverage/tests) and by the qualification tools (coverage/qualification). Writes <chip>.md, the page,
-// <chip>.matrix.json, the same data for tools, and README.md, the summary of every chip.
+// <chip>.matrix.json, the same data for tools, and README.md, the summary of every chip. The exit status is 1 when the
+// chip is not qualified, unless `--require none` is given.
 
 #include "Qualification.hpp"
 
@@ -54,6 +55,29 @@ struct Cell {
     State       state{State::Missing};
     std::string text;
 };
+
+/// What the emulation of each peripheral type leaves out, published with the coverage of every chip.
+std::string_view peripheralLimits(std::string_view type) {
+    if (type == "avr.timer8")
+        return "Horloge externe (CSn = 6 et 7) non modélisée.";
+    if (type == "avr.usart")
+        return "Mode asynchrone seulement : modes synchrone et SPI maître non modélisés.";
+    if (type == "avr.spi")
+        return "Maître seulement (#64).";
+    if (type == "avr.twi")
+        return "Maître seulement.";
+    if (type == "avr.port")
+        return "Interruptions de broche (ISC, INTFLAGS), inversion (INVEN) et PORTCTRL non modélisés : registres de stockage.";
+    if (type == "avr.tca")
+        return "Mode partagé (SPLITM), entrées d'événements, ALUPD et sorties en mode NORMAL non modélisés ; horloge du "
+               "périphérique égale à celle du CPU.";
+    if (type == "avr.usartxt")
+        return "Mode asynchrone seulement : synchrone, SPI hôte, RS-485, IrDA, détection de début de trame et bauds "
+               "automatiques non modélisés ; horloge du périphérique égale à celle du CPU.";
+    if (type == "avr.unmodeled")
+        return "Registres de stockage simple : le firmware relit ce qu'il écrit, sans autre effet.";
+    return "";
+}
 
 std::string join(const std::set<std::string>& names) {
     std::string result;
@@ -185,6 +209,9 @@ int matrix(const Options& options) {
     for (const auto& row : rows)
         testedMnemonics += testedOpcodes[row.mnemonic] > 0;
     const bool complete = qualified == rows.size() && passedPrograms == programs.size() && !programs.empty() && qualifiedCycles && differential.is_object();
+    unsigned   emulatedPeripherals = 0;
+    for (const auto& peripheral : description.at("peripherals"))
+        emulatedPeripherals += peripheral.at("type") != "avr.unmodeled";
     const auto level    = complete ? (withExceptions ? "qualifié, avec exceptions documentées" : "qualifié") : "partiellement qualifié";
 
     // Page ----------------------------------------------------------------------------------------------------------------
@@ -193,8 +220,9 @@ int matrix(const Options& options) {
     page << std::format("# Qualification du cœur : {}\n\n", name);
     page << "<!-- Généré par `cmake --build build --target qualification` (ADR 0006). Ne pas modifier à la main. -->\n\n";
     page << std::format("**Niveau : {}.** {} instructions sur {} qualifiées, dont {} avec une exception documentée ; "
-                        "{} programmes compilés sur {} réussis.\n\n",
-                        level, qualified, rows.size(), withExceptions, passedPrograms, programs.size());
+                        "{} programmes compilés sur {} réussis ; {} périphériques émulés sur {} décrits.\n\n",
+                        level, qualified, rows.size(), withExceptions, passedPrograms, programs.size(), emulatedPeripherals,
+                        description.at("peripherals").size());
     page << "## Sources de vérité\n\n";
     page << std::format("- **Décodage** : les 65 536 opcodes sont classés, {} instructions et {} réservés ({} sont des instructions "
                         "d'autres cœurs : EIJMP, ELPM, DES…). Un opcode réservé arrête l'exécution (`InvalidOpcode`). La "
@@ -253,6 +281,28 @@ int matrix(const Options& options) {
         page << '\n';
     }
 
+    page << "\n## Périphériques\n\n"
+            "Les périphériques de la description, émulés par une fabrique de l'architecture ou réduits à leurs registres "
+            "([format des descriptions](../MCU-DESCRIPTIONS.md)). Leurs tests sont listés dans le "
+            "[guide de la qualification](../QUALIFICATION.md#périphériques-par-cible).\n\n"
+            "| Périphérique | Modèle | État | Limites documentées |\n| --- | --- | --- | --- |\n";
+    std::set<std::string> coreRegisters;  // SP, SREG, the sleep control...: registers the CPU core itself implements.
+    for (const auto& [key, value] : description.at("cpu").items())
+        if (value.is_string())
+            coreRegisters.insert(value.get<std::string>());
+    for (const auto& peripheral : description.at("peripherals")) {
+        const auto type     = peripheral.at("type").get<std::string>();
+        const bool emulated = type != "avr.unmodeled";
+        std::set<std::string> ofCore;
+        for (const auto& [key, value] : peripheral.value("registers", nlohmann::json::object()).items())
+            if (coreRegisters.contains(value.get<std::string>()))
+                ofCore.insert(value.get<std::string>());
+        const auto limits = ofCore.empty() ? std::string{peripheralLimits(type)}
+                                           : std::format("{} : registres du cœur du CPU ; les autres sont de stockage simple.", join(ofCore));
+        page << std::format("| {} | `{}` | {} | {} |\n", peripheral.at("name").get<std::string>(), type,
+                            emulated ? "✅ émulé" : ofCore.empty() ? "⚠️ registres seuls" : "⚠️ en partie dans le cœur", limits);
+    }
+
     const auto knownList = differential.is_object() ? differential.at("knownReferenceDivergences") : nlohmann::json::array();
     std::map<std::string, std::pair<std::set<std::string>, u64>> reasons;
     for (const auto& known : knownList) {
@@ -281,7 +331,10 @@ int matrix(const Options& options) {
     // Data for tools, and the summary of every chip --------------------------------------------------------------------------
     nlohmann::json data{{"mcu", name}, {"level", level}, {"qualified", qualified}, {"instructions", rows.size()},
                         {"exceptions", withExceptions}, {"programs", programs.size()}, {"programsPassed", passedPrograms},
-                        {"rows", nlohmann::json::array()}};
+                        {"peripherals", nlohmann::json::array()}, {"rows", nlohmann::json::array()}};
+    for (const auto& peripheral : description.at("peripherals"))
+        data["peripherals"].push_back({{"name", peripheral.at("name")}, {"type", peripheral.at("type")},
+                                       {"emulated", peripheral.at("type") != "avr.unmodeled"}});
     for (const auto& row : rows)
         data["rows"].push_back({{"mnemonic", row.mnemonic}, {"decoding", word(row.decoding.state)}, {"semantics", word(row.semantics.state)},
                                 {"flags", word(row.flags.state)}, {"cycles", word(row.timing.state)},
@@ -293,7 +346,7 @@ int matrix(const Options& options) {
     index << "# Qualification des cœurs\n\n"
              "<!-- Généré par `cmake --build build --target qualification` (ADR 0006). Ne pas modifier à la main. -->\n\n"
              "Méthode : [ADR 0006](../adr/0006-qualification-coeur.md) et [guide de la qualification](../QUALIFICATION.md).\n\n"
-             "| Puce | Cœur | Niveau | Instructions | Programmes compilés |\n| --- | --- | --- | --- | --- |\n";
+             "| Puce | Cœur | Niveau | Instructions | Programmes compilés | Périphériques émulés |\n| --- | --- | --- | --- | --- | --- |\n";
     auto targets = mcu::available();
     std::ranges::sort(targets);
     for (const auto target : targets) {
@@ -301,17 +354,20 @@ int matrix(const Options& options) {
         if (!summary.is_object())
             continue;
         const auto profile = mcu::builtinDescription(target);
-        index << std::format("| [{}]({}.md) | {} | {} | {} / {} | {} / {} |\n",
+        const auto peripherals = summary.value("peripherals", nlohmann::json::array());
+        const auto emulated    = std::ranges::count_if(peripherals, [](const nlohmann::json& p) { return p.value("emulated", false); });
+        index << std::format("| [{}]({}.md) | {} | {} | {} / {} | {} / {} | {} / {} |\n",
                              summary.at("mcu").get<std::string>(), target, profile.at("core").get<std::string>(),
                              summary.at("level").get<std::string>(), summary.at("qualified").get<unsigned>(),
                              summary.at("instructions").get<unsigned>(), summary.at("programsPassed").get<unsigned>(),
-                             summary.at("programs").get<unsigned>());
+                             summary.at("programs").get<unsigned>(), emulated, peripherals.size());
     }
     index.close();
 
     std::cout << std::format("{}: {} ({} / {} instructions, {} / {} programs) -> {}\n", name, level, qualified, rows.size(),
                              passedPrograms, programs.size(), (out / (chip + ".md")).string());
-    return complete ? 0 : 1;
+    // --require none: the page of a chip that is not qualified yet is published all the same (`qualification` target).
+    return complete || options.get("require", "qualified") == "none" ? 0 : 1;
 }
 
 }  // namespace siliconforge::qualification

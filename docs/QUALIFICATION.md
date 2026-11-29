@@ -18,8 +18,9 @@ cmake --build build --target qualification   # tests depuis un état propre, pui
 ctest --test-dir build -L qualification       # les seuls tests de qualification (une seconde environ)
 ```
 
-La cible `qualification` efface la couverture précédente, lance `ctest -L fast`, puis réécrit la matrice dans
-`docs/qualification/`. La CI exécute les mêmes tests à chaque PR et publie la matrice en artefact (`qualification`) ;
+La cible `qualification` efface la couverture précédente, lance `ctest -L fast`, puis réécrit dans
+`docs/qualification/` la matrice de chaque puce intégrée. L’ATmega328P doit être qualifié ; l’ATtiny424 et
+l’ATmega2560 sont publiés à leur niveau (`--require none`). La CI exécute les mêmes tests à chaque PR et publie la matrice en artefact (`qualification`) ;
 le workflow *Release assets* la joint à chaque release avec l'animation du README. La copie de `docs/qualification/`
 est mise à jour en même temps que la release.
 
@@ -141,6 +142,28 @@ Le générateur vérifie le champ `mcu` des rapports et lit la couverture dans l
 `builtin/<cible>`. La couverture des profils chargés depuis JSON et des cœurs autonomes est enregistrée
 dans le répertoire parent, hors des matrices des profils intégrés. Relancez les tests pour actualiser
 les anciennes mesures dépourvues d’identifiant.
+
+Chaque page publie aussi les **périphériques** de la description : émulés par une fabrique, réduits à leurs
+registres de stockage (`avr.unmodeled`), ou en partie dans le cœur (SP, SREG, contrôle du sommeil). Chaque fabrique
+y affiche ses limites. Le résumé `README.md` compte les périphériques émulés de chaque puce.
+
+## Périphériques par cible
+
+Les périphériques ne passent pas par le différentiel, qui porte sur le cœur. Ils sont vérifiés par les tests
+unitaires de chaque fabrique et par un firmware de recette compilé pour la cible, exécuté par un test d’intégration et
+par un scénario de banc. Le circuit du scénario choisit la puce (`chip.mcu`) et une mesure vérifie le signal sur la
+broche attendue.
+
+| Cible | Tests unitaires | Firmware de recette | Scénario |
+| --- | --- | --- | --- |
+| ATmega328P | `GpioTests`, `Timer0Tests`, `UsartTests`, `SpiTests`, `TwiTests`, `EepromAdcTests` | `firmware/src/*.c` (`FirmwareTests`) | `scenarios/pwm-setpoint.json`, `lcd1602*.json`, `tft-*.json` |
+| ATtiny424 | `AvrXtPeripheralTests` : PORT/VPORT, TCA0 (TEMP, tampons, PWM simple et double pente, FRQ), USART (BAUD fractionnaire, CLK2X, réception) ; `AvrInterruptTests` (niveau 0 de CPUINT) | `attiny424_tca.c` : TCA0 bascule PA7 par PORT.OUTTGL, l’USART0 compte | `scenarios/attiny424-tca.json` : 500 Hz et 50 % sur PA7 |
+| ATmega2560 | `GpioTests` (port G), `DescriptionTests` (mémoires, ELPM, PC de 3 octets) | `atmega2560_far.c` : routine à 0x30000 appelée et interrompue, messages distincts sur USART0 et USART1 | `scenarios/atmega2560-far.json` : les deux USART, 488 Hz sur PE4 |
+
+Le test d’intégration de l’ATmega2560 arrête l’exécution à l’entrée de la routine et du vecteur de Timer0. Il lit sur
+la pile les trois octets de l’adresse de retour, puis vérifie que RET et RETI y reviennent. Les deux cibles gardent des
+exceptions documentées. Les cycles de l’ATtiny424 sont seulement cohérents avec son profil provisoire. Aucun programme
+de qualification n’est compilé pour ces cibles, et le différentiel simavr ne couvre que l’ATmega328P.
 
 Le même cadre servira aux futures architectures : pour ARM et RISC-V, la référence différentielle sera un autre
 simulateur (QEMU, Spike) et les suites de conformité s'y brancheront.

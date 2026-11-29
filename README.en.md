@@ -168,9 +168,15 @@ in three ways:
 
 See the [qualification matrix (French)](docs/qualification/README.md).
 
+**Other AVR targets:** the ATtiny424 (tinyAVR 2-series, AVRxt core) and the ATmega2560 are chosen at launch
+(`--mcu`), by the circuit of a bench project (`chip.mcu`) or through their examples. On the ATtiny424, the ports, the
+TCA0 timer and both USARTs are emulated; on the ATmega2560, code beyond 128 KiB of Flash, Timer0, the four USARTs, SPI,
+TWI and EEPROM. The matrix publishes, for each target, the coverage of its instructions and peripherals, with their
+limits.
+
 **Current limitations:** Timer1/2, the slave modes of SPI and TWI, watchdog, analogue comparator and external
-interrupts are not yet emulated. Their labels on the pinout do not mean they are available. Further microcontrollers,
-including the ATmega2560, as well as ARM and RISC-V targets are planned.
+interrupts are not yet emulated. Their labels on the pinout do not mean they are available. ARM and RISC-V targets are
+planned.
 
 ## Try SiliconForge
 

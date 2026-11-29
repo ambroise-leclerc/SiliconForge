@@ -108,6 +108,19 @@ file(WRITE "${WORK}/tiny.hex" ":01100000AA45\n:00000001FF\n")
 run(2 check "${WORK}/tiny.json")
 expect_contains("${stderr}" "Flash address 0x1000 is outside ATtiny424 memory" "ATtiny424 Flash diagnostic")
 
+# The acceptance scenarios of the other targets (#98): each circuit selects its chip, and the signal of the firmware is
+# measured on the pin it drives.
+foreach(target IN ITEMS "attiny424-tca;ATtiny424" "atmega2560-far;ATmega2560")
+    list(GET target 0 scenario)
+    list(GET target 1 chip)
+    run(0 run --out "${WORK}/${scenario}" "${SOURCE}/scenarios/${scenario}.json")
+    expect_report("${WORK}/${scenario}" pass)
+    string(JSON selected GET "${report}" mcu name)
+    if(NOT selected STREQUAL chip)
+        message(FATAL_ERROR "${scenario} ran on ${selected}, expected ${chip}")
+    endif()
+endforeach()
+
 # Started in the terminal of a window that no longer answers: the run is kept here, as without a window.
 set(window "SILICONFORGE_MCP_URL=http://127.0.0.1:1/mcp/" "SILICONFORGE_MCP_TOKEN=0123456789abcdef" "SILICONFORGE_PROJECT=${SOURCE}")
 file(REMOVE_RECURSE "${WORK}/.siliconforge/runs/pwm-setpoint")

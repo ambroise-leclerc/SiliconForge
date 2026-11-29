@@ -65,15 +65,18 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
                 pinList.emplace_back(n.get<std::string>(), label, &core.cycles);
             }
     for (const auto& p : description->at("peripherals"))
-        if (p.at("type") == "avr.usart")
+        if (p.at("type") == "avr.usart" || p.at("type") == "avr.usartxt")
             serialList.emplace_back(p.at("name").get<std::string>());
     core.setTiming(description->at("timing"));
     // Named architecture factories. GPIO is wired first so other peripherals may refer to it, regardless of JSON order.
     using Factory = void (Device::*)(const Json&);
     static const std::map<std::string, Factory> factories{
         {  "avr.gpio",   &Device::makeGpio},
+        {  "avr.port",   &Device::makePort},
         {"avr.timer8",  &Device::makeTimer},
+        {   "avr.tca", &Device::makeTimerA},
         { "avr.usart",  &Device::makeUsart},
+        {"avr.usartxt", &Device::makeUsartXt},
         {   "avr.spi",    &Device::makeSpi},
         {   "avr.twi",    &Device::makeTwi},
         {"avr.eeprom", &Device::makeEeprom},
@@ -81,6 +84,8 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
     };
     std::set<Address> gpioControls;
     for (const auto& p : description->at("peripherals")) {
+        if (p.at("type") == "avr.port")
+            makePort(p);
         if (p.at("type") != "avr.gpio")
             continue;
         makeGpio(p);
@@ -95,7 +100,7 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
                          }});
     }
     for (const auto& p : description->at("peripherals"))
-        if (p.at("type") != "avr.gpio" && p.at("type") != "avr.unmodeled")
+        if (p.at("type") != "avr.gpio" && p.at("type") != "avr.port" && p.at("type") != "avr.unmodeled")
             (this->*factories.at(p.at("type")))(p);
     reset();
 }
@@ -119,6 +124,62 @@ void Device::makeGpio(const Json& p) {
         ptr->reset(true);
     });
     ports.emplace(p.at("name"), std::move(port));
+}
+void Device::makePort(const Json& p) {
+    std::array<Pin*, 8> pins{};
+    for (std::size_t i = 0; i < p.at("pins").size(); ++i)
+        pins[i] = pin(p.at("pins")[i].get<std::string>());
+    const auto mask = p.value("implementedMask", u8{0xff});
+    // The virtual port is the register set GpioPort already knows: writing a one to IN toggles OUT, as PINx does.
+    auto port = std::make_unique<GpioPort>(data, GpioPort::Registers{reg(p, "in"), reg(p, "dir"), reg(p, "out")}, pins, Address{0}, mask);
+    const auto strobed = [&](const char* value, const char* set, const char* clear, const char* toggle) {
+        return GpioPort::Strobed{reg(p, value), reg(p, set), reg(p, clear), reg(p, toggle)};
+    };
+    GpioPort::PortBlock block{strobed("portDir", "dirSet", "dirClear", "dirToggle"), strobed("portOut", "outSet", "outClear", "outToggle"),
+                              reg(p, "portIn"), {}};
+    const auto& controls = p.at("pinControls");
+    for (std::size_t i = 0; i < controls.size(); ++i)
+        block.pinControls[i] = description->at("registers").at(controls[i].get<std::string>()).at("address").get<Address>();
+    port->mapPortBlock(block);
+    resetters.emplace_back([ptr = port.get()] {
+        ptr->reset(true);
+    });
+    ports.emplace(p.at("name"), std::move(port));
+}
+SerialPort& Device::serialPort(const Json& p) {
+    const auto it = std::ranges::find(serialList, p.at("name").get<std::string>(), &SerialPort::name);
+    return *it;
+}
+void Device::makeTimerA(const Json& p) {
+    const auto output = [&](unsigned i) {
+        const auto& o = p.at("outputs")[i];
+        return TimerA::OutputPin{ports.at(o.at("port")).get(), o.at("bit")};
+    };
+    const auto& v = p.at("vectors");
+    TimerA::Registers addresses{reg(p, "ctrlA"), reg(p, "ctrlB"), reg(p, "ctrlC"), reg(p, "ctrlD"), reg(p, "ctrlEClear"),
+                                reg(p, "ctrlESet"), reg(p, "ctrlFClear"), reg(p, "ctrlFSet"), reg(p, "intCtrl"), reg(p, "intFlags"),
+                                reg(p, "temp"), reg(p, "cntL"), reg(p, "perL"), reg(p, "perBufL"),
+                                {reg(p, "cmp0L"), reg(p, "cmp1L"), reg(p, "cmp2L")}, {reg(p, "cmp0BufL"), reg(p, "cmp1BufL"), reg(p, "cmp2BufL")}};
+    auto timer = std::make_unique<TimerA>(data, scheduler, interrupts, core.cycles, addresses,
+                                          TimerA::Vectors{vector(v, "overflow"), {vector(v, "compare0"), vector(v, "compare1"), vector(v, "compare2")}},
+                                          std::array{output(0), output(1), output(2)});
+    resetters.emplace_back([ptr = timer.get()] {
+        ptr->reset(true);
+    });
+    timersA.push_back(std::move(timer));
+}
+void Device::makeUsartXt(const Json& p) {
+    const auto& v     = p.at("vectors");
+    auto        usart = std::make_unique<UsartXt>(
+        data, scheduler, interrupts, core.cycles, serialPort(p),
+        UsartXt::Registers{reg(p, "rxDataL"), reg(p, "rxDataH"), reg(p, "txDataL"), reg(p, "txDataH"), reg(p, "status"), reg(p, "ctrlA"),
+                           reg(p, "ctrlB"), reg(p, "ctrlC"), reg(p, "baudL"), reg(p, "baudH")},
+        UsartXt::Vectors{vector(v, "rxComplete"), vector(v, "dataEmpty"), vector(v, "txComplete")},
+        UsartXt::Pins{ports.at(p.at("port")).get(), p.at("rx"), p.at("tx")}, p.at("receiveFifoDepth"));
+    resetters.emplace_back([ptr = usart.get()] {
+        ptr->reset(true);
+    });
+    usartsXt.push_back(std::move(usart));
 }
 void Device::makeTimer(const Json& p) {
     const auto output = [&](unsigned i) {
@@ -147,7 +208,7 @@ void Device::makeUsart(const Json& p) {
                                          scheduler,
                                          interrupts,
                                          core.cycles,
-                                         serialList[usarts.size()],
+                                         serialPort(p),
                                          Usart::Registers{reg(p, "udr"), reg(p, "ucsrA"), reg(p, "ucsrB"), reg(p, "ucsrC"), reg(p, "ubrrL"), reg(p, "ubrrH")},
                                          Usart::Vectors{vector(v, "rxComplete"), vector(v, "dataEmpty"), vector(v, "txComplete")},
                                          Usart::Pins{ports.at(p.at("port")).get(), p.at("rx"), p.at("tx")},

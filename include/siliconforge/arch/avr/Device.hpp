@@ -4,9 +4,11 @@
 #include <siliconforge/arch/avr/AvrCore.hpp>
 #include <siliconforge/arch/avr/peripherals/Gpio.hpp>
 #include <siliconforge/arch/avr/peripherals/Timer8.hpp>
+#include <siliconforge/arch/avr/peripherals/TimerA.hpp>
 #include <siliconforge/arch/avr/peripherals/Spi.hpp>
 #include <siliconforge/arch/avr/peripherals/Twi.hpp>
 #include <siliconforge/arch/avr/peripherals/Usart.hpp>
+#include <siliconforge/arch/avr/peripherals/UsartXt.hpp>
 #include <siliconforge/core/Mcu.hpp>
 
 #include <functional>
@@ -82,9 +84,13 @@ protected:
 private:
     Address                                          reg(const nlohmann::json& p, std::string_view key) const;
     unsigned                                         vector(const nlohmann::json& p, std::string_view key) const;
+    SerialPort&                                      serialPort(const nlohmann::json& p);
     void                                             makeGpio(const nlohmann::json& p);
+    void                                             makePort(const nlohmann::json& p);
     void                                             makeTimer(const nlohmann::json& p);
+    void                                             makeTimerA(const nlohmann::json& p);
     void                                             makeUsart(const nlohmann::json& p);
+    void                                             makeUsartXt(const nlohmann::json& p);
     void                                             makeSpi(const nlohmann::json& p);
     void                                             makeTwi(const nlohmann::json& p);
     void                                             makeEeprom(const nlohmann::json& p);
@@ -104,7 +110,9 @@ private:
     std::vector<SerialPort>                          serialList;
     std::map<std::string, std::unique_ptr<GpioPort>> ports;
     std::vector<std::unique_ptr<Timer8>>             timers;
+    std::vector<std::unique_ptr<TimerA>>             timersA;
     std::vector<std::unique_ptr<Usart>>              usarts;
+    std::vector<std::unique_ptr<UsartXt>>            usartsXt;
     std::vector<std::unique_ptr<Spi>>                spis;
     std::vector<std::unique_ptr<Twi>>                twis;
     std::vector<std::function<void()>>               resetters;

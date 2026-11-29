@@ -1,0 +1,1048 @@
+{
+  "exceptions": 0,
+  "instructions": 88,
+  "level": "partiellement qualifié",
+  "mcu": "ATmega2560",
+  "peripherals": [
+    {
+      "emulated": true,
+      "name": "PORTA",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTB",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTC",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTD",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTE",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTF",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTG",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTH",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTJ",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTK",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTL",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "TIMER0",
+      "type": "avr.timer8"
+    },
+    {
+      "emulated": true,
+      "name": "USART0",
+      "type": "avr.usart"
+    },
+    {
+      "emulated": true,
+      "name": "USART1",
+      "type": "avr.usart"
+    },
+    {
+      "emulated": true,
+      "name": "USART2",
+      "type": "avr.usart"
+    },
+    {
+      "emulated": true,
+      "name": "USART3",
+      "type": "avr.usart"
+    },
+    {
+      "emulated": true,
+      "name": "SPI",
+      "type": "avr.spi"
+    },
+    {
+      "emulated": true,
+      "name": "TWI",
+      "type": "avr.twi"
+    },
+    {
+      "emulated": true,
+      "name": "EEPROM",
+      "type": "avr.eeprom"
+    },
+    {
+      "emulated": false,
+      "name": "AC",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "TC2",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "WDT",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "TC5",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "TC4",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "TC3",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "TC1",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "JTAG",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "EXINT",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "ADC",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "FUSE",
+      "type": "avr.unmodeled"
+    },
+    {
+      "emulated": false,
+      "name": "LOCKBIT",
+      "type": "avr.unmodeled"
+    }
+  ],
+  "programs": 0,
+  "programsPassed": 0,
+  "qualified": 0,
+  "rows": [
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "adc",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 3
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "add",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 5
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "adiw",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "and",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "andi",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "asr",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "bclr",
+      "opcodes": 8,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "bld",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "brbc",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 8
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "brbs",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 2
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "break",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "bset",
+      "opcodes": 8,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "bst",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "call",
+      "opcodes": 64,
+      "semantics": "missing",
+      "testedOpcodes": 2
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "cbi",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "com",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "cp",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 3
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "cpc",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 6
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "cpi",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 6
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "cpse",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "dec",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "eicall",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "eijmp",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "elpm",
+      "opcodes": 65,
+      "semantics": "missing",
+      "testedOpcodes": 5
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "eor",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 4
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "fmul",
+      "opcodes": 64,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "fmuls",
+      "opcodes": 64,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "fmulsu",
+      "opcodes": 64,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "icall",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ijmp",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "in",
+      "opcodes": 2048,
+      "semantics": "missing",
+      "testedOpcodes": 8
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "inc",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "jmp",
+      "opcodes": 64,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld -x",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld -y",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld -z",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld x",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld x+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld y+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ld z+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ldd y",
+      "opcodes": 2048,
+      "semantics": "missing",
+      "testedOpcodes": 2
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ldd z",
+      "opcodes": 2048,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ldi",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 47
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "lds",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 6
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "lpm",
+      "opcodes": 33,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "lpm z+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "lsr",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "mov",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "movw",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 11
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "mul",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 4
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "muls",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "mulsu",
+      "opcodes": 64,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "neg",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "nop",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "or",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ori",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "out",
+      "opcodes": 2048,
+      "semantics": "missing",
+      "testedOpcodes": 10
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "pop",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 6
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "push",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 6
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "rcall",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ret",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "reti",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "rjmp",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 9
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "ror",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 3
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbc",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbci",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 2
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbi",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbic",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbis",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbiw",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbrc",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sbrs",
+      "opcodes": 256,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sleep",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "exception",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "spm",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 1
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st -x",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st -y",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st -z",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st x",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st x+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 2
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st y+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "st z+",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "std y",
+      "opcodes": 2048,
+      "semantics": "missing",
+      "testedOpcodes": 3
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "std z",
+      "opcodes": 2048,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sts",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 5
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "sub",
+      "opcodes": 1024,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "subi",
+      "opcodes": 4096,
+      "semantics": "missing",
+      "testedOpcodes": 3
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "swap",
+      "opcodes": 32,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    },
+    {
+      "cycles": "pass",
+      "decoding": "pass",
+      "differential": "missing",
+      "flags": "missing",
+      "mnemonic": "wdr",
+      "opcodes": 1,
+      "semantics": "missing",
+      "testedOpcodes": 0
+    }
+  ]
+}

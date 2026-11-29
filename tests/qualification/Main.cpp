@@ -2,7 +2,7 @@
 //
 //   siliconforge_qualification cycles  [--mcu atmega328p] [--out cycles.json]
 //   siliconforge_qualification program <firmware.hex> [--out result.json] [--cycles 200000000]
-//   siliconforge_qualification matrix  --results <directory> [--coverage <directory>] [--out <directory>]
+//   siliconforge_qualification matrix  --results <directory> [--mcu atmega328p] [--out <directory>] [--require qualified|none]
 //
 // The exit status is 0 when the check passes, 1 when it fails, 2 on a usage error.
 
