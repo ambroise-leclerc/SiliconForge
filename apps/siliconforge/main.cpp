@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <chrono>
 #include <cstdio>
@@ -145,8 +146,8 @@ std::optional<Options> parseOptions(int argc, char** argv) {
         } else if (argument == "--max-speed") {
             const auto text   = value();
             const auto number = text ? parseNumber(*text) : std::nullopt;
-            if (!number || *number <= 0) {
-                std::println(stderr, "--max-speed takes a factor above 0");
+            if (!number || !std::isfinite(*number) || *number <= 0) {
+                std::println(stderr, "--max-speed takes a finite factor above 0");
                 return std::nullopt;
             }
             options.maxSpeed = *number;

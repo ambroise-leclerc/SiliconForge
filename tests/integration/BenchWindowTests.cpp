@@ -532,3 +532,17 @@ const Scenario aNewWorkspaceOfTheServiceIsSeeded{"A new working directory of the
         fs::remove_all(root, error);
     });
 }};
+
+const Scenario theWorkstationKeepsTheLimitOfEachDuration{"Outside a session, the bench limits each duration, not their sum", {"app", "bench"}, [] {
+    given("a scenario whose waits sum to more than an hour, each within it", [&] {
+        auto document     = Json::parse(text(sourceDir / "scenarios" / "pwm-setpoint.json"));
+        document["steps"] = Json::array({{{"label", "First"}, {"wait", "3000s"}}, {{"label", "Second"}, {"wait", "3000s"}}});
+        const auto prepared = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json");
+        then("it is accepted without bounds, and refused with a bound on the sum", [&] {
+            check(prepared.has_value());
+            const auto bounded = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json", {.root = std::nullopt, .maxSeconds = 3600});
+            require(!bounded);
+            checkEqual(bounded.error().cause, scenario::Problem::Cause::Capacity);
+        });
+    });
+}};

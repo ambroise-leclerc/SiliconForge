@@ -1008,11 +1008,11 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
             latest += step.duration;
         steps.push_back(std::move(step));
     }
-    if (static_cast<double>(latest) > bounds.maxSeconds * static_cast<double>(clockHz))
+    if (bounds.maxSeconds && static_cast<double>(latest) > *bounds.maxSeconds * static_cast<double>(clockHz))
         reject(Problem::Cause::Capacity,
                "/steps",
                std::format("The steps may last {} s of simulated time, beyond the limit of {} s", formatNumber(seconds(latest, clockHz)),
-                           formatNumber(bounds.maxSeconds)));
+                           formatNumber(*bounds.maxSeconds)));
 }
 
 namespace {

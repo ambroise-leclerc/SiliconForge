@@ -21,7 +21,7 @@ execute_process(COMMAND "${APP}" --saas --headless RESULT_VARIABLE result OUTPUT
 if(NOT result EQUAL 1 OR NOT error MATCHES "--saas serves the interface: it cannot be --headless")
     message(FATAL_ERROR "--saas --headless was not refused: ${result}\n${output}\n${error}")
 endif()
-foreach(arguments IN ITEMS "--max-speed;2" "--saas;--max-speed;0" "--saas;--max-speed;max")
+foreach(arguments IN ITEMS "--max-speed;2" "--saas;--max-speed;0" "--saas;--max-speed;max" "--saas;--max-speed;nan" "--saas;--max-speed;inf")
     execute_process(COMMAND "${APP}" ${arguments} RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
     if(NOT result EQUAL 1 OR NOT error MATCHES "--max-speed")
         message(FATAL_ERROR "${arguments} was not refused: ${result}\n${output}\n${error}")

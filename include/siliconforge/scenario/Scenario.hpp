@@ -146,13 +146,14 @@ struct Report {
 [[nodiscard]] nlohmann::json toJson(const Report& report, std::string_view traceFile = {});
 
 /// Where a scenario may read its files and how long it may run: what a session of the service is given (ADR 0012).
-/// By default, anywhere and an hour, the bench's own limit.
+/// By default, anywhere, and each duration within the bench's own limit of an hour.
 struct Bounds {
     /// When set, the circuit, the firmware and the images must be under it: relative paths that stay there once
     /// normalized (`../circuits/...` from scenarios/ does), and no link on the way from it.
     std::optional<std::filesystem::path> root;
-    /// Simulated seconds the steps may need at most: every wait and measurement window, every timeout reached.
-    double maxSeconds{3600};
+    /// When set, simulated seconds the steps may need at most, all together: every wait and measurement window, every
+    /// timeout reached.
+    std::optional<double> maxSeconds;
 };
 
 /// A scenario checked against the bench: circuit, MCU and firmware loaded, every reference resolved, every request

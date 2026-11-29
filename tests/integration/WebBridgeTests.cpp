@@ -586,7 +586,7 @@ const Scenario theEditorOfASessionStaysInItsDirectory{"The editor of a session s
     given("a session whose directory holds a source, beside a file outside it", [&] {
         Workspace outside;
         Workspace directory;
-        std::ofstream{directory.path / "main.c"} << "int main() {}\n";
+        std::ofstream{directory.path / "main.c", std::ios::binary} << "int main() {}\n";
         std::ofstream{outside.path / "secret.txt"} << "secret\n";
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
