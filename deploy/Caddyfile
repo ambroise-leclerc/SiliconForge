@@ -1,0 +1,8 @@
+# Caddy only terminates TLS for the SiliconForge service (ADR 0012, decision 7; docs/SAAS.md): it obtains and renews
+# the certificate of the domain, and forwards every request, WebSocket included, to the loopback address of the service.
+# Install as /etc/caddy/Caddyfile, with the domain of the server, then: systemctl reload caddy
+forge.example.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+	# No `log` directive: the identifier of a session is in its URL, and Caddy writes no access log without one.
+}

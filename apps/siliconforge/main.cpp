@@ -6,6 +6,8 @@
 #include "SessionHost.hpp"
 #include "WebBridge.hpp"
 
+#include <EmbeddedUI.hpp>
+
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 
@@ -13,7 +15,9 @@
 #include <webfront/testing/Jasmine.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <charconv>
+#include <csignal>
 #include <cmath>
 #include <cstdlib>
 #include <chrono>
@@ -28,10 +32,17 @@
 #include <print>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace siliconforge;
 
 namespace {
+
+/// The interface embedded in the executable, behind the directory of --ui when one is given (development).
+using Filesystem = webfront::fs::DocumentRootFirstFSWith<app::EmbeddedUI>;
+/// The application served to a browser, and the one shown in a native window.
+using ServedApp = webfront::BasicWF<webfront::NetProvider, Filesystem>;
+using WindowApp = webfront::BasicWFWithFrontend<webfront::NetProvider, Filesystem, webfront::detail::EmbeddedFrontendType>;
 
 /// Where the interface is displayed.
 enum class Display { Window, Browser, None };
@@ -50,7 +61,7 @@ struct Options {
     double                       speed{1.0};   ///< 0 = as fast as possible.
     std::string                  address{"127.0.0.1"};
     std::string                  port;  ///< Empty: WEBFRONT_PORT if set, else 9002 with a free port as fallback (WebFront 1.2).
-    std::filesystem::path        ui{SILICONFORGE_UI_DIR};
+    std::optional<std::filesystem::path> ui;  ///< Served in front of the embedded interface (development).
     bool                         saas{false};  ///< Served to the public (ADR 0012): no window, no terminal, no agent, limits.
     std::optional<std::filesystem::path> workspace;  ///< The working directory of the editor, the bench and the terminal.
     std::optional<double>        maxSpeed;  ///< --saas: the fastest emulation a page may ask for.
@@ -61,6 +72,7 @@ struct Options {
     std::optional<std::size_t>   maxStored;
     std::optional<double>        sessionDays;
     std::optional<double>        grace;  ///< Seconds.
+    std::vector<std::string>     origins;  ///< --saas: the public origins of the pages, such as https://forge.example.org.
 };
 
 /// Where the service keeps its sessions without --data: <data>/sessions/<id>/.
@@ -99,7 +111,8 @@ Options:
                       a port given here or by WEBFRONT_PORT is never replaced; 0 for any free port)
   --browser           Show the interface in the system browser instead of a window
   --no-browser        Serve the interface without opening a window or a browser
-  --ui <directory>    Interface files (default: the ui/ directory of the sources)
+  --ui <directory>    Serve the interface files of this directory in front of those embedded in the executable
+                      (development: `--ui ui` from the sources shows a change without rebuilding)
   --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory)
   --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server. Each
                       visit of / gets a session of its own at /s/<id>/, with its emulation and its working directory
@@ -118,7 +131,14 @@ Options:
   --max-pending <n>   With --saas, sessions handed out and never opened, kept in memory (default 1024)
   --max-stored-sessions <n>  With --saas, sessions kept on disk (default 10000); beyond, "server full"
   --session-days <d>  With --saas, a session unused for that many days is deleted (default 30)
-  --help              This help)",
+  --origin <url>      With --saas, an origin the pages are served from, such as https://forge.example.org behind a
+                      proxy (repeatable). http://localhost:<port> is accepted on a loopback address
+  --help              This help
+
+With --saas, the environment gives the options the command line does not (docs/SAAS.md): SILICONFORGE_ADDRESS,
+SILICONFORGE_PORT, SILICONFORGE_DATA, SILICONFORGE_ORIGIN (separated by spaces or commas), SILICONFORGE_MAX_SESSIONS,
+SILICONFORGE_GRACE, SILICONFORGE_MAX_PENDING, SILICONFORGE_MAX_STORED_SESSIONS, SILICONFORGE_SESSION_DAYS,
+SILICONFORGE_MAX_SPEED and SILICONFORGE_UI.)",
                  webfront::embeddedFrontendAvailable ? "" : " (this build has no native window engine: the system browser)");
     std::print("Available microcontrollers:");
     for (auto name : mcu::available())
@@ -138,14 +158,15 @@ std::optional<double> parseNumber(std::string_view text) {
     return error == std::errc{} && end == text.data() + text.size() ? std::optional{value} : std::nullopt;
 }
 
-std::optional<Options> parseOptions(int argc, char** argv) {
+std::optional<Options> parseOptions(const std::vector<std::string>& arguments) {
     Options options;
-    for (int i = 1; i < argc; ++i) {
-        const std::string_view argument{argv[i]};
+    const auto size = arguments.size();
+    for (std::size_t i = 0; i < size; ++i) {
+        const std::string_view argument{arguments[i]};
         const auto             value = [&]() -> std::optional<std::string_view> {
-            if (i + 1 >= argc)
+            if (i + 1 >= size)
                 return std::nullopt;
-            return std::string_view{argv[++i]};
+            return std::string_view{arguments[++i]};
         };
         if (argument == "--help" || argument == "-h") {
             options.help = true;
@@ -196,6 +217,11 @@ std::optional<Options> parseOptions(int argc, char** argv) {
                 return std::nullopt;
             }
             (argument == "--grace" ? options.grace : options.sessionDays) = *number;
+        } else if (argument == "--origin") {
+            const auto text = value();
+            if (!text || text->empty())
+                return std::nullopt;
+            options.origins.emplace_back(*text);
         } else if (argument == "--mcu" || argument == "--address" || argument == "--port" || argument == "--ui" || argument == "--mcu-file"
                    || argument == "--mcu-path" || argument == "--circuit") {
             const auto text = value();
@@ -214,8 +240,8 @@ std::optional<Options> parseOptions(int argc, char** argv) {
                 options.mcuPaths.emplace_back(*text);
             else if (argument == "--circuit")
                 options.circuit = std::string{*text};
-            else
-                options.ui = *text;
+            else if (!text->empty())
+                options.ui = std::filesystem::path{*text};
         } else if (argument == "--duration" || argument == "--speed") {
             const auto text   = value();
             const auto number = text ? parseNumber(*text) : std::nullopt;
@@ -243,11 +269,64 @@ std::optional<Options> parseOptions(int argc, char** argv) {
         if (options.port.empty() && !std::getenv("WEBFRONT_PORT"))
             options.port = defaultSaasPort;
     } else if (options.maxSpeed || options.data || options.maxSessions || options.maxPending || options.maxStored || options.sessionDays
-               || options.grace) {
-        std::println(stderr, "--max-speed, --data, --max-sessions, --grace, --max-pending, --max-stored-sessions and --session-days apply to --saas");
+               || options.grace || !options.origins.empty()) {
+        std::println(stderr, "--max-speed, --data, --max-sessions, --grace, --max-pending, --max-stored-sessions, --session-days and --origin apply to --saas");
         return std::nullopt;
     }
     return options;
+}
+
+/// The options of the service that the environment may give (docs/SAAS.md), and the variable of each.
+struct EnvironmentOption {
+    std::string_view variable;
+    std::string_view option;
+};
+constexpr EnvironmentOption environmentOptions[]{
+    {"SILICONFORGE_ADDRESS", "--address"},     {"SILICONFORGE_PORT", "--port"},
+    {"SILICONFORGE_DATA", "--data"},           {"SILICONFORGE_ORIGIN", "--origin"},
+    {"SILICONFORGE_MAX_SESSIONS", "--max-sessions"}, {"SILICONFORGE_GRACE", "--grace"},
+    {"SILICONFORGE_MAX_PENDING", "--max-pending"},   {"SILICONFORGE_MAX_STORED_SESSIONS", "--max-stored-sessions"},
+    {"SILICONFORGE_SESSION_DAYS", "--session-days"}, {"SILICONFORGE_MAX_SPEED", "--max-speed"},
+    {"SILICONFORGE_UI", "--ui"},
+};
+
+/// The arguments of the command line, after those the environment gives to the service. A variable whose option is on the
+/// command line is not read: the command line wins, for --origin too, which would otherwise add up. Each variable is
+/// checked on its own, to name it when its value is refused.
+std::optional<std::vector<std::string>> withEnvironment(int argc, char** argv) {
+    std::vector<std::string> given(argv + 1, argv + argc);
+    if (std::ranges::find(given, std::string_view{"--saas"}) == given.end())
+        return given;  // The workstation takes its options from its command line only.
+    std::vector<std::string> arguments;
+    for (const auto& [variable, option] : environmentOptions) {
+        const auto* text = std::getenv(std::string{variable}.c_str());
+        if (!text || !*text || std::ranges::find(given, option) != given.end())
+            continue;
+        std::vector<std::string> values;
+        if (option == "--origin") {  // A list: https://a.example https://b.example, or with commas.
+            std::string_view rest{text};
+            while (!rest.empty()) {
+                const auto start = rest.find_first_not_of(" \t,");
+                if (start == std::string_view::npos)
+                    break;
+                rest           = rest.substr(start);
+                const auto end = std::min(rest.find_first_of(" \t,"), rest.size());
+                values.emplace_back(rest.substr(0, end));
+                rest = rest.substr(end);
+            }
+        } else
+            values.emplace_back(text);
+        for (const auto& value : values) {
+            if (!parseOptions({"--saas", std::string{option}, value})) {
+                std::println(stderr, "siliconforge: {}={} is refused", variable, text);
+                return std::nullopt;
+            }
+            arguments.emplace_back(option);
+            arguments.push_back(value);
+        }
+    }
+    arguments.insert(arguments.end(), given.begin(), given.end());
+    return arguments;
 }
 
 int runHeadless(Mcu& mcu, const Options& options) {
@@ -285,8 +364,27 @@ bool isLoopback(const std::string& address) {
     return address == "::1" || address.starts_with("127.");
 }
 
+/// The port the server will listen on when it is known before it binds: --port, else WEBFRONT_PORT. Empty when the
+/// system chooses it (0) or when WebFront may fall back to a free port.
+std::string fixedPort(const Options& options) {
+    auto port = options.port;
+    if (port.empty())
+        if (const auto* variable = std::getenv("WEBFRONT_PORT"))
+            port = variable;
+    return port.empty() || port == "0" || port.find_first_not_of("0123456789") != std::string::npos ? std::string{} : port;
+}
+
+/// The local address of the service, when it listens on the loopback interface (or on every interface): the browser
+/// of the machine reaches it as http://localhost:<port>, an origin of its own that the pages are allowed from.
+std::optional<std::string> localhostOrigin(const Options& options) {
+    const auto port = fixedPort(options);
+    if (!options.saas || port.empty() || !(isLoopback(options.address) || options.address == "0.0.0.0" || options.address == "localhost"))
+        return std::nullopt;
+    return "http://localhost:" + port;
+}
+
 webfront::WebFrontConfig webConfig(const Options& options) {
-    webfront::WebFrontConfig config{.address = options.address, .port = options.port, .documentRoot = options.ui,
+    webfront::WebFrontConfig config{.address = options.address, .port = options.port, .documentRoot = options.ui.value_or(std::filesystem::path{}),
                                     .window = {.title = "SiliconForge", .width = 1480, .height = 960}};
     if (isLoopback(options.address) && !options.saas) {  // The service has no terminal, even on a loopback address.
         config.allowPtyPages                    = true;
@@ -297,6 +395,11 @@ webfront::WebFrontConfig webConfig(const Options& options) {
         config.contentPolicy.referrerPolicy   = "no-referrer";
         config.contentPolicy.noSniff          = true;
         config.contentPolicy.htmlCacheControl = "no-cache";
+        // The pages open their WebSocket from the origin the browser sees: the public one behind a proxy, which
+        // terminates TLS (ADR 0012, decision 7), or http://localhost:<port> on the machine itself.
+        config.contentPolicy.bridgeAllowedOrigins = options.origins;
+        if (const auto local = localhostOrigin(options))
+            config.contentPolicy.bridgeAllowedOrigins.push_back(*local);
     }
     return config;
 }
@@ -368,6 +471,29 @@ app::session::StoreLimits storeLimits(const Options& options) {
     return limits;
 }
 
+/// Set by SIGINT and SIGTERM (`systemctl stop`, Ctrl+C): the server stops, and the program ends as when its window closes.
+std::atomic<bool> stopRequested{false};
+static_assert(std::atomic<bool>::is_always_lock_free, "the flag is set by a signal handler");
+
+void requestStop(int) {
+    stopRequested.store(true);
+}
+
+/// Serves until SIGINT or SIGTERM. The server is stopped from a thread of its own, since a signal handler can only set
+/// a flag; what serve() and serveSessions() do next (saving the sessions) then runs as usual.
+template <typename App>
+void runUntilStopped(App& web) {
+    std::signal(SIGINT, requestStop);
+    std::signal(SIGTERM, requestStop);
+    std::jthread watcher{[&web](std::stop_token token) {
+        while (!token.stop_requested() && !stopRequested.load())
+            std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        if (!token.stop_requested())
+            web.stop();
+    }};
+    web.run();
+}
+
 /// Serves the sessions of the service (--saas) until the program is stopped, or until the window of a UI test closes.
 template <typename App>
 int serveSessions(App& web, app::session::Store& store, app::SessionStart start, const Options& options) {
@@ -375,11 +501,13 @@ int serveSessions(App& web, app::session::Store& store, app::SessionStart start,
     {
         app::SessionHost<App>         host{web, store, std::move(start), hostLimits(options)};
         webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
-        std::println("SiliconForge (SaaS): http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
+        std::println("SiliconForge (SaaS): http://{}:{}/", localhostOrigin(options) ? "localhost" : options.address, web.port());
+        for (const auto& origin : options.origins)
+            std::println("Public origin: {}", origin);
         std::println("Sessions: {}, at most {} at once", store.root().string(), hostLimits(options).maxActive);
         std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
         if (options.display == Display::None)
-            web.run();
+            runUntilStopped(web);
         else
             web.show("new/");  // A UI test: the window opens a session of its own.
         web.shutdown();  // The spaces of the sessions go before the server; the host is destroyed after it stopped.
@@ -414,11 +542,11 @@ int runService(const Options& options, SelectedCircuit circuit, std::optional<Pr
         app::session::Store store{options.data.value_or(defaultSaasData) / "sessions", storeLimits(options)};
         if constexpr (webfront::embeddedFrontendAvailable) {
             if (options.display == Display::Window) {
-                webfront::EmbeddedWebFront window{webConfig(options)};
+                WindowApp window{webConfig(options)};
                 return serveSessions(window, store, std::move(start), options);
             }
         }
-        webfront::WebFront web{webConfig(options)};
+        ServedApp web{webConfig(options)};
         return serveSessions(web, store, std::move(start), options);
     } catch (const std::exception& error) {
         std::println(stderr, "siliconforge: {}", error.what());
@@ -441,7 +569,7 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
     std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
     if (options.display == Display::None)
-        web.run();
+        runUntilStopped(web);
     else
         web.show("index.html");
     web.shutdown();  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
@@ -454,7 +582,10 @@ int main(int argc, char** argv) {
     // `siliconforge bench ...`: the bench without a window (ADR 0010, #80), before anything of the interface starts.
     if (argc >= 2 && std::string_view{argv[1]} == "bench")
         return app::benchcommand::main(argc - 2, argv + 2);
-    auto options = parseOptions(argc, argv);
+    const auto arguments = withEnvironment(argc, argv);
+    if (!arguments)
+        return 1;
+    auto options = parseOptions(*arguments);
     if (!options) {
         printUsage();
         return 1;
@@ -540,7 +671,7 @@ int main(int argc, char** argv) {
         simulation.setSpeed(options->speed);
         if constexpr (webfront::embeddedFrontendAvailable) {
             if (options->display == Display::Window) {
-                std::optional<webfront::EmbeddedWebFront> window;
+                std::optional<WindowApp> window;
                 try {
                     window.emplace(webConfig(*options));
                 } catch (const std::exception& error) {
@@ -552,7 +683,7 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        webfront::WebFront web{webConfig(*options)};
+        ServedApp web{webConfig(*options)};
         return serve(web, simulation, *options, firmwareName, std::move(*selected), *workspace);
     } catch (const std::exception& error) {
         std::println(stderr, "siliconforge: {}", error.what());

@@ -1,0 +1,61 @@
+# The SiliconForge demonstrator as a hardened systemd service (ADR 0012, decisions 5 and 7; docs/SAAS.md).
+# Install: /etc/systemd/system/siliconforge.service, with /etc/siliconforge/siliconforge.env beside it.
+[Unit]
+Description=SiliconForge demonstrator (siliconforge --saas)
+Documentation=https://github.com/ambroise-leclerc/SiliconForge/blob/develop/docs/SAAS.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# A dedicated user made by systemd, which owns nothing outside /var/lib/siliconforge.
+DynamicUser=yes
+StateDirectory=siliconforge
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/siliconforge
+Environment=SILICONFORGE_DATA=/var/lib/siliconforge
+# The options of the service: SILICONFORGE_ORIGIN, SILICONFORGE_MAX_SESSIONS... (siliconforge --help).
+EnvironmentFile=-/etc/siliconforge/siliconforge.env
+ExecStart=/usr/local/bin/siliconforge --saas
+Restart=on-failure
+RestartSec=2s
+# Ends the sessions after saving their state; their links open them again once the service is back.
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+
+# Isolation of the process (ADR 0012, decision 5). The firmware is interpreted, never executed.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+UMask=0077
+
+# Quotas of the whole service: every session shares them.
+MemoryMax=2G
+CPUQuota=200%
+TasksMax=256
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

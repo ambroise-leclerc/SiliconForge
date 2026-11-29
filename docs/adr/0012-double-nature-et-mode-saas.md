@@ -162,7 +162,8 @@ WebFront 1.3.0** :
 5. **Interface embarquée** ([WebFront #675](https://github.com/ambroise-leclerc/WebFront/issues/675)).
    `webfront_embed_directory(app ui CLASS AppUI)` embarque `ui/` dans l'exécutable, en CMake pur, pour qu'un seul
    fichier suffise au déploiement ; `fs::DocumentRootFirstFSWith<AppUI>` sert un `ui/` sur disque devant elle en
-   développement. Aujourd'hui l'exécutable lit `ui/` dans les sources (`SILICONFORGE_UI_DIR`).
+   développement. Depuis #95, l'exécutable embarque `ui/` et ne lit plus rien dans les sources ; `--ui <rép>` sert un
+   répertoire devant l'interface embarquée.
 
 Les espaces servent d'autres applications que SiliconForge : un tableau de bord par appareil, un atelier par élève,
 une démonstration par visiteur.
@@ -230,8 +231,11 @@ Le répertoire d'une session contient :
   automatiques (`reverse_proxy 127.0.0.1:8080`). Caddy ne fait que terminer TLS : il ne connaît pas les sessions.
   `--origin https://<domaine>` déclare l'origine publique au pont. Quand le TLS intégré de WebFront sera qualifié
   pour Internet, Caddy deviendra facultatif.
-- Les options ont un équivalent en variables d'environnement (`SILICONFORGE_DATA`, `SILICONFORGE_MAX_SESSIONS`…).
-  `docs/SAAS.md` décrit l'installation, la mise à jour et la purge.
+- Les options ont un équivalent en variables d'environnement (`SILICONFORGE_DATA`, `SILICONFORGE_MAX_SESSIONS`…), lues
+  avec `--saas` seulement ; l'option de la ligne de commande l'emporte. Sur une adresse de bouclage,
+  `http://localhost:<port>` est une origine admise à côté de celles de `--origin`.
+- [`docs/SAAS.md`](../SAAS.md) décrit l'installation, la mise à jour et la purge ; `deploy/` contient l'unité systemd,
+  le fichier d'options et le `Caddyfile`. SIGTERM (`systemctl stop`) enregistre les sessions avant la fin du service.
 
 ## Alternatives écartées
 
