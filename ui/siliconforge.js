@@ -595,7 +595,9 @@
       return;
     }
     if (next.mode === "refused") {
-      $("session-refused-message").textContent = next.message;
+      $("session-refused-message").textContent = next.retry
+        ? `${next.message} This page tries again every ${next.retry} seconds.` : next.message;
+      if (next.retry) setTimeout(() => location.reload(), next.retry * 1000);  // In place: not one more page of history.
       $("session-refused-new").href = next.session;
       $("session-refused").hidden = false;
       return;

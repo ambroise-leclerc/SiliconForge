@@ -13,6 +13,7 @@
 #include <webfront/WebFront.hpp>
 
 #include <chrono>
+#include <atomic>
 #include <condition_variable>
 #include <cstddef>
 #include <future>
@@ -175,7 +176,7 @@ public:
             stopping.wait();
     }
 
-    /// Emulations running now. Server thread.
+    /// Emulations running now, those still stopping included.
     [[nodiscard]] std::size_t active() const { return running; }
 
 private:
@@ -199,7 +200,8 @@ private:
         dropUnreached(now);
         if (!store.exists(id, now))
             return sessionpage::unknown();
-        if (running >= limits.maxActive)
+        // No room for its emulation, or for its directory when it has none yet: the page says so and tries again.
+        if (running >= limits.maxActive || (store.waiting(id, now) && store.storedCount() >= store.limits().maxStored))
             return sessionpage::full();
         auto& live   = sessions[std::string{id}];
         live.space   = std::make_unique<Space>(app, prefix, id);
@@ -241,10 +243,14 @@ private:
             }
         }
         if (refusal) {
-            // The page asks what it may do (sf.mode): it is told why it cannot, instead of going back to the root.
+            // The page asks what it may do (sf.mode): it is told why it cannot, instead of going back to the root. A full
+            // server may have room later: the page tries again, like the page of a full server.
             live.refused = true;
-            const auto mode = nlohmann::json{{"mode", "refused"}, {"message", session::describe(*refusal)}, {"session", "/new/"}}.dump();
-            live.space->cppFunction("sf.mode", [mode] { return mode; });
+            auto mode    = nlohmann::json{{"mode", "refused"}, {"message", session::describe(*refusal)}, {"session", "/new/"}};
+            if (*refusal == session::Refusal::full)
+                mode["retry"] = sessionpage::fullRetrySeconds;
+            const auto text = mode.dump();
+            live.space->cppFunction("sf.mode", [text] { return text; });
         }
     }
 
@@ -297,12 +303,12 @@ private:
         sessions.erase(found);
         if (!bridge)
             return;
-        --running;
         std::erase_if(reapers, [](const std::future<void>& done) { return done.wait_for(std::chrono::seconds{0}) == std::future_status::ready; });
         reapers.push_back(std::async(std::launch::async, [this, id = std::move(id), bridge = std::move(bridge), simulation = std::move(simulation)]() mutable {
             bridge.reset();
             simulation.reset();
             store.release(id);
+            --running;  // Only now: the threads of the emulation are gone.
         }));
     }
 
@@ -311,7 +317,7 @@ private:
     SessionStart                                 start;
     HostLimits                                   limits;
     std::map<std::string, Live, std::less<>>     sessions;  // Server thread only.
-    std::size_t                                  running{0};  // Sessions with an emulation; server thread only.
+    std::atomic<std::size_t>                     running{0};  // Emulations, until their threads are gone.
     std::vector<std::future<void>>               reapers;     // Server thread only, then the destructor.
     std::optional<webfront::http::RouteTable::Registration> handOut;
     std::jthread                                 purger;
