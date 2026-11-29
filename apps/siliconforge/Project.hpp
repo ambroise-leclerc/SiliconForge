@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <random>
 #include <optional>
 #include <string>
@@ -81,18 +82,13 @@ struct Usage {
     std::size_t    files{0};
 };
 
-/// The regular files under `directory`, links not followed, except those under `except` (a directory whose content
-/// is about to be replaced).
-[[nodiscard]] inline Usage usage(const std::filesystem::path& directory, const std::filesystem::path& except = {}) {
+/// The regular files under `directory`, links not followed.
+[[nodiscard]] inline Usage usage(const std::filesystem::path& directory) {
     Usage           total;
     std::error_code error;
     for (std::filesystem::recursive_directory_iterator it{directory, std::filesystem::directory_options::skip_permission_denied, error}, end;
          !error && it != end; it.increment(error)) {
         std::error_code ignored;
-        if (!except.empty() && it->path() == except) {
-            it.disable_recursion_pending();
-            continue;
-        }
         if (!std::filesystem::is_regular_file(it->symlink_status(ignored)))
             continue;
         ++total.files;
@@ -369,6 +365,12 @@ public:
 
     /// The quota sf.files.write keeps to; none by default.
     Quota quota;
+    /// False for the directory of a session of the service: it is listed as a plain directory and shows no changes,
+    /// even inside a repository (that of the service would hide it as ignored), and `git` is never run.
+    bool useGit = true;
+    /// Held from the check of the quota to the replacement of the file, when there is a quota: the bench, which writes
+    /// in the same directory, takes it too (bench::Workspace), so that two writes cannot both count on the same room.
+    std::mutex* publication = nullptr;
 
     /// Called by write() once the new content is ready and the file was found at the expected version, just before the
     /// replacement: a seam for tests, which play the agent writing in that interval.
@@ -464,6 +466,9 @@ public:
             return std::unexpected{Failure{std::string{code::tooLarge}, "The file would be larger than 1 MiB: " + std::string{name}}};
         if (!isText(bytes))
             return std::unexpected{Failure{std::string{code::notText}, "Not UTF-8 text: " + std::string{name}}};
+        std::unique_lock<std::mutex> published;
+        if (publication && quota.limited())
+            published = std::unique_lock{*publication};
         if (const auto refused = overQuota(current->size(), bytes.size(), name))
             return std::unexpected{*refused};
         // Written to a file of its own next to the target, then put in its place: the agent never reads half a file.
@@ -667,6 +672,8 @@ private:
 
     /// Where the directory is in its repository ("" at the top, "apps/x/" below it), or nothing outside a repository.
     [[nodiscard]] std::optional<std::string> repositoryPrefix() const {
+        if (!useGit)
+            return std::nullopt;
         const auto answer = git("rev-parse --is-inside-work-tree --show-prefix", 8192);
         if (!answer)
             return std::nullopt;

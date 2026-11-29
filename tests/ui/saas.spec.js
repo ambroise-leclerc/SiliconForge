@@ -67,6 +67,12 @@ describe("The interface of the service", () => {
     expect(error.message).toContain("256 KiB");
   });
 
+  it("offers the seeded sources to the editor and the seeded scenario to the bench", async () => {
+    const files = JSON.parse(await webFront.cppFunction("sf.files.list")()).files.map((file) => file.path);
+    expect(files).toContain("src/blink.c");
+    expect((await sf().bench.list()).scenarios).toEqual(["pwm-setpoint.json"]);
+  });
+
   it("keeps the emulation: an example runs", async () => {
     await sf().loadExample("blink");
     await sf().waitFor((state) => state.running && state.firmware === "blink.hex");

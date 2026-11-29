@@ -16,6 +16,13 @@ inline const std::vector<std::pair<std::string_view, std::string_view>> firmware
 /// Every firmware/src/<name>.c of the source tree, by file name.
 inline const std::vector<std::pair<std::string_view, std::string_view>> sources = {
 @SILICONFORGE_SOURCE_VIEWS@};
+inline constexpr unsigned char seedScenarioBytes[] = {
+@SILICONFORGE_SEED_SCENARIO_BYTES@
+};
+/// scenarios/pwm-setpoint.json of the source tree: the bench scenario a new working directory of the service gets.
+inline std::string_view seedScenario() {
+    return view(seedScenarioBytes);
+}
 /// The C source of an example firmware ("blink.c"), empty when it is unknown.
 inline std::string_view source(std::string_view name) {
     for (const auto& [file, text] : sources)

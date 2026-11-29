@@ -210,7 +210,8 @@ Give the agent the requirement, ideally as a scenario in `scenarios/`, and follo
 `siliconforge --saas` serves the interface without a window, on port 8080, for a public demonstrator
 ([ADR 0012, French](docs/adr/0012-double-nature-et-mode-saas.md)). What gives access to the machine is removed or
 bounded: no **Terminal** tab and no MCP server, an editor and a bench confined to the working directory
-(`--workspace`, `.siliconforge/workspace` by default, at most 16 MiB and 256 files), bounded uploads (256 KiB of JSON,
+(`--workspace`, `.siliconforge/workspace` by default, at most 16 MiB and 256 files, seeded with the sources and the
+scenario of the examples when it is created), bounded uploads (256 KiB of JSON,
 1 MiB of firmware), a speed capped at real time (`--max-speed`) and scenarios limited to 60 simulated seconds. For
 now every visitor shares the same emulation: one session per URL comes with #93.
 

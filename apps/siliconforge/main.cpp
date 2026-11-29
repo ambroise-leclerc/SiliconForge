@@ -3,6 +3,7 @@
 #include "Simulation.hpp"
 #include "Capabilities.hpp"
 #include "BenchCommand.hpp"
+#include "Seed.hpp"
 #include "WebBridge.hpp"
 
 #include <siliconforge/circuit/Circuit.hpp>
@@ -90,7 +91,8 @@ Options:
   --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory;
                       with --saas, .siliconforge/workspace, created if needed)
   --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server; the
-                      editor and the bench stay in the working directory (16 MiB, 256 files), uploads are bounded
+                      editor and the bench stay in the working directory (16 MiB, 256 files), seeded with the sources
+                      and the scenario of the examples when it is empty; uploads are bounded
                       (256 KiB of JSON, 1 MiB of firmware), and so are the speed and the scenarios (60 s simulated).
                       Port 8080 unless --port or WEBFRONT_PORT gives one
   --max-speed <factor> With --saas, the fastest emulation a page may ask for (default 1, real time)
@@ -286,6 +288,12 @@ std::optional<std::filesystem::path> workspaceOf(const Options& options) {
     if (error || !std::filesystem::is_directory(directory)) {
         std::println(stderr, "siliconforge: cannot use {} as the working directory{}", directory.string(), error ? ": " + error.message() : std::string{});
         return std::nullopt;
+    }
+    if (options.saas) {  // A session cannot create files: an empty directory gets the sources and the scenario of the examples.
+        if (auto filled = app::seed::fill(directory); !filled) {
+            std::println(stderr, "siliconforge: {}", filled.error());
+            return std::nullopt;
+        }
     }
     return std::filesystem::absolute(directory).lexically_normal();
 }

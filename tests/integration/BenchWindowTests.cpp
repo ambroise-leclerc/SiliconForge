@@ -2,6 +2,7 @@
 // reading and writing the evidence the command line keeps.
 
 #include "../../apps/siliconforge/Bench.hpp"
+#include "../../apps/siliconforge/Seed.hpp"
 #include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -470,6 +471,17 @@ const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs 
                 check(!fs::exists(project.root / ".siliconforge" / "runs" / "pwm-setpoint"));
             });
         });
+        when("the directory of the evidence holds another file, which a run does not replace", [&] {
+            auto bounded  = session;
+            bounded.quota = {.bytes = 0, .files = 6};  // The five files of the project, and the report.
+            fs::create_directories(project.root / ".siliconforge" / "runs" / "pwm-setpoint");
+            std::ofstream{project.root / ".siliconforge" / "runs" / "pwm-setpoint" / "notes.txt"} << "kept";
+            const auto result = app::bench::run("pwm-setpoint.json", bounded);
+            then("it counts, and the evidence is refused", [&] {
+                require(!result);
+                checkEqual(result.error().code, "siliconforge.overQuota");
+            });
+        });
         when("the evidence fits the quota", [&] {
             auto bounded  = session;
             bounded.quota = {.bytes = 16 * 1024 * 1024, .files = 256};
@@ -493,5 +505,30 @@ const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs 
                 check(result->at("trace").is_null());
             });
         });
+    });
+}};
+
+const Scenario aNewWorkspaceOfTheServiceIsSeeded{"A new working directory of the service is seeded with the examples", {"app", "bench", "saas"}, [] {
+    given("an empty directory", [&] {
+        const auto root = fs::temp_directory_path() / std::format("siliconforge-seed-{:x}", std::random_device{}());
+        fs::create_directories(root);
+        require(app::seed::fill(root));
+        then("it holds the C sources of the examples for the editor", [&] {
+            checkEqual(text(root / "src" / "blink.c"), std::string{app::embedded::source("blink.c")});
+        });
+        then("its scenario runs on its bench, within the bounds and the quota of a session", [&] {
+            const app::bench::Workspace session{root, {.root = root, .maxSeconds = 60}, {.bytes = 16 * 1024 * 1024, .files = 256}};
+            checkEqual(app::bench::list(session).at("scenarios"), Json::array({"pwm-setpoint.json"}));
+            const auto result = app::bench::run("pwm-setpoint.json", session);
+            require(result);
+            checkEqual(result->at("report").at("verdict"), "pass");
+        });
+        when("it is seeded again after a change", [&] {
+            std::ofstream{root / "src" / "blink.c"} << "changed";
+            require(app::seed::fill(root));
+            then("nothing is replaced", [&] { checkEqual(text(root / "src" / "blink.c"), "changed"); });
+        });
+        std::error_code error;
+        fs::remove_all(root, error);
     });
 }};

@@ -105,16 +105,18 @@ public:
     /// `listenAddress` is where the interface is served: on a loopback address, the agent clients of the terminal are
     /// given the MCP server of the window at http://<listenAddress>:<port>/mcp/.
     /// `directory` is the working directory of the session (the editor, the bench, the terminal), the current directory
-    /// when empty, and `capabilities` what the session may do (ADR 0012): a function it lacks is not registered.
+    /// when empty, and `allowed` what the session may do (ADR 0012): a function it lacks is not registered.
     WebBridge(App& app, Simulation& simulation, std::string firmware, std::optional<std::string_view> catalogName = std::nullopt,
               nlohmann::json circuit = nullptr, std::string circuitLabel = {}, std::string listenAddress = "127.0.0.1",
-              std::filesystem::path directory = {}, Capabilities capabilities = Capabilities::workstation())
+              std::filesystem::path directory = {}, Capabilities allowed = Capabilities::workstation())
         : app(app), simulation(simulation), workspace(directory.empty() ? std::filesystem::current_path() : std::move(directory)),
-          capabilities(std::move(capabilities)), firmwareName(std::move(firmware)), mcuId(catalogName ? catalogId(*catalogName) : std::nullopt),
+          capabilities(std::move(allowed)), firmwareName(std::move(firmware)), mcuId(catalogName ? catalogId(*catalogName) : std::nullopt),
           description(std::move(circuit)), circuitName(std::move(circuitLabel)) {
-        sources.quota = {.bytes = this->capabilities.workspaceBytes, .files = this->capabilities.workspaceFiles};
-        if (this->capabilities.maxSpeed > 0 && (simulation.speedFactor() <= 0 || simulation.speedFactor() > this->capabilities.maxSpeed))
-            simulation.setSpeed(this->capabilities.maxSpeed);
+        sources.quota       = {.bytes = capabilities.workspaceBytes, .files = capabilities.workspaceFiles};
+        sources.publication = &publication;
+        sources.useGit      = !capabilities.confined;
+        if (capabilities.maxSpeed > 0 && (simulation.speedFactor() <= 0 || simulation.speedFactor() > capabilities.maxSpeed))
+            simulation.setSpeed(capabilities.maxSpeed);
         simulation.access([this](Mcu& mcu) {
             observe(mcu);
         });
@@ -791,7 +793,7 @@ private:
 
     /// The working directory of the bench and the bounds of its scenarios.
     [[nodiscard]] bench::Workspace benchSpace() const {
-        bench::Workspace space{workspace, {}, sources.quota};
+        bench::Workspace space{workspace, {}, sources.quota, &publication};
         if (capabilities.confined)
             space.bounds.root = workspace;
         if (capabilities.benchSeconds > 0)
@@ -1185,6 +1187,7 @@ private:
     std::string                        circuitName;
     std::unique_ptr<circuit::Circuit>  circuit;      // The selected circuit when the present MCU is the one it names.
     std::string                        terminals;       // sf.terminal.clients
+    mutable std::mutex                 publication;  // The editor and the bench check the quota and write one at a time.
     project::Project                   sources{workspace};  // The working directory, for the editor (sf.files.*)
     std::string                        circuitView{"null"};
     unsigned                           circuitRevision{0};

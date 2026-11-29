@@ -756,18 +756,18 @@ struct Scenario::State {
 
     void parse(const Json& document, const std::filesystem::path& directory);
 
-    /// The file `name` of the scenario, relative to `directory`, within the bounds: a scenario of a confined session
+    /// The file `reference` of the scenario, relative to `directory`, within the bounds: a scenario of a confined session
     /// names a file under its root, by a relative path that stays there once normalized, without a link on the way.
-    [[nodiscard]] std::filesystem::path input(const std::filesystem::path& directory, const std::string& name, const std::string& path) const;
+    [[nodiscard]] std::filesystem::path input(const std::filesystem::path& directory, const std::string& reference, const std::string& path) const;
 };
 
-std::filesystem::path Scenario::State::input(const std::filesystem::path& directory, const std::string& name, const std::string& path) const {
-    const auto file = directory / name;
+std::filesystem::path Scenario::State::input(const std::filesystem::path& directory, const std::string& reference, const std::string& path) const {
+    const auto file = directory / reference;
     if (!bounds.root)
         return file;
-    const std::filesystem::path given{name};
+    const std::filesystem::path given{reference};
     const auto outside = [&] {
-        reject(Problem::Cause::Resource, path, std::format("{} is outside the working directory of the session", name));
+        reject(Problem::Cause::Resource, path, std::format("{} is outside the working directory of the session", reference));
     };
     if (given.empty() || given.has_root_path() || given.has_root_name())
         outside();

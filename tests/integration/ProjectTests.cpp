@@ -478,3 +478,21 @@ const Scenario aSaveKeepsToTheQuotaOfTheDirectory{"A save keeps to the quota of 
         });
     });
 }};
+
+const Scenario theDirectoryOfASessionIgnoresTheRepository{"The directory of a session is listed as it is, even inside a repository that ignores it", {"app", "project", "saas"}, [] {
+    if (!hasGit())
+        return;
+    given("a session directory ignored by the repository around it", [&] {
+        Directory directory;
+        git(directory.path, "init -q");
+        put(directory.path / ".gitignore", "session/\n");
+        put(directory.path / "session" / "src" / "main.c", "int main() {}\n");
+        Project project{directory.path / "session"};
+        project.useGit = false;
+        then("its files are listed, with no Git status", [&] {
+            const auto list = project.list();
+            checkEqual(list["git"], false);
+            checkEqual(statusOf(list, "src/main.c"), "");
+        });
+    });
+}};

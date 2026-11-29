@@ -11,6 +11,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -35,6 +36,8 @@ struct Workspace {
     std::filesystem::path root;
     scenario::Bounds      bounds;
     project::Quota        quota;
+    /// Held from the check of the quota to the evidence kept, when there is a quota: see project::Project::publication.
+    std::mutex*           publication = nullptr;
 };
 
 /// Why a bench call was refused; `code` is one of the codes of WebBridge's error_code.
@@ -133,14 +136,25 @@ struct Refusal {
     const auto    report = stream.bad() ? scenario::run(std::unexpected(scenario::Problem{scenario::Problem::Cause::Unreadable, {}, {},
                                                                                          "Cannot read the scenario " + path.generic_string(), {}}))
                                         : scenario::run(scenario::Scenario::prepare(text, root / scenarioDirectory, path.generic_string(), workspace.bounds));
+    std::unique_lock<std::mutex> published;
     if (workspace.quota.limited()) {
-        // The evidence replaces that of the previous run of the scenario: only the rest of the directory counts. The
-        // report is measured as keepEvidence writes it, with room for the digest of the trace it adds.
-        const auto& quota  = workspace.quota;
-        const auto  others = project::usage(root.empty() ? std::filesystem::path{"."} : root, directory.lexically_normal());
-        const auto  bytes  = others.bytes + report.trace.size() + 256 +
-                            scenario::toJson(report, report.trace.empty() ? "" : "trace.vcd").dump(2, ' ', false, nlohmann::json::error_handler_t::replace).size();
-        const auto  files  = others.files + (report.trace.empty() ? 1 : 2);
+        if (workspace.publication)
+            published = std::unique_lock{*workspace.publication};
+        // The evidence replaces report.json and trace.vcd of the previous run of the scenario (or removes the trace),
+        // and leaves whatever else its directory holds. The report is measured as keepEvidence writes it, with room for
+        // the digest of the trace it adds.
+        const auto& quota = workspace.quota;
+        auto        now   = project::usage(root.empty() ? std::filesystem::path{"."} : root);
+        for (const auto* name : {"report.json", "trace.vcd"}) {
+            std::error_code ignored;
+            if (std::filesystem::is_regular_file(std::filesystem::symlink_status(directory / name, ignored))) {
+                now.bytes -= std::min(now.bytes, std::filesystem::file_size(directory / name, ignored));
+                now.files -= std::min<std::size_t>(now.files, 1);
+            }
+        }
+        const auto bytes = now.bytes + report.trace.size() + 256 +
+                           scenario::toJson(report, report.trace.empty() ? "" : "trace.vcd").dump(2, ' ', false, nlohmann::json::error_handler_t::replace).size();
+        const auto files = now.files + (report.trace.empty() ? 1 : 2);
         if ((quota.bytes != 0 && bytes > quota.bytes) || (quota.files != 0 && files > quota.files))
             return std::unexpected(Refusal{project::code::overQuota,
                                            std::format("The evidence of {} would bring the working directory to {} bytes in {} files, beyond its quota of {} bytes "
