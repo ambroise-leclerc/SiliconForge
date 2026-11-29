@@ -19,7 +19,8 @@ La compilation avec `-Werror` passe sans modification du code existant.
 
 ## Adopté dans cette version
 
-Trois contournements que SiliconForge avait signalés à WebFront disparaissent.
+Trois contournements que SiliconForge avait signalés à WebFront disparaissent, et les comparaisons affichent leurs
+opérandes quand elles échouent.
 
 - **Profil XDG des clients du terminal (WebFront#664).** Les tests d'interface donnent au navigateur un profil XDG
   jetable sous `build/`. Un client lancé dans le terminal en héritait, s'installait dedans et redirigeait
@@ -37,9 +38,13 @@ Trois contournements que SiliconForge avait signalés à WebFront disparaissent.
   avant le résumé et le rapport JUnit. `main()` n'inclut plus que `bdd/Runner.hpp`. `OpcodeCoverageSession` reste en
   place pour les outils de qualification (`Differential`, `Programs`), qui n'utilisent pas le framework.
 
-`checkEqual`/`requireEqual` (WebFront#669) affichent les deux opérandes d'une comparaison qui échoue. Ils sont
-disponibles, mais les quelque 1 150 `check(a == b)` existants ne sont pas convertis : on les utilisera dans le code
-nouveau et quand on retouchera un test.
+- **`checkEqual` et `requireEqual` (WebFront#669).** Un `check(a == b)` qui échoue ne disait que la ligne ; ces deux
+  fonctions affichent les deux opérandes (nombres, chaînes, énumérations, et conteneurs de ces types), et `{?}` pour un
+  type qu'elles ne savent pas écrire. 1 115 assertions sont converties par un script. Il ne touche qu'à un `==` seul au
+  premier niveau, sans opérateur de priorité plus basse autour (`&`, `|`, `?:`, `&&`, `,`), et laisse les comparaisons
+  avec `approx`, qui expliquent déjà leur échec. Deux entiers sont comparés par leur valeur, quel que soit leur signe :
+  `checkEqual(u, -1)` est faux pour un non signé, là où `u == -1` le convertissait. Tous les tests passent avec cette
+  règle plus stricte. Le code nouveau écrit `checkEqual(a, b)` ; `check(condition)` reste pour le reste.
 
 ## Pour le mode SaaS (épique #90)
 
@@ -61,7 +66,26 @@ Elles ne sont pas encore utilisées : les stories #92 à #95 les adopteront. Le 
 | Sujet | Décision | Raison |
 | --- | --- | --- |
 | Inspecteurs et `app.watch` (WebFront#680–#685) | Reporté | Ils font partie de l'environnement de développement de WebFront (`DeveloperApp`), que SiliconForge n'utilise pas. L'état de l'émulation est déjà exposé par notre serveur MCP. |
-| En-têtes `<webfront/testing/bdd/Core.hpp>` plus légers (WebFront#669) | Reporté | Seul `main()` passe à `bdd/Runner.hpp`. Les fichiers de test gardent `Bdd.hpp` ; le gain se mesurera avec `TestBuildTime.yml` avant de convertir les 28 fichiers. |
+| En-têtes `<webfront/testing/bdd/Core.hpp>` plus légers (WebFront#669) | Non retenu | Mesuré : aucun gain (voir ci-dessous). Seul `main()` passe à `bdd/Runner.hpp`. |
+
+### En-têtes légers de `webfront::bdd` : mesure
+
+`bdd/Core.hpp` évite `<chrono>`, `<thread>` et `<fstream>`, que `Bdd.hpp` apporte. La branche
+`measure/bdd-light-headers` remplace `Bdd.hpp` par `bdd/Core.hpp` dans les 28 fichiers de test, plus `bdd/Approx.hpp`
+ou `bdd/Matchers.hpp` dans ceux qui s'en servent. Elle compile et passe les tests. `TestBuildTime.yml` l'a comparée à
+`feature/webfront-1.3` sur le même exécuteur
+([exécution 46246707493](https://github.com/ambroise-leclerc/SiliconForge/actions/runs/46246707493)) :
+
+| Plateforme | Sources des tests (CPU) | Compilation complète (CPU) | Temps réel |
+| --- | ---: | ---: | ---: |
+| Linux, GCC 16 | 581,6 s → 580,3 s (−0 %) | 1410 s → 1409 s (−0 %) | 297 s → 299 s (+0 %) |
+| macOS, AppleClang (sans l'application) | 144,9 s → 150,1 s (+4 %) | 310 s → 297 s (−4 %) | 66 s → 64 s (−4 %) |
+| Windows, MSVC | 585,3 s → 580,1 s (−1 %) | 1293 s → 1321 s (+2 %) | 281 s → 293 s (+4 %) |
+
+En local (GCC 16, 24 cœurs, Ninja), les sources des tests passent de 490 s à 485 s de CPU (−1 %). Les écarts restent
+dans le bruit de mesure. Les tests incluent `siliconforge/core/Mcu.hpp`, qui apporte déjà `<chrono>`, et des en-têtes
+bien plus lourds que le framework (nlohmann::json, le modèle des microcontrôleurs) : ce que `bdd/Core.hpp` évite est
+déjà payé. Les fichiers gardent donc `Bdd.hpp`, plus simple à écrire.
 
 ## Validation
 
@@ -70,7 +94,7 @@ Commandes : `cmake ..` puis `cmake --build .` dans `build/` (Release, `-DSILICON
 
 - Compilation : passe.
 - `ctest` : 274 tests sur 274 passent, suites d'interface comprises (`UI-TerminalClients` : 77 s).
-- Tests unitaires : 175 scénarios, 199 133 assertions.
+- Tests unitaires : 175 scénarios, 199 133 assertions, avant comme après la conversion vers `checkEqual`.
 - Couverture des opcodes : avec `SILICONFORGE_OPCODE_COVERAGE`, le fichier `.opcodes` est écrit.
 - Après `UI-TerminalClients`, `~/.local/bin/claude` pointe toujours vers `~/.local/share/claude`.
 - Windows (WebView2), macOS (WKWebView) : non vérifiés localement, à confirmer par la CI.
