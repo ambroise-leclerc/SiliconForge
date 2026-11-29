@@ -132,9 +132,11 @@ struct Refusal {
     // Read here and prepared from its text, so that the report names the scenario relative to the working directory,
     // as the command line run from that directory does.
     std::ifstream stream{root / path, std::ios::binary};
-    std::string   text{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
-    const auto    report = stream.bad() ? scenario::run(std::unexpected(scenario::Problem{scenario::Problem::Cause::Unreadable, {}, {},
-                                                                                         "Cannot read the scenario " + path.generic_string(), {}}))
+    std::string   text;
+    if (stream.is_open())
+        text.assign(std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{});
+    const auto report = !stream.is_open() || stream.bad() ? scenario::run(std::unexpected(scenario::Problem{scenario::Problem::Cause::Unreadable, {}, {},
+                                                                                         "Cannot read the scenario " + path.string(), {}}))
                                         : scenario::run(scenario::Scenario::prepare(text, root / scenarioDirectory, path.generic_string(), workspace.bounds));
     std::unique_lock<std::mutex> published;
     if (workspace.quota.limited()) {

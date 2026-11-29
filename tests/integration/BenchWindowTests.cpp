@@ -493,6 +493,18 @@ const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs 
                 checkEqual(second->at("identical"), true);
             });
         });
+        when("a scenario cannot be opened", [&] {
+            fs::permissions(project.root / "scenarios" / "off-target.json", fs::perms::none);
+            if (std::ifstream{project.root / "scenarios" / "off-target.json"}.is_open())
+                return;  // Run with privileges that read it anyway (root): nothing to observe.
+            const auto result = app::bench::run("off-target.json", session);
+            fs::permissions(project.root / "scenarios" / "off-target.json", fs::perms::owner_read | fs::perms::owner_write);
+            require(result);
+            then("the report says it cannot be read, not that it is not JSON", [&] {
+                checkEqual(result->at("report").at("problem").at("cause"), "unreadable");
+                check(result->at("report").at("problem").at("message").get<std::string>().starts_with("Cannot read the scenario"));
+            });
+        });
         when("a scenario may last longer than the session allows", [&] {
             variant(project, "long.json", "steps", Json::array({{{"label", "Long wait"}, {"wait", "45s"}}, {{"label", "And more"}, {"wait", "20s"}}}));
             const auto result = app::bench::run("long.json", session);
