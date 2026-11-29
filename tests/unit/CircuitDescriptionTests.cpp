@@ -57,14 +57,14 @@ std::string partPath(const Json& circuit, std::string_view id) {
 void expectComponentError(const Json& description, std::string_view path, std::string_view message) {
     const auto result = circuit::validateComponent(description);
     require(!result);
-    check(result.error().path == path);
+    checkEqual(result.error().path, path);
     check(result.error().message.find(message) != std::string::npos);
 }
 
 void expectCircuitError(const Json& description, std::string_view path, std::string_view message) {
     const auto result = circuit::validateCircuit(description);
     require(!result);
-    check(result.error().path == path);
+    checkEqual(result.error().path, path);
     check(result.error().message.find(message) != std::string::npos);
 }
 }  // namespace
@@ -79,11 +79,11 @@ const Scenario everyCommittedComponentDescriptionIsValidAnd{"Every committed com
         const auto result      = circuit::validateComponent(description);
         if (!result)
             fail(result.error().path, ": ", result.error().message);
-        check(description.at("type") == entry.path().filename().string());
+        checkEqual(description.at("type"), entry.path().filename().string());
         types.push_back(description.at("type"));
     }
     std::ranges::sort(types);
-    check(types == circuit::Library::builtin().types());
+    checkEqual(types, circuit::Library::builtin().types());
     for (const auto* type : {"led", "resistor", "potentiometer", "push-button", "crystal", "wire", "seven-segment"})
         check(circuit::Library::builtin().find(type));
 }};
@@ -92,15 +92,15 @@ const Scenario circuitsArduinoDemoJsonIsValidAnd{"circuits/arduino-demo.json is 
     const auto loaded = circuit::loadDescription(sourceDir / "circuits" / "arduino-demo.json");
     if (!loaded)
         fail(loaded.error().path, ": ", loaded.error().message);
-    check(*loaded == demo());
-    check(loaded->at("chip").at("mcu") == "atmega328p");
+    checkEqual(*loaded, demo());
+    checkEqual(loaded->at("chip").at("mcu"), "atmega328p");
 }};
 
 const Scenario holesAreParsedOnTerminalStripsAnd{"Holes are parsed on terminal strips and power rails", {"circuit"}, [] {
-    check(circuit::parseHole("e6") == circuit::Hole{'e', 0, 6});
-    check(circuit::parseHole("j30") == circuit::Hole{'j', 0, 30});
-    check(circuit::parseHole("T+12") == circuit::Hole{'T', '+', 12});
-    check(circuit::parseHole("B-3") == circuit::Hole{'B', '-', 3});
+    checkEqual(circuit::parseHole("e6"), circuit::Hole{'e', 0, 6});
+    checkEqual(circuit::parseHole("j30"), circuit::Hole{'j', 0, 30});
+    checkEqual(circuit::parseHole("T+12"), circuit::Hole{'T', '+', 12});
+    checkEqual(circuit::parseHole("B-3"), circuit::Hole{'B', '-', 3});
     check(circuit::parseHole("T+12")->isRail());
     check(!(circuit::parseHole("e6")->isRail()));
     for (const auto* invalid : {"", "e", "k3", "e0", "e06", "T12", "B+", "e1234", "e6x", "E6"})
@@ -296,7 +296,7 @@ const Scenario circuitDescriptionsAreCheckedAgainstTheComponent{"Circuit descrip
         d["wires"][0]["from"] = "z9";
         const auto result     = circuit::validateCircuit(d);
         require(!result);
-        check(result.error().path == "/wires/0/from");
+        checkEqual(result.error().path, "/wires/0/from");
     });
     section("the chip is on the board", [&] {
         auto d              = demo();
@@ -365,9 +365,9 @@ const Scenario circuitDescriptionsAreCheckedAgainstTheComponent{"Circuit descrip
         check(circuit::validateCircuit(d));
         d["wires"][6]["from"] = "b29";
         expectCircuitError(d, "/wires/6", "25.0 holes apart, longer than the 24 holes");
-        check(circuit::distance(*circuit::parseHole("T-1"), *circuit::parseHole("B-1")) == 16);
-        check(circuit::distance(*circuit::parseHole("f1"), *circuit::parseHole("e1")) == 2);
-        check(circuit::distance(*circuit::parseHole("a1"), *circuit::parseHole("e4")) == 5);
+        checkEqual(circuit::distance(*circuit::parseHole("T-1"), *circuit::parseHole("B-1")), 16);
+        checkEqual(circuit::distance(*circuit::parseHole("f1"), *circuit::parseHole("e1")), 2);
+        checkEqual(circuit::distance(*circuit::parseHole("a1"), *circuit::parseHole("e4")), 5);
     });
     section("a fixed footprint is respected, in either direction", [&] {
         auto d                  = demo();
@@ -420,32 +420,32 @@ const Scenario aComponentMovedOnTheBoardGives{"A component moved on the board gi
         });
         require(moved);
         auto placed = *moved;
-        check(part(placed, "r-d13")["at"] == Json{{"a", "i15"}, {"b", "i22"}});
+        checkEqual(part(placed, "r-d13")["at"], Json{{"a", "i15"}, {"b", "i22"}});
         const auto stretched = circuit::move(demo(), "r-d13", {{"b", "h20"}});
         require(stretched);
         placed = *stretched;
-        check(part(placed, "r-d13")["at"] == Json{{"a", "h15"}, {"b", "h20"}});
+        checkEqual(part(placed, "r-d13")["at"], Json{{"a", "h15"}, {"b", "h20"}});
     });
     section("a wire, numbered from 1 like in the interface", [&] {
         const auto moved = circuit::move(demo(), "wire-7", {{"from", "b10"}});
         require(moved);
-        check(moved->at("wires")[6]["from"] == "b10");
-        check(moved->at("wires")[6]["to"] == "b4");
+        checkEqual(moved->at("wires")[6]["from"], "b10");
+        checkEqual(moved->at("wires")[6]["to"], "b4");
     });
     section("an unknown component, an unknown terminal, a broken rule", [&] {
         auto unknown = circuit::move(demo(), "flux", {{"a", "h1"}});
         require(!unknown);
-        check(unknown.error().kind == circuit::MoveError::Kind::UnknownComponent);
+        checkEqual(unknown.error().kind, circuit::MoveError::Kind::UnknownComponent);
         unknown = circuit::move(demo(), "wire-99", {{"from", "h1"}});
         require(!unknown);
-        check(unknown.error().kind == circuit::MoveError::Kind::UnknownComponent);
+        checkEqual(unknown.error().kind, circuit::MoveError::Kind::UnknownComponent);
         const auto terminal = circuit::move(demo(), "r-d13", {{"gate", "h1"}});
         require(!terminal);
-        check(terminal.error().kind == circuit::MoveError::Kind::Invalid);
+        checkEqual(terminal.error().kind, circuit::MoveError::Kind::Invalid);
         const auto tooLong = circuit::move(demo(), "led-d13", {{"cathode", "f26"}});
         require(!tooLong);
-        check(tooLong.error().kind == circuit::MoveError::Kind::Invalid);
-        check(tooLong.error().error.path == "/components/2/at");
+        checkEqual(tooLong.error().kind, circuit::MoveError::Kind::Invalid);
+        checkEqual(tooLong.error().error.path, "/components/2/at");
         const auto twice = circuit::move(demo(), "r-d13", {{"b", "f22"}, {"a", "f15"}});
         require(!twice);
         check(twice.error().error.message.find("Hole already used: f22") != std::string::npos);
@@ -468,7 +468,7 @@ const Scenario circuitsAndComponentLibrariesAreLoadedFrom{"Circuits and componen
         d["chip"]["column"] = 99;
         const auto result   = circuit::parseDescription(d.dump());
         require(!result);
-        check(result.error().path == "/chip/column");
+        checkEqual(result.error().path, "/chip/column");
     });
     section("a library takes additional types, once each, and circuits may then use them", [&] {
         circuit::Library library;
@@ -476,14 +476,14 @@ const Scenario circuitsAndComponentLibrariesAreLoadedFrom{"Circuits and componen
         require(library.addFile(sourceDir / "components" / "led" / "component.json"));
         const auto again = library.add(component("led"));
         require(!again);
-        check(again.error().path == "/type");
+        checkEqual(again.error().path, "/type");
         check(!library.addFile(sourceDir / "components" / "none" / "component.json"));
-        check(library.types() == std::vector<std::string>{"led"});
+        checkEqual(library.types(), std::vector<std::string>{"led"});
 
         // The demonstration circuit needs more than LEDs.
         const auto result = circuit::validateCircuit(demo(), library);
         require(!result);
-        check(result.error().path == "/components/0/type");
+        checkEqual(result.error().path, "/components/0/type");
     });
     section("an unknown built-in circuit is refused", [&] {
         checkThrows<std::invalid_argument>([&] { static_cast<void>(circuit::builtinDescription("none")); });

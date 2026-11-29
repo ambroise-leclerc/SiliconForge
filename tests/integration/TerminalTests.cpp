@@ -53,8 +53,8 @@ const Scenario theTerminalOffersTheFourAgentClients{"The terminal offers the fou
     std::vector<std::string_view> ids;
     for (const auto& client : terminal::clients)
         ids.push_back(client.id);
-    check(ids == std::vector<std::string_view>{"claude", "codex", "opencode", "vibe"});
-    check(terminal::callbackName("codex") == "sf.terminal.codex");
+    checkEqual(ids, std::vector<std::string_view>{"claude", "codex", "opencode", "vibe"});
+    checkEqual(terminal::callbackName("codex"), "sf.terminal.codex");
 }};
 
 const Scenario aClientIsLookedForInPath{"A client is looked for in PATH, in order", {"app", "terminal"}, [] {
@@ -77,13 +77,13 @@ const Scenario aClientIsLookedForInPath{"A client is looked for in PATH, in orde
 
     check(!terminal::find(program, both));
     make(second, true);
-    check(terminal::find(program, both) == second.path / name);
+    checkEqual(terminal::find(program, both), second.path / name);
 #if !defined(_WIN32)
     make(first, false);  // A file that cannot be run is not the client.
-    check(terminal::find(program, both) == second.path / name);
+    checkEqual(terminal::find(program, both), second.path / name);
 #endif
     make(first, true);
-    check(terminal::find(program, both) == first.path / name);
+    checkEqual(terminal::find(program, both), first.path / name);
     check(!terminal::find(program, ""));
 }};
 
@@ -96,10 +96,10 @@ const Scenario theClientReceivesTheEnvironmentOfThe{"The client receives the env
 const Scenario nothingIsRegisteredUnlessWebfrontAllowsPty{"Nothing is registered unless WebFront allows PTY pages", {"app", "terminal"}, [] {
     RefusingApp refusing;
     auto        refused = terminal::registerClients(refusing, fs::current_path());
-    check(refused["enabled"] == false);
+    checkEqual(refused["enabled"], false);
     check(refused["clients"].empty());
     AppWithoutPty plain;
-    check(terminal::registerClients(plain, fs::current_path())["enabled"] == false);
+    checkEqual(terminal::registerClients(plain, fs::current_path())["enabled"], false);
 }};
 
 const Scenario aClientDoesNotInheritTheSession{"A client does not inherit the session of the terminal or the agent the application was started from",
@@ -119,20 +119,20 @@ const Scenario aClientDoesNotInheritTheSession{"A client does not inherit the se
         {"OPENCODE_CONFIG", "/home/user/opencode.json"}, {"MISTRAL_API_KEY", "key"}, {"VIBE_HOME", "/home/user/.vibe"}, {"CODEX_HOME", "/home/user/.codex"},
     };
     const auto client = terminal::clientEnvironment(inherited);
-    check(client == std::map<std::string, std::string>{{"PATH", "/usr/bin"}, {"HOME", "/home/user"}, {"LANG", "fr_FR.UTF-8"},
-                                                       {"ANTHROPIC_BASE_URL", "https://proxy.example"},
-                                                       {"CLAUDE_CODE_USE_BEDROCK", "1"}, {"CLAUDE_CODE_OAUTH_TOKEN", "token"},
-                                                       {"OPENCODE_CONFIG", "/home/user/opencode.json"}, {"MISTRAL_API_KEY", "key"},
-                                                       {"VIBE_HOME", "/home/user/.vibe"}, {"CODEX_HOME", "/home/user/.codex"}});
+    checkEqual(client, std::map<std::string, std::string>{{"PATH", "/usr/bin"}, {"HOME", "/home/user"}, {"LANG", "fr_FR.UTF-8"},
+                                                            {"ANTHROPIC_BASE_URL", "https://proxy.example"},
+                                                            {"CLAUDE_CODE_USE_BEDROCK", "1"}, {"CLAUDE_CODE_OAUTH_TOKEN", "token"},
+                                                            {"OPENCODE_CONFIG", "/home/user/opencode.json"}, {"MISTRAL_API_KEY", "key"},
+                                                            {"VIBE_HOME", "/home/user/.vibe"}, {"CODEX_HOME", "/home/user/.codex"}});
     // A GIT_ASKPASS the user set themselves is theirs to keep.
     check(terminal::clientEnvironment({{"GIT_ASKPASS", "/opt/mine.sh"}}).contains("GIT_ASKPASS"));
     // The UI tests give the browser a throwaway XDG profile; the client gets the user's own values instead, or the defaults.
-    check(terminal::clientEnvironment({{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/build/profile/data"}, {"XDG_CACHE_HOME", "/build/profile/cache"},
-                                       {"WEBFRONT_TEST_XDG_CAPTURED", "1"}, {"WEBFRONT_TEST_REAL_XDG_DATA_HOME", "/data/mine"}})
-          == std::map<std::string, std::string>{{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/data/mine"}, {"WEBFRONT_TEST_XDG_CAPTURED", "1"},
-                                                {"WEBFRONT_TEST_REAL_XDG_DATA_HOME", "/data/mine"}});
+    checkEqual(terminal::clientEnvironment({{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/build/profile/data"}, {"XDG_CACHE_HOME", "/build/profile/cache"},
+                                            {"WEBFRONT_TEST_XDG_CAPTURED", "1"}, {"WEBFRONT_TEST_REAL_XDG_DATA_HOME", "/data/mine"}}),
+               std::map<std::string, std::string>{{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/data/mine"}, {"WEBFRONT_TEST_XDG_CAPTURED", "1"},
+                                                  {"WEBFRONT_TEST_REAL_XDG_DATA_HOME", "/data/mine"}});
     // Outside the tests, the XDG roots of the user pass unchanged.
-    check(terminal::clientEnvironment({{"XDG_DATA_HOME", "/data/mine"}}) == std::map<std::string, std::string>{{"XDG_DATA_HOME", "/data/mine"}});
+    checkEqual(terminal::clientEnvironment({{"XDG_DATA_HOME", "/data/mine"}}), std::map<std::string, std::string>{{"XDG_DATA_HOME", "/data/mine"}});
 }};
 
 const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server of the window in its own terms, the token by the environment",
@@ -142,9 +142,9 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
         then("every session gets the URL, the token and the project as variables, and no argument holds the token", [&] {
             for (const auto& client : terminal::clients) {
                 const auto launch = terminal::launchWith(client.id, server);
-                check(launch.environment.at("SILICONFORGE_MCP_URL") == server.url);
-                check(launch.environment.at("SILICONFORGE_MCP_TOKEN") == server.token);
-                check(launch.environment.at("SILICONFORGE_PROJECT") == server.project);  // siliconforge bench hands its runs to the window
+                checkEqual(launch.environment.at("SILICONFORGE_MCP_URL"), server.url);
+                checkEqual(launch.environment.at("SILICONFORGE_MCP_TOKEN"), server.token);
+                checkEqual(launch.environment.at("SILICONFORGE_PROJECT"), server.project);  // siliconforge bench hands its runs to the window
                 // The arguments of a process are readable by every user of the machine.
                 check(std::ranges::none_of(launch.arguments, [&](const std::string& argument) { return argument.find(server.token) != std::string::npos; }));
             }
@@ -152,19 +152,19 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
         when("Claude Code starts", [&] {
             const auto claude = terminal::launchWith("claude", server);
             then("it gets --mcp-config, whose header names the variable of the token", [&] {
-                require(claude.arguments.size() == 2);
-                check(claude.arguments[0] == "--mcp-config");
+                requireEqual(claude.arguments.size(), 2);
+                checkEqual(claude.arguments[0], "--mcp-config");
                 const auto config = nlohmann::json::parse(claude.arguments[1]).at("mcpServers").at("siliconforge");
-                check(config.at("type") == "http");
-                check(config.at("url") == server.url);
-                check(config.at("headers").at("Authorization") == "Bearer ${SILICONFORGE_MCP_TOKEN}");
+                checkEqual(config.at("type"), "http");
+                checkEqual(config.at("url"), server.url);
+                checkEqual(config.at("headers").at("Authorization"), "Bearer ${SILICONFORGE_MCP_TOKEN}");
             });
         });
         when("Codex starts", [&] {
             const auto codex = terminal::launchWith("codex", server);
             then("it gets the URL and the variable of the token as overrides of its configuration", [&] {
-                check(codex.arguments == std::vector<std::string>{"-c", R"(mcp_servers.siliconforge.url="http://127.0.0.1:9002/mcp/")", "-c",
-                                                                  R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"});
+                checkEqual(codex.arguments, std::vector<std::string>{"-c", R"(mcp_servers.siliconforge.url="http://127.0.0.1:9002/mcp/")", "-c",
+                                                                       R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"});
             });
         });
         when("OpenCode starts", [&] {
@@ -172,15 +172,15 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
             then("it gets the server in OPENCODE_CONFIG_CONTENT", [&] {
                 check(opencode.arguments.empty());
                 const auto content = nlohmann::json::parse(opencode.environment.at("OPENCODE_CONFIG_CONTENT")).at("mcp").at("siliconforge");
-                check(content.at("type") == "remote");
-                check(content.at("headers").at("Authorization") == "Bearer {env:SILICONFORGE_MCP_TOKEN}");
+                checkEqual(content.at("type"), "remote");
+                checkEqual(content.at("headers").at("Authorization"), "Bearer {env:SILICONFORGE_MCP_TOKEN}");
             });
         });
         when("Mistral Vibe starts", [&] {
             const auto vibe = terminal::launchWith("vibe", server);
             then("it gets the variables only: its servers come from its configuration file", [&] {
                 check(vibe.arguments.empty());
-                check(vibe.environment.size() == 3);
+                checkEqual(vibe.environment.size(), 3);
             });
         });
     });

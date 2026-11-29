@@ -70,12 +70,12 @@ struct Wires {
         const auto first = pulse();
         require(first.has_value());
         if (!fourBit) {
-            check(first->mask == 0xFF);
+            checkEqual(first->mask, 0xFF);
             return first->value;
         }
         const auto second = pulse();
         require(second.has_value());
-        check(first->mask == 0xF0);
+        checkEqual(first->mask, 0xF0);
         return static_cast<std::uint8_t>((first->value & 0xF0) | second->value >> 4);
     }
     /// The initialisation by instruction of the datasheet, into 4-bit mode with two lines, display on.
@@ -121,7 +121,7 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             check(lcd.eightBit());
             check(!lcd.twoLines());
             check(!lcd.displayOn());
-            check(lcd.text() == std::vector<std::string>{std::string(16, ' '), std::string(16, ' ')});
+            checkEqual(lcd.text(), std::vector<std::string>{std::string(16, ' '), std::string(16, ' ')});
         });
         when("it is initialised in 8-bit mode and given text", [&] {
             wires.command(0x38);
@@ -132,12 +132,12 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             wires.print("World");
 
             then("the text is on the two rows", [&] {
-                check(lcd.text()[0] == "Hello           ");
-                check(lcd.text()[1] == "World           ");
-                check(lcd.instructions() == 4);
-                check(lcd.dataWrites() == 10);
-                check(lcd.early() == 0);
-                check(lcd.timing() == 0);
+                checkEqual(lcd.text()[0], "Hello           ");
+                checkEqual(lcd.text()[1], "World           ");
+                checkEqual(lcd.instructions(), 4);
+                checkEqual(lcd.dataWrites(), 10);
+                checkEqual(lcd.early(), 0);
+                checkEqual(lcd.timing(), 0);
             });
         });
         when("an instruction comes while the controller still clears the display", [&] {
@@ -149,8 +149,8 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             wires.send(true, 'Z');       // 2 ms after the clear: taken
 
             then("the write is lost and counted", [&] {
-                check(lcd.early() == 1);
-                check(lcd.text()[0] == "Z               ");
+                checkEqual(lcd.early(), 1);
+                checkEqual(lcd.text()[0], "Z               ");
             });
         });
         when("the clock of the MCU starts again while the module stays powered", [&] {
@@ -162,8 +162,8 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             wires.send(true, 'B');       // 2 ms later: done
 
             then("the instruction under way still runs its time, and no pulse is taken as too close", [&] {
-                check(lcd.early() == 1);
-                check(lcd.timing() == 0);
+                checkEqual(lcd.early(), 1);
+                checkEqual(lcd.timing(), 0);
                 check(lcd.text()[0].starts_with("B"));
             });
         });
@@ -174,7 +174,7 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
 
             then("the instruction is executed, and the pulse counted as a timing violation", [&] {
                 check(lcd.displayOn());
-                check(lcd.timing() == 1);
+                checkEqual(lcd.timing(), 1);
             });
         });
     });
@@ -187,7 +187,7 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             check(!lcd.eightBit());
             check(lcd.twoLines());
             check(lcd.displayOn());
-            check(lcd.early() == 0);
+            checkEqual(lcd.early(), 0);
         });
         when("a character is defined in CGRAM and shown", [&] {
             wires.command(0x48);  // Character 1
@@ -199,9 +199,9 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             wires.print("\\~");
 
             then("its dots come from CGRAM, and the text gives it as U+0001", [&] {
-                check(lcd.glyph(0x01)[2] == 0x1F);
-                check(lcd.glyph(0x09) == lcd.glyph(0x01));
-                check(lcd.text()[0] == std::string{"\x01\x01¥→"} + std::string(12, ' '));
+                checkEqual(lcd.glyph(0x01)[2], 0x1F);
+                checkEqual(lcd.glyph(0x09), lcd.glyph(0x01));
+                checkEqual(lcd.text()[0], std::string{"\x01\x01¥→"} + std::string(12, ' '));
             });
         });
         when("the busy flag and the address counter are read just after a write", [&] {
@@ -211,14 +211,14 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
 
             then("the controller is busy and the address moved past the character", [&] {
                 check((status & 0x80) != 0);
-                check((status & 0x7F) == 6);
+                checkEqual((status & 0x7F), 6);
             });
             then("once the write is done the flag clears, and the character can be read back", [&] {
                 wires.now += 1e-3;
-                check((wires.read(false) & 0x80) == 0);
+                checkEqual((wires.read(false) & 0x80), 0);
                 wires.command(0x80 + 5);
-                check(wires.read(true) == 'A');
-                check((wires.read(false) & 0x7F) == 6);  // Reading moved the address counter too
+                checkEqual(wires.read(true), 'A');
+                checkEqual((wires.read(false) & 0x7F), 6);  // Reading moved the address counter too
             });
         });
         when("text runs past the end of the first line", [&] {
@@ -226,8 +226,8 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             wires.print("abc");
 
             then("it goes on at the start of the second line", [&] {
-                check(lcd.ddram()[38] == 'a');
-                check(lcd.ddram()[39] == 'b');
+                checkEqual(lcd.ddram()[38], 'a');
+                checkEqual(lcd.ddram()[39], 'b');
                 check(lcd.text()[1].starts_with("c"));
             });
         });
@@ -237,13 +237,13 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
             wires.command(0x18);
 
             then("the rows show the memory from the third column", [&] {
-                check(lcd.text()[0] == "23456789ABCDEFGH");
-                check(lcd.shift() == 2);
+                checkEqual(lcd.text()[0], "23456789ABCDEFGH");
+                checkEqual(lcd.shift(), 2);
             });
             then("a return home puts it back", [&] {
                 wires.command(0x02);
-                check(lcd.text()[0] == "0123456789ABCDEF");
-                check(lcd.addressCounter() == 0);
+                checkEqual(lcd.text()[0], "0123456789ABCDEF");
+                checkEqual(lcd.addressCounter(), 0);
             });
         });
         when("the cursor and blink are turned on", [&] {
@@ -255,19 +255,19 @@ const Scenario anHd44780TakesItsInstructions{"an HD44780 takes its instructions 
                 check(lcd.blinkOn());
                 const auto cell = lcd.cursorCell();
                 require(cell.has_value());
-                check(cell->first == 3);
-                check(cell->second == 1);
+                checkEqual(cell->first, 3);
+                checkEqual(cell->second, 1);
             });
         });
     });
     given("the characters of ROM A00 beyond ASCII", [&] {
         then("they are given as they look", [&] {
-            check(Hd44780::character(0x5C) == "¥");
-            check(Hd44780::character(0xB1) == "ｱ");
-            check(Hd44780::character(0xDF) == "ﾟ");
-            check(Hd44780::character(0xE4) == "μ");
-            check(Hd44780::character(0xF4) == "Ω");
-            check(Hd44780::character(0xFF) == "█");
+            checkEqual(Hd44780::character(0x5C), "¥");
+            checkEqual(Hd44780::character(0xB1), "ｱ");
+            checkEqual(Hd44780::character(0xDF), "ﾟ");
+            checkEqual(Hd44780::character(0xE4), "μ");
+            checkEqual(Hd44780::character(0xF4), "Ω");
+            checkEqual(Hd44780::character(0xFF), "█");
             check(Hd44780::character(0x80).empty());
         });
     });
@@ -281,33 +281,33 @@ const Scenario aFirmwareWritesAnLcd1602{"a firmware writes an LCD1602 on a 4-bit
 
         then("the module shows the greeting, the heart from CGRAM and the seconds", [&] {
             const auto text = lcd->text();
-            check(text[0] == std::string{"Hello, world! "} + '\0' + ' ');
-            check(text[1] == "Seconds: 0      ");
+            checkEqual(text[0], std::string{"Hello, world! "} + '\0' + ' ');
+            checkEqual(text[1], "Seconds: 0      ");
         });
         then("the firmware polled the busy flag instead of waiting, and broke no timing", [&] {
             check(lcd->reads() > 0);
-            check(lcd->early() == 0);
-            check(lcd->timing() == 0);
+            checkEqual(lcd->early(), 0);
+            checkEqual(lcd->timing(), 0);
             check(!lcd->eightBit());
         });
         then("the potentiometer at its end gives a full contrast, and the backlight is lit", [&] {
-            check(bench.circuit().state("lcd", "contrast").value_or(0) == 1.0);
+            checkEqual(bench.circuit().state("lcd", "contrast").value_or(0), 1.0);
             check(bench.circuit().state("lcd", "backlight").value_or(0) > 0.9);
-            check(bench.circuit().state("lcd", "dataBits").value_or(0) == 4);
+            checkEqual(bench.circuit().state("lcd", "dataBits").value_or(0), 4);
         });
         then("the view gets the dots of every cell and the text", [&] {
             const auto shown = bench.circuit().screenImage("lcd");
-            check(shown.at("columns") == 16);
-            check(shown.at("rows") == 2);
-            check(shown.at("on") == true);
-            check(shown.at("cells").size() == 32);
-            check(shown.at("cells")[14][1] == 0x0A);  // The heart, second row of dots
+            checkEqual(shown.at("columns"), 16);
+            checkEqual(shown.at("rows"), 2);
+            checkEqual(shown.at("on"), true);
+            checkEqual(shown.at("cells").size(), 32);
+            checkEqual(shown.at("cells")[14][1], 0x0A);  // The heart, second row of dots
             check(shown.at("cursor").is_null());
-            check(shown.at("text")[1] == "Seconds: 0      ");
+            checkEqual(shown.at("text")[1], "Seconds: 0      ");
         });
         when("a second goes by", [&] {
             bench.runFor(1050ms);
-            then("the counter shows it", [&] { check(lcd->text()[1] == "Seconds: 1      "); });
+            then("the counter shows it", [&] { checkEqual(lcd->text()[1], "Seconds: 1      "); });
         });
     });
 }};
@@ -339,28 +339,28 @@ const Scenario aScenarioChecksTheTextOfAnLcd{"a bench scenario checks the text o
     given("the rows the firmware writes, without their trailing spaces", [&] {
         const auto report = runTextScenario(Json::array({std::string{"Hello, world! "} + '\0', "Seconds: 0"}));
         then("it passes, and the report gives what was shown", [&] {
-            require(report.verdict == scenario::Verdict::Pass);
-            require(report.screens.size() == 1);
-            check(report.screens[0].differing == 0);
-            check(report.screens[0].shown[1] == "Seconds: 0");
-            check(report.screens[0].width == 16);
+            requireEqual(report.verdict, scenario::Verdict::Pass);
+            requireEqual(report.screens.size(), 1);
+            checkEqual(report.screens[0].differing, 0);
+            checkEqual(report.screens[0].shown[1], "Seconds: 0");
+            checkEqual(report.screens[0].width, 16);
         });
     });
     given("only the first row", [&] {
         const auto report = runTextScenario(Json::array({std::string{"Hello, world! "} + '\0'}));
         then("the second is expected blank, and it is not", [&] {
-            require(report.verdict == scenario::Verdict::Fail);
-            check(report.screens[0].firstY == 1);
-            check(report.screens[0].firstX == 0);
+            requireEqual(report.verdict, scenario::Verdict::Fail);
+            checkEqual(report.screens[0].firstY, 1);
+            checkEqual(report.screens[0].firstX, 0);
         });
     });
     given("a row that differs from its eighth character", [&] {
         const auto report = runTextScenario(Json::array({std::string{"Hello, World! "} + '\0', "Seconds: 0"}));
         then("it fails and says where", [&] {
-            require(report.verdict == scenario::Verdict::Fail);
-            check(report.screens[0].differing == 1);
-            check(report.screens[0].firstX == 7);
-            check(report.screens[0].firstY == 0);
+            requireEqual(report.verdict, scenario::Verdict::Fail);
+            checkEqual(report.screens[0].differing, 1);
+            checkEqual(report.screens[0].firstX, 7);
+            checkEqual(report.screens[0].firstY, 0);
             check(report.steps[1].detail.find("\\u0000") != std::string::npos);
         });
     });
@@ -368,18 +368,18 @@ const Scenario aScenarioChecksTheTextOfAnLcd{"a bench scenario checks the text o
         then("three rows are refused before the run", [&] {
             const auto report = runTextScenario(Json::array({"a", "b", "c"}));
             require(report.problem);
-            check(report.problem->cause == scenario::Problem::Cause::Schema);
+            checkEqual(report.problem->cause, scenario::Problem::Cause::Schema);
         });
         then("a row of 17 characters is refused as beyond what the display shows", [&] {
             const auto report = runTextScenario(Json::array({"12345678901234567"}));
             require(report.problem);
-            check(report.problem->cause == scenario::Problem::Cause::Capacity);
-            check(report.problem->path == "/steps/1/screen/text/0");
+            checkEqual(report.problem->cause, scenario::Problem::Cause::Capacity);
+            checkEqual(report.problem->path, "/steps/1/screen/text/0");
         });
         then("a component that is not a character LCD is refused as a missing resource", [&] {
             const auto report = runTextScenario(Json::array({"a"}), "contrast");
             require(report.problem);
-            check(report.problem->cause == scenario::Problem::Cause::Resource);
+            checkEqual(report.problem->cause, scenario::Problem::Cause::Resource);
         });
     });
 }};
@@ -399,23 +399,23 @@ const Scenario aFirmwareWritesAnLcdThroughI2c{"a firmware writes an LCD1602 thro
 
         then("every status of the bus was the expected one, and the module shows the text", [&] {
             check(!bench.pin("D13").level());
-            check(lcd->text()[0] == "Hello over I2C! ");
-            check(lcd->text()[1] == "Seconds: 0      ");
+            checkEqual(lcd->text()[0], "Hello over I2C! ");
+            checkEqual(lcd->text()[1], "Seconds: 0      ");
         });
         then("the busy flag was read through the PCF8574, and nothing was lost or too fast", [&] {
             check(lcd->reads() > 0);
             check(bench.circuit().state("lcd", "i2cReads").value_or(0) > 0);
-            check(lcd->early() == 0);
-            check(lcd->timing() == 0);
+            checkEqual(lcd->early(), 0);
+            checkEqual(lcd->timing(), 0);
             check(!lcd->eightBit());
         });
         then("P3 lights the backlight, and the trimmer gives the contrast", [&] {
-            check(bench.circuit().state("lcd", "backlight").value_or(0) == 1.0);
-            check(bench.circuit().state("lcd", "contrast").value_or(0) == 1.0);
+            checkEqual(bench.circuit().state("lcd", "backlight").value_or(0), 1.0);
+            checkEqual(bench.circuit().state("lcd", "contrast").value_or(0), 1.0);
             require(bench.circuit().set("lcd", "trimmer", 1.0).has_value());
             bench.runFor(1ms);  // The next write of the firmware observes it
             bench.runUntil([&] { return bench.circuit().state("lcd", "contrast").value_or(1) == 0.0; }, 1100ms, 4096);
-            check(bench.circuit().state("lcd", "contrast").value_or(1) == 0.0);
+            checkEqual(bench.circuit().state("lcd", "contrast").value_or(1), 0.0);
         });
     });
     given("a second module at 0x26 on the same bus, after the first in the circuit", [&] {
@@ -431,9 +431,9 @@ const Scenario aFirmwareWritesAnLcdThroughI2c{"a firmware writes an LCD1602 thro
         require(bench.runUntil([&] { return bench.pin("D12").level() || bench.pin("D13").level(); }, 2s, 4096));
         then("the module that releases SDA does not hide the acknowledge of the other: the open-drain lines are a wired AND", [&] {
             check(!bench.pin("D13").level());
-            check(bench.circuit().characterDisplay("lcd")->text()[0] == "Hello over I2C! ");
+            checkEqual(bench.circuit().characterDisplay("lcd")->text()[0], "Hello over I2C! ");
             check(lcd1602Blank(*bench.circuit().characterDisplay("lcd2")));
-            check(bench.circuit().state("lcd2", "i2cWrites").value_or(-1) == 0);
+            checkEqual(bench.circuit().state("lcd2", "i2cWrites").value_or(-1), 0);
         });
     });
     given("the same circuit with the backpack at 0x26", [&] {
@@ -445,7 +445,7 @@ const Scenario aFirmwareWritesAnLcdThroughI2c{"a firmware writes an LCD1602 thro
         require(bench.runUntil([&] { return bench.pin("D12").level() || bench.pin("D13").level(); }, 2s, 4096));
         then("the address is not acknowledged: the firmware stops on D13 and the LCD stays blank", [&] {
             check(bench.pin("D13").level());
-            check(bench.circuit().state("lcd", "i2cWrites").value_or(-1) == 0);
+            checkEqual(bench.circuit().state("lcd", "i2cWrites").value_or(-1), 0);
             check(lcd1602Blank(*bench.circuit().characterDisplay("lcd")));
         });
     });

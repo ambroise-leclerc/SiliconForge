@@ -15,15 +15,15 @@ const Scenario portPinsFollowDdrxAndPortx{"Port pins follow DDRx and PORTx", {"a
         avr.execute(2);
         auto& led = *avr.mcu.pin("D13");
         then("the pin is a high output, reachable by datasheet name and board label", [&] {
-            check(&led == avr.mcu.pin("PB5"));
+            checkEqual(&led, avr.mcu.pin("PB5"));
             check(led.isOutput());
-            check(led.state() == PinState::High);
+            checkEqual(led.state(), PinState::High);
         });
         andWhen("a one is written to PINB5 (SBI on PINB)", [&] {
-            check(avr.execute() == 2);
+            checkEqual(avr.execute(), 2);
             then("the output toggles", [&] {
-                check(led.state() == PinState::Low);
-                check((avr.io(0x25) & 0x20) == 0);
+                checkEqual(led.state(), PinState::Low);
+                checkEqual((avr.io(0x25) & 0x20), 0);
             });
         });
     });
@@ -36,20 +36,20 @@ const Scenario portPinsFollowDdrxAndPortx{"Port pins follow DDRx and PORTx", {"a
         andWhen("the external level is released and the pull-up enabled", [&] {
             input.setExternal(std::nullopt);
             avr.execute(2);
-            check(input.state() == PinState::High);
+            checkEqual(input.state(), PinState::High);
             check(input.hasPullUp());
             check((avr.core.r(17) & 0x04) != 0);
             andWhen("the pull-up is disabled again, the floating input reads low", [&] {
                 avr.execute(2);
-                check(input.state() == PinState::Floating);
-                check((avr.core.r(18) & 0x04) == 0);
+                checkEqual(input.state(), PinState::Floating);
+                checkEqual((avr.core.r(18) & 0x04), 0);
             });
         });
     });
     given("MCUCR.PUD set", [&] {
         AvrFixture avr{AvrAssembler{}.ldi(16, 0x10).out(0x35, 16).sbi(0x0B, 3)};
         avr.execute(3);
-        then("pull-ups are globally disabled", [&] { check(avr.mcu.pin("PD3")->state() == PinState::Floating); });
+        then("pull-ups are globally disabled", [&] { checkEqual(avr.mcu.pin("PD3")->state(), PinState::Floating); });
     });
 }};
 
@@ -59,10 +59,10 @@ const Scenario pinObserversReceiveTheCycleOfEach{"Pin observers receive the cycl
     avr.mcu.pin("D13")->subscribe([&](const Pin& pin, Cycles at) { changes.emplace_back(at, pin.state()); });
     avr.execute(3);
     // DDR set at cycle 0 (Low output, from Floating), PORT high at cycle 2, low at cycle 4.
-    require(changes.size() == 3);
-    check(changes[0] == std::pair{Cycles{0}, PinState::Low});
-    check(changes[1] == std::pair{Cycles{2}, PinState::High});
-    check(changes[2] == std::pair{Cycles{4}, PinState::Low});
+    requireEqual(changes.size(), 3);
+    checkEqual(changes[0], std::pair{Cycles{0}, PinState::Low});
+    checkEqual(changes[1], std::pair{Cycles{2}, PinState::High});
+    checkEqual(changes[2], std::pair{Cycles{4}, PinState::Low});
 }};
 
 const Scenario atmega2560PortGHasSixImplementedBits{
@@ -74,12 +74,12 @@ const Scenario atmega2560PortGHasSixImplementedBits{
                       .in(17, ddr).in(18, port).in(19, pin)
                       .ldi(16, 0xc0).out(pin, 16).in(20, port)
                       .ldi(16, 0xff).out(pin, 16).in(21, port).image());
-        check(mcu->run(12).reason == StopReason::BudgetReached);
+        checkEqual(mcu->run(12).reason, StopReason::BudgetReached);
         const auto& core = static_cast<avr::Device&>(*mcu).avrCore();
-        check(core.r(17) == 0x3f);
-        check(core.r(18) == 0x3f);
-        check(core.r(19) == 0x3f);
-        check(core.r(20) == 0x3f);  // Writing ones to PING[7:6] has no effect.
-        check(core.r(21) == 0x00);
-        check(mcu->readMemory(MemorySpace::Data, pin + 0x20, 3) == std::vector<u8>{0, 0x3f, 0});
+        checkEqual(core.r(17), 0x3f);
+        checkEqual(core.r(18), 0x3f);
+        checkEqual(core.r(19), 0x3f);
+        checkEqual(core.r(20), 0x3f);  // Writing ones to PING[7:6] has no effect.
+        checkEqual(core.r(21), 0x00);
+        checkEqual(mcu->readMemory(MemorySpace::Data, pin + 0x20, 3), std::vector<u8>{0, 0x3f, 0});
     }};

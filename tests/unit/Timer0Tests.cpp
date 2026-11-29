@@ -28,19 +28,19 @@ const Scenario timer0InNormalModeCountsAtThe{"Timer0 in normal mode counts at th
     data.write(tccr0b, 0x03);  // clk/64
     when("6400 cycles elapse", [&] {
         avr.mcu.run(6400);
-        then("TCNT0 counted 100", [&] { check(data.read(tcnt0) == 100); });
+        then("TCNT0 counted 100", [&] { checkEqual(data.read(tcnt0), 100); });
     });
     when("just before and at 256 * 64 cycles", [&] {
         avr.mcu.run(256 * 64 - 2);
-        check((data.read(tifr0) & 0x01) == 0);
+        checkEqual((data.read(tifr0) & 0x01), 0);
         avr.mcu.run(2);
         then("TOV0 is set when the counter wraps", [&] {
-            check((data.read(tifr0) & 0x01) == 1);
-            check(data.read(tcnt0) == 0);
+            checkEqual((data.read(tifr0) & 0x01), 1);
+            checkEqual(data.read(tcnt0), 0);
         });
         andThen("writing a one clears it", [&] {
             data.write(tifr0, 0x01);
-            check((data.read(tifr0) & 0x01) == 0);
+            checkEqual((data.read(tifr0) & 0x01), 0);
         });
     });
 }};
@@ -102,11 +102,11 @@ const Scenario timer0TimestampsOneCyclePwmPulsesInside{"Timer0 timestamps one-cy
     mcu->run(1024);
     require(edges.size() >= 6);
     for (std::size_t i = 0; i + 1 < edges.size(); i += 2) {
-        check(edges[i].second == PinState::High);
-        check(edges[i + 1].second == PinState::Low);
-        check(edges[i + 1].first - edges[i].first == 1);
+        checkEqual(edges[i].second, PinState::High);
+        checkEqual(edges[i + 1].second, PinState::Low);
+        checkEqual(edges[i + 1].first - edges[i].first, 1);
         if (i >= 2)
-            check(edges[i].first - edges[i - 2].first == 256);
+            checkEqual(edges[i].first - edges[i - 2].first, 256);
     }
-    check(mcu->cycles() == 1024);
+    checkEqual(mcu->cycles(), 1024);
 }};

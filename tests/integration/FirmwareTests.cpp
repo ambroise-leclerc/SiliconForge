@@ -67,7 +67,7 @@ const Scenario theElfAndHexBuildsOfA{"The ELF and HEX builds of a firmware behav
     auto hex = benchWith("blink.hex");
     elf.runFor(1500ms);
     hex.runFor(1500ms);
-    check(elf.transitions("D13").size() == hex.transitions("D13").size());
+    checkEqual(elf.transitions("D13").size(), hex.transitions("D13").size());
 }};
 
 const Scenario pwmTimer0DrivesD6AndD5At{"pwm: Timer0 drives D6 and D5 at 25 % and 75 %", {"firmware", "pwm"}, [] {
@@ -119,7 +119,7 @@ const Scenario aResetWhileTheFirmwareRunsRestarts{"A reset while the firmware ru
     bench.serial().send("abc\r");
     bench.runFor(3ms);  // Reset in the middle of a reception and of a transmission
     bench.mcu().reset();
-    check(bench.mcu().cycles() == 0);
+    checkEqual(bench.mcu().cycles(), 0);
     check(bench.serial().output().empty());
     require(bench.waitForSerial("ready\r\n", 100ms));
 }};
@@ -131,7 +131,7 @@ const Scenario atmega2560StartupCopiesInitializedData{
 #else
         testing::Bench bench{mcu::create("atmega2560")};
         bench.load(firmwareDir / "atmega2560_startup.elf");
-        check(bench.runFor(1ms).reason == StopReason::BreakInstruction);
+        checkEqual(bench.runFor(1ms).reason, StopReason::BreakInstruction);
 #endif
     }};
 
@@ -142,7 +142,7 @@ const Scenario attiny424ReadsRodataThroughItsFlashAlias{
 #else
         testing::Bench bench{mcu::create("attiny424")};
         bench.load(firmwareDir / "attiny424_rodata.elf");
-        check(bench.mcu().readMemory(MemorySpace::Data, 0x8100, 1) == std::vector<u8>{0x42});
-        check(bench.runFor(1ms).reason == StopReason::BreakInstruction);
+        checkEqual(bench.mcu().readMemory(MemorySpace::Data, 0x8100, 1), std::vector<u8>{0x42});
+        checkEqual(bench.runFor(1ms).reason, StopReason::BreakInstruction);
 #endif
     }};

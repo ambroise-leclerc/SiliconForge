@@ -68,16 +68,16 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
                 for (const auto& [at, level] : spi.wires.clock)
                     if (level)
                         rising.push_back(at);
-                require(rising.size() == 8);
+                requireEqual(rising.size(), 8);
                 for (std::size_t i = 0; i < 8; ++i)
-                    check(rising[i] == start + 4 * i + 2);
+                    checkEqual(rising[i], start + 4 * i + 2);
             });
             then("MOSI carries the bits of the byte, from the most significant, at each rising edge", [&] {
                 std::vector<bool> seen;
                 for (const auto& [at, level] : spi.wires.clock)
                     if (level)
                         seen.push_back(spi.wires.dataAt(at));
-                check(seen == std::vector<bool>{true, false, true, false, false, true, false, true});
+                checkEqual(seen, std::vector<bool>{true, false, true, false, false, true, false, true});
             });
             then("SPIF is set 32 cycles after the write, not before", [&] {
                 check((spi.status() & spif) != 0);
@@ -90,7 +90,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
             spi.run(40);
             then("the byte ends in mode 0, then SCK takes the new idle level, high", [&] {
                 require(!spi.wires.clock.empty());
-                check(spi.wires.clock.back().second == true);
+                checkEqual(spi.wires.clock.back().second, true);
                 check(spi.avr.mcu.pin("PB5")->level());
             });
             andWhen("the next byte is sent", [&] {
@@ -103,21 +103,21 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
                     for (const auto& [at, level] : spi.wires.clock)
                         if (!level)
                             falling.push_back(at);
-                    require(falling.size() == 8);
-                    check(falling.front() == next + 2);
+                    requireEqual(falling.size(), 8);
+                    checkEqual(falling.front(), next + 2);
                 });
             });
         });
         when("SPSR is read and then SPDR", [&] {
             spi.send(0x00);
             spi.run(8);
-            check((spi.status() & spif) == 0);
+            checkEqual((spi.status() & spif), 0);
             spi.run(40);
             check((spi.status() & spif) != 0);
             then("SPIF stays set: the flag is cleared by SPSR then SPDR in that order", [&] {
                 check((spi.avr.io(spsr) & spif) != 0);
                 (void)spi.avr.io(spdr);
-                check((spi.status() & spif) == 0);
+                checkEqual((spi.status() & spif), 0);
             });
         });
         when("a second byte is written while the first is being shifted", [&] {
@@ -131,7 +131,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
                 for (const auto& [at, level] : spi.wires.clock)
                     if (level)
                         seen.push_back(spi.wires.dataAt(at));
-                check(seen == std::vector<bool>(8, true));
+                checkEqual(seen, std::vector<bool>(8, true));
             });
         });
         when("the collision flag is read and SPDR accessed while the first byte is still being shifted", [&] {
@@ -141,7 +141,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
             require((spi.status() & wcol) != 0);
             (void)spi.avr.io(spdr);
             then("WCOL is cleared at once, and the transfer under way still completes with SPIF", [&] {
-                check((spi.status() & wcol) == 0);
+                checkEqual((spi.status() & wcol), 0);
                 spi.run(64);
                 check((spi.status() & spif) != 0);
             });
@@ -156,7 +156,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
             then("the byte is aborted: no more edge, no SPIF, the pins are released", [&] {
                 check(spi.wires.clock.size() <= edges + 1);  // At most the release of SCK
                 check(spi.wires.data.size() <= bits + 1);
-                check((spi.status() & spif) == 0);
+                checkEqual((spi.status() & spif), 0);
                 check(!(spi.avr.mcu.pin("PB5")->level()));
                 check(!(spi.avr.mcu.pin("PB3")->level()));
             });
@@ -186,7 +186,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
             spi.avr.mcu.pin("PB2")->setExternal(false);
             spi.run(100);
             then("the master mode is lost: MSTR clears, the byte is aborted and SPIF is set", [&] {
-                check((spi.avr.mcu.dataSpace().raw(spcr) & 0x10) == 0);
+                checkEqual((spi.avr.mcu.dataSpace().raw(spcr) & 0x10), 0);
                 check((spi.status() & spif) != 0);
                 check(spi.wires.clock.size() <= edges + 1);
             });
@@ -194,7 +194,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
                 const auto before = spi.wires.clock.size();
                 spi.send(0x55);
                 spi.run(100);
-                check(spi.wires.clock.size() == before);
+                checkEqual(spi.wires.clock.size(), before);
             });
         });
         when("SPSR then SPDR are accessed after SS took the master mode away", [&] {
@@ -204,7 +204,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
             require((spi.status() & spif) != 0);  // Read: the next access to SPDR completes the sequence
             spi.send(0x00);                         // A write, now that MSTR is clear
             then("the flag is cleared by that write and no interrupt stays pending", [&] {
-                check((spi.status() & spif) == 0);
+                checkEqual((spi.status() & spif), 0);
             });
         });
         when("SPIE is switched while a transfer is under way and SPIF of the last one is still up", [&] {
@@ -239,7 +239,7 @@ const Scenario aByteIsShiftedOutIn{"a byte is shifted out in SPI mode 0, most si
             spi.run(64);
             (void)spi.status();
             then("SPDR holds what was received", [&] {
-                check(spi.avr.io(spdr) == 0xFF);
+                checkEqual(spi.avr.io(spdr), 0xFF);
             });
         });
     });
@@ -254,14 +254,14 @@ const Scenario theModeAndTheBitOrder{"the mode and the bit order follow the cont
 
         then("SCK idles high and each bit is clocked in two cycles: falling edge first", [&] {
             require(spi.wires.clock.size() >= 2);
-            check(spi.wires.clock.front().second == true);  // The idle level, applied when SPI is enabled
+            checkEqual(spi.wires.clock.front().second, true);  // The idle level, applied when SPI is enabled
             std::vector<Cycles> falling;
             for (const auto& [at, level] : spi.wires.clock)
                 if (!level)
                     falling.push_back(at);
-            require(falling.size() == 8);
+            requireEqual(falling.size(), 8);
             for (std::size_t i = 0; i < 8; ++i)
-                check(falling[i] == start + 2 * i);
+                checkEqual(falling[i], start + 2 * i);
         });
         then("the least significant bit goes first, and in mode 3 the data change on the falling edge", [&] {
             // The bit is valid when SCK rises again (the sampling edge in mode 3).
@@ -272,8 +272,8 @@ const Scenario theModeAndTheBitOrder{"the mode and the bit order follow the cont
                     seen.push_back(spi.wires.dataAt(at));
                 last = level;
             }
-            require(seen.size() == 8);
-            check(seen == std::vector<bool>{true, false, false, false, false, false, false, false});
+            requireEqual(seen.size(), 8);
+            checkEqual(seen, std::vector<bool>{true, false, false, false, false, false, false, false});
         });
     });
 }};

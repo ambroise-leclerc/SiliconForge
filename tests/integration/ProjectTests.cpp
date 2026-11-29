@@ -90,12 +90,12 @@ const Scenario textIsUtf8WithoutNul{"Text is UTF-8 without NUL", {"app", "projec
 }};
 
 const Scenario lineEndingsAreToldApartAndA{"Line endings are told apart, and a version follows the content", {"app", "project"}, [] {
-    check(lineEndings("") == "lf");
-    check(lineEndings("a\nb\n") == "lf");
-    check(lineEndings("a\r\nb\r\n") == "crlf");
-    check(lineEndings("a\r\nb\n") == "mixed");
-    check(lineEndings("a\rb") == "mixed");
-    check(versionOf("abc") == versionOf("abc"));
+    checkEqual(lineEndings(""), "lf");
+    checkEqual(lineEndings("a\nb\n"), "lf");
+    checkEqual(lineEndings("a\r\nb\r\n"), "crlf");
+    checkEqual(lineEndings("a\r\nb\n"), "mixed");
+    checkEqual(lineEndings("a\rb"), "mixed");
+    checkEqual(versionOf("abc"), versionOf("abc"));
     check(versionOf("abc") != versionOf("abd"));
     check(versionOf("abc") != versionOf("abc "));
 }};
@@ -108,22 +108,22 @@ const Scenario theFilesOfADirectoryAreListed{"The files of a directory are liste
     const Project project{directory.path};
 
     const auto list = project.list();
-    check(list["name"] == directory.path.filename().string());
-    check(list["root"] == directory.path.generic_string());  // The full path tells two projects of one name apart.
-    check(list["files"].size() == 2);
-    check(statusOf(list, "main.cpp") == "");
-    check(statusOf(list, "src/pwm.cpp") == "");
-    check(statusOf(list, ".git/config") == "absent");
+    checkEqual(list["name"], directory.path.filename().string());
+    checkEqual(list["root"], directory.path.generic_string());  // The full path tells two projects of one name apart.
+    checkEqual(list["files"].size(), 2);
+    checkEqual(statusOf(list, "main.cpp"), "");
+    checkEqual(statusOf(list, "src/pwm.cpp"), "");
+    checkEqual(statusOf(list, ".git/config"), "absent");
 
     const auto opened = project.read("src/pwm.cpp");
     require(opened);
-    check((*opened)["content"] == "// pwm\n");
-    check((*opened)["lineEndings"] == "lf");
+    checkEqual((*opened)["content"], "// pwm\n");
+    checkEqual((*opened)["lineEndings"], "lf");
 
     const auto saved = project.write("src/pwm.cpp", "// pwm at 62.5 kHz\n", versionIn(*opened));
     require(saved);
-    check(get(directory.path / "src" / "pwm.cpp") == "// pwm at 62.5 kHz\n");
-    check((*saved)["version"] == (*project.read("src/pwm.cpp"))["version"]);
+    checkEqual(get(directory.path / "src" / "pwm.cpp"), "// pwm at 62.5 kHz\n");
+    checkEqual((*saved)["version"], (*project.read("src/pwm.cpp"))["version"]);
     check(leftovers(directory.path / "src").empty());
 }};
 
@@ -139,18 +139,18 @@ const Scenario onlyTheFilesOfTheProjectCan{"Only the files of the project can be
         const auto result = project.read(name);
         const auto note1 = info(name);
         require(!result);
-        check(result.error().code == code::unknownFile);
+        checkEqual(result.error().code, code::unknownFile);
         check(!project.write(name, "x", "0-0"));
         check(!project.diff(name));
     }
-    check(get(outside.path / "secret.txt") == "secret\n");
+    checkEqual(get(outside.path / "secret.txt"), "secret\n");
 #if !defined(_WIN32)
     fs::create_symlink(outside.path / "secret.txt", directory.path / "link.txt");
     fs::create_symlink(directory.path / ".git", directory.path / "gitlink");
     check(!project.read("link.txt"));
     check(!project.read("gitlink/config"));
     check(!project.write("link.txt", "overwritten", "0-0"));
-    check(get(outside.path / "secret.txt") == "secret\n");
+    checkEqual(get(outside.path / "secret.txt"), "secret\n");
 #endif
 }};
 
@@ -164,15 +164,15 @@ const Scenario aSaveRefusesToOverwriteAChange{"A save refuses to overwrite a cha
     put(directory.path / "main.cpp", "two, written by the agent\n");
     const auto refused = project.write("main.cpp", "one, edited\n", versionIn(*opened));
     require(!refused);
-    check(refused.error().code == code::fileChanged);
-    check(get(directory.path / "main.cpp") == "two, written by the agent\n");
+    checkEqual(refused.error().code, code::fileChanged);
+    checkEqual(get(directory.path / "main.cpp"), "two, written by the agent\n");
 
     // The page then reads the file again, and saves on top of that version if the person says so.
     const auto current = project.read("main.cpp");
     require(current);
-    check((*current)["content"] == "two, written by the agent\n");
+    checkEqual((*current)["content"], "two, written by the agent\n");
     require(project.write("main.cpp", "one, edited\n", versionIn(*current)));
-    check(get(directory.path / "main.cpp") == "one, edited\n");
+    checkEqual(get(directory.path / "main.cpp"), "one, edited\n");
 
     // A file that is gone or turned binary is not a version to save over either.
     const auto stale = versionIn(*project.read("main.cpp"));
@@ -194,14 +194,14 @@ const Scenario aSaveKeepsTheLineEndingsAnd{"A save keeps the line endings and th
 
     const auto dos = project.read("dos.txt");
     require(dos);
-    check((*dos)["lineEndings"] == "crlf");
+    checkEqual((*dos)["lineEndings"], "crlf");
     require(project.write("dos.txt", "a\nb\nc\n", versionIn(*dos)));  // The textarea hands over "\n" only.
-    check(get(directory.path / "dos.txt") == "a\r\nb\r\nc\r\n");
+    checkEqual(get(directory.path / "dos.txt"), "a\r\nb\r\nc\r\n");
 
     const auto mixed = project.write("mixed.txt", "a\nb\n", versionIn(*project.read("mixed.txt")));
     require(!mixed);
-    check(mixed.error().code == code::notEditable);
-    check(get(directory.path / "mixed.txt") == "a\r\nb\n");
+    checkEqual(mixed.error().code, code::notEditable);
+    checkEqual(get(directory.path / "mixed.txt"), "a\r\nb\n");
 
 #if !defined(_WIN32)
     fs::permissions(directory.path / "script.sh", fs::perms::owner_all | fs::perms::group_read | fs::perms::others_read);
@@ -217,15 +217,15 @@ const Scenario binaryAndLargeFilesAreNotOpened{"Binary and large files are not o
     put(directory.path / "big.txt", std::string(maxFileBytes + 1, 'x'));
     const Project project{directory.path};
 
-    check(project.read("image.bin").error().code == code::notText);
-    check(project.read("latin1.txt").error().code == code::notText);
-    check(project.read("big.txt").error().code == code::tooLarge);
+    checkEqual(project.read("image.bin").error().code, code::notText);
+    checkEqual(project.read("latin1.txt").error().code, code::notText);
+    checkEqual(project.read("big.txt").error().code, code::tooLarge);
 
     put(directory.path / "small.txt", "x\n");
     const auto version = versionIn(*project.read("small.txt"));
-    check(project.write("small.txt", std::string(maxFileBytes + 1, 'y'), version).error().code == code::tooLarge);
-    check(project.write("small.txt", std::string_view{"a\0b", 3}, version).error().code == code::notText);
-    check(get(directory.path / "small.txt") == "x\n");
+    checkEqual(project.write("small.txt", std::string(maxFileBytes + 1, 'y'), version).error().code, code::tooLarge);
+    checkEqual(project.write("small.txt", std::string_view{"a\0b", 3}, version).error().code, code::notText);
+    checkEqual(get(directory.path / "small.txt"), "x\n");
 }};
 
 const Scenario theGitChangesOfTheProjectAre{"The Git changes of the project are listed and shown as a diff", {"app", "project", "git"}, [] {
@@ -241,8 +241,8 @@ const Scenario theGitChangesOfTheProjectAre{"The Git changes of the project are 
 
     section("before the first commit every file is new", [&] {
         const auto list = project.list();
-        check(list["git"] == true);
-        check(statusOf(list, "main.cpp") == "?");
+        checkEqual(list["git"], true);
+        checkEqual(statusOf(list, "main.cpp"), "?");
         const auto diff = project.diff("main.cpp");
         require(diff);
         const std::string text = (*diff)["diff"];
@@ -259,11 +259,11 @@ const Scenario theGitChangesOfTheProjectAre{"The Git changes of the project are 
     put(directory.path / "no newline.txt", "last line");
 
     const auto list = project.list();
-    check(statusOf(list, "main.cpp") == "M");
-    check(statusOf(list, "gone.txt") == "D");
-    check(statusOf(list, "new.cpp") == "?");
-    check(statusOf(list, "keep.txt") == "");
-    check(statusOf(list, "app/pwm.cpp") == "");
+    checkEqual(statusOf(list, "main.cpp"), "M");
+    checkEqual(statusOf(list, "gone.txt"), "D");
+    checkEqual(statusOf(list, "new.cpp"), "?");
+    checkEqual(statusOf(list, "keep.txt"), "");
+    checkEqual(statusOf(list, "app/pwm.cpp"), "");
     check(list["files"][0]["status"] != "");  // The changes come first.
 
     const auto modified = project.diff("main.cpp");
@@ -272,7 +272,7 @@ const Scenario theGitChangesOfTheProjectAre{"The Git changes of the project are 
     check(text.contains("-  return 0;"));
     check(text.contains("+  return 1;"));
 
-    check((*project.diff("keep.txt"))["diff"] == "");
+    checkEqual((*project.diff("keep.txt"))["diff"], "");
     check(std::string{(*project.diff("gone.txt"))["diff"]}.contains("-to delete"));
     const std::string added = (*project.diff("new.cpp"))["diff"];
     check(added.contains("+// new"));
@@ -283,8 +283,8 @@ const Scenario theGitChangesOfTheProjectAre{"The Git changes of the project are 
         put(directory.path / "app" / "pwm.cpp", "// v2\n");
         const Project below{directory.path / "app"};
         const auto    inside = below.list();
-        check(inside["files"].size() == 1);
-        check(statusOf(inside, "pwm.cpp") == "M");
+        checkEqual(inside["files"].size(), 1);
+        checkEqual(statusOf(inside, "pwm.cpp"), "M");
         check(std::string{(*below.diff("pwm.cpp"))["diff"]}.contains("+// v2"));
     });
 }};
@@ -302,7 +302,7 @@ const Scenario readingTheGitChangesDoesNotTake{"Reading the Git changes does not
 
     // The agent may run `git commit` at any moment: it must not meet an index.lock left by the editor.
     put(directory.path / ".git" / "index.lock", "");
-    check(statusOf(project.list(), "a.txt") == "M");
+    checkEqual(statusOf(project.list(), "a.txt"), "M");
     check(std::string{(*project.diff("a.txt"))["diff"]}.contains("+b"));
 }};
 
@@ -324,7 +324,7 @@ const Scenario aHookOfTheRepositoryConfigurationIs{"A hook of the repository con
     fs::remove(marker);
 
     const Project project{directory.path};
-    check(statusOf(project.list(), "a.txt") == "M");
+    checkEqual(statusOf(project.list(), "a.txt"), "M");
     check(std::string{(*project.diff("a.txt"))["diff"]}.contains("+b"));
     check(!fs::exists(marker));
     fs::remove(marker);
@@ -335,14 +335,14 @@ const Scenario aHookOfTheRepositoryConfigurationIs{"A hook of the repository con
 const Scenario aSaveKeepsTheExtendedAttributesOf{"A save keeps the extended attributes of the file", {"app", "project"}, [] {
     Directory directory;
     put(directory.path / "tagged.txt", "a\n");
-    require(::setxattr((directory.path / "tagged.txt").c_str(), "com.siliconforge.test", "kept", 4, 0, 0) == 0);
+    requireEqual(::setxattr((directory.path / "tagged.txt").c_str(), "com.siliconforge.test", "kept", 4, 0, 0), 0);
     const Project project{directory.path};
     require(project.write("tagged.txt", "b\n", versionIn(*project.read("tagged.txt"))));
-    check(get(directory.path / "tagged.txt") == "b\n");
+    checkEqual(get(directory.path / "tagged.txt"), "b\n");
     char value[8]{};
     const auto size = ::getxattr((directory.path / "tagged.txt").c_str(), "com.siliconforge.test", value, sizeof value, 0, 0);
-    require(size == 4);
-    check(std::string(value, 4) == "kept");
+    requireEqual(size, 4);
+    checkEqual(std::string(value, 4), "kept");
 }};
 #endif
 
@@ -357,8 +357,8 @@ const Scenario aChangeMadeWhileASaveIs{"A change made while a save is under way 
         project.beforeReplace = [&] { put(directory.path / "main.cpp", "two, written in place\n"); };
         const auto refused = project.write("main.cpp", "one, edited\n", versionIn(*opened));
         require(!refused);
-        check(refused.error().code == code::fileChanged);
-        check(get(directory.path / "main.cpp") == "two, written in place\n");
+        checkEqual(refused.error().code, code::fileChanged);
+        checkEqual(get(directory.path / "main.cpp"), "two, written in place\n");
     });
     section("the agent replaces the file", [&] {
         project.beforeReplace = [&] {
@@ -367,14 +367,14 @@ const Scenario aChangeMadeWhileASaveIs{"A change made while a save is under way 
         };
         const auto refused = project.write("main.cpp", "one, edited\n", versionIn(*opened));
         require(!refused);
-        check(refused.error().code == code::fileChanged);
-        check(get(directory.path / "main.cpp") == "two, replaced\n");
+        checkEqual(refused.error().code, code::fileChanged);
+        checkEqual(get(directory.path / "main.cpp"), "two, replaced\n");
     });
     section("the agent deletes the file", [&] {
         project.beforeReplace = [&] { fs::remove(directory.path / "main.cpp"); };
         const auto refused = project.write("main.cpp", "one, edited\n", versionIn(*opened));
         require(!refused);
-        check(refused.error().code == code::fileChanged);
+        checkEqual(refused.error().code, code::fileChanged);
         check(!fs::exists(directory.path / "main.cpp"));
     });
     check(leftovers(directory.path).empty());
@@ -383,7 +383,7 @@ const Scenario aChangeMadeWhileASaveIs{"A change made while a save is under way 
     project.beforeReplace = nullptr;
     put(directory.path / "main.cpp", "one\n");
     require(project.write("main.cpp", "one, edited\n", versionIn(*project.read("main.cpp"))));
-    check(get(directory.path / "main.cpp") == "one, edited\n");
+    checkEqual(get(directory.path / "main.cpp"), "one, edited\n");
 }};
 
 const Scenario aSaveNeverWritesToAFile{"A save never writes to a file that is already there", {"app", "project"}, [] {
@@ -397,9 +397,9 @@ const Scenario aSaveNeverWritesToAFile{"A save never writes to a file that is al
     fs::create_symlink(outside.path / "precious.txt", directory.path / ".main.cpp.sf-0000000000000000");
 #endif
     require(project.write("main.cpp", "two\n", versionIn(*project.read("main.cpp"))));
-    check(get(directory.path / "main.cpp") == "two\n");
-    check(get(directory.path / "main.cpp.sf-save") == "mine\n");
-    check(get(outside.path / "precious.txt") == "precious\n");
+    checkEqual(get(directory.path / "main.cpp"), "two\n");
+    checkEqual(get(directory.path / "main.cpp.sf-save"), "mine\n");
+    checkEqual(get(outside.path / "precious.txt"), "precious\n");
 #if !defined(_WIN32)
     check(fs::is_symlink(directory.path / ".main.cpp.sf-0000000000000000"));
 #endif
@@ -409,9 +409,9 @@ const Scenario aSaveNeverWritesToAFile{"A save never writes to a file that is al
         require(project.write("main.cpp", std::format("{}\n", i), versionIn(*project.read("main.cpp"))));
     put(directory.path / ".other.sf-0123456789abcdef", "left by a crash\n");
     const auto list = project.list();
-    check(statusOf(list, ".other.sf-0123456789abcdef") == "absent");
-    check(statusOf(list, "main.cpp") == "");
-    check(statusOf(list, "main.cpp.sf-save") == "");  // Not a temporary name of the new kind: a file like another.
+    checkEqual(statusOf(list, ".other.sf-0123456789abcdef"), "absent");
+    checkEqual(statusOf(list, "main.cpp"), "");
+    checkEqual(statusOf(list, "main.cpp.sf-save"), "");  // Not a temporary name of the new kind: a file like another.
 }};
 
 const Scenario aFileRemovedFromTheIndexIs{"A file removed from the index is still a change to read", {"app", "project", "git"}, [] {
@@ -426,7 +426,7 @@ const Scenario aFileRemovedFromTheIndexIs{"A file removed from the index is stil
     git(directory.path, "rm -q gone.txt");  // Gone from the disk and from the index; the last commit still has it.
     const Project project{directory.path};
 
-    check(statusOf(project.list(), "gone.txt") == "D");
+    checkEqual(statusOf(project.list(), "gone.txt"), "D");
     const auto diff = project.diff("gone.txt");
     require(diff);
     check(std::string{(*diff)["diff"]}.contains("-to delete"));

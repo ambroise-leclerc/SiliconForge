@@ -28,23 +28,23 @@ struct Usart9600 : AvrFixture {
 
 const Scenario usart0TransmitsAtTheConfiguredBaudRate{"USART0 transmits at the configured baud rate", {"avr", "usart"}, [] {
     Usart9600 usart{txen};
-    check(usart.mcu.usart0().baudRate(usart.mcu.clockHz()) == 9615);
-    check(usart.mcu.pin("PD1")->state() == PinState::High);  // TXD idles high
+    checkEqual(usart.mcu.usart0().baudRate(usart.mcu.clockHz()), 9615);
+    checkEqual(usart.mcu.pin("PD1")->state(), PinState::High);  // TXD idles high
 
     when("two bytes are written back to back", [&] {
         usart.data.write(udr0, 'O');
         then("the first moves to the shift register at once and UDRE0 is set again", [&] { check((usart.data.read(ucsr0a) & udre) != 0); });
         usart.data.write(udr0, 'K');
-        check((usart.data.read(ucsr0a) & udre) == 0);
+        checkEqual((usart.data.read(ucsr0a) & udre), 0);
 
         andThen("each byte reaches the host after one full frame", [&] {
             usart.mcu.run(frame - 1);
             check(usart.serial.output().empty());
             usart.mcu.run(1);
-            check(usart.serial.output() == "O");
+            checkEqual(usart.serial.output(), "O");
             check((usart.data.read(ucsr0a) & udre) != 0);
             usart.mcu.run(frame);
-            check(usart.serial.output() == "OK");
+            checkEqual(usart.serial.output(), "OK");
             check((usart.data.read(ucsr0a) & txc) != 0);
         });
     });
@@ -57,8 +57,8 @@ const Scenario usart0ReceivesBytesSentByTheHost{"USART0 receives bytes sent by t
         usart.mcu.run(frame);
         then("the first byte is available in UDR0", [&] {
             check((usart.data.read(ucsr0a) & rxc) != 0);
-            check(usart.data.read(udr0) == 'h');
-            check((usart.data.read(ucsr0a) & rxc) == 0);
+            checkEqual(usart.data.read(udr0), 'h');
+            checkEqual((usart.data.read(ucsr0a) & rxc), 0);
         });
     });
     when("firmware does not read three bytes in time", [&] {
@@ -66,9 +66,9 @@ const Scenario usart0ReceivesBytesSentByTheHost{"USART0 receives bytes sent by t
         usart.mcu.run(3 * frame);
         then("the two-level FIFO keeps the first two bytes and DOR0 reports the lost one", [&] {
             check((usart.data.read(ucsr0a) & dor) != 0);
-            check(usart.data.read(udr0) == 'h');
-            check(usart.data.read(udr0) == 'i');
-            check((usart.data.read(ucsr0a) & rxc) == 0);
+            checkEqual(usart.data.read(udr0), 'h');
+            checkEqual(usart.data.read(udr0), 'i');
+            checkEqual((usart.data.read(ucsr0a) & rxc), 0);
         });
     });
 }};

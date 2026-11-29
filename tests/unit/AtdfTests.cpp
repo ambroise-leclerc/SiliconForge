@@ -62,12 +62,12 @@ const Json& firstPin(const Json& d) { return d["package"]["pins"][0]; }
 
 const Scenario atdfImportsOffsetsSplitRegistersVectorsMemories{"ATDF imports offsets, split registers, vectors, memories and functions", {"atdf"}, [] {
     const Json d = convert(document(), std::string("DIP2"));
-    check(d["name"] == "TestAVR");
-    check(d["memories"]["flash"] == Json{{"start", 0}, {"size", 16384}, {"pageSize", 128}});
-    check(d["registers"]["BAUDL"] == Json{{"address", 36}, {"reset", 52}, {"bits", {{"VALUE", 255}}}});
-    check(d["registers"]["BAUDH"] == Json{{"address", 37}, {"reset", 18}, {"bits", {{"VALUE", 15}}}});
-    check(d["vectors"]["USART_TX"] == 20);
-    check(firstPin(d)["functions"] == Json::array({"TXD"}));
+    checkEqual(d["name"], "TestAVR");
+    checkEqual(d["memories"]["flash"], Json{{"start", 0}, {"size", 16384}, {"pageSize", 128}});
+    checkEqual(d["registers"]["BAUDL"], Json{{"address", 36}, {"reset", 52}, {"bits", {{"VALUE", 255}}}});
+    checkEqual(d["registers"]["BAUDH"], Json{{"address", 37}, {"reset", 18}, {"bits", {{"VALUE", 15}}}});
+    checkEqual(d["vectors"]["USART_TX"], 20);
+    checkEqual(firstPin(d)["functions"], Json::array({"TXD"}));
     check(d["clockHz"].is_null());  // No fabricated timing defaults.
 }};
 
@@ -78,8 +78,8 @@ const Scenario atdfNamesTheCpuClockOutputClko{"ATDF names the CPU clock output C
                           "signals", {});
     append(signals, "signal", {{"group", "CLK"}, {"index", "0"}, {"pad", "PD1"}});
     append(signals, "signal", {{"group", "CLK"}, {"index", "1"}, {"pad", "PD0"}});
-    check(firstPin(convert(d, std::string("DIP2")))["functions"] == Json::array({"CLKO", "TXD"}));
-    check(firstPin(convert(d, std::string("OTHER")))["functions"] == Json::array({"CLK1"}));
+    checkEqual(firstPin(convert(d, std::string("DIP2")))["functions"], Json::array({"CLKO", "TXD"}));
+    checkEqual(firstPin(convert(d, std::string("OTHER")))["functions"], Json::array({"CLK1"}));
 }};
 
 const Scenario atdfWithABaseKeepsTheFields{"ATDF with a base keeps the fields ATDF does not carry", {"atdf"}, [] {
@@ -89,11 +89,11 @@ const Scenario atdfWithABaseKeepsTheFields{"ATDF with a base keeps the fields AT
     base["memories"]["flash"]["size"] = 2;
     const Json original = base;
     const Json d = convert(document(), std::string("DIP2"), &base);
-    check(base == original);
-    check(d["timing"] == base["timing"]);
-    check(firstPin(d)["label"] == "D1");
-    check(d["memories"]["flash"]["size"] == 16384);
-    check(firstPin(convert(document(), std::string("OTHER"), &base))["label"] == "");
+    checkEqual(base, original);
+    checkEqual(d["timing"], base["timing"]);
+    checkEqual(firstPin(d)["label"], "D1");
+    checkEqual(d["memories"]["flash"]["size"], 16384);
+    checkEqual(firstPin(convert(document(), std::string("OTHER"), &base))["label"], "");
 }};
 
 const Scenario atdfReportsTheMissingRequiredAttributes{"ATDF reports the missing required attributes", {"atdf"}, [] {
@@ -111,15 +111,15 @@ const Scenario atdfMergesTheBitsOfARegister{"ATDF merges the bits of a register 
     append(append(group, "register", {{"name", "BAUD"}, {"offset", "4"}, {"size", "2"}}), "bitfield",
            {{"name", "OTHER"}, {"mask", "0x1000"}});
     const Json result = convert(d, std::string("DIP2"));
-    check(result["registers"]["BAUDH"]["bits"] == Json{{"VALUE", 15}, {"OTHER", 16}});
-    check(result["registers"]["BAUDH"]["reset"] == 18);
+    checkEqual(result["registers"]["BAUDH"]["bits"], Json{{"VALUE", 15}, {"OTHER", 16}});
+    checkEqual(result["registers"]["BAUDH"]["reset"], 18);
 }};
 
 const Scenario atdfNumbersEveryTimerCompareOutput{"ATDF numbers every timer compare output", {"atdf"}, [] {
     auto d = document();
     auto module = append(path(d, "/avr-tools-device-file/devices/device/peripherals"), "module", {{"name", "TC16"}});
     append(append(append(module, "instance", {{"name", "TC3"}}), "signals", {}), "signal", {{"group", "OCC"}, {"pad", "PD1"}});
-    check(firstPin(convert(d, std::string("DIP2")))["functions"] == Json::array({"OC3C", "TXD"}));
+    checkEqual(firstPin(convert(d, std::string("DIP2")))["functions"], Json::array({"OC3C", "TXD"}));
 }};
 
 const Scenario atdfRejectsConflictingRegisterDefinitions{"ATDF rejects conflicting register definitions", {"atdf"}, [] {
@@ -130,19 +130,19 @@ const Scenario atdfRejectsConflictingRegisterDefinitions{"ATDF rejects conflicti
 }};
 
 const Scenario atdfNamesTheAvailablePackagesWhenOne{"ATDF names the available packages when one is unknown", {"atdf"}, [] {
-    check(conversionError(document(), "missing") == "Unknown package missing; available: DIP2, OTHER");
+    checkEqual(conversionError(document(), "missing"), "Unknown package missing; available: DIP2, OTHER");
 }};
 
 const Scenario atdfReadsIntegersAsPythonSInt{"ATDF reads integers as Python's int(text, 0) does", {"atdf"}, [] {
-    check(number("0x1F") == 31);
-    check(number("0X1f") == 31);
-    check(number(" 42 ") == 42);
-    check(number("0b101") == 5);
-    check(number("0o17") == 15);
-    check(number("-0x10") == -16);
-    check(number("1_000") == 1000);
-    check(number("0") == 0);
-    check(number("000") == 0);
+    checkEqual(number("0x1F"), 31);
+    checkEqual(number("0X1f"), 31);
+    checkEqual(number(" 42 "), 42);
+    checkEqual(number("0b101"), 5);
+    checkEqual(number("0o17"), 15);
+    checkEqual(number("-0x10"), -16);
+    checkEqual(number("1_000"), 1000);
+    checkEqual(number("0"), 0);
+    checkEqual(number("000"), 0);
     for (const char* invalid : {"010", "", "0x", "1__0", "_1", "1_", "0xG", "12a"})
         checkThrows([&] { number(invalid); }, contains("invalid literal"));
 }};
