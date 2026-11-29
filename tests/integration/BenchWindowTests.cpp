@@ -557,7 +557,7 @@ const Scenario aRunStopsBeyondTheEventsItMayRecord{"A run of a session stops whe
             checkEqual(report.verdict, scenario::Verdict::Fail);
             const auto failed = std::ranges::find(report.steps, scenario::StepRecord::Outcome::Failed, &scenario::StepRecord::outcome);
             require(failed != report.steps.end());
-            check(failed->detail.contains("more than 100 pin changes and serial bytes"));
+            check(failed->detail.contains("more than 100 pin changes, serial bytes and component states"));
             check(report.trace.size() < 10'000);
         });
     });

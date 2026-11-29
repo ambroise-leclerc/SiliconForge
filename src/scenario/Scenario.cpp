@@ -695,12 +695,15 @@ struct Scenario::State {
     void recordStates(Cycles at) {
         for (std::size_t k = 0; k < watchedStates.size(); ++k) {
             const auto value = model->state(watchedStates[k].first, watchedStates[k].second).value_or(0);
-            if (stateHistory[k].empty() || stateHistory[k].back().second != value)
+            if (stateHistory[k].empty() || stateHistory[k].back().second != value) {
                 stateHistory[k].emplace_back(at, value);
+                count();
+            }
         }
     }
 
-    /// One more pin change or serial byte: beyond the bound, the run is asked to stop at the next instruction.
+    /// One more pin change, serial byte or watched component state: beyond the bound, the run is asked to stop at the
+    /// next instruction.
     void count() {
         if (bounds.maxEvents && !saturated && ++events > *bounds.maxEvents) {
             saturated = true;
@@ -709,7 +712,8 @@ struct Scenario::State {
     }
 
     [[nodiscard]] std::string saturation() const {
-        return std::format("The run recorded more than {} pin changes and serial bytes, the limit of this bench: it was stopped", *bounds.maxEvents);
+        return std::format("The run recorded more than {} pin changes, serial bytes and component states, the limit of this bench: it was stopped",
+                           *bounds.maxEvents);
     }
 
     void notice(Cycles at) {

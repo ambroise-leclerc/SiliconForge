@@ -155,7 +155,7 @@ struct Bounds {
     /// When set, simulated seconds the steps may need at most, all together: every wait and measurement window, every
     /// timeout reached.
     std::optional<double> maxSeconds;
-    /// When set, pin changes and serial bytes a run may record at most: the run keeps them all in memory for its
+    /// When set, pin changes, serial bytes and states of watched components a run may record at most: the run keeps them all in memory for its
     /// measurements and its trace. Beyond, the run is stopped and the step under way fails.
     std::optional<std::size_t> maxEvents;
 };

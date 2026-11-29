@@ -28,7 +28,7 @@ struct Capabilities {
     double maxSpeed{0};
     /// Longest scenario `sf.bench.run` accepts, in simulated seconds; 0 for the limit of the bench itself (one hour).
     double benchSeconds{0};
-    /// Pin changes and serial bytes a run of the bench may record (it keeps them in memory); 0 for no limit.
+    /// Pin changes, serial bytes and component states a run of the bench may record (it keeps them in memory); 0 for no limit.
     std::size_t benchEvents{0};
     /// Quota of the working directory that `sf.files.write` keeps to: total bytes and number of files; 0 for none.
     std::uintmax_t workspaceBytes{0};
