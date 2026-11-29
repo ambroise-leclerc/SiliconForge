@@ -2,7 +2,7 @@
 // decoder written from the GIF89a specification reads the encoder's output back.
 #include <Gif.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <cstdint>
 #include <random>

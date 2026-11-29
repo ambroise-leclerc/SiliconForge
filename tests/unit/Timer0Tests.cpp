@@ -2,7 +2,8 @@
 
 #include <siliconforge/testing/Bench.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Approx.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 using namespace webfront::bdd;
 

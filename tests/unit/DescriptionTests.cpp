@@ -1,7 +1,8 @@
 #include <nlohmann/json.hpp>
 #include "../support/AvrAssembler.hpp"
 #include "../support/AvrCoreAccess.hpp"
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Approx.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 #include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/arch/avr/Opcodes.hpp>
 #include <siliconforge/mcu/atmega328p/Atmega328p.hpp>

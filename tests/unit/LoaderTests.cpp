@@ -1,6 +1,6 @@
 #include <siliconforge/core/loader/ProgramImage.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <format>
 #include <string>

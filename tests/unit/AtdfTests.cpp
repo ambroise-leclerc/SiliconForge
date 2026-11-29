@@ -2,7 +2,8 @@
 // a signal, two packages. Each case edits the document the way the ATDF variants it covers do.
 #include <Atdf.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
+#include <webfront/testing/bdd/Matchers.hpp>
 
 #include <string>
 

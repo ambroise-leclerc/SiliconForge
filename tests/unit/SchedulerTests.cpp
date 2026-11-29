@@ -1,6 +1,6 @@
 #include <siliconforge/core/Scheduler.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <vector>
 

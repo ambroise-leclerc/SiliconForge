@@ -3,7 +3,7 @@
 #include <siliconforge/arch/avr/Opcodes.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 #include <nlohmann/json.hpp>
 
 #include <cstdio>

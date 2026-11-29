@@ -4,7 +4,8 @@
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Description.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Approx.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <format>
 #include <memory>

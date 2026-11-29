@@ -4,7 +4,7 @@
 
 #include "../support/AvrFixture.hpp"
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 using namespace webfront::bdd;
 

@@ -7,7 +7,8 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Approx.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <cmath>
 #include <filesystem>

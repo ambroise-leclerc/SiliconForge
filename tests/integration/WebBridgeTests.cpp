@@ -1,5 +1,6 @@
 #include "../../apps/siliconforge/WebBridge.hpp"
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Approx.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 #include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/circuit/Description.hpp>
 #include <siliconforge/mcu/Description.hpp>

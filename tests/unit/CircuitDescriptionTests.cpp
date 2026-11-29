@@ -1,7 +1,7 @@
 // Components and circuits described in JSON (ADR 0005): the committed files are valid, and every consistency rule
 // reports the JSON Pointer of the value at fault.
 
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 #include <siliconforge/circuit/Description.hpp>
 #include <siliconforge/mcu/Description.hpp>
 

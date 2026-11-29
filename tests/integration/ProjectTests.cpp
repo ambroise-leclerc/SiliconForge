@@ -2,7 +2,7 @@
 // shown beside them. The editor in the window is tested by tests/ui/editor.spec.js.
 
 #include "../../apps/siliconforge/Project.hpp"
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <filesystem>
 #include <format>

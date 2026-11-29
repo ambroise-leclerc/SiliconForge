@@ -3,7 +3,7 @@
 // The tools themselves act on the emulation: tests/ui/agent.spec.js calls them from the terminal of the window.
 
 #include "../../apps/siliconforge/Mcp.hpp"
-#include <webfront/testing/Bdd.hpp>
+#include <webfront/testing/bdd/Core.hpp>
 
 #include <string>
 #include <vector>
