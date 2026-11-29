@@ -84,7 +84,9 @@ UsartXt::UsartXt(DataSpace& data, Scheduler& scheduler, InterruptController& int
                                   txBuffer.reset();
                                   this->data.raw(regs.status) |= dreif;
                               }
-                              updatePins();
+                              // TXD changes hands only with TXEN: another change of CTRLB leaves the bit being sent on the line.
+                              if ((stored ^ before) & txen)
+                                  updatePins();
                               updateInterrupts();
                           }});
 
@@ -165,11 +167,11 @@ void UsartXt::driveFrame(Cycles now) {
             continue;
         line = levels[index];
         if (index == 0)
-            pins.port->overrideLevel(pins.txBit, line);
+            pins.port->overrideLevel(pins.txBit, line, this);
         else
             txEdges.push_back(scheduler.schedule(now + static_cast<Cycles>(std::llround(bit * static_cast<double>(index))), [this, line](Cycles) {
                 if (data.raw(regs.ctrlB) & txen)
-                    pins.port->overrideLevel(pins.txBit, line);
+                    pins.port->overrideLevel(pins.txBit, line, this);
             }));
     }
 }
@@ -216,7 +218,7 @@ void UsartXt::updatePins() {
     if (!pins.port)
         return;
     // The transmitter takes the level of TXD over and holds it idle (high) between frames.
-    pins.port->overrideLevel(pins.txBit, (data.raw(regs.ctrlB) & txen) ? std::optional<bool>{true} : std::nullopt);
+    pins.port->overrideLevel(pins.txBit, (data.raw(regs.ctrlB) & txen) ? std::optional<bool>{true} : std::nullopt, this);
 }
 
 }  // namespace siliconforge::avr

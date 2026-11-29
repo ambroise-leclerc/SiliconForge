@@ -332,7 +332,7 @@ void TimerA::updateOutputs() {
         if (!output.port)
             continue;
         const bool connected = waveform && (data.raw(regs.ctrlB) & cmpEnable(unit));
-        output.port->overrideLevel(output.bit, connected ? std::optional<bool>{outputLevel[unit]} : std::nullopt);
+        output.port->overrideLevel(output.bit, connected ? std::optional<bool>{outputLevel[unit]} : std::nullopt, this);
     }
 }
 

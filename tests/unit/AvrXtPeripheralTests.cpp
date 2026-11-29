@@ -255,3 +255,38 @@ const Scenario avrXtUsartReceives{"The AVRxt USART receives into a two-level buf
     checkEqual(tiny.read("USART1_STATUS") & 0x80, 0);
     check(!tiny.pending("USART1_RXC"));
 }};
+
+const Scenario avrXtSharedPinKeepsEachClaim{"PB2 shared by TCA0 WO2 and the TXD of USART0 goes back to the claim still held", {"avr", "gpio", "avrxt"}, [] {
+    Tiny tiny;
+    auto& pb2 = *tiny.mcu->pin("PB2");
+    tiny.write("PORTB_DIRSET", 0x04);
+    tiny.write("USART0_BAUDL", 116);
+    tiny.write("USART0_CTRLB", 0x40);  // TXEN: TXD idles high.
+    checkEqual(pb2.state(), PinState::High);
+    tiny.write16("TCA0_CMP2", 0);
+    tiny.write("TCA0_CTRLB", 0x43);  // CMP2EN, SINGLESLOPE; stopped, so WO2 takes CMP2OV (low).
+    checkEqual(pb2.state(), PinState::Low);
+    tiny.write("TCA0_CTRLB", 0x03);  // CMP2EN cleared: the timer releases its claim only.
+    checkEqual(pb2.state(), PinState::High);
+    tiny.write("TCA0_CTRLB", 0x13);  // A timer update for the other channels leaves TXD alone.
+    tiny.write("USART0_TXDATAL", 0x00);
+    checkEqual(pb2.state(), PinState::Low);  // Start bit.
+    tiny.write("TCA0_CTRLB", 0x03);
+    checkEqual(pb2.state(), PinState::Low);
+}};
+
+const Scenario avrXtUsartKeepsTheBitSentWhenCtrlbChanges{"Enabling the receiver mid-frame leaves the bit being sent on TXD", {"avr", "usart", "avrxt"}, [] {
+    Tiny tiny;
+    auto& txd = *tiny.mcu->pin("PB2");
+    tiny.write("PORTB_DIRSET", 0x04);
+    tiny.write("USART0_BAUDL", 116);
+    tiny.write("USART0_CTRLB", 0x40);
+    tiny.write("USART0_TXDATAL", 0x00);
+    tiny.run(40);  // In the first data bit, low.
+    checkEqual(txd.state(), PinState::Low);
+    tiny.write("USART0_CTRLB", 0xC0);  // RXEN too.
+    checkEqual(txd.state(), PinState::Low);
+    tiny.run(300);
+    checkEqual(txd.state(), PinState::High);
+    checkEqual(tiny.mcu->serial(0)->output(), std::string(1, '\0'));
+}};

@@ -5,6 +5,8 @@
 
 #include <array>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace siliconforge::avr {
 
@@ -46,6 +48,10 @@ public:
     void reset(bool preserveRegisters = false);
 
     void overrideLevel(unsigned bit, std::optional<bool> level);
+    /// The level of a pin claimed by `owner`, a peripheral that shares the pin with others (the TCA0 waveform output
+    /// and the TXD of USART0 on PB2 of the ATtiny424): the latest claim wins, and releasing a claim (nullopt) gives
+    /// the pin back to the claims still held. A claim of an owner keeps its rank when its level changes.
+    void overrideLevel(unsigned bit, std::optional<bool> level, const void* owner);
     void forceOutput(unsigned bit, std::optional<bool> level);
     /// Open drain: false pulls the pin low, true releases it (an input, with the pull-up PORTx and PUD give it), nullopt
     /// gives it back to DDRx and PORTx.
@@ -73,6 +79,7 @@ private:
     std::array<std::optional<bool>, 8> outputOverrides;
     std::array<std::optional<bool>, 8> drainOverrides;
     std::optional<std::array<Address, 8>> pinControls;
+    std::array<std::vector<std::pair<const void*, bool>>, 8> ownedLevels;
 };
 
 }  // namespace siliconforge::avr

@@ -1,5 +1,7 @@
 #include <siliconforge/arch/avr/peripherals/Gpio.hpp>
 
+#include <algorithm>
+
 namespace siliconforge::avr {
 
 namespace {
@@ -68,6 +70,8 @@ void GpioPort::reset(bool preserveRegisters) {
     data.raw(regs.ddr)  = preserveRegisters ? ddr() : 0;
     data.raw(regs.port) = preserveRegisters ? port() : 0;
     levelOverrides.fill(std::nullopt);
+    for (auto& claims : ownedLevels)
+        claims.clear();
     outputOverrides.fill(std::nullopt);
     drainOverrides.fill(std::nullopt);
     refresh();
@@ -75,6 +79,21 @@ void GpioPort::reset(bool preserveRegisters) {
 
 void GpioPort::overrideLevel(unsigned bit, std::optional<bool> level) {
     levelOverrides[bit] = level;
+    update(bit);
+}
+
+void GpioPort::overrideLevel(unsigned bit, std::optional<bool> level, const void* owner) {
+    auto&      claims = ownedLevels[bit];
+    const auto claim  = std::ranges::find(claims, owner, &std::pair<const void*, bool>::first);
+    if (!level) {
+        if (claim == claims.end())
+            return;
+        claims.erase(claim);
+    } else if (claim != claims.end()) {
+        claim->second = *level;
+    } else {
+        claims.emplace_back(owner, *level);
+    }
     update(bit);
 }
 
@@ -123,7 +142,8 @@ void GpioPort::update(unsigned bit) {
         return;
     }
     const bool output    = data.raw(regs.ddr) & mask;
-    const bool level     = levelOverrides[bit].value_or(portValue);
+    const auto& claims   = ownedLevels[bit];
+    const bool  level    = !claims.empty() ? claims.back().second : levelOverrides[bit].value_or(portValue);
     pin->configure(output, level, !output && pullUpRequested(bit, portValue));
 }
 
