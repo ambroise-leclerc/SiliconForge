@@ -2,6 +2,8 @@
 // reading and writing the evidence the command line keeps.
 
 #include "../../apps/siliconforge/Bench.hpp"
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 
 #include <filesystem>

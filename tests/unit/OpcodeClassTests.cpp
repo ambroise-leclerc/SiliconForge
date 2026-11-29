@@ -3,6 +3,8 @@
 #include <siliconforge/arch/avr/Opcodes.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 #include <nlohmann/json.hpp>
 

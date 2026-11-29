@@ -3,6 +3,8 @@
 // test (tests/ui/terminal.spec.js) runs one in the native window.
 
 #include "../../apps/siliconforge/Terminal.hpp"
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 
 #include <chrono>

@@ -1,4 +1,6 @@
 #include "../../apps/siliconforge/WebBridge.hpp"
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 #include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/circuit/Description.hpp>
