@@ -113,7 +113,9 @@ that window, which shows it and loads what it tested (#80).
   or WKWebView) when WebFront found the platform's engine at configuration time, and falls back to the system browser
   when it was not built or no graphical session is available. The application code is the same for both: `WebBridge`
   is a template over the WebFront application type.
-- `ui/` is plain HTML/CSS/JavaScript served from a document root. `window.siliconForge` is both the page's model and
+- `ui/` is plain HTML/CSS/JavaScript, embedded in the executable at build time (`webfront_embed_directory`, class
+  `siliconforge::app::EmbeddedUI`); `--ui <dir>` serves a directory in front of it during development
+  (`fs::DocumentRootFirstFSWith`). `window.siliconForge` is both the page's model and
   the automation API used by UI tests.
 - The board views are generic: `sf.chip()` gives the package pins and labels for the **pinout** view, `sf.circuit()`
   the circuit for the **breadboard** view, which draws each component with the rendering module of its type and knows

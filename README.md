@@ -240,6 +240,12 @@ ses sessions :
 
 Le circuit, le microcontrôleur et le firmware de la ligne de commande sont ceux de chaque nouvelle session.
 
+L’exécutable embarque l’interface et suffit au déploiement. En local, `siliconforge --saas` sert
+<http://localhost:8080/> ; sur un serveur, le même exécutable tourne en service systemd durci derrière Caddy, qui
+termine le HTTPS, avec `--origin https://<domaine>`. Chaque option a une variable d’environnement
+(`SILICONFORGE_DATA`, `SILICONFORGE_ORIGIN`…). Le [guide du déploiement](docs/SAAS.md) décrit l’installation, la mise
+à jour, la configuration et la purge des sessions.
+
 Une session survit à l’arrêt de son émulation. Son état est enregistré dans `session.json`, qui nomme le dernier firmware
 chargé et une description de MCU téléversée, rangés dans `.session/` (l’éditeur ne voit ni ne modifie ces fichiers), dans la seconde qui suit
 chaque changement puis à l’arrêt : le microcontrôleur, le circuit avec ses composants déplacés, le firmware, la vitesse,
@@ -300,6 +306,7 @@ Les prochains développements porteront sur les points suivants.
 - [Terminal agentique : Claude Code, Codex, OpenCode ou Mistral Vibe dans la fenêtre](docs/TERMINAL.md)
 - [Éditeur des sources : relire et modifier ce que l’agent a changé, avec les différences Git](docs/EDITOR.md)
 - [Banc programmable : scénarios et `siliconforge bench`](docs/BANC.md)
+- [Le démonstrateur en ligne : en local, puis sur un serveur en HTTPS](docs/SAAS.md)
 - [La boucle de correction PWM : de la consigne à la mesure reproductible, avec et sans la fonderie](docs/FOUNDRY.md)
 - [Instruments et appareils du banc](docs/INSTRUMENTS.md)
 - [Format des composants et des circuits, écrans TFT compris](docs/CIRCUITS.md)

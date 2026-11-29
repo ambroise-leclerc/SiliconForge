@@ -39,7 +39,10 @@ add_library(SiliconForge_app INTERFACE)
 add_library(SiliconForge::app ALIAS SiliconForge_app)
 target_include_directories(SiliconForge_app INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(SiliconForge_app INTERFACE SiliconForge::mcu SiliconForge::circuit SiliconForge::scenario WebFront::WebFront)
-target_compile_definitions(SiliconForge_app INTERFACE SILICONFORGE_UI_DIR="${PROJECT_SOURCE_DIR}/ui")
+# The interface is embedded in the executable (ADR 0012, decision 4): one file is all a deployment needs. --ui <dir>
+# serves a directory in front of it during development, without rebuilding.
+webfront_embed_directory(SiliconForge_app "${PROJECT_SOURCE_DIR}/ui" CLASS EmbeddedUI NAMESPACE siliconforge::app
+    EXCLUDE "(^|/)[.]")
 if(WIN32)
     # `siliconforge bench` reaches the window of its terminal over the loopback interface (LocalHttp.hpp); the
     # identifiers of the sessions of the service come from the system's generator (SessionStore.hpp).
@@ -48,6 +51,8 @@ endif()
 
 add_executable(siliconforge main.cpp)
 target_link_libraries(siliconforge PRIVATE SiliconForge::app SiliconForge_options)
+include(GNUInstallDirs)
+install(TARGETS siliconforge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT siliconforge)
 
 get_target_property(_webfront_definitions WebFront::WebFront INTERFACE_COMPILE_DEFINITIONS)
 if(_webfront_definitions MATCHES "WEBFRONT_EMBED_(WEBKITGTK|WEBVIEW2|WKWEBVIEW|CEF)")

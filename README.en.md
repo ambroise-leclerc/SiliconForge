@@ -230,6 +230,12 @@ sessions too:
 
 The circuit, the microcontroller and the firmware of the command line are those of every new session.
 
+The executable embeds the interface and is all a deployment needs. Locally, `siliconforge --saas` serves
+<http://localhost:8080/>; on a server, the same executable runs as a hardened systemd service behind Caddy, which
+terminates HTTPS, with `--origin https://<domain>`. Every option has an environment variable (`SILICONFORGE_DATA`,
+`SILICONFORGE_ORIGIN`…). The [deployment guide](docs/SAAS.md) (in French) describes installing, updating, configuring
+and purging the sessions.
+
 A session survives the end of its emulation. Its state is saved in `session.json`, which names the last firmware loaded
 and an uploaded MCU description, kept in `.session/` (the editor neither shows nor changes these files), within a second of each change and when
 it stops: the microcontroller, the circuit with its components moved, the firmware, the speed, what was set on the
@@ -289,6 +295,7 @@ SiliconForge is a demonstrator. The next developments include:
 - [Agent terminal: Claude Code, Codex, OpenCode or Mistral Vibe in the window](docs/TERMINAL.md) (in French)
 - [Source editor: read and edit what the agent changed, with the Git differences](docs/EDITOR.md) (in French)
 - [Programmable bench: scenarios and `siliconforge bench`](docs/BANC.md) (in French)
+- [The online demonstrator: locally, then on a server over HTTPS](docs/SAAS.md) (in French)
 - [The PWM correction loop: from the requirement to a reproducible measurement, with and without the Foundry](docs/FOUNDRY.md) (in French)
 - [Instruments and bench devices](docs/INSTRUMENTS.md) (in French)
 - [Component and circuit format, TFT screens included](docs/CIRCUITS.md) (in French)
