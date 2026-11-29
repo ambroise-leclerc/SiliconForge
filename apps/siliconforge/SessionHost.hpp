@@ -279,8 +279,7 @@ private:
         const auto fallback = [&](std::string_view what, std::string_view why) {
             warnings.push_back(std::format("The saved {} cannot be used ({}): the session starts with that of a new session.", what, why));
         };
-        // The files of the directory can be changed by the editor of the session: what is read back keeps to the limits
-        // of what a page may send.
+        // What is read back from the disk keeps to the limits of what a page may send, whoever wrote the files.
         const auto& allowed   = start.capabilities;
         const auto  tooLarge  = [](std::size_t size, std::size_t limit) { return limit != 0 && size > limit; };
         if (saved.mcu && !saved.mcu->catalog && tooLarge(saved.mcu->description.size(), allowed.jsonLimit)) {

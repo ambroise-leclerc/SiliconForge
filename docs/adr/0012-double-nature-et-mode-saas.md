@@ -209,11 +209,12 @@ Le répertoire d'une session contient :
   illisible ou d'une version inconnue n'empêche pas l'ouverture : la session part de ce qui a pu être relu et la page
   le signale.
 - `session.json` porte un numéro de format (2 ; le format 1 de #93 ne gardait que la date). Ce qui est relu des
-  fichiers de la session, que l'éditeur peut modifier, respecte les limites d'un envoi de la page (décision 2), et un
-  nom de fichier lu dans `session.json` n'est jamais suivi : seuls `firmware.hex`, `firmware.elf`, `mcu.json` et leur
-  seconde place (`firmware-2.hex`…) sont lus, dans `.session/`. `session.json` et `.session/` sont réservés : l'éditeur
-  de la session ne les liste ni ne les écrit, pour qu'un fichier du projet ne soit jamais pris pour l'état, ni l'inverse. Un nouveau firmware s'écrit à la place que l'état sur le disque ne nomme
-  pas : jusqu'au renommage du nouveau `session.json`, l'ancien état reste entier.
+  fichiers de la session respecte les limites d'un envoi de la page (décision 2), et un nom de fichier lu dans
+  `session.json` n'est jamais suivi : seuls `firmware.hex`, `firmware.elf`, `mcu.json` et leur seconde place
+  (`firmware-2.hex`…) sont lus, dans `.session/`. `session.json` et `.session/` sont réservés : l'éditeur de la
+  session ne les liste ni ne les écrit, pour qu'un fichier du projet ne soit jamais pris pour l'état, ni l'inverse. Un
+  nouveau firmware s'écrit à la place que l'état sur le disque ne nomme pas : jusqu'au renommage du nouveau
+  `session.json`, l'ancien état reste entier.
 - Une session dont l'émulation s'arrête encore n'est rouverte qu'une fois son dernier état écrit : d'ici là, son URL
   répond une page qui réessaie chaque seconde.
 - **Pas d'instantané du cœur** pour le démonstrateur. Reprendre au cycle près demanderait de sérialiser les registres,
