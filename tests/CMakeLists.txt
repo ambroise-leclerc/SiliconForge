@@ -195,8 +195,10 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/devices.spec.js ARGS --port 0 --circuit bench-demo ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
         # The interface of the service (--saas, ADR 0012): the window opens a session of its own, in a data directory
         # made by the application. Then the sessions by URL (#93), and their limit with a grace delay of one second.
+        # Last, a session opened again from its directory (#94): with one emulation at a time, the first session has
+        # stopped and saved its state when the second one opens.
         file(REMOVE_RECURSE ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-data
-             ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data)
+             ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-restore-data)
         webfront_add_jasmine_test(NAME UI-Saas TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/saas.spec.js ARGS --port 0 --saas --data ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-data)
         webfront_add_jasmine_test(NAME UI-Sessions TARGET siliconforge_ui_test FRONTEND WebKitGTK
@@ -204,6 +206,9 @@ if(SILICONFORGE_BUILD_APP)
         webfront_add_jasmine_test(NAME UI-SessionsFull TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/sessions-full.spec.js
             ARGS --port 0 --saas --max-sessions 1 --grace 1 --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data)
+        webfront_add_jasmine_test(NAME UI-SessionsRestore TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/sessions-restore.spec.js
+            ARGS --port 0 --saas --max-sessions 1 --grace 1 --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-restore-data)
         webfront_add_jasmine_test(NAME UI-Generator TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/generator.spec.js ARGS --port 0 --circuit generator-demo ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
         webfront_add_jasmine_test(NAME UI-Circuits TARGET siliconforge_ui_test FRONTEND WebKitGTK

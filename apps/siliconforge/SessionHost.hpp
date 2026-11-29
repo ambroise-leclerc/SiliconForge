@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Capabilities.hpp"
+#include "SessionState.hpp"
 #include "SessionStore.hpp"
 #include "Simulation.hpp"
 #include "WebBridge.hpp"
@@ -21,6 +22,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -39,6 +41,9 @@
 /// - Unknown identifiers get a page that offers a new session (404); beyond `maxActive` emulations, a page that says the
 ///   server is full (503) and tries again.
 /// - A session whose last page closed is stopped after `grace`; its directory stays until the store purges it.
+/// - A session saves its state in its directory (SessionState.hpp, #94): within a second of each change, and when its
+///   emulation stops. Its URL then opens it again from that state, the microcontroller starting from a reset; until the
+///   last save is written, a page that says so tries again.
 namespace siliconforge::app {
 
 /// What a new session starts with: what the administrator gave on the command line, read once at startup. A path never
@@ -47,14 +52,15 @@ struct SessionStart {
     std::optional<std::string>  mcuName;         ///< A chip of the catalog; unset when `mcuDescription` is given.
     std::string                 mcuDescription;  ///< The JSON text of --mcu-file.
     std::optional<ProgramImage> firmware;
+    std::vector<std::uint8_t>   firmwareBytes;  ///< The file `firmware` was read from, which the sessions save.
     std::string                 firmwareName;
     nlohmann::json              circuit;  ///< Null for a bare board.
     std::string                 circuitName;
     double                      speed{1.0};
     Capabilities                capabilities{Capabilities::saas()};
 
-    /// A new chip, with the firmware loaded. Throws when it cannot be made (it was made once at startup, so it can).
-    [[nodiscard]] std::unique_ptr<Mcu> device() const {
+    /// A new chip, without firmware. Throws when it cannot be made (it was made once at startup, so it can).
+    [[nodiscard]] std::unique_ptr<Mcu> chip() const {
         std::unique_ptr<Mcu> made;
         if (mcuName)
             made = mcu::create(*mcuName);
@@ -62,6 +68,12 @@ struct SessionStart {
             made = std::move(*loaded);
         if (!made)
             throw std::runtime_error("The microcontroller of the sessions cannot be made");
+        return made;
+    }
+
+    /// A new chip, with the firmware loaded.
+    [[nodiscard]] std::unique_ptr<Mcu> device() const {
+        auto made = chip();
         if (firmware)
             made->load(*firmware);
         return made;
@@ -119,6 +131,14 @@ inline constexpr unsigned fullRetrySeconds = 5;
 [[nodiscard]] inline webfront::http::RouteReply unknown() {
     return html(webfront::http::Response::notFound, "Unknown session", session::describe(session::Refusal::unknown),
                 R"(<a id="new-session" href="/new/">Open a new session</a>)");
+}
+
+/// Seconds after which the page of a session whose emulation is still being saved tries again.
+inline constexpr unsigned savingRetrySeconds = 1;
+
+[[nodiscard]] inline webfront::http::RouteReply saving() {
+    return html(webfront::http::Response::serviceUnavailable, "Saving the session", "This session is being saved as its emulation stops.",
+                "This page opens it again in a moment.", savingRetrySeconds);
 }
 
 [[nodiscard]] inline webfront::http::RouteReply full() {
@@ -200,6 +220,8 @@ private:
         dropUnreached(now);
         if (!store.exists(id, now))
             return sessionpage::unknown();
+        if (isStopping(id))  // Its last state is not written yet: it would open from an older one.
+            return sessionpage::saving();
         // No room for its emulation, or for its directory when it has none yet: the page says so and tries again.
         if (running >= limits.maxActive || (store.waiting(id, now) && store.storedCount() >= store.limits().maxStored))
             return sessionpage::full();
@@ -226,14 +248,7 @@ private:
             refusal = directory.error();
         else {
             try {
-                live.simulation = std::make_unique<Simulation>(start.device());
-                live.simulation->setSpeed(start.speed);
-                live.bridge = std::make_unique<WebBridge<Space>>(*live.space, *live.simulation, start.firmwareName,
-                                                                 start.mcuName ? std::optional<std::string_view>{*start.mcuName} : std::nullopt,
-                                                                 start.circuit, start.circuitName, std::string{}, *directory, start.capabilities);
-                live.bridge->adopt(ui);
-                if (start.firmware)
-                    live.simulation->run();
+                resume(live, ui, *directory);
                 ++running;
             } catch (const std::exception&) {
                 live.bridge.reset();
@@ -252,6 +267,110 @@ private:
             const auto text = mode.dump();
             live.space->cppFunction("sf.mode", [text] { return text; });
         }
+    }
+
+    /// Server thread: starts the emulation of a session from what its directory saved, else from `start`. What cannot be
+    /// read back takes the value of a new session, and the page is told (sf.session.restore). The microcontroller starts
+    /// from a reset, with its firmware loaded: there is no snapshot of the core (ADR 0012, decision 6).
+    void resume(Live& live, UI ui, const std::filesystem::path& directory) {
+        auto  restored = session::read(directory);
+        auto& saved    = restored.state;
+        auto& warnings = restored.warnings;
+        const auto fallback = [&](std::string_view what, std::string_view why) {
+            warnings.push_back(std::format("The saved {} cannot be used ({}): the session starts with that of a new session.", what, why));
+        };
+        // The files of the directory can be changed by the editor of the session: what is read back keeps to the limits
+        // of what a page may send.
+        const auto& allowed   = start.capabilities;
+        const auto  tooLarge  = [](std::size_t size, std::size_t limit) { return limit != 0 && size > limit; };
+        if (saved.mcu && !saved.mcu->catalog && tooLarge(saved.mcu->description.size(), allowed.jsonLimit)) {
+            fallback("microcontroller", std::format("more than {}", byteSize(allowed.jsonLimit)));
+            saved.mcu.reset();
+        }
+        if (saved.circuit && tooLarge(saved.circuit->description.dump().size(), allowed.jsonLimit)) {
+            fallback("circuit", std::format("more than {}", byteSize(allowed.jsonLimit)));
+            saved.circuit.reset();
+        }
+        if (saved.firmware && tooLarge(saved.firmware->bytes.size(), allowed.firmwareLimit)) {
+            fallback("firmware", std::format("more than {}", byteSize(allowed.firmwareLimit)));
+            saved.firmware.reset();
+        }
+        // The microcontroller.
+        std::unique_ptr<Mcu>       device;
+        std::optional<std::string> catalog;
+        std::string                mcuText;
+        if (saved.mcu) {
+            if (saved.mcu->catalog) {
+                if ((device = mcu::create(*saved.mcu->catalog)))
+                    catalog = saved.mcu->catalog;
+                else
+                    fallback("microcontroller", "not in the catalog: " + *saved.mcu->catalog);
+            } else if (auto loaded = mcu::loadJson(saved.mcu->description)) {
+                device  = std::move(*loaded);
+                mcuText = saved.mcu->description;
+            } else
+                fallback("microcontroller", loaded.error().path + ": " + loaded.error().message);
+        }
+        if (!device) {
+            device  = start.chip();
+            catalog = start.mcuName;
+            mcuText = start.mcuName ? std::string{} : start.mcuDescription;
+        }
+        // The firmware: the one saved, none when none was, that of a new session when it was never saved.
+        std::string               firmwareName;
+        std::vector<std::uint8_t> firmwareBytes;
+        if (saved.firmware && !saved.firmware->bytes.empty()) {
+            const auto& bytes = saved.firmware->bytes;
+            auto image = saved.firmware->elf() ? parseElf(bytes) : parseIntelHex(std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+            try {
+                if (!image)
+                    throw std::runtime_error(image.error().message);
+                device->load(*image);
+                firmwareName  = saved.firmware->name;
+                firmwareBytes = bytes;
+            } catch (const std::exception& error) {
+                warnings.push_back(std::format("The saved firmware {} cannot be loaded ({}): the session starts without it.", saved.firmware->name, error.what()));
+            }
+        } else if (!saved.firmware && start.firmware) {
+            try {  // Made for the chip of a new session: another chip may refuse it.
+                device->load(*start.firmware);
+                firmwareName  = start.firmwareName;
+                firmwareBytes = start.firmwareBytes;
+            } catch (const std::exception&) {
+            }
+        }
+        // The circuit, as it was left.
+        auto board       = start.circuit;
+        auto circuitName = start.circuitName;
+        if (saved.circuit) {
+            if (saved.circuit->description.is_null()) {
+                board = nullptr;
+                circuitName.clear();
+            } else if (auto made = circuit::Circuit::create(saved.circuit->description); !made)
+                fallback("circuit", made.error().path + ": " + made.error().message);
+            else {
+                board       = saved.circuit->description;
+                circuitName = saved.circuit->name;
+            }
+        }
+        const auto runs = saved.running.value_or(!firmwareName.empty());
+        live.simulation = std::make_unique<Simulation>(std::move(device));
+        live.simulation->setSpeed(saved.speed.value_or(start.speed));
+        live.bridge = std::make_unique<WebBridge<Space>>(*live.space, *live.simulation, firmwareName,
+                                                         catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
+                                                         circuitName, std::string{}, directory, start.capabilities);
+        live.bridge->keepSources(std::move(mcuText), std::move(firmwareBytes));
+        live.bridge->restore(saved.components, saved.page, std::move(warnings), restored.saved ? "disk" : "new");
+        live.bridge->persist(directory, restored.created);
+        live.bridge->adopt(ui);
+        if (runs && !firmwareName.empty())
+            live.simulation->run();
+    }
+
+    /// Whether the emulation of a session is still stopping: its last save is not written yet.
+    [[nodiscard]] bool isStopping(std::string_view id) {
+        std::scoped_lock lock{stoppingMutex};
+        return stopping.contains(id);
     }
 
     /// Server thread: the last page of the session closed. Its emulation is kept for `grace`, counted from the last
@@ -304,10 +423,18 @@ private:
         if (!bridge)
             return;
         std::erase_if(reapers, [](const std::future<void>& done) { return done.wait_for(std::chrono::seconds{0}) == std::future_status::ready; });
+        {
+            std::scoped_lock lock{stoppingMutex};
+            stopping.insert(id);
+        }
         reapers.push_back(std::async(std::launch::async, [this, id = std::move(id), bridge = std::move(bridge), simulation = std::move(simulation)]() mutable {
-            bridge.reset();
+            bridge.reset();  // Saves the last state of the session.
             simulation.reset();
             store.release(id);
+            {
+                std::scoped_lock lock{stoppingMutex};
+                stopping.erase(id);
+            }
             --running;  // Only now: the threads of the emulation are gone.
         }));
     }
@@ -319,6 +446,8 @@ private:
     std::map<std::string, Live, std::less<>>     sessions;  // Server thread only.
     std::atomic<std::size_t>                     running{0};  // Emulations, until their threads are gone.
     std::vector<std::future<void>>               reapers;     // Server thread only, then the destructor.
+    std::mutex                                   stoppingMutex;
+    std::set<std::string, std::less<>>           stopping;    // Sessions whose emulation is stopping and saving.
     std::optional<webfront::http::RouteTable::Registration> handOut;
     std::jthread                                 purger;
 };

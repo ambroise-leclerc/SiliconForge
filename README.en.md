@@ -230,6 +230,15 @@ sessions too:
 
 The circuit, the microcontroller and the firmware of the command line are those of every new session.
 
+A session survives the end of its emulation. Its state is saved in `session.json`, beside the last firmware loaded
+(`firmware.hex` or `firmware.elf`) and an uploaded MCU description (`mcu.json`), within a second of each change and when
+it stops: the microcontroller, the circuit with its components moved, the firmware, the speed, what was set on the
+components and the settings of the page (instruments, devices shown, pins driven). The sources of the editor and the
+runs of the bench are files of the session already. Whoever comes back to the URL within the grace delay finds the
+emulation as it was; later, the session is opened again from its directory and the microcontroller starts from a
+reset, its firmware loaded. A state that cannot be read, entirely or in part, or of another version never prevents the
+session from opening: it starts from what could be read, and the page says what is missing.
+
 ## Automate your checks
 
 You can run firmware headlessly, accelerate simulated time and collect its serial output:

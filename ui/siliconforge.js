@@ -26,6 +26,7 @@
   let agent = null;
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
   const forced = new Map();  // Pin name -> level forced from this page (0, 1)
+  let session = null;  // What the session of the service gave back (sf.session.restore): {origin, warnings, page}
   const waiters = new Set();
 
   // Automation API ------------------------------------------------------------------------------------------------
@@ -88,6 +89,16 @@
      * the limits (`maxSpeed`, `jsonLimit`, `firmwareLimit`...; null when there is none). Null before the connection.
      */
     get mode() { return mode; },
+    /**
+     * The session of the service once its settings are back (null before, and on the workstation): `origin` ("new",
+     * "disk" for a session started again from what it saved, "memory" for one whose emulation kept running), and
+     * `warnings`, what could not be read back. The settings of the page are saved with the session within a second.
+     */
+    get session() { return session; },
+    /** The settings of the page that the session keeps: instruments, devices shown, pins driven from the page. */
+    settings: () => pageSettings(),
+    /** Hands the settings of the page to the session now, rather than within a second; resolves once it has them. */
+    saveSettings: () => saveSettings(),
     /** The calls of the agent's MCP tools: `entries`, `drives`, `setDrives(bool)`; see ui/agent.js. */
     get agent() { return agent; },
     /** Called by the application for each call of a tool of the agent (JSON text). */
@@ -602,7 +613,10 @@
       $("session-refused").hidden = false;
       return;
     }
-    if (next.mode === "saas") shareSession();
+    if (next.mode === "saas") {
+      shareSession();
+      keepSettings().catch((error) => console.warn(error.message ?? error));
+    }
     if (!next.terminal) {
       $("terminal-toggle").hidden = true;
       if (side.selected === "terminal") side.select("bench");
@@ -649,6 +663,101 @@
         said.dataset.copied = "selected";
       }
     };
+  }
+
+  // The settings of the page kept with the session of the service (ADR 0012, decision 6) ----------------------------
+
+  /** What the page hands to the session: pins are named, since their indexes belong to the chip. */
+  function pageSettings() {
+    const pins = state?.pins ?? [];
+    const name = (index) => pins[index]?.name ?? null;
+    const view = instruments.view;
+    return {
+      instruments: {
+        mode: view.mode, span: view.span, auto: view.auto, channels: view.channels.map(name).filter(Boolean),
+        trigger: {source: name(view.trigger.source), rising: view.trigger.rising, single: view.trigger.single},
+        uart: {source: name(view.uart.source), baud: view.uart.baud},
+      },
+      // The analyser shown is the mode of the instrument, which the bar follows only on the next frame.
+      devices: devices.visible.map((device) => (device === "logic" || device === "scope" ? view.mode : device)),
+      probes: Object.fromEntries(forced),
+    };
+  }
+
+  /** Gives back settings saved by a page of the session; what no longer fits the chip or the circuit is left out. */
+  function applySettings(saved) {
+    const pins = state?.pins ?? [];
+    const index = (name) => pins.findIndex((pin) => pin.name === name);
+    // The devices first: showing the analyser or the oscilloscope sets the mode of the instrument.
+    if (Array.isArray(saved.devices)) {
+      try { devices.show(saved.devices); } catch (error) { console.warn(error.message); }
+    }
+    const kept = saved.instruments;
+    if (kept && typeof kept === "object") {
+      const channels = (Array.isArray(kept.channels) ? kept.channels : []).map(index).filter((i) => i >= 0).sort((a, b) => a - b);
+      instruments.set({
+        mode: kept.mode === "scope" ? "scope" : "logic",
+        span: Number.isFinite(kept.span) && kept.span > 0 ? kept.span : instruments.view.span,
+        auto: kept.auto !== false, channels, live: true, triggered: null,
+        trigger: {source: kept.trigger?.source ? index(kept.trigger.source) : -1, rising: kept.trigger?.rising !== false, single: Boolean(kept.trigger?.single)},
+        uart: {source: kept.uart?.source ? index(kept.uart.source) : -1, baud: Number(kept.uart?.baud) || 0},
+      });
+    }
+    for (const [name, level] of Object.entries(saved.probes ?? {})) {
+      if ((level !== 0 && level !== 1) || index(name) < 0) continue;
+      forced.set(name, level);
+      api.setPin(name, level).catch(() => forced.delete(name));
+    }
+  }
+
+  /**
+   * The session of the service keeps the settings of its pages: they come back to the page that opens it, from the
+   * emulation still running or from its directory, and every change is handed to the session within a second.
+   */
+  async function keepSettings() {
+    const restored = JSON.parse(await call("sf.session.restore"));
+    // The board must be built for the settings to find their pins (a new board also forgets the probes).
+    for (let wait = 0; wait < 200 && !(state && boardRevision === `${state.chipRevision}:${state.circuitRevision}`); ++wait)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    if (restored.page && typeof restored.page === "object") applySettings(restored.page);
+    // The speed of the session, which may be one it saved.
+    const speed = [...$("speed").options].find((option) => Number(option.value) === state?.speed);
+    if (speed) speed.selected = true;
+    showRestored(restored);
+    sentSettings = JSON.stringify(restored.page ?? null);
+    session = {origin: restored.origin, warnings: restored.warnings ?? []};
+    setInterval(() => saveSettings().catch((error) => console.warn(error.message ?? error)), 1000);
+  }
+
+  let sentSettings = null;  // The settings the session has, as JSON text; null until they came back.
+  async function saveSettings() {
+    if (sentSettings === null) return;
+    const text = JSON.stringify(pageSettings());
+    if (text === sentSettings) return;
+    const previous = sentSettings;
+    sentSettings = text;
+    try {
+      await call("sf.session.save", text);
+    } catch (error) {
+      if (sentSettings === text) sentSettings = previous;  // Tried again with the next change, or the next second.
+      throw error;
+    }
+  }
+
+  /** Says that the session was started again from what it saved, and what could not be read back. */
+  function showRestored(restored) {
+    const warnings = restored.warnings ?? [];
+    if (restored.origin !== "disk" && !warnings.length) return;
+    $("session-restored-message").textContent = restored.origin === "disk"
+      ? "This session was opened again from what it saved: the microcontroller started again from a reset." : "";
+    $("session-restored-warnings").replaceChildren(...warnings.map((warning) => {
+      const item = document.createElement("li");
+      item.textContent = warning;
+      return item;
+    }));
+    $("session-restored").dataset.warnings = String(warnings.length);
+    $("session-restored").hidden = false;
+    $("session-restored-close").onclick = () => { $("session-restored").hidden = true; };
   }
 
   let theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";

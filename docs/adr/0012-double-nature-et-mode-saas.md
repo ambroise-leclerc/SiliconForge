@@ -208,6 +208,11 @@ Le répertoire d'une session contient :
   rechargée depuis son répertoire et le microcontrôleur repart d'un **reset**, firmware chargé. Un `session.json`
   illisible ou d'une version inconnue n'empêche pas l'ouverture : la session part de ce qui a pu être relu et la page
   le signale.
+- `session.json` porte un numéro de format (2 ; le format 1 de #93 ne gardait que la date). Ce qui est relu des
+  fichiers de la session, que l'éditeur peut modifier, respecte les limites d'un envoi de la page (décision 2), et un
+  nom de fichier lu dans `session.json` n'est jamais suivi : seuls `firmware.hex`, `firmware.elf` et `mcu.json` sont lus.
+- Une session dont l'émulation s'arrête encore n'est rouverte qu'une fois son dernier état écrit : d'ici là, son URL
+  répond une page qui réessaie chaque seconde.
 - **Pas d'instantané du cœur** pour le démonstrateur. Reprendre au cycle près demanderait de sérialiser les registres,
   la SRAM, l'EEPROM, chaque périphérique, l'échéancier et l'état du circuit, pour chaque MCU de l'architecture
   multi-cible ([ADR 0001](0001-architecture-multi-cible.md)). Le délai de grâce couvre le retour rapide, qui est le cas
