@@ -13,7 +13,6 @@
 #include <fstream>
 #include <map>
 #include <mutex>
-#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -142,9 +141,17 @@ public:
         return pending.contains(id) || std::filesystem::is_directory(path(id));
     }
 
+    /// Whether `id` waits for its first page: handed out, neither opened nor forgotten yet.
+    [[nodiscard]] bool waiting(std::string_view id, Clock::time_point now) {
+        std::scoped_lock lock{mutex};
+        expire(now);
+        return pending.contains(id);
+    }
+
     /// Opens a session for its emulation: a waiting session gets its directory, seeded with the examples (Seed.hpp), and
-    /// leaves the memory; one with a directory is dated again. The session is then in use until release(), and no purge
-    /// removes it. Returns its directory.
+    /// leaves the memory; one with a directory is dated again. The session is then in use until as many release() as
+    /// open(), and no purge removes it: an emulation that stops late releases its own opening, not a later one's.
+    /// Returns its directory.
     [[nodiscard]] std::expected<std::filesystem::path, Refusal> open(std::string_view id, Clock::time_point now) {
         if (!wellFormed(id))
             return std::unexpected(Refusal::unknown);
@@ -166,15 +173,17 @@ public:
             return std::unexpected(Refusal::unknown);
         else
             (void)date(where, false);
-        inUse.emplace(id);
+        ++inUse[std::string{id}];
         return where;
     }
 
-    /// The emulation of the session stopped: it is dated with its last activity, and may be purged from now on.
+    /// An emulation of the session stopped: the session is dated with its last activity, and may be purged once no
+    /// other opening holds it.
     void release(std::string_view id) {
         std::scoped_lock lock{mutex};
         if (const auto found = inUse.find(id); found != inUse.end()) {
-            inUse.erase(found);
+            if (--found->second == 0)
+                inUse.erase(found);
             (void)date(path(id), false);
         }
     }
@@ -255,7 +264,7 @@ private:
     StoreLimits           bounds;
     std::mutex            mutex;
     std::map<std::string, Clock::time_point, std::less<>> pending;
-    std::set<std::string, std::less<>>                    inUse;
+    std::map<std::string, std::size_t, std::less<>>       inUse;  // Openings not released yet, per session.
     std::size_t                                           stored{0};
 };
 

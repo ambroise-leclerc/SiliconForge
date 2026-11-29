@@ -189,6 +189,7 @@ private:
         webfront::UISubscription          started;
         std::optional<webfront::TaskHandle> grace;
         session::Store::Clock::time_point created;
+        bool                              waiting{false};  // Handed out and never opened when its space was made.
         bool                              refused{false};
     };
 
@@ -203,6 +204,7 @@ private:
         auto& live   = sessions[std::string{id}];
         live.space   = std::make_unique<Space>(app, prefix, id);
         live.created = now;
+        live.waiting = store.waiting(id, now);
         live.started = live.space->subscribeUIStarted([this, key = std::string{id}](UI ui) { open(key, ui); });
         live.space->onLastUIClosed([this, key = std::string{id}] { emptied(key); });
         return std::nullopt;
@@ -269,12 +271,14 @@ private:
         }
     }
 
-    /// Server thread: forgets the spaces whose page never connected within the life of a waiting session, and those
-    /// that were refused.
+    /// Server thread: forgets the spaces without an emulation whose session the store forgot (beyond --max-pending, a
+    /// waiting session is), so that they stay as bounded as the waiting sessions, and those older than the life of a
+    /// waiting session: never reached, or refused.
     void dropUnreached(session::Store::Clock::time_point now) {
         for (auto it = sessions.begin(); it != sessions.end();) {
             const auto next = std::next(it);
-            if (!it->second.bridge && now - it->second.created >= store.limits().pendingLife)
+            const auto& live = it->second;
+            if (!live.bridge && (now - live.created >= store.limits().pendingLife || (live.waiting && !store.waiting(it->first, now))))
                 end(it);
             it = next;
         }

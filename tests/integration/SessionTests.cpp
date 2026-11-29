@@ -101,6 +101,8 @@ const Scenario theWaitingSessionsAreBounded{"The waiting sessions are bounded in
     check(!store.exists(second, start + 1s + 10min));  // Ten minutes without a page.
     check(store.exists(third, start + 1s + 10min));
     checkEqual(store.open(second, start + 1s + 10min).error(), session::Refusal::unknown);
+    check(store.waiting(third, start + 1s + 10min));
+    check(!store.waiting(first, start + 3s));
 }};
 
 const Scenario theStoredSessionsAreBounded{"Beyond the stored sessions it may keep, a new session is refused and the others stay", {"app", "session"}, [] {
@@ -143,6 +145,16 @@ const Scenario unusedSessionsArePurged{"A session unused for the retention perio
     check(fs::exists(store.path(busy)));  // Its emulation runs: its date is that of its opening, written back on release.
     check(fs::exists(directory.path / "sessions" / "not-a-session"));  // Not a session: never touched.
     checkEqual(store.storedCount(), 2);
+    andThen("a session opened twice stays in use until both openings are released", [&] {
+        require(store.open(recent, start).has_value());  // Reopened before its previous emulation was released.
+        require(store.open(recent, start).has_value());
+        store.release(recent);
+        fs::last_write_time(store.path(recent) / "session.json", now - std::chrono::hours{24 * 365});
+        checkEqual(store.purge(start, now), 0);
+        store.release(recent);
+        fs::last_write_time(store.path(recent) / "session.json", now - std::chrono::hours{24 * 365});
+        checkEqual(store.purge(start, now), 1);
+    });
     andThen("a released session is dated again", [&] {
         store.release(busy);
         check(fs::last_write_time(store.path(busy) / "session.json") > now - 1h);
