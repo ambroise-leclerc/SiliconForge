@@ -66,12 +66,40 @@ struct Failure {
     std::string message;
 };
 
-/// What the directory of a session of the service may hold (ADR 0012): a save that would go beyond is refused with
-/// code::overQuota. Zero is no limit.
+/// What the directory of a session of the service may hold (ADR 0012): a save, or the evidence of a bench run, that
+/// would go beyond is refused with code::overQuota. Zero is no limit.
 struct Quota {
     std::uintmax_t bytes{0};
     std::size_t    files{0};
+
+    [[nodiscard]] bool limited() const noexcept { return bytes != 0 || files != 0; }
 };
+
+/// What a directory holds: its regular files and their bytes.
+struct Usage {
+    std::uintmax_t bytes{0};
+    std::size_t    files{0};
+};
+
+/// The regular files under `directory`, links not followed, except those under `except` (a directory whose content
+/// is about to be replaced).
+[[nodiscard]] inline Usage usage(const std::filesystem::path& directory, const std::filesystem::path& except = {}) {
+    Usage           total;
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it{directory, std::filesystem::directory_options::skip_permission_denied, error}, end;
+         !error && it != end; it.increment(error)) {
+        std::error_code ignored;
+        if (!except.empty() && it->path() == except) {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if (!std::filesystem::is_regular_file(it->symlink_status(ignored)))
+            continue;
+        ++total.files;
+        total.bytes += it->file_size(ignored);
+    }
+    return total;
+}
 
 /// Whether `text` is UTF-8 without NUL: what the editor accepts as text.
 [[nodiscard]] inline bool isText(std::string_view text) {
@@ -511,19 +539,9 @@ private:
     /// Why replacing a file of `before` bytes by `after` bytes would break the quota, if it would. Every regular file
     /// under the directory counts, the evidence of the bench included; links are not followed.
     [[nodiscard]] std::optional<Failure> overQuota(std::uintmax_t before, std::uintmax_t after, std::string_view name) const {
-        if (quota.bytes == 0 && quota.files == 0)
+        if (!quota.limited())
             return std::nullopt;
-        std::uintmax_t  total = 0;
-        std::size_t     files = 0;
-        std::error_code error;
-        for (std::filesystem::recursive_directory_iterator it{root, std::filesystem::directory_options::skip_permission_denied, error}, end;
-             !error && it != end; it.increment(error)) {
-            std::error_code ignored;
-            if (!std::filesystem::is_regular_file(it->symlink_status(ignored)))
-                continue;
-            ++files;
-            total += it->file_size(ignored);
-        }
+        const auto [total, files] = usage(root);
         if (quota.files != 0 && files > quota.files)
             return Failure{std::string{code::overQuota},
                            std::format("The working directory holds {} files, more than its quota of {}: {} was not saved", files, quota.files, name)};

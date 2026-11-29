@@ -772,10 +772,11 @@ std::filesystem::path Scenario::State::input(const std::filesystem::path& direct
     if (given.empty() || given.has_root_path() || given.has_root_name())
         outside();
     // `..` is how a scenario of scenarios/ names the circuits and the firmware beside it: the path counts once
-    // normalized. It is then walked from the root as written, before any link is resolved: a link on the way, even one
-    // that stays inside, is refused as the editor and the bench refuse them.
+    // normalized. It is then walked from the root, before any link is resolved: a link on the way, even one that stays
+    // inside, is refused as the editor and the bench refuse them. The normalized path is what is read, so that
+    // `link/..` is never handed to the file system, which would follow the link before going up.
     const auto relative = file.lexically_normal().lexically_relative(bounds.root->lexically_normal());
-    if (relative.empty() || *relative.begin() == "..")
+    if (relative.empty() || *relative.begin() == ".." || relative == ".")
         outside();
     std::error_code       error;
     std::filesystem::path walked = *bounds.root;
@@ -784,7 +785,7 @@ std::filesystem::path Scenario::State::input(const std::filesystem::path& direct
         if (std::filesystem::is_symlink(std::filesystem::symlink_status(walked, error)))
             outside();
     }
-    return file;
+    return walked;
 }
 
 void Scenario::State::parse(const Json& document, const std::filesystem::path& directory) {

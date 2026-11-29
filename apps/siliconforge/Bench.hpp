@@ -1,11 +1,14 @@
 #pragma once
 
+#include "Project.hpp"
+
 #include <nlohmann/json.hpp>
 #include <siliconforge/scenario/Scenario.hpp>
 
 #include <algorithm>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -26,10 +29,12 @@ inline const std::filesystem::path runDirectory{std::filesystem::path{".siliconf
 
 /// The working directory of the bench and what its scenarios may do (ADR 0012). An empty root is the current
 /// directory, as for the command line; a session of the service gives its own directory, with bounds whose root is
-/// that directory, so that a scenario reads no file outside it and runs for a bounded simulated time.
+/// that directory, so that a scenario reads no file outside it and runs for a bounded simulated time, and the quota
+/// of that directory, which the evidence of a run keeps to.
 struct Workspace {
     std::filesystem::path root;
     scenario::Bounds      bounds;
+    project::Quota        quota;
 };
 
 /// Why a bench call was refused; `code` is one of the codes of WebBridge's error_code.
@@ -128,6 +133,20 @@ struct Refusal {
     const auto    report = stream.bad() ? scenario::run(std::unexpected(scenario::Problem{scenario::Problem::Cause::Unreadable, {}, {},
                                                                                          "Cannot read the scenario " + path.generic_string(), {}}))
                                         : scenario::run(scenario::Scenario::prepare(text, root / scenarioDirectory, path.generic_string(), workspace.bounds));
+    if (workspace.quota.limited()) {
+        // The evidence replaces that of the previous run of the scenario: only the rest of the directory counts. The
+        // report is measured as keepEvidence writes it, with room for the digest of the trace it adds.
+        const auto& quota  = workspace.quota;
+        const auto  others = project::usage(root.empty() ? std::filesystem::path{"."} : root, directory.lexically_normal());
+        const auto  bytes  = others.bytes + report.trace.size() + 256 +
+                            scenario::toJson(report, report.trace.empty() ? "" : "trace.vcd").dump(2, ' ', false, nlohmann::json::error_handler_t::replace).size();
+        const auto  files  = others.files + (report.trace.empty() ? 1 : 2);
+        if ((quota.bytes != 0 && bytes > quota.bytes) || (quota.files != 0 && files > quota.files))
+            return std::unexpected(Refusal{project::code::overQuota,
+                                           std::format("The evidence of {} would bring the working directory to {} bytes in {} files, beyond its quota of {} bytes "
+                                                       "and {} files: it was not kept",
+                                                       std::string{file}, bytes, files, quota.bytes, quota.files)});
+    }
     const auto kept = scenario::keepEvidence(report, directory);
     if (!kept)
         return std::unexpected(Refusal{"siliconforge.evidenceNotKept", kept.error()});

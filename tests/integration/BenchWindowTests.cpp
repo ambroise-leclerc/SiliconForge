@@ -388,7 +388,7 @@ void variant(const Project& project, const std::string& name, const std::string&
 const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs its scenarios in its directory, for a bounded time", {"app", "bench", "saas"}, [] {
     given("the working directory of a session, which is not the current directory", [&] {
         Project                    project;
-        const app::bench::Workspace session{project.root, {.root = project.root, .maxSeconds = 60}};
+        const app::bench::Workspace session{project.root, {.root = project.root, .maxSeconds = 60}, {}};
         fs::current_path(fs::temp_directory_path());
         when("its scenario names its circuit and firmware through ../, inside the directory", [&] {
             const auto result = app::bench::run("pwm-setpoint.json", session);
@@ -435,6 +435,50 @@ const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs 
             then("it is incompatible", [&] {
                 checkEqual(result->at("report").at("verdict"), "incompatible");
                 checkEqual(result->at("report").at("problem").at("path"), "/firmware");
+            });
+        });
+        when("a scenario goes up through a link that leads elsewhere", [&] {
+            // scenarios/link -> <outside>/deep: the file system would read link/../pwm_setpoint.hex as
+            // <outside>/pwm_setpoint.hex, the lexical path as scenarios/pwm_setpoint.hex, which does not exist.
+            const auto outside = fs::temp_directory_path() / std::format("siliconforge-outside-{:x}", std::random_device{}());
+            fs::create_directories(outside / "deep");
+            fs::copy_file(sourceDir / "firmware" / "prebuilt" / "pwm_setpoint.hex", outside / "pwm_setpoint.hex");
+            std::error_code error;
+            fs::create_symlink(outside / "deep", project.root / "scenarios" / "link", error);
+            if (!error) {
+                variant(project, "through.json", "firmware", "link/../pwm_setpoint.hex");
+                const auto result = app::bench::run("through.json", session);
+                require(result);
+                then("what is read is the path as normalized, inside the directory: the file outside is not reached", [&] {
+                    const auto& report = result->at("report");
+                    checkEqual(report.at("verdict"), "incompatible");
+                    checkEqual(report.at("problem").at("path"), "/firmware");
+                    for (const auto& input : report.at("inputs"))
+                        check(input.at("role") != "firmware");
+                });
+            }
+            fs::remove_all(outside, error);
+        });
+        when("the evidence of a run would exceed the quota of the directory", [&] {
+            auto bounded  = session;
+            bounded.quota = {.bytes = 4096, .files = 0};
+            const auto result = app::bench::run("pwm-setpoint.json", bounded);
+            then("it is refused with overQuota and nothing is kept", [&] {
+                require(!result);
+                checkEqual(result.error().code, "siliconforge.overQuota");
+                check(result.error().message.contains("quota of 4096 bytes"));
+                check(!fs::exists(project.root / ".siliconforge" / "runs" / "pwm-setpoint"));
+            });
+        });
+        when("the evidence fits the quota", [&] {
+            auto bounded  = session;
+            bounded.quota = {.bytes = 16 * 1024 * 1024, .files = 256};
+            const auto first  = app::bench::run("pwm-setpoint.json", bounded);
+            const auto second = app::bench::run("pwm-setpoint.json", bounded);
+            then("it is kept, and a new run replaces it without counting it twice", [&] {
+                require(first);
+                require(second);
+                checkEqual(second->at("identical"), true);
             });
         });
         when("a scenario may last longer than the session allows", [&] {

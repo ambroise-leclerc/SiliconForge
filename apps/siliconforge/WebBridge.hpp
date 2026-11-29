@@ -791,7 +791,7 @@ private:
 
     /// The working directory of the bench and the bounds of its scenarios.
     [[nodiscard]] bench::Workspace benchSpace() const {
-        bench::Workspace space{workspace, {}};
+        bench::Workspace space{workspace, {}, sources.quota};
         if (capabilities.confined)
             space.bounds.root = workspace;
         if (capabilities.benchSeconds > 0)
