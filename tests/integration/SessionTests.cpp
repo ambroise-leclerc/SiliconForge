@@ -201,7 +201,7 @@ const Scenario aSavedStateIsReadBack{"The state a session saves is read back as 
     checkEqual(read.state.circuit->description, fullState().circuit->description);
     checkEqual(read.state.firmware->name, "blink.hex");
     checkEqual(read.state.firmware->bytes, fullState().firmware->bytes);
-    check(fs::is_regular_file(directory.path / "firmware.hex"));
+    check(fs::is_regular_file(directory.path / ".session" / "firmware.hex"));
     checkEqual(read.state.speed.value_or(0), 0.5);
     checkEqual(read.state.running.value_or(true), false);
     checkEqual(read.state.components, fullState().components);
@@ -215,12 +215,12 @@ const Scenario aSavedStateIsReadBack{"The state a session saves is read back as 
         newer.firmware = session::SavedFirmware{"counter.hex", {':', '0', '0', '\n'}};
         session::Writer again{directory.path, "2026-11-29T10:00:00Z"};
         require(again.save(newer));
-        check(fs::is_regular_file(directory.path / "firmware-2.hex"));
-        check(!fs::exists(directory.path / "firmware.hex"));
+        check(fs::is_regular_file(directory.path / ".session" / "firmware-2.hex"));
+        check(!fs::exists(directory.path / ".session" / "firmware.hex"));
         checkEqual(session::read(directory.path).state.firmware->name, "counter.hex");
         require(again.save(fullState()));
-        check(fs::is_regular_file(directory.path / "firmware.hex"));
-        check(!fs::exists(directory.path / "firmware-2.hex"));
+        check(fs::is_regular_file(directory.path / ".session" / "firmware.hex"));
+        check(!fs::exists(directory.path / ".session" / "firmware-2.hex"));
         checkEqual(session::read(directory.path).state.firmware->bytes, fullState().firmware->bytes);
     }
 
@@ -229,8 +229,8 @@ const Scenario aSavedStateIsReadBack{"The state a session saves is read back as 
     other.mcu      = session::SavedMcu{std::nullopt, R"({"name": "custom"})"};
     other.firmware = session::SavedFirmware{"app.elf", {0x7F, 'E', 'L', 'F', 1, 2, 3}};
     require(writer.save(other));
-    check(!fs::exists(directory.path / "firmware.hex"));
-    check(fs::is_regular_file(directory.path / "firmware.elf"));
+    check(!fs::exists(directory.path / ".session" / "firmware.hex"));
+    check(fs::is_regular_file(directory.path / ".session" / "firmware.elf"));
     const auto again = session::read(directory.path);
     check(again.warnings.empty());
     check(!again.state.mcu->catalog);
@@ -241,8 +241,8 @@ const Scenario aSavedStateIsReadBack{"The state a session saves is read back as 
     other.mcu      = session::SavedMcu{"atmega328p", {}};
     other.firmware = session::SavedFirmware{};
     require(writer.save(other));
-    check(!fs::exists(directory.path / "firmware.elf"));
-    check(!fs::exists(directory.path / "mcu.json"));
+    check(!fs::exists(directory.path / ".session" / "firmware.elf"));
+    check(!fs::exists(directory.path / ".session" / "mcu.json"));
     const auto none = session::read(directory.path);
     require(none.state.firmware.has_value());
     check(none.state.firmware->bytes.empty());

@@ -193,8 +193,8 @@ Le répertoire d'une session contient :
 ```text
 <données>/sessions/<id>/
   session.json      # version du format, dates, MCU, circuit, firmware, vitesse, états des composants, réglages de la page
-  firmware.hex|elf  # le dernier firmware chargé
-  mcu.json          # un MCU téléversé (sf.loadMcu)
+  .session/firmware.hex|elf  # le dernier firmware chargé
+  .session/mcu.json          # un MCU téléversé (sf.loadMcu)
   src/              # les sources de l'éditeur (sf.files.*)
   scenarios/  .siliconforge/runs/   # le banc de la session
 ```
@@ -211,7 +211,8 @@ Le répertoire d'une session contient :
 - `session.json` porte un numéro de format (2 ; le format 1 de #93 ne gardait que la date). Ce qui est relu des
   fichiers de la session, que l'éditeur peut modifier, respecte les limites d'un envoi de la page (décision 2), et un
   nom de fichier lu dans `session.json` n'est jamais suivi : seuls `firmware.hex`, `firmware.elf`, `mcu.json` et leur
-  seconde place (`firmware-2.hex`…) sont lus. Un nouveau firmware s'écrit à la place que l'état sur le disque ne nomme
+  seconde place (`firmware-2.hex`…) sont lus, dans `.session/`. `session.json` et `.session/` sont réservés : l'éditeur
+  de la session ne les liste ni ne les écrit, pour qu'un fichier du projet ne soit jamais pris pour l'état, ni l'inverse. Un nouveau firmware s'écrit à la place que l'état sur le disque ne nomme
   pas : jusqu'au renommage du nouveau `session.json`, l'ancien état reste entier.
 - Une session dont l'émulation s'arrête encore n'est rouverte qu'une fois son dernier état écrit : d'ici là, son URL
   répond une page qui réessaie chaque seconde.

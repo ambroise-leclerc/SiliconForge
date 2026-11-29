@@ -376,6 +376,10 @@ public:
     /// replacement: a seam for tests, which play the agent writing in that interval.
     std::function<void()> beforeReplace;
 
+    /// Names at the top of the directory that are not the project's: refused and left out of the list, like `.git`
+    /// (in lower case). A session of the service keeps its state there (SessionState.hpp).
+    std::vector<std::string> reserved;
+
     /// The files of the directory, those with a change first: `{name, root, git, truncated, files: [{path, status}]}`
     /// (`root` is the full path of the directory, which tells two projects of the same name apart). The
     /// status is "" (unchanged), "M" (modified), "A" (added), "D" (deleted), "R" (renamed), "U" (conflict) or "?" (not
@@ -393,6 +397,9 @@ public:
             walk(entries);
         }
         std::erase_if(entries, [](const auto& entry) { return detail::isTemporary(entry.first.substr(entry.first.rfind('/') + 1)); });
+        std::erase_if(entries, [this](const auto& entry) {
+            return std::ranges::find(reserved, detail::lower(entry.first.substr(0, entry.first.find('/')))) != reserved.end();
+        });
         std::vector<std::pair<std::string, std::string>> sorted(entries.begin(), entries.end());
         std::ranges::stable_sort(sorted, [](const auto& a, const auto& b) { return a.second.empty() < b.second.empty(); });
         const bool truncated = sorted.size() > maxListed;
@@ -624,7 +631,9 @@ private:
         // second look is what catches the other names of the same folder (`.GIT` on a case-insensitive volume, `.git.` or
         // `.git ` and the short name `GIT~1` on Windows, a link): it relies on weakly_canonical returning the real name
         // of what exists, so a new way to name a file that it does not resolve needs a test in ProjectTests.cpp.
-        const auto inside = [](const std::filesystem::path& path) {
+        const auto inside = [this](const std::filesystem::path& path) {
+            if (!path.empty() && std::ranges::find(reserved, detail::lower(path.begin()->string())) != reserved.end())
+                return false;
             return std::ranges::none_of(path, [](const std::filesystem::path& part) {
                 const auto text = detail::lower(part.string());
                 return text == ".." || text == ".git";
@@ -736,6 +745,10 @@ private:
         for (std::filesystem::recursive_directory_iterator it{root, std::filesystem::directory_options::skip_permission_denied, error}, end; !error && it != end;
              it.increment(error)) {
             const auto name = detail::lower(it->path().filename().string());
+            if (it.depth() == 0 && std::ranges::find(reserved, name) != reserved.end()) {
+                it.disable_recursion_pending();
+                continue;
+            }
             if (it->is_directory(error)) {
                 if (name == ".git" || name == "node_modules" || name == "build" || name == ".cache")
                     it.disable_recursion_pending();

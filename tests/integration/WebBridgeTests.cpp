@@ -628,7 +628,20 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
         app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        std::ofstream{directory.path / "firmware.hex", std::ios::binary} << "a file of the project\n";
         bridge.persist(directory.path, "2026-11-29T10:00:00Z");
+        // The state is not a file of the project: the editor neither lists nor reads it, and a file of the project with
+        // the name of a file of the state is left alone.
+        {
+            const auto listed = nlohmann::json::parse(web.filesList()).at("files");
+            check(std::ranges::none_of(listed, [](const nlohmann::json& file) {
+                const auto path = file.at("path").get<std::string>();
+                return path == "session.json" || path.starts_with(".session");
+            }));
+            check(std::ranges::any_of(listed, [](const nlohmann::json& file) { return file.at("path") == "firmware.hex"; }));
+            checkEqual(rejection([&] { (void)web.filesRead("session.json"); }).code(), "siliconforge.unknownFile");
+            checkEqual(rejection([&] { (void)web.filesRead(".SESSION/firmware.hex"); }).code(), "siliconforge.unknownFile");
+        }
         // It is saved at once, as a session with no firmware.
         {
             const auto saved = app::session::read(directory.path);
@@ -655,7 +668,7 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
             }
             checkEqual(saved->state.speed.value_or(0), 0.5);
             checkEqual(saved->state.firmware->name, "demo.hex");
-            check(std::filesystem::is_regular_file(directory.path / "firmware.hex"));
+            check(std::filesystem::is_regular_file(directory.path / ".session" / "firmware.hex"));
             checkEqual(saved->state.circuit->name, "arduino-demo");
             checkEqual(saved->state.page.at("instruments").at("mode"), "scope");
         }
@@ -663,7 +676,11 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
         checkEqual(rejection([&] { web.sessionSave(std::string(app::session::pageLimit + 1, ' ')); }).code(), "siliconforge.overLimit");
         checkEqual(rejection([&] { web.sessionSave("{"); }).code(), "siliconforge.invalidValue");
     }
-    // The end of the emulation saves its last state, run state included.
+    // The end of the emulation saves its last state, run state included; the file of the project is as it was.
+    {
+        std::ifstream stream{directory.path / "firmware.hex", std::ios::binary};
+        checkEqual(std::string{std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}}, "a file of the project\n");
+    }
     auto saved = app::session::read(directory.path);
     check(saved.warnings.empty());
     checkEqual(saved.state.mcu->catalog.value_or(""), "atmega328p");

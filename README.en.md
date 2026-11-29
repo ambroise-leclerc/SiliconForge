@@ -230,8 +230,8 @@ sessions too:
 
 The circuit, the microcontroller and the firmware of the command line are those of every new session.
 
-A session survives the end of its emulation. Its state is saved in `session.json`, beside the last firmware loaded
-(`firmware.hex` or `firmware.elf`) and an uploaded MCU description (`mcu.json`), each written to a second place (`firmware-2.hex`...) until the new state has replaced the previous one, within a second of each change and when
+A session survives the end of its emulation. Its state is saved in `session.json`, which names the last firmware loaded
+and an uploaded MCU description, kept in `.session/` (the editor neither shows nor changes these files), within a second of each change and when
 it stops: the microcontroller, the circuit with its components moved, the firmware, the speed, what was set on the
 components and the settings of the page (instruments, devices shown, pins driven). The sources of the editor and the
 runs of the bench are files of the session already. Whoever comes back to the URL within the grace delay finds the

@@ -186,10 +186,11 @@ public:
     /// Saves the state of the session in `directory` from now on: at once, then within a second of each change, and
     /// when the bridge is destroyed. `created` is the date of the session, kept in each save.
     void persist(std::filesystem::path directory, std::string created) {
+        sources.reserved = session::reserved;  // The state is not a file of the project, nor the reverse.
         writer.emplace(std::move(directory), std::move(created));
-        (void)writer->save(savedState());
-        saver = std::jthread([this](std::stop_token stop) {
-            auto                        saved = changes.load();
+        // A first save that fails is tried again, as any change would be.
+        auto saved = writer->save(savedState()) ? changes.load() : changes.load() - 1;
+        saver = std::jthread([this, saved](std::stop_token stop) mutable {
             std::mutex                  mutex;
             std::condition_variable_any wake;
             for (;;) {
@@ -198,7 +199,7 @@ public:
                     if (wake.wait_for(lock, stop, std::chrono::seconds{1}, [] { return false; }), stop.stop_requested())
                         return;
                 }
-                // The changes of a second are written together; a failed write is tried again with the next change.
+                // The changes of a second are written together; a failed write is tried again the next second.
                 if (const auto now = changes.load(); now != saved && writer->save(savedState()))
                     saved = now;
             }

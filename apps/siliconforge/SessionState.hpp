@@ -25,8 +25,10 @@
 /// firmware, the speed, what was set on the components and the settings of the page. The microcontroller then starts
 /// again from a reset: there is no snapshot of the core.
 ///
-/// <directory>/session.json holds the state, and names the files beside it: firmware.hex or firmware.elf (the last
-/// firmware loaded) and mcu.json (a description loaded by the page), or their second place (firmware-2.hex...). Every file is written atomically: a temporary
+/// <directory>/session.json holds the state, and names the files it keeps in <directory>/.session/: firmware.hex or
+/// firmware.elf (the last firmware loaded) and mcu.json (a description loaded by the page), or their second place
+/// (firmware-2.hex...). Both names are reserved: the editor of the session neither lists nor writes them (`reserved`),
+/// so that a file of the project is never taken for the state, nor the state for a file of the project. Every file is written atomically: a temporary
 /// file, then a rename. A state that cannot be read, entirely or in part, never prevents the session from opening: it
 /// opens with what could be read, and the reading says what was not.
 namespace siliconforge::app::session {
@@ -39,6 +41,9 @@ inline constexpr std::size_t pageLimit = 64 * 1024;
 inline constexpr std::uintmax_t fileLimit = 16 * 1024 * 1024;
 
 inline constexpr std::string_view stateFile   = "session.json";
+inline constexpr std::string_view filesFolder = ".session";
+/// What the editor of a session may not touch (project::Project::reserved).
+inline const std::vector<std::string> reserved{std::string{stateFile}, std::string{filesFolder}};
 /// The files a state may name, two of each kind: a new firmware or description goes to the one the state on the disk
 /// does not name, so that the previous state stays whole until the new session.json replaces it.
 inline constexpr std::array<std::string_view, 2> mcuFiles = {"mcu.json", "mcu-2.json"};
@@ -205,7 +210,7 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
         const auto name = entry.value("file", std::string{});
         if (!oneOf(mcuFiles, name))
             return "neither a chip of the catalog nor its description file";
-        auto description = readFile(directory / name);
+        auto description = readFile(directory / filesFolder / name);
         if (!description)
             return std::format("{} is missing", name);
         state.mcu = SavedMcu{std::nullopt, std::move(*description)};
@@ -228,7 +233,7 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
         const auto name = entry.value("file", std::string{});
         if (!oneOf(hexFiles, name) && !oneOf(elfFiles, name))
             return "no firmware file";
-        auto bytes = readFile(directory / name);
+        auto bytes = readFile(directory / filesFolder / name);
         if (!bytes || bytes->empty())
             return std::format("{} is missing", name);
         state.firmware = SavedFirmware{entry.value("name", std::string{name}), std::vector<std::uint8_t>(bytes->begin(), bytes->end())};
@@ -300,7 +305,7 @@ public:
                 mcuName = committedMcu;
                 if (committedMcu.empty() || writtenMcu != state.mcu->description) {
                     mcuName = std::string{other(mcuFiles, committedMcu)};
-                    if (!writeFile(directory / mcuName, state.mcu->description))
+                    if (!folder() || !writeFile(directory / filesFolder / mcuName, state.mcu->description))
                         return false;
                 }
                 file["mcu"] = {{"file", mcuName}};
@@ -317,7 +322,7 @@ public:
                 firmwareName     = committedFirmware;
                 if (!oneOf(kind, committedFirmware) || writtenFirmware != state.firmware->bytes) {
                     firmwareName = std::string{other(kind, committedFirmware)};
-                    if (!writeBytes(directory / firmwareName,
+                    if (!folder() || !writeBytes(directory / filesFolder / firmwareName,
                                     std::span{reinterpret_cast<const char*>(state.firmware->bytes.data()), state.firmware->bytes.size()}))
                         return false;
                 }
@@ -342,11 +347,18 @@ public:
                                   std::span<const std::string_view>{elfFiles}})
             for (const auto name : names)
                 if (name != mcuName && name != firmwareName)
-                    std::filesystem::remove(directory / name, ignored);
+                    std::filesystem::remove(directory / filesFolder / name, ignored);
         return true;
     }
 
 private:
+    /// Makes the folder of the files of the state.
+    bool folder() const {
+        std::error_code error;
+        std::filesystem::create_directories(directory / filesFolder, error);
+        return !error;
+    }
+
     /// The file of a kind that is not `taken`.
     static std::string_view other(const std::array<std::string_view, 2>& names, std::string_view taken) {
         return names[0] == taken ? names[1] : names[0];
