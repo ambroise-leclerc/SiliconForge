@@ -94,14 +94,22 @@ Les limites sont des options de l'exécutable, avec des valeurs par défaut prud
 - **Identifiant** : 128 bits tirés du générateur du système (`getentropy`, `BCryptGenRandom`), écrits en base32
   minuscule sans remplissage (26 caractères). La base32 survit à une recopie à la main et aux outils qui changent la
   casse. `std::random_device` n'est pas retenu : la norme ne le garantit pas cryptographique.
-- **Création** : `GET /` crée le répertoire de la session (un `session.json` avec sa date) et répond `303` vers
-  `/s/<id>/`. L'émulation ne démarre qu'à la connexion du premier WebSocket : un robot qui suit le lien ne coûte qu'un
-  répertoire vide.
-- **Session inconnue ou expirée** : `/s/<id>/` sans répertoire répond `404` avec une page qui l'explique et propose
-  d'ouvrir une nouvelle session. Un identifiant n'est jamais accepté parce qu'il est bien formé : seul le serveur en
-  crée.
-- **Expiration** : une session jamais connectée est purgée après une heure ; une session utilisée, 30 jours après sa
-  dernière activité (`--session-days`). La purge tourne au démarrage puis toutes les heures.
+- **Création** : `GET /` tire un identifiant, le range parmi les sessions **en attente**, en mémoire seulement, et
+  répond `303` vers `/s/<id>/`. Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
+  sa date) n'est créé qu'à la connexion du premier WebSocket, qui démarre aussi l'émulation. Un robot qui suit le lien
+  ne coûte qu'une entrée en mémoire.
+- **Création bornée** : `GET /` étant public et sans authentification, chaque étape a sa limite, pour qu'une boucle de
+  requêtes n'épuise ni la mémoire ni le disque. Les sessions en attente sont au plus `--max-pending` (1 024 par défaut)
+  et expirent après 10 minutes ; au-delà, la plus ancienne est oubliée. Les sessions enregistrées sur le disque sont
+  au plus `--max-stored-sessions` (10 000 par défaut), chacune bornée par les quotas de la décision 2 ; au-delà, une
+  nouvelle connexion reçoit la page « serveur complet » (`503`) et les sessions existantes restent ouvertes. Une
+  limite de débit par adresse, si elle devient nécessaire, revient au proxy (Caddy, décision 7), qui voit l'adresse
+  réelle du client.
+- **Session inconnue ou expirée** : `/s/<id>/` qui n'est ni en attente ni enregistrée répond `404` avec une page qui
+  l'explique et propose d'ouvrir une nouvelle session. Un identifiant n'est jamais accepté parce qu'il est bien formé :
+  seul le serveur en crée.
+- **Expiration** : une session utilisée est purgée 30 jours après sa dernière activité (`--session-days`). La purge
+  tourne au démarrage puis toutes les heures.
 - **Partage** : le lien donne tous les droits, et l'interface le rappelle à côté du bouton qui le copie. Les liens en
   lecture seule et la copie (« fork ») d'une session partagée sont reportés : le second se réduira à copier un
   répertoire.
