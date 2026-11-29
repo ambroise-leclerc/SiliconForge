@@ -20,6 +20,14 @@
 #include <utility>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>  // Before windows.h, which would otherwise bring the older winsock.h.
+#include <windows.h>
+#endif
+
 /// What a session of the service keeps in its directory (ADR 0012, decision 6, #94), so that it survives the end of its
 /// emulation: whoever comes back to its URL finds the microcontroller, the circuit (components moved included), the
 /// firmware, the speed, what was set on the components and the settings of the page. The microcontroller then starts
@@ -114,7 +122,13 @@ inline bool writeBytes(const std::filesystem::path& file, std::span<const char> 
         }
     }
     std::error_code error;
+#if defined(_WIN32)
+    // Replaces the file in place, as rename() does on POSIX: the state on the disk is always one whole version.
+    if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        error = std::error_code{static_cast<int>(GetLastError()), std::system_category()};
+#else
     std::filesystem::rename(temporary, file, error);
+#endif
     if (error) {
         std::error_code ignored;  // The rename failed: so does the write, whatever the cleanup gives.
         std::filesystem::remove(temporary, ignored);

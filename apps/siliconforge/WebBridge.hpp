@@ -1073,6 +1073,7 @@ private:
             installFirmware(std::string{example->firmware}, parseIntelHex(hex).value(),
                             std::span{reinterpret_cast<const std::uint8_t*>(hex.data()), hex.size()});
             simulation.run();
+            changed();  // Running now: a save made in between recorded it paused.
         });
         // The capture of the instruments after sample `cursor` of capture `epoch`: [epoch, first sample held, next
         // cursor, present cycle, cycles (Float64Array), pin indexes (Uint16Array), volts (Float32Array), states

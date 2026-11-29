@@ -720,9 +720,16 @@
     for (let wait = 0; wait < 200 && !(state && boardRevision === `${state.chipRevision}:${state.circuitRevision}`); ++wait)
       await new Promise((resolve) => setTimeout(resolve, 50));
     if (restored.page && typeof restored.page === "object") applySettings(restored.page);
-    // The speed of the session, which may be one it saved.
-    const speed = [...$("speed").options].find((option) => Number(option.value) === state?.speed);
-    if (speed) speed.selected = true;
+    // The speed of the session, which may be one it saved, and none of the usual ones.
+    if (state?.speed !== undefined) {
+      const select = $("speed");
+      let option = [...select.options].find((entry) => Number(entry.value) === state.speed);
+      if (!option) {
+        option = new Option(state.speed === 0 ? "max" : `×${state.speed}`, String(state.speed));
+        select.add(option, [...select.options].find((entry) => Number(entry.value) > state.speed || Number(entry.value) === 0) ?? null);
+      }
+      option.selected = true;
+    }
     showRestored(restored);
     sentSettings = JSON.stringify(restored.page ?? null);
     session = {origin: restored.origin, warnings: restored.warnings ?? []};
