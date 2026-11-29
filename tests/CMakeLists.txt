@@ -121,7 +121,7 @@ if(SILICONFORGE_BUILD_APP)
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/McuCommandLine -P ${CMAKE_CURRENT_SOURCE_DIR}/McuCliTests.cmake)
     set_tests_properties(McuCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
     add_executable(siliconforge_bridge_tests integration/WebBridgeTests.cpp integration/BenchWindowTests.cpp integration/TerminalTests.cpp integration/ProjectTests.cpp
-        integration/McpTests.cpp support/Main.cpp)
+        integration/McpTests.cpp integration/SessionTests.cpp support/Main.cpp)
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
     target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     webfront_bdd_discover_tests(siliconforge_bridge_tests PROPERTIES TIMEOUT 15 LABELS fast)
@@ -193,10 +193,17 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/instruments.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
         webfront_add_jasmine_test(NAME UI-Devices TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/devices.spec.js ARGS --port 0 --circuit bench-demo ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
-        # The interface of the service (--saas, ADR 0012): in a working directory of its own, made by the application.
-        file(REMOVE_RECURSE ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-workspace)
+        # The interface of the service (--saas, ADR 0012): the window opens a session of its own, in a data directory
+        # made by the application. Then the sessions by URL (#93), and their limit with a grace delay of one second.
+        file(REMOVE_RECURSE ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-data
+             ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data)
         webfront_add_jasmine_test(NAME UI-Saas TARGET siliconforge_ui_test FRONTEND WebKitGTK
-            SPECS ui/saas.spec.js ARGS --port 0 --saas --workspace ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-workspace)
+            SPECS ui/saas.spec.js ARGS --port 0 --saas --data ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-data)
+        webfront_add_jasmine_test(NAME UI-Sessions TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/sessions.spec.js ARGS --port 0 --saas --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-data)
+        webfront_add_jasmine_test(NAME UI-SessionsFull TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/sessions-full.spec.js
+            ARGS --port 0 --saas --max-sessions 1 --grace 1 --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data)
         webfront_add_jasmine_test(NAME UI-Generator TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/generator.spec.js ARGS --port 0 --circuit generator-demo ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
         webfront_add_jasmine_test(NAME UI-Circuits TARGET siliconforge_ui_test FRONTEND WebKitGTK

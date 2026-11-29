@@ -217,13 +217,28 @@ carte, dans le journal **Agent** et dans l’onglet **Sources**.
 ### En service en ligne
 
 `siliconforge --saas` sert l’interface sans fenêtre, sur le port 8080, pour un démonstrateur public
-([ADR 0012](docs/adr/0012-double-nature-et-mode-saas.md)). Ce qui donne accès à la machine est retiré ou limité :
-ni onglet **Terminal** ni serveur MCP, un éditeur et un banc enfermés dans le répertoire de travail
-(`--workspace`, `.siliconforge/workspace` par défaut, 16 Mio et 256 fichiers au plus, garni à sa création des
-sources et du scénario des exemples), des fichiers téléversés
-bornés (256 Kio de JSON, 1 Mio de firmware), une vitesse plafonnée au temps réel (`--max-speed`) et des scénarios
-limités à 60 s simulées. Pour l’instant, tous les visiteurs partagent la même émulation : une session par URL
-viendra avec #93.
+([ADR 0012](docs/adr/0012-double-nature-et-mode-saas.md)). Chaque visite de `/` ouvre une **session** à l’URL
+`/s/<id>/`, avec sa propre émulation et son propre répertoire de travail : garder l’URL suffit pour revenir, la
+partager suffit pour piloter la même émulation à plusieurs. L’interface affiche ce lien avec un bouton qui le copie, et
+rappelle que quiconque le possède pilote la session. Un identifiant inconnu ou expiré mène à une page qui propose une
+nouvelle session.
+
+Ce qui donne accès à la machine est retiré ou limité : ni onglet **Terminal** ni serveur MCP, un éditeur et un banc
+enfermés dans le répertoire de la session (`<données>/sessions/<id>/`, 16 Mio et 256 fichiers au plus, garni à sa
+création des sources et du scénario des exemples), des fichiers téléversés bornés (256 Kio de JSON, 1 Mio de firmware),
+une vitesse plafonnée au temps réel (`--max-speed`) et des scénarios limités à 60 s simulées. Le service borne aussi
+ses sessions :
+
+| Option | Rôle | Par défaut |
+| --- | --- | --- |
+| `--data <rép>` | où les sessions sont rangées | `.siliconforge` |
+| `--max-sessions <n>` | émulations en mémoire ; au-delà, la page « serveur complet » réessaie seule | nombre de cœurs |
+| `--grace <s>` | délai avant l’arrêt d’une émulation sans page connectée | 600 |
+| `--max-pending <n>` | sessions distribuées mais jamais ouvertes, gardées en mémoire 10 minutes | 1 024 |
+| `--max-stored-sessions <n>` | sessions enregistrées sur le disque | 10 000 |
+| `--session-days <j>` | une session inutilisée depuis ce délai est supprimée | 30 |
+
+Le circuit, le microcontrôleur et le firmware de la ligne de commande sont ceux de chaque nouvelle session.
 
 ## Automatiser les vérifications
 

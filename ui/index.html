@@ -99,6 +99,20 @@
     <span id="firmware-error" class="error" role="alert" hidden></span>
     <span id="circuit-error" class="error" role="alert" hidden></span>
   </nav>
+  <div id="session-share" class="session-share" hidden>
+    <label class="field" for="session-url">Session link</label>
+    <input id="session-url" type="text" readonly aria-label="Link of this session" spellcheck="false">
+    <button id="session-copy" type="button" title="Copy the link of this session">Copy link</button>
+    <span id="session-copied" class="muted" role="status"></span>
+    <span class="session-warning">Anyone who has this link can see and drive this session.</span>
+  </div>
+  <div id="session-refused" class="session-refused" role="alertdialog" aria-labelledby="session-refused-title" hidden>
+    <div>
+      <h2 id="session-refused-title">This session cannot open</h2>
+      <p id="session-refused-message"></p>
+      <a id="session-refused-new" class="button" href="/new/">Open a new session</a>
+    </div>
+  </div>
   <div id="shorts" class="banner" role="alert" hidden></div>
 
   <main class="workspace">
