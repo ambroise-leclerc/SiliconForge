@@ -1,8 +1,9 @@
 #include <nlohmann/json.hpp>
 #include "../support/AvrAssembler.hpp"
 #include "../support/AvrCoreAccess.hpp"
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 #include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/arch/avr/Opcodes.hpp>
 #include <siliconforge/mcu/atmega328p/Atmega328p.hpp>
@@ -38,7 +39,7 @@ std::string peripheralPath(const Json& d, std::string_view type) {
 void expectError(const Json& d, std::string_view path, std::string_view message) {
     auto result = mcu::validate(d);
     require(!result);
-    check(result.error().path == path);
+    checkEqual(result.error().path, path);
     check(result.error().message.find(message) != std::string::npos);
 }
 // Give a second controller its own registers and IRQ so the singleton check is reached.
@@ -81,17 +82,17 @@ const Scenario theShippedMcuFileValidatesAgainstThe{"The shipped MCU file valida
     auto result = mcu::load(std::filesystem::path{SILICONFORGE_MCU_DIR} / "atmega328p.json");
     const auto note2 = info((result ? std::string{} : result.error().path + ": " + result.error().message));
     require(result.has_value());
-    check((*result)->name() == "ATmega328P");
-    check((*result)->pins().size() == 22);
+    checkEqual((*result)->name(), "ATmega328P");
+    checkEqual((*result)->pins().size(), 22);
     const auto chip = Json::parse((*result)->chipJson());
-    check(chip.at("pins").size() == 28);
+    checkEqual(chip.at("pins").size(), 28);
     const auto clockPin = std::ranges::find_if(chip.at("pins"), [](const Json& pin) { return pin.at("port") == "PB0"; });
     require(clockPin != chip.at("pins").end());
     const auto functions = clockPin->at("functions").get<std::vector<std::string>>();
     check(std::ranges::find(functions, std::string{"CLKO"}) != functions.end());
-    check(std::ranges::find(functions, std::string{"CLK0"}) == functions.end());
+    checkEqual(std::ranges::find(functions, std::string{"CLK0"}), functions.end());
     std::ifstream input{std::filesystem::path{SILICONFORGE_MCU_DIR} / "atmega328p.json"};
-    check(Json::parse(input) == mcu::builtinDescription("atmega328p"));
+    checkEqual(Json::parse(input), mcu::builtinDescription("atmega328p"));
 }};
 const Scenario descriptionFailuresCarryThePreciseJsonPointer{"Description failures carry the precise JSON Pointer", {"mcu"}, [] {
     auto d = mcu::builtinDescription("atmega328p");
@@ -99,39 +100,39 @@ const Scenario descriptionFailuresCarryThePreciseJsonPointer{"Description failur
         d["timing"].erase("nop");
         auto r = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == "/timing/nop");
+        checkEqual(r.error().path, "/timing/nop");
     });
     section("missing branch case", [&] {
         d["timing"]["brbc"].erase("taken");
         auto r = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == "/timing/brbc/taken");
+        checkEqual(r.error().path, "/timing/brbc/taken");
     });
     section("bad vector reference", [&] {
         peripheral(d, "avr.adc")["vector"] = "unknown";
         auto r                             = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == peripheralPath(d, "avr.adc") + "/vector");
+        checkEqual(r.error().path, peripheralPath(d, "avr.adc") + "/vector");
     });
     section("unknown peripheral", [&] {
         const auto path                   = peripheralPath(d, "avr.gpio") + "/type";
         peripheral(d, "avr.gpio")["type"] = "avr.magic";
         auto r                            = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == path);
+        checkEqual(r.error().path, path);
         check(r.error().message.find("avr.magic") != std::string::npos);
     });
     section("out of bounds register", [&] {
         d["registers"]["EECR"]["address"] = 4096;
         auto r                            = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == "/registers/EECR/address");
+        checkEqual(r.error().path, "/registers/EECR/address");
     });
     section("wrong scalar type", [&] {
         d["clockHz"] = "fast";
         auto r       = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == "/clockHz");
+        checkEqual(r.error().path, "/clockHz");
     });
     section("zero ADC divider", [&] {
         peripheral(d, "avr.adc")["prescalers"][0] = 0;
@@ -141,7 +142,7 @@ const Scenario descriptionFailuresCarryThePreciseJsonPointer{"Description failur
         d["formatVersion"] = 2;
         auto r             = mcu::loadJson(d.dump());
         require(!r);
-        check(r.error().path == "/formatVersion");
+        checkEqual(r.error().path, "/formatVersion");
     });
     section("malformed JSON", [&] {
         check(!mcu::loadJson("{"));
@@ -165,15 +166,15 @@ const Scenario instructionTimingsAreCompiledPerDeviceIncluding{"Instruction timi
         {0, 0, 0, 0xF0, 0, 0x10, 0, 0, 0, 0x10, 0x0C, 0x94, 0, 0}
     });
     m->load(image);
-    check(m->step().elapsed == 7);
+    checkEqual(m->step().elapsed, 7);
     auto& avr = dynamic_cast<avr::Device&>(*m).avrCore();
     avr.sreg  = avr::sreg::C;
-    check(m->step().elapsed == 9);
-    check(m->step().elapsed == 5);
-    check(m->step().elapsed == 6);
+    checkEqual(m->step().elapsed, 9);
+    checkEqual(m->step().elapsed, 5);
+    checkEqual(m->step().elapsed, 6);
     auto original = mcu::create("atmega328p");
     original->load(image);
-    check(original->step().elapsed == 1);
+    checkEqual(original->step().elapsed, 1);
 }};
 const Scenario adcFirstAndSubsequentConversionsAndEeprom{"ADC first and subsequent conversions and EEPROM writes use JSON timings",
                                                          {"mcu", "adc", "eeprom"}, [] {
@@ -218,7 +219,7 @@ const Scenario aJsonOnlyAtmega168RunsBlinkWith{"A JSON-only ATmega168 runs blink
     bench.load(std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex");
     bench.runFor(std::chrono::seconds{3});
     require(bench.period("D13"));
-    check(*bench.period("D13") == siliconforge::test::Approx(1.0).epsilon(0.001));
+    check(*bench.period("D13") == approx(1.0).epsilon(0.001));
 }};
 const Scenario registerResetValuesAndRemappedPeripheralsCome{"Register reset values and remapped peripherals come from JSON", {"mcu"}, [] {
     auto d                             = mcu::builtinDescription("atmega328p");
@@ -226,12 +227,12 @@ const Scenario registerResetValuesAndRemappedPeripheralsCome{"Register reset val
     d["registers"]["PORTB"]["reset"]   = 0x20;
     d["registers"]["DDRB"]["reset"]    = 0x20;
     auto m                             = device(d);
-    check(m->pin("D13")->state() == PinState::High);
+    checkEqual(m->pin("D13")->state(), PinState::High);
     auto& data = dynamic_cast<avr::Device&>(*m).dataSpace();
     data.write(0x30, 0);
-    check(m->pin("D13")->state() == PinState::Low);
+    checkEqual(m->pin("D13")->state(), PinState::Low);
     m->reset();
-    check(m->pin("D13")->state() == PinState::High);
+    checkEqual(m->pin("D13")->state(), PinState::High);
 }};
 
 const Scenario sramAccessesAndThreeBytePcCalls{"SRAM accesses and three-byte-PC calls have independent JSON timings", {"mcu", "avr"}, [] {
@@ -246,8 +247,8 @@ const Scenario sramAccessesAndThreeBytePcCalls{"SRAM accesses and three-byte-PC 
             {0, 0x90, 0x30, 0, 0, 0x90, 0, 1}
         });
         m->load(image);
-        check(m->step().elapsed == 2);
-        check(m->step().elapsed == 9);
+        checkEqual(m->step().elapsed, 2);
+        checkEqual(m->step().elapsed, 9);
     });
     section("three-byte PC", [&] {
         d["cpu"]["pcBytes"]             = 3;
@@ -263,11 +264,11 @@ const Scenario sramAccessesAndThreeBytePcCalls{"SRAM accesses and three-byte-PC 
         m->load(image);
         auto&      cpu       = dynamic_cast<avr::Device&>(*m).avrCore();
         const auto initialSp = cpu.sp;
-        check(m->step().elapsed == 9);
-        check(cpu.sp == initialSp - 3);
-        check(m->step().elapsed == 10);
-        check(cpu.sp == initialSp);
-        check(cpu.pc == 2);
+        checkEqual(m->step().elapsed, 9);
+        checkEqual(cpu.sp, initialSp - 3);
+        checkEqual(m->step().elapsed, 10);
+        checkEqual(cpu.sp, initialSp);
+        checkEqual(cpu.pc, 2);
     });
 }};
 
@@ -277,13 +278,13 @@ const Scenario peripheralInternalStateUsesDescribedResetValues{"Peripheral inter
     d["registers"]["OCR0A"]["reset"] = 91;
     auto  m                          = device(d);
     auto& data                       = dynamic_cast<avr::Device&>(*m).dataSpace();
-    check(data.read(0x46) == 37);
-    check(data.read(0x47) == 91);
+    checkEqual(data.read(0x46), 37);
+    checkEqual(data.read(0x47), 91);
     data.write(0x46, 2);
     data.write(0x47, 3);
     m->reset();
-    check(data.read(0x46) == 37);
-    check(data.read(0x47) == 91);
+    checkEqual(data.read(0x46), 37);
+    checkEqual(data.read(0x47), 91);
 }};
 
 const Scenario disablingAdenCancelsAConversionWithoutUpdating{"Disabling ADEN cancels a conversion without updating the result or IRQ", {"mcu", "adc"}, [] {
@@ -303,8 +304,8 @@ const Scenario disablingAdenCancelsAConversionWithoutUpdating{"Disabling ADEN ca
     check(!(data.read(0x7A) & 0x40));
     m->run(100);             // Past the cancelled event's deadline.
     check(!(data.read(0x7A) & 0x10));
-    check(data.read(0x78) == 0);
-    check(data.read(0x79) == 0);
+    checkEqual(data.read(0x78), 0);
+    checkEqual(data.read(0x79), 0);
     check(!cpu.interrupts.isPending(irq));
     data.write(0x7A, 0xC9);  // Re-enabling starts a fresh first conversion.
     m->run(49);
@@ -313,7 +314,7 @@ const Scenario disablingAdenCancelsAConversionWithoutUpdating{"Disabling ADEN ca
     check(!(data.read(0x7A) & 0x40));
     check(data.read(0x7A) & 0x10);
     check(cpu.interrupts.isPending(irq));
-    check((data.read(0x78) | (data.read(0x79) << 8)) == 512);
+    checkEqual((data.read(0x78) | (data.read(0x79) << 8)), 512);
 }};
 
 const Scenario anOversizedAtmega168HexIsRejectedBefore{"An oversized ATmega168 HEX is rejected before changing the loaded firmware", {"mcu", "firmware"}, [] {
@@ -332,8 +333,8 @@ const Scenario anOversizedAtmega168HexIsRejectedBefore{"An oversized ATmega168 H
     auto image = parseIntelHex(":023FFF0011228D\n:00000001FF\n");
     require(image);
     checkThrows<std::out_of_range>([&] { m->load(*image); });
-    check(m->readMemory(MemorySpace::Program, 0, 4) == before);
-    check(m->cycles() == cycles);
+    checkEqual(m->readMemory(MemorySpace::Program, 0, 4), before);
+    checkEqual(m->cycles(), cycles);
     section("EEPROM overflow", [&] {
         image->segments = {
             {MemorySpace::Eeprom, 511, {0x11, 0x22}}
@@ -345,7 +346,7 @@ const Scenario anOversizedAtmega168HexIsRejectedBefore{"An oversized ATmega168 H
             {MemorySpace::Program, 16383, {0x42}}
         };
         checkNothrow([&] { m->load(*image); });
-        check(m->readMemory(MemorySpace::Program, 16383, 1)[0] == 0x42);
+        checkEqual(m->readMemory(MemorySpace::Program, 16383, 1)[0], 0x42);
     });
 }};
 
@@ -375,12 +376,12 @@ const Scenario spmAndSleepControlRegistersMayBe{"SPM and sleep control registers
         return;
     auto  m   = device(d);
     auto& cpu = dynamic_cast<avr::Device&>(*m).avrCore();
-    check(cpu.config().spmcsr == (d["cpu"].contains("spmcsr") ? 0x57u : 0u));
-    check(cpu.config().smcr == (d["cpu"].contains("smcr") ? 0x53u : 0u));
+    checkEqual(cpu.config().spmcsr, (d["cpu"].contains("spmcsr") ? 0x57u : 0u));
+    checkEqual(cpu.config().smcr, (d["cpu"].contains("smcr") ? 0x53u : 0u));
     m->load(test::AvrAssembler{}.raw(0x95e8).image());  // SPM.
-    check(m->step().reason == (d["cpu"].contains("spmcsr") ? StopReason::BudgetReached : StopReason::InvalidOpcode));
+    checkEqual(m->step().reason, (d["cpu"].contains("spmcsr") ? StopReason::BudgetReached : StopReason::InvalidOpcode));
     m->load(test::AvrAssembler{}.raw(0x9588).image());  // SLEEP.
-    check(m->step().reason == StopReason::BudgetReached);
+    checkEqual(m->step().reason, StopReason::BudgetReached);
     check(!cpu.sleeping);
 }};
 
@@ -464,8 +465,8 @@ const Scenario descriptionCrossReferencesRejectAmbiguousOrUnwired{"Description c
 
 const Scenario legacyAtmega328pConstantsAgreeWithTheEmbedded{"Legacy ATmega328P constants agree with the embedded description", {"mcu"}, [] {
     const auto d = mcu::builtinDescription("atmega328p");
-    check(mcu::Atmega328p::defaultClockHz == d.at("clockHz").get<u64>());
-    check(mcu::Atmega328p::supplyVoltage == d.at("supplyVoltage").get<double>());
+    checkEqual(mcu::Atmega328p::defaultClockHz, d.at("clockHz").get<u64>());
+    checkEqual(mcu::Atmega328p::supplyVoltage, d.at("supplyVoltage").get<double>());
     using namespace mcu::atmega328p_vectors;
     for (const auto& [name, value] : std::vector<std::pair<std::string, unsigned>>{
              {"TIMER0_COMPA", timer0CompareA},
@@ -477,7 +478,7 @@ const Scenario legacyAtmega328pConstantsAgreeWithTheEmbedded{"Legacy ATmega328P 
              {         "ADC",            adc},
              {    "EE_READY",    eepromReady}
     })
-        check(d.at("vectors").at(name).get<unsigned>() == value);
+        checkEqual(d.at("vectors").at(name).get<unsigned>(), value);
 }};
 
 const Scenario catalogDiscoveryReportsDuplicatesInvalidFilesAnd{"Catalog discovery reports duplicates, invalid files and missing directories",
@@ -496,8 +497,8 @@ const Scenario catalogDiscoveryReportsDuplicatesInvalidFilesAnd{"Catalog discove
     section("missing directory", [&] {
         const auto missing = directory.path / "missing";
         auto       errors  = mcu::addPath(missing);
-        require(errors.size() == 1);
-        check(errors[0].first == missing);
+        requireEqual(errors.size(), 1);
+        checkEqual(errors[0].first, missing);
         check(errors[0].second.path.empty());
         check(!errors[0].second.message.empty());
     });
@@ -537,16 +538,16 @@ const Scenario catalogDiscoveryReportsDuplicatesInvalidFilesAnd{"Catalog discove
         }
         const auto count  = mcu::available().size();
         auto       errors = mcu::addPath(directory.path);
-        require(errors.size() == 3);
-        check(errors[0].first.filename() == "b-duplicate.json");
-        check(errors[0].second.path == "/name");
+        requireEqual(errors.size(), 3);
+        checkEqual(errors[0].first.filename(), "b-duplicate.json");
+        checkEqual(errors[0].second.path, "/name");
         check(errors[0].second.message.find("Duplicate MCU name") != std::string::npos);
-        check(errors[1].first.filename() == "c-invalid.json");
+        checkEqual(errors[1].first.filename(), "c-invalid.json");
         check(!errors[1].second.message.empty());
-        check(errors[2].first.filename() == "d-invalid.json");
-        check(errors[2].second.path == "/clockHz");
+        checkEqual(errors[2].first.filename(), "d-invalid.json");
+        checkEqual(errors[2].second.path, "/clockHz");
         const auto names = mcu::available();
-        check(names.size() == count + 1);
+        checkEqual(names.size(), count + 1);
         check(std::ranges::find(names, name) != names.end());
         require(mcu::create(upper));
         {
@@ -555,7 +556,7 @@ const Scenario catalogDiscoveryReportsDuplicatesInvalidFilesAnd{"Catalog discove
         }
         auto stored = mcu::create(name);
         require(stored);
-        check(stored->name() == displayName);  // Stored JSON, not a later reread of the file.
+        checkEqual(stored->name(), displayName);  // Stored JSON, not a later reread of the file.
     });
 }};
 
@@ -592,9 +593,9 @@ const Scenario dataFirmwareSegmentsAreRejectedWithoutChanging{"Data firmware seg
     const auto ram = m->readMemory(MemorySpace::Data, 256, 1);
     const auto cycles = m->cycles();
     checkThrows<std::invalid_argument>([&] { m->load(image); });
-    check(m->readMemory(MemorySpace::Program, 0, 4) == flash);
-    check(m->readMemory(MemorySpace::Data, 256, 1) == ram);
-    check(m->cycles() == cycles);
+    checkEqual(m->readMemory(MemorySpace::Program, 0, 4), flash);
+    checkEqual(m->readMemory(MemorySpace::Data, 256, 1), ram);
+    checkEqual(m->cycles(), cycles);
 }};
 
 const Scenario theAdcBandgapMustNotOverlapAn{"The ADC bandgap must not overlap an external channel", {"mcu", "adc", "validation"}, [] {
@@ -617,7 +618,7 @@ const Scenario theAdcBandgapMustNotOverlapAn{"The ADC bandgap must not overlap a
         data.write(0x7C, static_cast<u8>(0x40 | channel));
         data.write(0x7A, 0xC1);
         m->run(26); // 13 ADC clocks at /2.
-        check((data.read(0x78) | data.read(0x79) << 8) == 225); // 1.1 V at 5 V reference.
+        checkEqual((data.read(0x78) | data.read(0x79) << 8), 225); // 1.1 V at 5 V reference.
     });
 }};
 
@@ -629,9 +630,9 @@ const Scenario compactOpcodeIndicesPreserveDispatchAndKeep{"Compact opcode indic
     for (u32 op = 0; op < indices.size(); ++op) {
         const auto expected       = std::pair{handlers[op], avr::mnemonic(static_cast<u16>(op))};
         const auto [it, inserted] = kinds.emplace(indices[op], expected);
-        check(it->second == expected);
+        checkEqual(it->second, expected);
     }
-    check(sizeof(indices) == 128 * 1024);
+    checkEqual(sizeof(indices), 128 * 1024);
     auto m = mcu::create("atmega328p");
     require(m);
     const auto& cpu = static_cast<avr::Device&>(*m).avrCore();
@@ -653,15 +654,15 @@ const Scenario sharedLpmTimingsRetainTheDistinctImplicit{"Shared LPM timings ret
     auto& cpu = static_cast<avr::Device&>(*m).avrCore();
     cpu.setPair(30, 16);
     check(avr::instructionIndices()[0x95C8] != avr::instructionIndices()[0x9114]);
-    check(m->step().elapsed == 5);
-    check(cpu.r(0) == 0x42);
-    check(cpu.r(17) == 0);
+    checkEqual(m->step().elapsed, 5);
+    checkEqual(cpu.r(0), 0x42);
+    checkEqual(cpu.r(17), 0);
     auto invalidTiming = d.at("timing");
     invalidTiming["lpm"]["cycles"] = 9;
     invalidTiming.erase("wdr");
     checkThrows([&] { cpu.setTiming(invalidTiming); });  // A failed reconfiguration leaves the previous timings intact.
-    check(m->step().elapsed == 5);
-    check(cpu.r(17) == 0x42);
+    checkEqual(m->step().elapsed, 5);
+    checkEqual(cpu.r(17), 0x42);
 }};
 
 const Scenario builtinAvrTargetsHaveIndependentMemoryAndPins{
@@ -682,23 +683,23 @@ const Scenario builtinAvrTargetsHaveIndependentMemoryAndPins{
                 require(mcu::validate(description));
                 auto m = mcu::create(target.name);
                 require(m);
-                check(Json::parse(m->chipJson()).at("pins").size() == target.packagePins);
+                checkEqual(Json::parse(m->chipJson()).at("pins").size(), target.packagePins);
                 check(m->pin(target.pin) != nullptr);
-                check(static_cast<avr::Device&>(*m).avrCore().sp == target.ramEnd);
+                checkEqual(static_cast<avr::Device&>(*m).avrCore().sp, target.ramEnd);
 
                 ProgramImage image;
                 image.segments = {{MemorySpace::Program, target.flash - 1, {0x42}},
                                   {MemorySpace::Eeprom, target.eeprom - 1, {0x24}}};
                 m->load(image);
-                check(m->readMemory(MemorySpace::Program, target.flash - 1, 1) == std::vector<u8>{0x42});
-                check(m->readMemory(MemorySpace::Eeprom, target.eeprom - 1, 1) == std::vector<u8>{0x24});
+                checkEqual(m->readMemory(MemorySpace::Program, target.flash - 1, 1), std::vector<u8>{0x42});
+                checkEqual(m->readMemory(MemorySpace::Eeprom, target.eeprom - 1, 1), std::vector<u8>{0x24});
 
                 image.segments[0].bytes = {0x00, 0x00};
                 checkThrows<std::out_of_range>([&] { m->load(image); });
                 image.segments[0].bytes = {0x00};
                 image.segments[1].address = target.eeprom;
                 checkThrows<std::out_of_range>([&] { m->load(image); });
-                check(m->readMemory(MemorySpace::Program, target.flash - 1, 1) == std::vector<u8>{0x42});
+                checkEqual(m->readMemory(MemorySpace::Program, target.flash - 1, 1), std::vector<u8>{0x42});
             });
         }
     }};
@@ -713,10 +714,10 @@ const Scenario avrXtSeparatesLowIoFromCpuRegisters{
         m->step();
         m->step();
         auto& device = static_cast<avr::Device&>(*m);
-        check(device.avrCore().r(0) == 0);
-        check(m->readMemory(MemorySpace::Data, 0, 1) == std::vector<u8>{0x42});
+        checkEqual(device.avrCore().r(0), 0);
+        checkEqual(m->readMemory(MemorySpace::Data, 0, 1), std::vector<u8>{0x42});
         device.dataSpace().write(0x2000, 0xab);  // Between the I/O region and SRAM.
-        check(device.dataSpace().read(0x2000) == 0);
+        checkEqual(device.dataSpace().read(0x2000), 0);
     }};
 
 const Scenario avrDescriptionsRejectUnaddressableMemory{
@@ -753,20 +754,20 @@ const Scenario elpmUsesTheExtendedFlashByteAddress{
         device.dataSpace().write(rampz, 0xfd); // Only the low two bits are implemented.
         cpu.setPair(30, 0xffff);
 
-        check(m->step().elapsed == 3);
-        check(cpu.r(0) == 0x42);
-        check(device.dataSpace().read(rampz) == 1);
-        check(cpu.pair(30) == 0xffff);
-        check(m->step().elapsed == 3);
-        check(cpu.r(16) == 0x42);
-        check(cpu.pair(30) == 0xffff);
-        check(m->step().elapsed == 3);
-        check(cpu.r(17) == 0x42);
-        check(cpu.pair(30) == 0);
-        check(device.dataSpace().read(rampz) == 2);
-        check(m->step().elapsed == 3);
-        check(cpu.r(18) == 0x24);
-        check(cpu.pair(30) == 1);
+        checkEqual(m->step().elapsed, 3);
+        checkEqual(cpu.r(0), 0x42);
+        checkEqual(device.dataSpace().read(rampz), 1);
+        checkEqual(cpu.pair(30), 0xffff);
+        checkEqual(m->step().elapsed, 3);
+        checkEqual(cpu.r(16), 0x42);
+        checkEqual(cpu.pair(30), 0xffff);
+        checkEqual(m->step().elapsed, 3);
+        checkEqual(cpu.r(17), 0x42);
+        checkEqual(cpu.pair(30), 0);
+        checkEqual(device.dataSpace().read(rampz), 2);
+        checkEqual(m->step().elapsed, 3);
+        checkEqual(cpu.r(18), 0x24);
+        checkEqual(cpu.pair(30), 1);
     }};
 
 const Scenario extendedBranchesUseProgramWordAddresses{
@@ -786,15 +787,15 @@ const Scenario extendedBranchesUseProgramWordAddresses{
         cpu.setPair(30, 1);
         const auto initialSp = cpu.sp;
 
-        check(m->step().elapsed == 4);
-        check(m->programCounter() == 0x20002);
-        check(cpu.sp == initialSp - 3);
-        check(m->step().elapsed == 5);
-        check(m->programCounter() == 2);
-        check(cpu.sp == initialSp);
-        check(m->step().elapsed == 2);
-        check(m->programCounter() == 0x20002);
-        check(cpu.sp == initialSp);
+        checkEqual(m->step().elapsed, 4);
+        checkEqual(m->programCounter(), 0x20002);
+        checkEqual(cpu.sp, initialSp - 3);
+        checkEqual(m->step().elapsed, 5);
+        checkEqual(m->programCounter(), 2);
+        checkEqual(cpu.sp, initialSp);
+        checkEqual(m->step().elapsed, 2);
+        checkEqual(m->programCounter(), 0x20002);
+        checkEqual(cpu.sp, initialSp);
     }};
 
 const Scenario spmTargetsUpperFlashPages{
@@ -817,14 +818,14 @@ const Scenario spmTargetsUpperFlashPages{
 
         device.dataSpace().write(command, 3); // Page erase.
         m->step();
-        check(m->readMemory(MemorySpace::Program, 0x10102, 2) == std::vector<u8>{0xff, 0xff});
+        checkEqual(m->readMemory(MemorySpace::Program, 0x10102, 2), std::vector<u8>{0xff, 0xff});
         cpu.setPair(0, 0x1234);
         device.dataSpace().write(command, 1); // Page buffer fill.
         m->step();
         device.dataSpace().write(command, 5); // Page write.
         m->step();
-        check(m->readMemory(MemorySpace::Program, 0x10102, 2) == std::vector<u8>{0x34, 0x12});
-        check(m->readMemory(MemorySpace::Program, 0x0102, 2) == std::vector<u8>{0xcc, 0xdd});
+        checkEqual(m->readMemory(MemorySpace::Program, 0x10102, 2), std::vector<u8>{0x34, 0x12});
+        checkEqual(m->readMemory(MemorySpace::Program, 0x0102, 2), std::vector<u8>{0xcc, 0xdd});
     }};
 
 const Scenario zeroAddressCpuControlsAreRejected{
@@ -854,11 +855,11 @@ const Scenario extendedHandlersRejectUnsupportedCores{
             cpu.r(0) = 0x42;
             const auto sp = cpu.sp;
             table[op](cpu, op, 1);
-            check(cpu.stopRequest == StopReason::InvalidOpcode);
-            check(cpu.pc == 7);
-            check(cpu.sp == sp);
-            check(cpu.pair(30) == 0x1234);
-            check(cpu.r(0) == 0x42);
+            checkEqual(cpu.stopRequest, StopReason::InvalidOpcode);
+            checkEqual(cpu.pc, 7);
+            checkEqual(cpu.sp, sp);
+            checkEqual(cpu.pair(30), 0x1234);
+            checkEqual(cpu.r(0), 0x42);
         }
     }};
 
@@ -900,12 +901,12 @@ const Scenario opcodeCoverageUsesProfileProvenance{
 
         const auto named = avr::OpcodeCoverage::merge(output.path / "builtin" / "atmega2560");
         const auto unnamed = avr::OpcodeCoverage::merge(output.path);
-        check(named[builtinOpcode] == 1);
-        check(named[customOpcode] == 0);
-        check(named[standaloneOpcode] == 0);
-        check(unnamed[customOpcode] == 1);
-        check(unnamed[standaloneOpcode] == 1);
-        check(avr::OpcodeCoverage::executed()[standaloneOpcode] == 1);
+        checkEqual(named[builtinOpcode], 1);
+        checkEqual(named[customOpcode], 0);
+        checkEqual(named[standaloneOpcode], 0);
+        checkEqual(unnamed[customOpcode], 1);
+        checkEqual(unnamed[standaloneOpcode], 1);
+        checkEqual(avr::OpcodeCoverage::executed()[standaloneOpcode], 1);
     }};
 
 const Scenario attiny424RejectsUnavailableInstructions{
@@ -915,20 +916,20 @@ const Scenario attiny424RejectsUnavailableInstructions{
         auto& cpu = static_cast<avr::Device&>(*m).avrCore();
         for (const u16 op : {u16{0x940e}, u16{0x940c}, u16{0x95e8}}) {
             const auto classification = avr::classify(op, cpu.config().instructions());
-            check(classification.kind == avr::OpcodeKind::Reserved);
-            check(classification.elsewhere == avr::mnemonic(op));
+            checkEqual(classification.kind, avr::OpcodeKind::Reserved);
+            checkEqual(classification.elsewhere, avr::mnemonic(op));
             // Include a second word that would change PC if CALL or JMP executed.
             m->load(test::AvrAssembler{}.raw(op).raw(8).image());
             const auto stack = cpu.sp;
-            check(m->step().reason == StopReason::InvalidOpcode);
-            check(m->programCounter() == 0);
-            check(cpu.sp == stack);
+            checkEqual(m->step().reason, StopReason::InvalidOpcode);
+            checkEqual(m->programCounter(), 0);
+            checkEqual(cpu.sp, stack);
 
             cpu.reset();
             cpu.pc = 1;
             avr::instructionTable()[op](cpu, op, 1);
-            check(cpu.stopRequest == StopReason::InvalidOpcode);
-            check(cpu.pc == 0);
-            check(cpu.sp == stack);
+            checkEqual(cpu.stopRequest, StopReason::InvalidOpcode);
+            checkEqual(cpu.pc, 0);
+            checkEqual(cpu.sp, stack);
         }
     }};

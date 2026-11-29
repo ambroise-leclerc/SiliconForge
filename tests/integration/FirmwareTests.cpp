@@ -4,8 +4,9 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 #include <filesystem>
 
@@ -32,8 +33,8 @@ const Scenario blinkTheLedOnD13BlinksAt{"blink: the LED on D13 blinks at 1 Hz", 
     bench.runFor(3s);
     const auto period = bench.period("D13");
     require(period);
-    check(*period == siliconforge::test::Approx(1.0).epsilon(0.001));
-    check(*bench.dutyCycle("D13") == siliconforge::test::Approx(0.5).epsilon(0.001));
+    check(*period == approx(1.0).epsilon(0.001));
+    check(*bench.dutyCycle("D13") == approx(0.5).epsilon(0.001));
 }};
 
 const Scenario blinkChangingTheDelayInTheC{"blink: changing the delay in the C source changes the blink period", {"firmware", "source"}, [] {
@@ -45,8 +46,8 @@ const Scenario blinkChangingTheDelayInTheC{"blink: changing the delay in the C s
     bench.runFor(3s);
     const auto period = bench.period("D13");
     require(period);
-    check(*period == siliconforge::test::Approx(0.5).epsilon(0.001));
-    check(*bench.dutyCycle("D13") == siliconforge::test::Approx(0.5).epsilon(0.001));
+    check(*period == approx(0.5).epsilon(0.001));
+    check(*bench.dutyCycle("D13") == approx(0.5).epsilon(0.001));
 #endif
 }};
 
@@ -60,7 +61,7 @@ const Scenario uartEchoTheFirmwareGreetsAndEchoes{"uart_echo: the firmware greet
 const Scenario timer0IsrACompareMatchInterruptCounts{"timer0_isr: a compare-match interrupt counts milliseconds while the CPU sleeps", {"firmware"}, [] {
     auto bench = benchWith("timer0_isr.hex");
     require(bench.waitForSerial("t=1000\r\n", 1100ms));
-    check(bench.seconds() == siliconforge::test::Approx(1.0).epsilon(0.01));
+    check(bench.seconds() == approx(1.0).epsilon(0.01));
 }};
 
 const Scenario theElfAndHexBuildsOfA{"The ELF and HEX builds of a firmware behave the same", {"firmware", "loader"}, [] {
@@ -68,24 +69,24 @@ const Scenario theElfAndHexBuildsOfA{"The ELF and HEX builds of a firmware behav
     auto hex = benchWith("blink.hex");
     elf.runFor(1500ms);
     hex.runFor(1500ms);
-    check(elf.transitions("D13").size() == hex.transitions("D13").size());
+    checkEqual(elf.transitions("D13").size(), hex.transitions("D13").size());
 }};
 
 const Scenario pwmTimer0DrivesD6AndD5At{"pwm: Timer0 drives D6 and D5 at 25 % and 75 %", {"firmware", "pwm"}, [] {
     auto bench = benchWith("pwm.hex");
     bench.runFor(2ms);
-    check(*bench.period("D6") == siliconforge::test::Approx(256.0 / 16e6));
-    check(*bench.dutyCycle("D6") == siliconforge::test::Approx(0.25));
-    check(*bench.dutyCycle("D5") == siliconforge::test::Approx(0.75));
+    check(*bench.period("D6") == approx(256.0 / 16e6));
+    check(*bench.dutyCycle("D6") == approx(0.25));
+    check(*bench.dutyCycle("D5") == approx(0.75));
 }};
 
 const Scenario demoD13BlinksAt1HzWhile{"demo: D13 blinks at 1 Hz while D6 breathes with PWM on a 2 s cycle", {"firmware", "pwm"}, [] {
     auto bench = benchWith("demo.hex");
     bench.runFor(4s);
     require(bench.period("D13"));
-    check(*bench.period("D13") == siliconforge::test::Approx(1.0).epsilon(0.01));
-    check(*bench.dutyCycle("D13") == siliconforge::test::Approx(0.5).epsilon(0.01));
-    check(*bench.period("D6") == siliconforge::test::Approx(2048.0 / 16e6));  // clk/8, 256 steps
+    check(*bench.period("D13") == approx(1.0).epsilon(0.01));
+    check(*bench.dutyCycle("D13") == approx(0.5).epsilon(0.01));
+    check(*bench.period("D6") == approx(2048.0 / 16e6));  // clk/8, 256 steps
 
     // Fraction of [from, to] seconds that D6 spends high, from the recorded transitions.
     const auto clock = static_cast<double>(bench.mcu().clockHz());
@@ -120,7 +121,7 @@ const Scenario aResetWhileTheFirmwareRunsRestarts{"A reset while the firmware ru
     bench.serial().send("abc\r");
     bench.runFor(3ms);  // Reset in the middle of a reception and of a transmission
     bench.mcu().reset();
-    check(bench.mcu().cycles() == 0);
+    checkEqual(bench.mcu().cycles(), 0);
     check(bench.serial().output().empty());
     require(bench.waitForSerial("ready\r\n", 100ms));
 }};
@@ -132,7 +133,7 @@ const Scenario atmega2560StartupCopiesInitializedData{
 #else
         testing::Bench bench{mcu::create("atmega2560")};
         bench.load(firmwareDir / "atmega2560_startup.elf");
-        check(bench.runFor(1ms).reason == StopReason::BreakInstruction);
+        checkEqual(bench.runFor(1ms).reason, StopReason::BreakInstruction);
 #endif
     }};
 
@@ -143,7 +144,7 @@ const Scenario attiny424ReadsRodataThroughItsFlashAlias{
 #else
         testing::Bench bench{mcu::create("attiny424")};
         bench.load(firmwareDir / "attiny424_rodata.elf");
-        check(bench.mcu().readMemory(MemorySpace::Data, 0x8100, 1) == std::vector<u8>{0x42});
-        check(bench.runFor(1ms).reason == StopReason::BreakInstruction);
+        checkEqual(bench.mcu().readMemory(MemorySpace::Data, 0x8100, 1), std::vector<u8>{0x42});
+        checkEqual(bench.runFor(1ms).reason, StopReason::BreakInstruction);
 #endif
     }};

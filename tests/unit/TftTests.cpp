@@ -8,6 +8,8 @@
 #include <siliconforge/scenario/Scenario.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 
 using namespace webfront::bdd;
@@ -123,45 +125,45 @@ const Scenario aFirmwarePaintsAKmrtm28028Over{"a firmware paints a KMRTM28028 ov
         then("the commands are those of its initialisation, with their parameters, then the window and the pixels", [&] {
             const std::vector<Command> expected{{0x01, 0}, {0x11, 0}, {0x3A, 1}, {0x36, 1}, {0x29, 0}, {0x2A, 4}, {0x2B, 4}, {0x2C, 19200}};
             const auto                 actual = commandsOf(tft);
-            require(actual.size() == expected.size());
+            requireEqual(actual.size(), expected.size());
             for (std::size_t i = 0; i < expected.size(); ++i) {
-                check(actual[i].command == expected[i].command);
-                check(actual[i].data == expected[i].data);
+                checkEqual(actual[i].command, expected[i].command);
+                checkEqual(actual[i].data, expected[i].data);
             }
             const auto& log = tft.transactions();
-            check(log[2].head == std::vector<std::uint8_t>{0x55});
-            check(log[5].head == std::vector<std::uint8_t>{0, 60, 0, 179});
-            check(log[6].head == std::vector<std::uint8_t>{0, 120, 0, 199});
-            check(log[7].head[0] == 0xF8);  // The first pixel is red: 0xF800
-            check(log[7].head[1] == 0x00);
-            check(log[7].checksum == quadrantChecksum());
+            checkEqual(log[2].head, std::vector<std::uint8_t>{0x55});
+            checkEqual(log[5].head, std::vector<std::uint8_t>{0, 60, 0, 179});
+            checkEqual(log[6].head, std::vector<std::uint8_t>{0, 120, 0, 199});
+            checkEqual(log[7].head[0], 0xF8);  // The first pixel is red: 0xF800
+            checkEqual(log[7].head[1], 0x00);
+            checkEqual(log[7].checksum, quadrantChecksum());
         });
         then("the clock ran at the rate the firmware chose: two cycles per bit, fck/2", [&] {
             for (const auto& transaction : tft.transactions())
-                check(transaction.bitCycles == 2);
+                checkEqual(transaction.bitCycles, 2);
         });
         then("nothing was refused: no unknown command, no read, no byte cut short", [&] {
-            check(tft.unknown() == 0);
-            check(tft.unsupported() == 0);
-            check(tft.framing() == 0);
-            check(tft.pixelsWritten() == 9600);
-            check(tft.dropped() == 0);
+            checkEqual(tft.unknown(), 0);
+            checkEqual(tft.unsupported(), 0);
+            checkEqual(tft.framing(), 0);
+            checkEqual(tft.pixelsWritten(), 9600);
+            checkEqual(tft.dropped(), 0);
         });
         then("the panel is on, out of sleep and powered, and the backlight is lit", [&] {
             check(tft.displayOn());
-            check(*run.bench.circuit().state("tft", "powered") == 1.0);
-            check(*run.bench.circuit().state("tft", "backlight") == 1.0);
-            check(*run.bench.circuit().state("tft", "commands") == 8.0);
+            checkEqual(*run.bench.circuit().state("tft", "powered"), 1.0);
+            checkEqual(*run.bench.circuit().state("tft", "backlight"), 1.0);
+            checkEqual(*run.bench.circuit().state("tft", "commands"), 8.0);
         });
 
         then("the frame carries the counters and the revision, and the pixels are fetched apart as RGB565 in base64", [&] {
             const auto frame = run.bench.circuit().frame();
             check(!(frame["tft"].contains("screen")));
-            check(frame["tft"]["pixelsWritten"] == 9600);
+            checkEqual(frame["tft"]["pixelsWritten"], 9600);
             const auto image = run.bench.circuit().screenImage("tft");
-            check(image["width"] == 240);
-            check(image["revision"] == frame["tft"]["revision"]);
-            check(image["rgb565"].get<std::string>().size() == (240 * 320 * 2 + 2) / 3 * 4);
+            checkEqual(image["width"], 240);
+            checkEqual(image["revision"], frame["tft"]["revision"]);
+            checkEqual(image["rgb565"].get<std::string>().size(), (240 * 320 * 2 + 2) / 3 * 4);
             check(run.bench.circuit().screenImage("xtal").is_null());
             check(run.bench.circuit().screenImage("no-such").is_null());
         });
@@ -170,7 +172,7 @@ const Scenario aFirmwarePaintsAKmrtm28028Over{"a firmware paints a KMRTM28028 ov
             const auto expected = quadrants(240, 320, 60, 120);
             const auto result   = compareImages(tft.shown(), expected, 240);
             then("they agree, pixel for pixel", [&] {
-                check(result.differing == 0);
+                checkEqual(result.differing, 0);
             });
         });
         when("they are compared with an image whose green and blue quadrants are exchanged", [&] {
@@ -179,16 +181,16 @@ const Scenario aFirmwarePaintsAKmrtm28028Over{"a firmware paints a KMRTM28028 ov
                 pixel = pixel == 0x00FF00u ? 0x0000FFu : pixel == 0x0000FFu ? 0x00FF00u : pixel;
             const auto result = compareImages(tft.shown(), expected, 240);
             then("they diverge on exactly those two quadrants, and the first difference is where the green one starts", [&] {
-                check(result.differing == 2 * 60 * 40);
-                check(result.firstX == 120);
-                check(result.firstY == 120);
+                checkEqual(result.differing, 2 * 60 * 40);
+                checkEqual(result.firstX, 120);
+                checkEqual(result.firstY, 120);
             });
         });
         when("they are compared with the same image one pixel to the right", [&] {
             const auto result = compareImages(tft.shown(), quadrants(240, 320, 61, 120), 240);
             then("the edges differ: one column on each side of the window, and of the inner boundary", [&] {
                 check(result.differing > 0);
-                check(result.firstX == 60);
+                checkEqual(result.firstX, 60);
             });
         });
     });
@@ -200,30 +202,30 @@ const Scenario aFirmwarePaintsAMcufriendShield{"a firmware paints a MCUFRIEND sh
         const auto& tft = *run.tft;
 
         then("the controller is an ILI9481 of 320 x 480 pixels", [&] {
-            check(tft.controller() == Tft::Controller::Ili9481);
-            check(tft.width() == 320);
-            check(tft.height() == 480);
+            checkEqual(tft.controller(), Tft::Controller::Ili9481);
+            checkEqual(tft.width(), 320);
+            checkEqual(tft.height(), 480);
         });
         then("the bytes taken at the rising edges of WR make the commands of the initialisation, the window and the pixels", [&] {
             const std::vector<Command> expected{{0x01, 0}, {0x11, 0}, {0xD0, 3}, {0xD1, 3}, {0xD2, 2}, {0xC0, 5}, {0xC5, 1},
                                                 {0x3A, 1}, {0x36, 1}, {0x29, 0}, {0x2A, 4}, {0x2B, 4}, {0x2C, 19200}};
             const auto                 actual = commandsOf(tft);
-            require(actual.size() == expected.size());
+            requireEqual(actual.size(), expected.size());
             for (std::size_t i = 0; i < expected.size(); ++i) {
-                check(actual[i].command == expected[i].command);
-                check(actual[i].data == expected[i].data);
+                checkEqual(actual[i].command, expected[i].command);
+                checkEqual(actual[i].data, expected[i].data);
             }
             const auto& log = tft.transactions();
-            check(log[2].head == std::vector<std::uint8_t>{0x07, 0x42, 0x18});
-            check(log[10].head == std::vector<std::uint8_t>{0, 100, 0, 219});
-            check(log[11].head == std::vector<std::uint8_t>{0, 200, 1, 23});
-            check(log[12].checksum == quadrantChecksum());
-            check(tft.unknown() == 0);
-            check(tft.unsupported() == 0);
+            checkEqual(log[2].head, std::vector<std::uint8_t>{0x07, 0x42, 0x18});
+            checkEqual(log[10].head, std::vector<std::uint8_t>{0, 100, 0, 219});
+            checkEqual(log[11].head, std::vector<std::uint8_t>{0, 200, 1, 23});
+            checkEqual(log[12].checksum, quadrantChecksum());
+            checkEqual(tft.unknown(), 0);
+            checkEqual(tft.unsupported(), 0);
         });
         when("the pixels are compared with the image the firmware means to draw", [&] {
             then("they agree", [&] {
-                check(compareImages(tft.shown(), quadrants(320, 480, 100, 200), 320).differing == 0);
+                checkEqual(compareImages(tft.shown(), quadrants(320, 480, 100, 200), 320).differing, 0);
             });
             then("they do not agree with the window painted at the same place on the other controller's 240-wide panel", [&] {
                 check(compareImages(tft.shown(), quadrants(320, 480, 60, 200), 320).differing > 0);
@@ -248,9 +250,9 @@ const Scenario aModuleThatIsNotPowered{"a module that is not powered ignores its
             const auto* tft = bench.circuit().display("tft");
             require(tft != nullptr);
             check(!(tft->powered()));
-            check(tft->commands() == 0);
-            check(tft->pixelsWritten() == 0);
-            check(*bench.circuit().state("tft", "powered") == 0.0);
+            checkEqual(tft->commands(), 0);
+            checkEqual(tft->pixelsWritten(), 0);
+            checkEqual(*bench.circuit().state("tft", "powered"), 0.0);
         });
     });
 }};
@@ -265,9 +267,9 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             wires.command(0xFF);
             wires.command(0x04);
             then("they are counted apart, and neither changes the screen", [&] {
-                check(tft.unknown() == 1);
-                check(tft.unsupported() == 1);
-                check(tft.commands() == 2);
+                checkEqual(tft.unknown(), 1);
+                checkEqual(tft.unsupported(), 1);
+                checkEqual(tft.commands(), 2);
             });
         });
         when("CS is released after three bits of a byte", [&] {
@@ -277,9 +279,9 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             wires.select(true);
             wires.bits(0x11, false);
             then("the partial byte is lost and counted, and the next byte is whole", [&] {
-                check(tft.framing() == 1);
-                check(tft.commands() == 1);
-                check(tft.transactions().back().command == 0x11);
+                checkEqual(tft.framing(), 1);
+                checkEqual(tft.commands(), 1);
+                checkEqual(tft.transactions().back().command, 0x11);
             });
         });
         when("a pixel is written in 18 bits, its red on six bits", [&] {
@@ -297,9 +299,9 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
                 require(tft.fullDepth()[0]);
                 auto expected = tft.memory();
                 expected[0]   = 60u << 18;
-                check(compareImages(tft.memory(), tft.memory(), 240, tft.fullDepth()).differing == 0);
-                check(compareImages(tft.memory(), expected, 240, tft.fullDepth()).differing == 1);
-                check(compareImages(tft.memory(), expected, 240).differing == 0);  // In 5-6-5 the two are the same colour
+                checkEqual(compareImages(tft.memory(), tft.memory(), 240, tft.fullDepth()).differing, 0);
+                checkEqual(compareImages(tft.memory(), expected, 240, tft.fullDepth()).differing, 1);
+                checkEqual(compareImages(tft.memory(), expected, 240).differing, 0);  // In 5-6-5 the two are the same colour
             });
         });
         when("more bytes follow a command than it has parameters, as after a command that is ignored", [&] {
@@ -318,7 +320,7 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             then("the window is the one the first four bytes gave", [&] {
                 check(tft.shown()[20 * 240 + 11] != 0u);
                 check(tft.shown()[21 * 240 + 10] != 0u);  // The third pixel wrapped to the next row: the window is 2 wide
-                check(tft.shown()[20 * 240 + 12] == 0u);
+                checkEqual(tft.shown()[20 * 240 + 12], 0u);
             });
         });
         when("the window is 2 x 2 and four 16-bit pixels are written after sleep out and display on", [&] {
@@ -336,25 +338,25 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             wires.data({0xF8, 0x00, 0x07, 0xE0, 0x00, 0x1F, 0xFF, 0xFF});
             const auto at = [&](unsigned x, unsigned y) { return tft.shown()[y * 240 + x]; };
             then("they land in reading order inside the window, in the colours of their words", [&] {
-                check(at(10, 20) == 0xFF0000u);
-                check(at(11, 20) == 0x00FF00u);
-                check(at(10, 21) == 0x0000FFu);
-                check(at(11, 21) == 0xFFFFFFu);
-                check(at(12, 20) == 0u);
-                check(tft.pixelsWritten() == 4);
+                checkEqual(at(10, 20), 0xFF0000u);
+                checkEqual(at(11, 20), 0x00FF00u);
+                checkEqual(at(10, 21), 0x0000FFu);
+                checkEqual(at(11, 21), 0xFFFFFFu);
+                checkEqual(at(12, 20), 0u);
+                checkEqual(tft.pixelsWritten(), 4);
             });
             then("inversion complements them and display off blanks them, the memory keeping its content", [&] {
                 wires.command(0x21);
-                check(at(10, 20) == 0x00FFFFu);
+                checkEqual(at(10, 20), 0x00FFFFu);
                 wires.command(0x20);
                 wires.command(0x28);
-                check(at(10, 20) == 0u);
-                check(tft.memory()[20 * 240 + 10] == 0xFF0000u);
+                checkEqual(at(10, 20), 0u);
+                checkEqual(tft.memory()[20 * 240 + 10], 0xFF0000u);
             });
             then("a software reset puts the controller to sleep but keeps the pixels", [&] {
                 wires.command(0x01);
                 check(tft.sleeping());
-                check(tft.memory()[20 * 240 + 10] == 0xFF0000u);
+                checkEqual(tft.memory()[20 * 240 + 10], 0xFF0000u);
             });
         });
         when("the memory is mirrored, MX set, and one pixel is written at column 0", [&] {
@@ -371,8 +373,8 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             wires.command(0x2C);
             wires.data({0xFF, 0xFF});
             then("it lands on the last column", [&] {
-                check(tft.shown()[239] == 0xFFFFFFu);
-                check(tft.shown()[0] == 0u);
+                checkEqual(tft.shown()[239], 0xFFFFFFu);
+                checkEqual(tft.shown()[0], 0u);
             });
         });
         when("the rows and columns are exchanged, MV set, and the window runs along 3 columns of 320", [&] {
@@ -389,10 +391,10 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             wires.command(0x2C);
             wires.data({0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF});
             then("they go down the first column of the panel", [&] {
-                check(tft.shown()[0] == 0xFFFFFFu);
-                check(tft.shown()[240] == 0xFFFFFFu);
-                check(tft.shown()[480] == 0xFFFFFFu);
-                check(tft.shown()[1] == 0u);
+                checkEqual(tft.shown()[0], 0xFFFFFFu);
+                checkEqual(tft.shown()[240], 0xFFFFFFu);
+                checkEqual(tft.shown()[480], 0xFFFFFFu);
+                checkEqual(tft.shown()[1], 0u);
             });
         });
         when("18 bits per pixel are chosen and a pixel is written", [&] {
@@ -405,7 +407,7 @@ const Scenario theControllerFollowsItsCommands{"the controller follows its comma
             wires.command(0x2C);
             wires.data({0xFC, 0x00, 0x80});
             then("each channel keeps its six bits", [&] {
-                check(tft.shown()[0] == 0xFF0082u);
+                checkEqual(tft.shown()[0], 0xFF0082u);
             });
         });
         when("RESET is pulled low in the middle of a session", [&] {
@@ -468,11 +470,11 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
         when("the scenario runs", [&] {
             const auto report = fixture.run("expected.ppm");
             then("it passes, and the report says how many pixels differ: none", [&] {
-                require(report.verdict == scenario::Verdict::Pass);
-                require(report.screens.size() == 1);
-                check(report.screens[0].differing == 0);
-                check(report.screens[0].width == 240);
-                check(report.steps[1].kind == "screen");
+                requireEqual(report.verdict, scenario::Verdict::Pass);
+                requireEqual(report.screens.size(), 1);
+                checkEqual(report.screens[0].differing, 0);
+                checkEqual(report.screens[0].width, 240);
+                checkEqual(report.steps[1].kind, "screen");
                 // Read at the end of the instruction under way when the step is due: at most a few cycles later.
                 check(report.screens[0].observedAt >= report.screens[0].at);
                 check(report.screens[0].observedAt - report.screens[0].at < 8);
@@ -480,8 +482,8 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
             then("the picture is one of the inputs, identified by its hash", [&] {
                 const auto image = std::ranges::find(report.inputs, std::string{"image"}, &scenario::Input::role);
                 require(image != report.inputs.end());
-                check(image->path == "expected.ppm");
-                check(image->sha256.size() == 64);
+                checkEqual(image->path, "expected.ppm");
+                checkEqual(image->sha256.size(), 64);
             });
         });
     });
@@ -493,7 +495,7 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
         for (const auto& wire : description.at("wires"))
             if (wire.at("from") != "h28")  // The wire from the LED pin of the module to the +5 V rail
                 wires.push_back(wire);
-        require(wires.size() + 1 == description.at("wires").size());
+        requireEqual(wires.size() + 1, description.at("wires").size());
         description["wires"] = wires;
         const auto dark      = fixture.directory / "dark.json";
         std::ofstream{dark} << description.dump();
@@ -501,9 +503,9 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
         when("the scenario runs", [&] {
             const auto report = fixture.run("expected.ppm", "tft", dark);
             then("the screen is black whatever the memory holds, so the picture does not match", [&] {
-                require(report.verdict == scenario::Verdict::Fail);
-                require(report.screens.size() == 1);
-                check(report.screens[0].differing == 9600);  // The painted window, black instead of its colours
+                requireEqual(report.verdict, scenario::Verdict::Fail);
+                requireEqual(report.screens.size(), 1);
+                checkEqual(report.screens[0].differing, 9600);  // The painted window, black instead of its colours
             });
         });
     });
@@ -517,15 +519,15 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
 
         then("the CRLF pair ends the header: the pixels are not shifted by a byte and the screen matches", [&] {
             const auto report = fixture.run("crlf.ppm");
-            require(report.verdict == scenario::Verdict::Pass);
-            check(report.screens[0].differing == 0);
+            requireEqual(report.verdict, scenario::Verdict::Pass);
+            checkEqual(report.screens[0].differing, 0);
         });
         then("a single LF still ends only itself: the bytes after it are the first pixel", [&] {
             const auto report = fixture.run("lf.ppm");
-            require(report.screens.size() == 1);
-            check(report.screens[0].differing == 1);  // Only the first pixel differs: the picture was not shifted
-            check(report.screens[0].firstX == 0);
-            check(report.screens[0].firstY == 0);
+            requireEqual(report.screens.size(), 1);
+            checkEqual(report.screens[0].differing, 1);  // Only the first pixel differs: the picture was not shifted
+            checkEqual(report.screens[0].firstX, 0);
+            checkEqual(report.screens[0].firstY, 0);
         });
     });
     given("a picture whose green and blue quadrants are exchanged", [&] {
@@ -538,15 +540,15 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
         when("the scenario runs", [&] {
             const auto report = fixture.run("diverging.ppm");
             then("it fails, and says where the first difference is", [&] {
-                require(report.verdict == scenario::Verdict::Fail);
-                require(report.screens.size() == 1);
-                check(report.screens[0].differing == 4800);
-                check(report.screens[0].firstX == 120);
-                check(report.screens[0].firstY == 120);
+                requireEqual(report.verdict, scenario::Verdict::Fail);
+                requireEqual(report.screens.size(), 1);
+                checkEqual(report.screens[0].differing, 4800);
+                checkEqual(report.screens[0].firstX, 120);
+                checkEqual(report.screens[0].firstY, 120);
                 check(!(report.screens[0].passed));
-                check(report.steps[1].outcome == scenario::StepRecord::Outcome::Failed);
+                checkEqual(report.steps[1].outcome, scenario::StepRecord::Outcome::Failed);
                 check(report.steps[1].detail.find("(120, 120)") != std::string::npos);
-                check(scenario::exitCode(report.verdict) == 1);
+                checkEqual(scenario::exitCode(report.verdict), 1);
             });
         });
     });
@@ -556,20 +558,20 @@ const Scenario aScenarioComparesTheScreenWith{"a scenario compares the screen wi
 
         then("one of the wrong size is refused before the run, as beyond what the screen shows", [&] {
             const auto report = fixture.run("small.ppm");
-            require(report.verdict == scenario::Verdict::Incompatible);
+            requireEqual(report.verdict, scenario::Verdict::Incompatible);
             require(report.problem);
-            check(report.problem->cause == scenario::Problem::Cause::Capacity);
-            check(report.problem->path == "/steps/1/screen/image");
+            checkEqual(report.problem->cause, scenario::Problem::Cause::Capacity);
+            checkEqual(report.problem->path, "/steps/1/screen/image");
         });
         then("a missing file is refused as unreadable", [&] {
             const auto report = fixture.run("absent.ppm");
             require(report.problem);
-            check(report.problem->cause == scenario::Problem::Cause::Unreadable);
+            checkEqual(report.problem->cause, scenario::Problem::Cause::Unreadable);
         });
         then("a component that is not a display is refused as a missing resource", [&] {
             const auto report = fixture.run("small.ppm", "xtal");
             require(report.problem);
-            check(report.problem->cause == scenario::Problem::Cause::Resource);
+            checkEqual(report.problem->cause, scenario::Problem::Cause::Resource);
         });
     });
 }};

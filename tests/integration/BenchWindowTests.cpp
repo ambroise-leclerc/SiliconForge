@@ -2,6 +2,8 @@
 // reading and writing the evidence the command line keeps.
 
 #include "../../apps/siliconforge/Bench.hpp"
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 
 #include <filesystem>
@@ -68,7 +70,7 @@ const Scenario theWindowListsTheScenariosAndThe{"The window lists the scenarios 
         Project project;
         then("the scenarios are named and no run is offered", [&] {
             const auto listing = app::bench::list();
-            check(listing.at("scenarios") == Json::array({"off-target.json", "pwm-setpoint.json"}));
+            checkEqual(listing.at("scenarios"), Json::array({"off-target.json", "pwm-setpoint.json"}));
             check(listing.at("runs").empty());
         });
         when("the command line has run one of them", [&] {
@@ -76,10 +78,10 @@ const Scenario theWindowListsTheScenariosAndThe{"The window lists the scenarios 
             require(scenario::keepEvidence(report, scenario::defaultEvidenceDirectory("scenarios/pwm-setpoint.json")));
             then("the run is offered with its verdict", [&] {
                 const auto runs = app::bench::list().at("runs");
-                require(runs.size() == 1);
-                check(runs[0].at("name") == "pwm-setpoint");
-                check(runs[0].at("scenario") == "PWM setpoint on D6");
-                check(runs[0].at("verdict") == "pass");
+                requireEqual(runs.size(), 1);
+                checkEqual(runs[0].at("name"), "pwm-setpoint");
+                checkEqual(runs[0].at("scenario"), "PWM setpoint on D6");
+                checkEqual(runs[0].at("verdict"), "pass");
             });
         });
     });
@@ -96,15 +98,15 @@ const Scenario theWindowRerunsAScenarioAndCompares{"The window reruns a scenario
             const auto result = app::bench::run("pwm-setpoint.json");
             require(result);
             then("it passes and reproduces the report of the command line byte for byte", [&] {
-                check(result->at("report").at("verdict") == "pass");
-                check(result->at("exitCode") == 0);
-                check(result->at("identical") == true);
-                check(result->at("previous") == result->at("report"));
-                check(text(directory / "report.json") == *cli);
+                checkEqual(result->at("report").at("verdict"), "pass");
+                checkEqual(result->at("exitCode"), 0);
+                checkEqual(result->at("identical"), true);
+                checkEqual(result->at("previous"), result->at("report"));
+                checkEqual(text(directory / "report.json"), *cli);
             });
             then("it keeps its evidence where the command line keeps it", [&] {
-                check(result->at("directory") == ".siliconforge/runs/pwm-setpoint");
-                check(result->at("trace").get<std::string>() == text(directory / "trace.vcd"));
+                checkEqual(result->at("directory"), ".siliconforge/runs/pwm-setpoint");
+                checkEqual(result->at("trace").get<std::string>(), text(directory / "trace.vcd"));
             });
         });
         when("a firmware change alters the run before the window repeats it", [&] {
@@ -114,8 +116,8 @@ const Scenario theWindowRerunsAScenarioAndCompares{"The window reruns a scenario
             const auto result = app::bench::run("pwm-setpoint.json");
             require(result);
             then("the earlier report is returned with the difference flagged", [&] {
-                check(result->at("identical") == false);
-                check(result->at("previous").at("inputs")[2].at("sha256") == "0");
+                checkEqual(result->at("identical"), false);
+                checkEqual(result->at("previous").at("inputs")[2].at("sha256"), "0");
                 check(result->at("report").at("inputs")[2].at("sha256") != "0");
             });
         });
@@ -127,7 +129,7 @@ const Scenario theWindowRerunsAScenarioAndCompares{"The window reruns a scenario
             require(result);
             then("there is nothing to compare with", [&] {
                 check(result->at("previous").is_null());
-                check(result->at("identical") == false);
+                checkEqual(result->at("identical"), false);
             });
         });
     });
@@ -143,13 +145,13 @@ const Scenario theWindowOpensTheEvidenceOfA{"The window opens the evidence of a 
             require(opened);
             const auto& report = opened->at("report");
             then("the verdict, the stimulus, the measurement with its expectation and the trace are there", [&] {
-                check(report.at("verdict") == "fail");
-                check(report.at("steps")[3].at("detail") == "button-d2.pressed = 1");
+                checkEqual(report.at("verdict"), "fail");
+                checkEqual(report.at("steps")[3].at("detail"), "button-d2.pressed = 1");
                 const auto& measurement = report.at("measurements")[0];
-                check(measurement.at("id") == "duty-released");
-                check(measurement.at("verdict") == "fail");
+                checkEqual(measurement.at("id"), "duty-released");
+                checkEqual(measurement.at("verdict"), "fail");
                 check(measurement.at("value").get<double>() > 24.0);
-                check(measurement.at("expected").at("min").get<double>() == 49.5);
+                checkEqual(measurement.at("expected").at("min").get<double>(), 49.5);
                 check(opened->at("trace").get<std::string>().starts_with("$"));
             });
         });
@@ -157,8 +159,8 @@ const Scenario theWindowOpensTheEvidenceOfA{"The window opens the evidence of a 
             const auto result = app::bench::run("off-target.json");
             require(result);
             then("it fails the same way, with the exit code of the command line", [&] {
-                check(result->at("exitCode") == 1);
-                check(result->at("identical") == true);
+                checkEqual(result->at("exitCode"), 1);
+                checkEqual(result->at("identical"), true);
             });
         });
     });
@@ -172,12 +174,12 @@ const Scenario theWindowRefusesWhatTheProjectDoes{"The window refuses what the p
                 for (const auto* name : {"missing.json", "../pwm-setpoint.json", "scenarios/pwm-setpoint.json", ".."}) {
                     const auto run = app::bench::run(name);
                     require(!run);
-                    check(run.error().code == "siliconforge.unknownScenario");
+                    checkEqual(run.error().code, "siliconforge.unknownScenario");
                 }
                 for (const auto* name : {"missing", "../scenarios", "a/b", ""}) {
                     const auto opened = app::bench::open(name);
                     require(!opened);
-                    check(opened.error().code == "siliconforge.unknownRun");
+                    checkEqual(opened.error().code, "siliconforge.unknownRun");
                 }
             });
         });
@@ -186,8 +188,8 @@ const Scenario theWindowRefusesWhatTheProjectDoes{"The window refuses what the p
             const auto result = app::bench::run("broken.json");
             require(result);
             then("the evidence says incompatible, with the exit code of the command line", [&] {
-                check(result->at("report").at("verdict") == "incompatible");
-                check(result->at("exitCode") == 2);
+                checkEqual(result->at("report").at("verdict"), "incompatible");
+                checkEqual(result->at("exitCode"), 2);
                 check(result->at("trace").is_null());
             });
         });
@@ -224,7 +226,7 @@ const Scenario theWindowDoesNotFollowLinksOut{"The window does not follow links 
             const auto opened = app::bench::open("pwm-setpoint");
             then("the run is not opened, and nothing of the file is returned", [&] {
                 require(!opened);
-                check(opened.error().message.find("secret") == std::string::npos);
+                checkEqual(opened.error().message.find("secret"), std::string::npos);
             });
         });
         when("report.json of a run is a link to that file", [&] {
@@ -236,7 +238,7 @@ const Scenario theWindowDoesNotFollowLinksOut{"The window does not follow links 
             andThen("running the scenario again replaces the link by a plain file and leaves the target alone", [&] {
                 const auto result = app::bench::run("pwm-setpoint.json");
                 require(result);
-                check(text(outside / "secret.txt") == "secret");
+                checkEqual(text(outside / "secret.txt"), "secret");
                 check(!fs::is_symlink(fs::symlink_status(directory / "report.json")));
                 check(text(directory / "report.json").starts_with("{"));
             });
@@ -249,7 +251,7 @@ const Scenario theWindowDoesNotFollowLinksOut{"The window does not follow links 
                 check(app::bench::list().at("runs").empty());
                 const auto result = app::bench::run("pwm-setpoint.json");
                 require(!result);
-                check(result.error().code == "siliconforge.evidenceNotKept");
+                checkEqual(result.error().code, "siliconforge.evidenceNotKept");
                 check(!fs::exists(outside / "report.json"));
             });
         });
@@ -267,10 +269,10 @@ const Scenario theWindowDoesNotFollowLinksOut{"The window does not follow links 
             link(outside / "elsewhere.json", fs::path{"scenarios"} / "elsewhere.json");
             then("it is neither listed nor run", [&] {
                 const auto names = app::bench::list().at("scenarios");
-                check(names == Json::array({"off-target.json", "pwm-setpoint.json"}));
+                checkEqual(names, Json::array({"off-target.json", "pwm-setpoint.json"}));
                 const auto result = app::bench::run("elsewhere.json");
                 require(!result);
-                check(result.error().code == "siliconforge.unknownScenario");
+                checkEqual(result.error().code, "siliconforge.unknownScenario");
             });
         });
         when("report.json of a run is a hard link to a file outside the project", [&] {
@@ -282,9 +284,9 @@ const Scenario theWindowDoesNotFollowLinksOut{"The window does not follow links 
             const auto result = app::bench::run("pwm-setpoint.json");
             then("the run keeps its evidence in a new file and the other file keeps its content", [&] {
                 require(result);
-                check(text(outside / "secret.txt") == "secret");
+                checkEqual(text(outside / "secret.txt"), "secret");
                 check(text(directory / "report.json").starts_with("{"));
-                check(fs::hard_link_count(directory / "report.json") == 1);
+                checkEqual(fs::hard_link_count(directory / "report.json"), 1);
             });
         });
         fs::remove_all(outside);
@@ -300,7 +302,7 @@ const Scenario theWindowDoesNotWaitOnA{"The window does not wait on a special fi
         require(scenario::keepEvidence(scenario::run(file), directory));
         when("trace.vcd is a FIFO nobody writes to", [&] {
             fs::remove(directory / "trace.vcd");
-            require(::mkfifo((directory / "trace.vcd").c_str(), 0600) == 0);
+            requireEqual(::mkfifo((directory / "trace.vcd").c_str(), 0600), 0);
             const auto opened = app::bench::open("pwm-setpoint");
             then("the call returns, and the run is not opened since its trace is not the one its report names", [&] {
                 check(!opened);
@@ -308,7 +310,7 @@ const Scenario theWindowDoesNotWaitOnA{"The window does not wait on a special fi
         });
         when("report.json is a FIFO nobody writes to", [&] {
             fs::remove(directory / "report.json");
-            require(::mkfifo((directory / "report.json").c_str(), 0600) == 0);
+            requireEqual(::mkfifo((directory / "report.json").c_str(), 0600), 0);
             then("the run is not opened and not listed, and the listing returns", [&] {
                 check(!app::bench::open("pwm-setpoint"));
                 check(app::bench::list().at("runs").empty());
@@ -330,7 +332,7 @@ const Scenario theEvidenceOfARunIsAlways{"The evidence of a run is always a repo
 
         then("the report names the SHA-256 of its trace", [&] {
             const auto json = Json::parse(*kept);
-            check(json.at("trace").at("sha256").get<std::string>().size() == 64);
+            checkEqual(json.at("trace").at("sha256").get<std::string>().size(), 64);
         });
         when("the trace is not the one the report names, as between the two replacements of a run", [&] {
             std::ofstream{directory / "trace.vcd"} << "$comment another run $end\n";
@@ -341,8 +343,8 @@ const Scenario theEvidenceOfARunIsAlways{"The evidence of a run is always a repo
             });
             andThen("the listing still shows it, since it reads the reports only", [&] {
                 const auto runs = app::bench::list().at("runs");
-                require(runs.size() == 1);
-                check(runs[0].at("verdict") == "pass");
+                requireEqual(runs.size(), 1);
+                checkEqual(runs[0].at("verdict"), "pass");
             });
         });
         when("the trace of the new run cannot be written", [&] {
@@ -352,8 +354,8 @@ const Scenario theEvidenceOfARunIsAlways{"The evidence of a run is always a repo
             const auto result = scenario::keepEvidence(other, directory);
             then("the earlier report and trace are both left as they were", [&] {
                 require(!result);
-                check(text(directory / "report.json") == *kept);
-                check(text(directory / "trace.vcd") == trace);
+                checkEqual(text(directory / "report.json"), *kept);
+                checkEqual(text(directory / "trace.vcd"), trace);
                 check(app::bench::open("pwm-setpoint"));
             });
         });

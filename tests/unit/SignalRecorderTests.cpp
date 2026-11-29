@@ -4,6 +4,8 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 
 #include <filesystem>
@@ -18,32 +20,32 @@ using namespace std::chrono_literals;
 
 const Scenario theSignalRecorderKeepsTheMostRecent{"The signal recorder keeps the most recent samples and tells a reader what it missed", {"instruments"}, [] {
     instruments::SignalRecorder recorder{8};
-    require(recorder.capacity() == 8);
+    requireEqual(recorder.capacity(), 8);
     std::vector<Cycles> seen;
     const auto          collect = [&](const instruments::Sample& sample) { seen.push_back(sample.at); };
 
     for (Cycles at = 0; at < 5; ++at)
         recorder.record(3, at, at % 2 ? PinState::High : PinState::Low, at % 2 ? 5.0 : 0.0);
-    check(recorder.first() == 0);
-    check(recorder.next() == 5);
-    check(recorder.read(0, 3, collect) == 3);  // Limited: the reader comes back for the rest
-    check(recorder.read(3, 100, collect) == 5);
-    check(seen == std::vector<Cycles>{0, 1, 2, 3, 4});
-    check(recorder.read(5, 100, collect) == 5);  // Nothing new
+    checkEqual(recorder.first(), 0);
+    checkEqual(recorder.next(), 5);
+    checkEqual(recorder.read(0, 3, collect), 3);  // Limited: the reader comes back for the rest
+    checkEqual(recorder.read(3, 100, collect), 5);
+    checkEqual(seen, std::vector<Cycles>{0, 1, 2, 3, 4});
+    checkEqual(recorder.read(5, 100, collect), 5);  // Nothing new
 
     for (Cycles at = 5; at < 20; ++at)
         recorder.record(3, at, PinState::High, 5.0);
-    check(recorder.first() == 12);  // The ring overtook the reader, who can see it: first() is past its cursor
+    checkEqual(recorder.first(), 12);  // The ring overtook the reader, who can see it: first() is past its cursor
     seen.clear();
-    check(recorder.read(5, 100, collect) == 20);
-    check(seen.front() == 12);
-    check(seen.size() == 8);
+    checkEqual(recorder.read(5, 100, collect), 20);
+    checkEqual(seen.front(), 12);
+    checkEqual(seen.size(), 8);
 
     const auto epoch = recorder.epoch();
     recorder.restart();
-    check(recorder.epoch() == epoch + 1);
-    check(recorder.next() == 0);
-    check(recorder.read(20, 100, collect) == 0);  // A cursor of the previous epoch restarts from the beginning
+    checkEqual(recorder.epoch(), epoch + 1);
+    checkEqual(recorder.next(), 0);
+    checkEqual(recorder.read(20, 100, collect), 0);  // A cursor of the previous epoch restarts from the beginning
 }};
 
 const Scenario aReaderMayAskForEverySample{"A reader may ask for every sample held, with the largest limit, once the ring has wrapped", {"instruments"}, [] {
@@ -51,13 +53,13 @@ const Scenario aReaderMayAskForEverySample{"A reader may ask for every sample he
         instruments::SignalRecorder recorder{8};
         for (Cycles at = 0; at < 13; ++at)
             recorder.record(0, at, PinState::Low, 0.0);
-        require(recorder.first() == 5);
+        requireEqual(recorder.first(), 5);
         when("it is read from its first sample with SIZE_MAX as the limit", [&] {
             std::vector<Cycles> seen;
             const auto next = recorder.read(recorder.first(), std::numeric_limits<std::size_t>::max(), [&](const instruments::Sample& sample) { seen.push_back(sample.at); });
             then("the eight samples held are visited, oldest first", [&] {
-                check(seen == std::vector<Cycles>{5, 6, 7, 8, 9, 10, 11, 12});
-                check(next == 13);
+                checkEqual(seen, std::vector<Cycles>{5, 6, 7, 8, 9, 10, 11, 12});
+                checkEqual(next, 13);
             });
         });
     });
@@ -73,23 +75,23 @@ const Scenario aPinTellsItsDriveAndSignal{"A pin tells its drive and signal obse
 
     pin.setExternal(false);        // Floating -> low
     pin.configure(true, false, false);  // Becomes an output at the same level: no state change, but the drive changed
-    check(states == 1);
-    check(drives == 1);
+    checkEqual(states, 1);
+    checkEqual(drives, 1);
     pin.configure(true, false, false);  // Nothing changed
-    check(drives == 1);
+    checkEqual(drives, 1);
     pin.configure(false, false, false);
-    check(drives == 2);
+    checkEqual(drives, 2);
 
     const auto before = signals;
     pin.setVoltage(1.0, 5.0);  // Still low, but an oscilloscope sees 1 V instead of 0 V
     pin.setVoltage(1.2, 5.0);
-    check(states == 1);
-    check(signals == before + 2);
+    checkEqual(states, 1);
+    checkEqual(signals, before + 2);
     pin.setVoltage(1.2, 5.0);
-    check(signals == before + 2);
+    checkEqual(signals, before + 2);
     pin.setVoltage(4.0, 5.0);  // Crosses the threshold: both kinds of observers
-    check(states == 2);
-    check(signals == before + 3);
+    checkEqual(states, 2);
+    checkEqual(signals, before + 3);
 }};
 
 const Scenario uartEchoTheTxdPinCarriesThe{"uart_echo: the TXD pin carries the frames bit by bit, as a logic analyser would capture them",
@@ -127,6 +129,6 @@ const Scenario uartEchoTheTxdPinCarriesThe{"uart_echo: the TXD pin carries the f
         decoded += static_cast<char>(byte);
         busyUntil = static_cast<double>(edge.at) + 9.5 * bitTime;
     }
-    check(decoded == "ready\r\n");
-    check(bench.pin("D1").state() == PinState::High);  // Idle
+    checkEqual(decoded, "ready\r\n");
+    checkEqual(bench.pin("D1").state(), PinState::High);  // Idle
 }};

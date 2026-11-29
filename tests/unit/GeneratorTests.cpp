@@ -7,8 +7,9 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -20,7 +21,6 @@ using namespace webfront::bdd;
 
 using namespace siliconforge;
 using namespace std::chrono_literals;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 
 namespace {
@@ -89,7 +89,7 @@ const Scenario aSineIsProgrammedByFrequencyAmplitude{"a sine is programmed by fr
                 require(capture.samples.size() >= 4 * 64 - 8);
                 for (const auto& [at, volts] : capture.samples) {
                     const auto step = std::llround(static_cast<double>(at - start) / 250.0);
-                    check(at - start == static_cast<Cycles>(step) * 250);
+                    checkEqual(at - start, static_cast<Cycles>(step) * 250);
                     (void)volts;
                 }
             });
@@ -106,8 +106,8 @@ const Scenario aSineIsProgrammedByFrequencyAmplitude{"a sine is programmed by fr
                     highest = std::max(highest, volts);
                     lowest  = std::min(lowest, volts);
                 }
-                check(highest == Approx(3.5).margin(1e-9));
-                check(lowest == Approx(1.5).margin(1e-9));
+                check(highest == approx(3.5).margin(1e-9));
+                check(lowest == approx(1.5).margin(1e-9));
             });
         });
     });
@@ -128,8 +128,8 @@ const Scenario aSquareWaveChangesAtItsTwo{"a square wave changes at its two edge
             then("it is high (4 V) for 4000 cycles, then low (0 V) for 12000, three times", [&] {
                 require(capture.samples.size() >= 6);
                 for (std::size_t i = 0; i < 6; ++i) {
-                    check(capture.samples[i].first - start == static_cast<Cycles>(i / 2) * 16000 + (i % 2 ? 4000 : 0));
-                    check(capture.samples[i].second == Approx(i % 2 ? 0.0 : 4.0).margin(1e-9));
+                    checkEqual(capture.samples[i].first - start, static_cast<Cycles>(i / 2) * 16000 + (i % 2 ? 4000 : 0));
+                    check(capture.samples[i].second == approx(i % 2 ? 0.0 : 4.0).margin(1e-9));
                 }
             });
         });
@@ -177,14 +177,14 @@ const Scenario anArbitraryWaveHoldsEachSampleFor{"an arbitrary wave holds each s
             then("every sample is held for 1 ms, exactly 16000 cycles, and the list repeats", [&] {
                 require(capture.samples.size() >= 10);
                 for (std::size_t i = 0; i < 10; ++i) {
-                    check(capture.samples[i].first - start == static_cast<Cycles>(i) * 16000);
-                    check(capture.samples[i].second == Approx(samples[i % 5]).margin(1e-9));
+                    checkEqual(capture.samples[i].first - start, static_cast<Cycles>(i) * 16000);
+                    check(capture.samples[i].second == approx(samples[i % 5]).margin(1e-9));
                 }
             });
             then("the generator reports the samples it holds", [&] {
-                check(bench.circuit().state("gbf", "sampleCount").value() == 5.0);
-                check(bench.circuit().state("gbf", "waveform").value() == 3.0);
-                check(bench.circuit().state("gbf", "period").value() == Approx(0.005));
+                checkEqual(bench.circuit().state("gbf", "sampleCount").value(), 5.0);
+                checkEqual(bench.circuit().state("gbf", "waveform").value(), 3.0);
+                check(bench.circuit().state("gbf", "period").value() == approx(0.005));
             });
         });
     });
@@ -198,15 +198,15 @@ const Scenario aRequestBeyondTheCapacityIsRefused{"a request beyond the capacity
         then("it publishes its electrical bounds and its time resolution", [&] {
             const auto limits = circuit.limits("gbf");
             require(limits);
-            check(limits->at("voltage").at("min") == -20.0);
-            check(limits->at("voltage").at("max") == 20.0);
-            check(limits->at("amplitude").at("max") == 10.0);
-            check(limits->at("frequency").at("min") == 0.1);
-            check(limits->at("timeResolution").at("cycles") == 1);
-            check(limits->at("timeResolution").at("seconds").get<double>() == Approx(1.0 / clockHz));
-            check(limits->at("stepsPerPeriod").at("sine") == 64);
-            check(limits->at("maxFrequency").at("sine").get<double>() == Approx(15625.0));
-            check(limits->at("maxFrequency").at("square").get<double>() == Approx(100000.0));  // 500 kHz by the clock, capped by the type.
+            checkEqual(limits->at("voltage").at("min"), -20.0);
+            checkEqual(limits->at("voltage").at("max"), 20.0);
+            checkEqual(limits->at("amplitude").at("max"), 10.0);
+            checkEqual(limits->at("frequency").at("min"), 0.1);
+            checkEqual(limits->at("timeResolution").at("cycles"), 1);
+            check(limits->at("timeResolution").at("seconds").get<double>() == approx(1.0 / clockHz));
+            checkEqual(limits->at("stepsPerPeriod").at("sine"), 64);
+            check(limits->at("maxFrequency").at("sine").get<double>() == approx(15625.0));
+            check(limits->at("maxFrequency").at("square").get<double>() == approx(100000.0));  // 500 kHz by the clock, capped by the type.
         });
         then("the bounds are also in the view the interface draws", [&] {
             const auto view = circuit.view();
@@ -217,7 +217,7 @@ const Scenario aRequestBeyondTheCapacityIsRefused{"a request beyond the capacity
             require(reason);
             check(reason->find("15625") != std::string::npos);
             check(!circuit.set("gbf", "frequency", 20000.0));
-            check(circuit.state("gbf", "frequency").value() == 1000.0);
+            checkEqual(circuit.state("gbf", "frequency").value(), 1000.0);
         });
         then("the same frequency is accepted for a square wave, which steps twice per period", [&] {
             require(circuit.set("gbf", "waveform", 1.0));
@@ -243,7 +243,7 @@ const Scenario aRequestBeyondTheCapacityIsRefused{"a request beyond the capacity
             check(circuit.program("gbf", std::vector<double>(5000, 1.0), 1.0));
             check(circuit.program("gbf", std::vector<double>{0.0, 1.0}, 20.0));
             check(circuit.program("load", std::vector<double>{0.0, 1.0}, 1.0));
-            check(circuit.state("gbf", "sampleCount").value() == 100.0);  // Only the accepted program stands.
+            checkEqual(circuit.state("gbf", "sampleCount").value(), 100.0);  // Only the accepted program stands.
         });
     });
 }};
@@ -265,7 +265,7 @@ const Scenario theWaveStartsAgainFromItsFirst{"the wave starts again from its fi
             then("the first edges come from cycle 0 again", [&] {
                 require(capture.samples.size() >= 2);
                 check(capture.samples[0].first <= 1);
-                check(capture.samples[1].first == 8000);
+                checkEqual(capture.samples[1].first, 8000);
             });
         });
         when("the channel is disabled", [&] {
@@ -273,9 +273,9 @@ const Scenario theWaveStartsAgainFromItsFirst{"the wave starts again from its fi
             capture.samples.clear();
             bench.runFor(5ms);
             then("the output stays open and nothing steps any more", [&] {
-                check(bench.circuit().state("gbf", "mode").value() == 0.0);
+                checkEqual(bench.circuit().state("gbf", "mode").value(), 0.0);
                 for (const auto& sample : capture.samples)
-                    check(sample.second == Approx(0.0).margin(1e-9));
+                    check(sample.second == approx(0.0).margin(1e-9));
                 check(capture.samples.size() <= 1);
             });
         });
@@ -292,14 +292,14 @@ const Scenario aGeneratorSourcesAndSinksCurrentAnd{"a generator sources and sink
         require(circuit.set("gbf", "offset", -2.0));
         require(circuit.set("gbf", "enabled", 1.0));
         then("it holds -2 V and absorbs 2 mA, as a source of both signs must", [&] {
-            check(circuit.state("gbf", "outputVoltage").value() == Approx(-2.0).margin(1e-6));
-            check(circuit.state("gbf", "outputCurrent").value() == Approx(-0.002).margin(1e-7));
-            check(circuit.state("gbf", "mode").value() == 1.0);
+            check(circuit.state("gbf", "outputVoltage").value() == approx(-2.0).margin(1e-6));
+            check(circuit.state("gbf", "outputCurrent").value() == approx(-0.002).margin(1e-7));
+            checkEqual(circuit.state("gbf", "mode").value(), 1.0);
             check(circuit.shorts().empty());
         });
         when("the load is replaced by a ground-to-output short of 1 V on 1 ohm", [&] {
             then("without an MCU the wave holds its first sample and there is nothing to step", [&] {
-                check(circuit.state("gbf", "setpoint").value() == Approx(-2.0));
+                check(circuit.state("gbf", "setpoint").value() == approx(-2.0));
             });
         });
     });
@@ -314,10 +314,10 @@ const Scenario aGeneratorSourcesAndSinksCurrentAnd{"a generator sources and sink
         require(circuit.set("gbf", "offset", 5.0));
         require(circuit.set("gbf", "enabled", 1.0));
         then("it still holds 5 V but is flagged as overloaded: 500 mA against a rating of 100 mA", [&] {
-            check(circuit.state("gbf", "outputVoltage").value() == Approx(5.0).margin(1e-6));
-            check(circuit.state("gbf", "mode").value() == 2.0);
-            require(circuit.shorts().size() == 1);
-            check(circuit.shorts()[0].find("Overload") == 0);
+            check(circuit.state("gbf", "outputVoltage").value() == approx(5.0).margin(1e-6));
+            checkEqual(circuit.state("gbf", "mode").value(), 2.0);
+            requireEqual(circuit.shorts().size(), 1);
+            checkEqual(circuit.shorts()[0].find("Overload"), 0);
         });
     });
 }};
@@ -348,8 +348,8 @@ const Scenario theAdcConvertsTheGeneratorOnA0{"the ADC converts the generator on
             bench.runFor(390us);
             const auto low = convert();
             then("the counts are those of 4 V and 1 V on a 5 V reference: V * 1024 / 5", [&] {
-                check(high == Approx(819.0).margin(1.0));
-                check(low == Approx(205.0).margin(1.0));
+                check(high == approx(819.0).margin(1.0));
+                check(low == approx(205.0).margin(1.0));
             });
         });
     });
@@ -367,7 +367,7 @@ const Scenario aGeneratorSetBeforeThereWasA{"a generator set before there was a 
             const auto attached = circuit.attach(*device);
             then("it is refused, names the generator and the highest frequency, and nothing is attached", [&] {
                 require(!attached);
-                check(attached.error().path == "/components/0");
+                checkEqual(attached.error().path, "/components/0");
                 check(attached.error().message.find("15625") != std::string::npos);
                 check(!(circuit.limits("gbf")->contains("clockHz")));
             });

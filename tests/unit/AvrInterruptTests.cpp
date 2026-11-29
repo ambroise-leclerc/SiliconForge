@@ -34,7 +34,7 @@ const Scenario timer0OverflowInterruptsRunTheirVector{"Timer0 overflow interrupt
         })};
         when("it runs for 10 overflow periods", [&] {
             avr.mcu.run(256 * 10 + 40);
-            then("the handler ran once per overflow", [&] { check(avr.core.r(20) == 10); });
+            then("the handler ran once per overflow", [&] { checkEqual(avr.core.r(20), 10); });
         });
     });
     given("an overflow flag already pending when SEI executes", [&] {
@@ -47,7 +47,7 @@ const Scenario timer0OverflowInterruptsRunTheirVector{"Timer0 overflow interrupt
         when("SEI executes", [&] {
             avr.mcu.run(400);
             then("the instruction after SEI still ran before the handler", [&] {
-                check(avr.core.r(21) == 1);
+                checkEqual(avr.core.r(21), 1);
                 check(avr.core.r(20) >= 1);
             });
         });
@@ -61,13 +61,13 @@ const Scenario timer0OverflowInterruptsRunTheirVector{"Timer0 overflow interrupt
             avr.execute();
         then("I is cleared, the return address is stacked and TOV0 was cleared by hardware", [&] {
             check(!avr.flag(sreg::I));
-            check(avr.core.sp == 0x08FD);
-            check((avr.io(0x35) & 0x01) == 0);
+            checkEqual(avr.core.sp, 0x08FD);
+            checkEqual((avr.io(0x35) & 0x01), 0);
         });
         andThen("RETI sets I again and returns", [&] {
             avr.execute(2);
             check(avr.flag(sreg::I));
-            check(avr.core.sp == 0x08FF);
+            checkEqual(avr.core.sp, 0x08FF);
         });
     });
 }};
@@ -82,8 +82,8 @@ const Scenario sleepWaitsForAnInterruptWithoutExecuting{"SLEEP waits for an inte
         when("it runs for 5 overflow periods", [&] {
             avr.mcu.run(256 * 64 * 5 + 100);
             then("each overflow woke the CPU up once", [&] {
-                check(avr.core.r(20) == 5);
-                check(avr.core.r(22) == 5);
+                checkEqual(avr.core.r(20), 5);
+                checkEqual(avr.core.r(22), 5);
             });
         });
     });
@@ -112,36 +112,36 @@ const Scenario avrXtPreservesInterruptEnableAcrossInterrupts{
             core.interrupts.set(secondVector, true);
 
             mcu->step();
-            check(core.pc == firstVector);
+            checkEqual(core.pc, firstVector);
             check((core.sreg & sreg::I) != 0);
-            check(core.sp == stack - 2);
+            checkEqual(core.sp, stack - 2);
             mcu->step();
-            check(core.r(18) == 1);
-            check(core.r(19) == 0);
+            checkEqual(core.r(18), 1);
+            checkEqual(core.r(19), 0);
             check(core.interrupts.isPending(secondVector));
             mcu->step();
             mcu->step();  // RETI restores PC and releases the active interrupt, preserving I.
-            check(core.pc == 0);
-            check(core.sp == stack);
-            check((core.sreg & sreg::I) == (clearInHandler ? 0 : sreg::I));
+            checkEqual(core.pc, 0);
+            checkEqual(core.sp, stack);
+            checkEqual((core.sreg & sreg::I), (clearInHandler ? 0 : sreg::I));
             check((core.sreg & sreg::C) != 0);
 
             mcu->step();
-            check(core.r(20) == 1);
+            checkEqual(core.r(20), 1);
             if (clearInHandler) {
                 mcu->step();  // SEI executes while the second interrupt is still pending.
-                check(core.pc == 2);
+                checkEqual(core.pc, 2);
                 check(core.interrupts.isPending(secondVector));
                 mcu->step();  // One instruction after SEI.
             }
             mcu->step();
-            check(core.pc == secondVector);
+            checkEqual(core.pc, secondVector);
 
             mcu->reset();  // The second ISR was active at reset.
             core.sreg = sreg::I;
             core.interrupts.set(firstVector, true);
             mcu->step();
-            check(core.pc == firstVector);
+            checkEqual(core.pc, firstVector);
         };
         section("I stays set if the handler leaves it set", [&] { exercise(false); });
         section("CLI in the handler keeps I clear after RETI", [&] { exercise(true); });
@@ -161,12 +161,12 @@ const Scenario attiny424InterruptResponseIncludesVectorJump{
         const auto start = mcu->cycles();
         core.interrupts.set(vector, true);
 
-        check(mcu->step().elapsed == 2);
-        check(core.pc == vector);
-        check(mcu->step().elapsed == 2);
-        check(core.pc == handler);
-        check(mcu->cycles() - start == 4);
-        check(core.r(18) == 0);
+        checkEqual(mcu->step().elapsed, 2);
+        checkEqual(core.pc, vector);
+        checkEqual(mcu->step().elapsed, 2);
+        checkEqual(core.pc, handler);
+        checkEqual(mcu->cycles() - start, 4);
+        checkEqual(core.r(18), 0);
         mcu->step();
-        check(core.r(18) == 1);
+        checkEqual(core.r(18), 1);
     }};

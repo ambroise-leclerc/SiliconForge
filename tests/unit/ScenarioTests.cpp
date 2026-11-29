@@ -5,8 +5,9 @@
 #include "../support/AvrAssembler.hpp"
 #include "scenario/Sha256.hpp"
 #include "scenario/VcdClock.hpp"
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 #include <siliconforge/scenario/Scenario.hpp>
 
 #include <algorithm>
@@ -21,7 +22,6 @@
 using namespace webfront::bdd;
 
 using namespace siliconforge;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 using siliconforge::test::AvrAssembler;
 using Outcome = scenario::StepRecord::Outcome;
@@ -106,9 +106,9 @@ scenario::Problem problemOf(const Json& document) {
 void expectProblem(const Json& document, scenario::Problem::Cause cause, std::string_view path, std::string_view message, std::string_view file = "") {
     const auto problem = problemOf(document);
     const auto note2 = info(problem.file, problem.path, ": ", problem.message);
-    check(problem.cause == cause);
-    check(problem.path == path);
-    check(problem.file == file);
+    checkEqual(problem.cause, cause);
+    checkEqual(problem.path, path);
+    checkEqual(problem.file, file);
     check(problem.message.contains(message));
 }
 
@@ -137,10 +137,10 @@ const Scenario sha256IdentifiesTheInputsOfA{"SHA-256 identifies the inputs of a 
     };
     given("the test vectors of FIPS 180-2", [&] {
         then("the digests are the published ones, across one and two padding blocks", [&] {
-            check(digest("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-            check(digest("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-            check(digest("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
-            check(digest(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+            checkEqual(digest(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+            checkEqual(digest("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+            checkEqual(digest("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+            checkEqual(digest(std::string(1000000, 'a')), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
         });
     });
 }};
@@ -151,16 +151,16 @@ const Scenario theCommittedScenarioExampleRunsOnThe{"The committed scenario exam
             const auto report = scenario::run(scenarioDir / "pwm-setpoint.json");
             const auto note4 = info(scenario::toJson(report).dump(2));
             then("it passes on the ATmega328P of its circuit", [&] {
-                check(report.verdict == scenario::Verdict::Pass);
-                check(report.mcu == "ATmega328P");
+                checkEqual(report.verdict, scenario::Verdict::Pass);
+                checkEqual(report.mcu, "ATmega328P");
             });
             then("the report identifies the scenario, the circuit and the firmware by their SHA-256", [&] {
-                require(report.inputs.size() == 3);
-                check(report.inputs[0].role == "scenario");
-                check(report.inputs[1].path == "../circuits/arduino-demo.json");
-                check(report.inputs[2].path == "../firmware/prebuilt/pwm_setpoint.hex");
+                requireEqual(report.inputs.size(), 3);
+                checkEqual(report.inputs[0].role, "scenario");
+                checkEqual(report.inputs[1].path, "../circuits/arduino-demo.json");
+                checkEqual(report.inputs[2].path, "../firmware/prebuilt/pwm_setpoint.hex");
                 for (const auto& input : report.inputs)
-                    check(input.sha256.size() == 64);
+                    checkEqual(input.sha256.size(), 64);
             });
         });
     });
@@ -172,22 +172,22 @@ const Scenario aScenarioSwitchesAnInputOnIts{"A scenario switches an input on it
         when("it runs", [&] {
             const auto report = scenario->run();
             const auto note5 = info(scenario::toJson(report).dump(2));
-            require(report.verdict == scenario::Verdict::Pass);
+            requireEqual(report.verdict, scenario::Verdict::Pass);
             then("the button is pressed at 5 ms and the firmware acknowledges it well before the timeout", [&] {
                 const auto& press = report.steps.at(3);
-                check(press.kind == "set");
-                check(press.start == 80000);
+                checkEqual(press.kind, "set");
+                checkEqual(press.start, 80000);
                 const auto& acknowledged = report.steps.at(4);
-                check(acknowledged.outcome == Outcome::Done);
+                checkEqual(acknowledged.outcome, Outcome::Done);
                 check(acknowledged.end > press.start);
                 check(acknowledged.end - press.start < 16000);
             });
             then("the duty cycle follows the setpoint, at 62.5 kHz, with its unit", [&] {
-                check(measurement(report, "duty-released").value == Approx(25.0));
-                check(measurement(report, "duty-released").unit == "%");
-                check(measurement(report, "frequency").value == Approx(62500.0));
-                check(measurement(report, "frequency").unit == "Hz");
-                check(measurement(report, "duty-held").value.value_or(0) == Approx(75.0).margin(0.1));
+                check(measurement(report, "duty-released").value == approx(25.0));
+                checkEqual(measurement(report, "duty-released").unit, "%");
+                check(measurement(report, "frequency").value == approx(62500.0));
+                checkEqual(measurement(report, "frequency").unit, "Hz");
+                check(measurement(report, "duty-held").value.value_or(0) == approx(75.0).margin(0.1));
                 check(measurement(report, "duty-held").risingEdges >= 60);
             });
             then("the trace holds every pin from reset on a valid VCD timescale: 100 ps, 625 units per cycle", [&] {
@@ -199,7 +199,7 @@ const Scenario aScenarioSwitchesAnInputOnIts{"A scenario switches an input on it
                 for (std::string line; std::getline(lines, line);)
                     if (line.starts_with('#')) {
                         ++times;
-                        check(std::stoull(line.substr(1)) % 625 == 0);
+                        checkEqual(std::stoull(line.substr(1)) % 625, 0);
                     }
                 check(times > 100);
             });
@@ -212,7 +212,7 @@ const Scenario twoRunsOnTheSameInputsGive{"Two runs on the same inputs give the 
         auto scenario = prepared(exampleWith("pwm_setpoint.hex"));
         when("it runs twice", [&] {
             then("both reports are identical", [&] {
-                check(scenario::toJson(scenario->run()) == scenario::toJson(scenario->run()));
+                checkEqual(scenario::toJson(scenario->run()), scenario::toJson(scenario->run()));
             });
         });
     });
@@ -222,18 +222,18 @@ const Scenario twoRunsOnTheSameInputsGive{"Two runs on the same inputs give the 
             const auto first  = scenario->run();
             const auto second = scenario->run();
             then("both reports and traces are identical", [&] {
-                check(scenario::toJson(first) == scenario::toJson(second));
-                check(first.trace == second.trace);
+                checkEqual(scenario::toJson(first), scenario::toJson(second));
+                checkEqual(first.trace, second.trace);
             });
             then("the acknowledgement reaches its timeout and the later steps are skipped", [&] {
-                require(first.verdict == scenario::Verdict::Fail);
-                check(first.steps.at(4).outcome == Outcome::Failed);
+                requireEqual(first.verdict, scenario::Verdict::Fail);
+                checkEqual(first.steps.at(4).outcome, Outcome::Failed);
                 check(first.steps.at(4).detail.contains("D13 high not reached within 16000 cycles"));
-                check(first.steps.at(4).end - first.steps.at(4).start == 16000);
-                check(first.steps.at(5).outcome == Outcome::Skipped);
+                checkEqual(first.steps.at(4).end - first.steps.at(4).start, 16000);
+                checkEqual(first.steps.at(5).outcome, Outcome::Skipped);
             });
             then("the measurements made before the timeout and the trace are kept", [&] {
-                check(first.measurements.size() == 2);
+                checkEqual(first.measurements.size(), 2);
                 check(first.duration > 0);
                 check(!first.trace.empty());
             });
@@ -248,28 +248,28 @@ const Scenario aMissedExpectationFailsTheRunBut{"A missed expectation fails the 
         when("it runs", [&] {
             const auto report = runOf(document);
             then("the run fails on that measurement, which keeps its value and says why", [&] {
-                check(report.verdict == scenario::Verdict::Fail);
+                checkEqual(report.verdict, scenario::Verdict::Fail);
                 const auto& held = measurement(report, "duty-held");
                 check(!held.passed);
-                check(held.value.value_or(0) == Approx(75.0).margin(0.1));
+                check(held.value.value_or(0) == approx(75.0).margin(0.1));
                 check(held.detail.contains("is outside [59.5, 60.5] %"));
-                check(report.steps.at(5).outcome == Outcome::Failed);
+                checkEqual(report.steps.at(5).outcome, Outcome::Failed);
             });
             then("the steps after it still run", [&] {
-                check(report.steps.at(8).outcome == Outcome::Done);
+                checkEqual(report.steps.at(8).outcome, Outcome::Done);
                 check(measurement(report, "duty-released-again").passed);
             });
             then("the JSON report carries the verdict, the engine, the trace and the measurement", [&] {
                 const auto json = scenario::toJson(report, "trace.vcd");
-                check(json["verdict"] == "fail");
-                check(json["engine"]["version"] == std::string{scenario::engineVersion()});
-                check(json["trace"]["file"] == "trace.vcd");
-                check(json["trace"]["timescale"] == "100 ps");
+                checkEqual(json["verdict"], "fail");
+                checkEqual(json["engine"]["version"], std::string{scenario::engineVersion()});
+                checkEqual(json["trace"]["file"], "trace.vcd");
+                checkEqual(json["trace"]["timescale"], "100 ps");
                 const auto& entry = json["measurements"][2];
-                check(entry["id"] == "duty-held");
-                check(entry["verdict"] == "fail");
-                check(entry["unit"] == "%");
-                check(entry["expected"]["min"] == 59.5);
+                checkEqual(entry["id"], "duty-held");
+                checkEqual(entry["verdict"], "fail");
+                checkEqual(entry["unit"], "%");
+                checkEqual(entry["expected"]["min"], 59.5);
             });
         });
     });
@@ -291,17 +291,17 @@ const Scenario binarySerialOutputIsKeptInThe{"Binary serial output is kept in th
         when("it runs", [&] {
             const auto report = runOf(document);
             then("the bytes are kept as they are", [&] {
-                check(report.verdict == scenario::Verdict::Pass);
-                check(report.serial.at(0) == std::string{"\xFFok\xC3\xA9"});
+                checkEqual(report.verdict, scenario::Verdict::Pass);
+                checkEqual(report.serial.at(0), std::string{"\xFFok\xC3\xA9"});
             });
             then("the JSON report holds them in base64 and as text, U+FFFD for what is not UTF-8", [&] {
                 const auto json = scenario::toJson(report, "trace.vcd");
                 checkNothrow([&] { json.dump(2); });  // Throws on invalid UTF-8
                 const auto& port = json["serial"][0];
-                check(port["port"] == 0);
-                check(port["bytes"] == 5);
-                check(port["base64"] == "/29rw6k=");
-                check(port["text"] == "\xEF\xBF\xBDok\xC3\xA9");
+                checkEqual(port["port"], 0);
+                checkEqual(port["bytes"], 5);
+                checkEqual(port["base64"], "/29rw6k=");
+                checkEqual(port["text"], "\xEF\xBF\xBDok\xC3\xA9");
             });
         });
     });
@@ -323,7 +323,7 @@ const Scenario aScenarioThatCannotRunOnThe{"A scenario that cannot run on the be
             const auto problem = scenario::Scenario::prepare("{\"formatVersion\": 1,", scenarioDir, "broken.json");
             then("it is unreadable", [&] {
                 require(!problem);
-                check(problem.error().cause == Unreadable);
+                checkEqual(problem.error().cause, Unreadable);
             });
         });
         when("a step has two actions", [&] {
@@ -377,11 +377,11 @@ const Scenario aScenarioThatCannotRunOnThe{"A scenario that cannot run on the be
             });
             then("the refusal keeps the identity of every input read before it", [&] {
                 const auto problem = problemOf(document);
-                require(problem.inputs.size() == 3);
-                check(problem.inputs[0].role == "scenario");
-                check(problem.inputs[1].role == "circuit");
-                check(problem.inputs[2].role == "firmware");
-                check(problem.inputs[2].sha256.size() == 64);
+                requireEqual(problem.inputs.size(), 3);
+                checkEqual(problem.inputs[0].role, "scenario");
+                checkEqual(problem.inputs[1].role, "circuit");
+                checkEqual(problem.inputs[2].role, "firmware");
+                checkEqual(problem.inputs[2].sha256.size(), 64);
             });
         });
         when("the initial state changes a state that is not interactive", [&] {
@@ -489,15 +489,15 @@ const Scenario anIncompatibleScenarioFileGivesAReport{"An incompatible scenario 
         when("it runs", [&] {
             const auto report = scenario::run(scenarioDir / "missing.json");
             then("the verdict is incompatible, exit code 2, with an unreadable cause", [&] {
-                check(report.verdict == scenario::Verdict::Incompatible);
-                check(scenario::exitCode(report.verdict) == 2);
+                checkEqual(report.verdict, scenario::Verdict::Incompatible);
+                checkEqual(scenario::exitCode(report.verdict), 2);
                 require(report.problem);
-                check(report.problem->cause == scenario::Problem::Cause::Unreadable);
+                checkEqual(report.problem->cause, scenario::Problem::Cause::Unreadable);
             });
             then("the JSON report names the problem and has no step", [&] {
                 const auto json = scenario::toJson(report);
-                check(json["verdict"] == "incompatible");
-                check(json["problem"]["cause"] == "unreadable");
+                checkEqual(json["verdict"], "incompatible");
+                checkEqual(json["problem"]["cause"], "unreadable");
                 check(!json.contains("steps"));
             });
         });
@@ -522,17 +522,17 @@ const Scenario aStimulusScheduledInsideAnInstructionTakes{"A stimulus scheduled 
                     });
                     const auto report = prepared(document)->run();
                     const auto note6 = info("target ", target, "\n", scenario::toJson(report).dump(2));
-                    require(report.verdict == scenario::Verdict::Pass);
+                    requireEqual(report.verdict, scenario::Verdict::Pass);
                     const auto& set = report.steps.at(1);
-                    check(set.start == target);
+                    checkEqual(set.start, target);
                     require(set.applied);
                     check(*set.applied >= target);
                     check(*set.applied - target < 5);
                     overshot           = overshot || *set.applied != target;
                     const auto& window = measurement(report, "window");
-                    check(window.from == target);
-                    check(window.to == target + 1000);
-                    check(report.steps.at(3).start == target + 1000);
+                    checkEqual(window.from, target);
+                    checkEqual(window.to, target + 1000);
+                    checkEqual(report.steps.at(3).start, target + 1000);
                 }
                 check(overshot);  // At least one target fell inside an instruction
             });
@@ -555,13 +555,13 @@ const Scenario aBoundedWaitSeesEveryChangeAt{"A bounded wait sees every change, 
         when("the scenario waits for D13 high, then low", [&] {
             const auto report = runOf(document);
             then("both waits are met at the exact cycles of the two edges", [&] {
-                require(report.verdict == scenario::Verdict::Pass);
+                requireEqual(report.verdict, scenario::Verdict::Pass);
                 const auto& high = report.steps.at(0);
                 const auto& low  = report.steps.at(1);
                 check(high.end >= 100);
                 check(high.end < 110);
-                check(low.end - high.end == 2);
-                check(measurement(report, "after").value == 0.0);
+                checkEqual(low.end - high.end, 2);
+                checkEqual(measurement(report, "after").value, 0.0);
             });
         });
     });
@@ -573,8 +573,8 @@ const Scenario aBoundedWaitSeesEveryChangeAt{"A bounded wait sees every change, 
         when("the scenario waits for \"ready\" twice", [&] {
             const auto report = runOf(document);
             then("only the text emitted after a step begins counts: the second wait times out", [&] {
-                check(report.steps.at(0).outcome == Outcome::Done);
-                check(report.steps.at(1).outcome == Outcome::Failed);
+                checkEqual(report.steps.at(0).outcome, Outcome::Done);
+                checkEqual(report.steps.at(1).outcome, Outcome::Failed);
                 check(report.steps.at(1).detail.contains("Serial text \"ready\" not reached"));
             });
         });
@@ -589,12 +589,12 @@ const Scenario aBoundedWaitSeesEveryChangeAt{"A bounded wait sees every change, 
         when("it runs", [&] {
             const auto report = runOf(document);
             then("a condition met since reset is met at the start of its step", [&] {
-                require(report.verdict == scenario::Verdict::Pass);
-                check(report.steps.at(1).start == 1);
-                check(report.steps.at(1).end == 1);
+                requireEqual(report.verdict, scenario::Verdict::Pass);
+                checkEqual(report.steps.at(1).start, 1);
+                checkEqual(report.steps.at(1).end, 1);
             });
             then("a state set by a stimulus counts from the boundary where the stimulus took effect", [&] {
-                check(report.steps.at(3).end == report.steps.at(2).applied.value_or(0));
+                checkEqual(report.steps.at(3).end, report.steps.at(2).applied.value_or(0));
             });
         });
     });
@@ -616,18 +616,18 @@ const Scenario aMeasurementReportsAConstantLevelAnd{"A measurement reports a con
         when("it runs", [&] {
             const auto report = runOf(document);
             then("a constant level has a duty cycle of 0 % or 100 %", [&] {
-                check(measurement(report, "led").value == 0.0);
-                check(measurement(report, "probed").value == 100.0);
+                checkEqual(measurement(report, "led").value, 0.0);
+                checkEqual(measurement(report, "probed").value, 100.0);
             });
             then("a frequency without two rising edges has no value, and without expectation does not fail", [&] {
                 check(!measurement(report, "led-frequency").value);
                 check(measurement(report, "led-frequency").passed);
-                check(measurement(report, "led-frequency").detail == "0 rising edges in the window: at least two are needed");
+                checkEqual(measurement(report, "led-frequency").detail, "0 rising edges in the window: at least two are needed");
             });
             then("a floating pin cannot be measured, and its expectation fails", [&] {
                 check(!measurement(report, "floating").passed);
-                check(measurement(report, "floating").detail == "The pin floats during the whole window");
-                check(report.verdict == scenario::Verdict::Fail);
+                checkEqual(measurement(report, "floating").detail, "The pin floats during the whole window");
+                checkEqual(report.verdict, scenario::Verdict::Fail);
             });
         });
     });
@@ -656,13 +656,13 @@ const Scenario aPinThatFloatsDuringPartOf{"A pin that floats during part of the 
                 for (const auto* id : {"duty", "frequency"}) {
                     const auto& entry = measurement(report, id);
                     check(!entry.value);
-                    check(entry.risingEdges == 0);
-                    check(entry.detail == "The pin floats during part of the window: its level is not defined there");
+                    checkEqual(entry.risingEdges, 0);
+                    checkEqual(entry.detail, "The pin floats during part of the window: its level is not defined there");
                 }
             });
             then("the expected duty cycle fails the run", [&] {
                 check(!measurement(report, "duty").passed);
-                check(report.verdict == scenario::Verdict::Fail);
+                checkEqual(report.verdict, scenario::Verdict::Fail);
             });
         });
     });
@@ -681,16 +681,16 @@ const Scenario aFrequencyWindowOfOnePeriodOr{"A frequency window of one period o
             const auto report = runOf(document);
             then("the window whose phase holds two rising edges measures the frequency", [&] {
                 const auto& caught = measurement(report, "two-edges");
-                check(caught.risingEdges == 2);
+                checkEqual(caught.risingEdges, 2);
                 check(caught.passed);
-                check(caught.value.value_or(0) == Approx(62500).margin(500));
+                check(caught.value.value_or(0) == approx(62500).margin(500));
             });
             then("the window that holds one says so, and fails", [&] {
                 const auto& missed = measurement(report, "one-edge");
-                check(missed.risingEdges == 1);
+                checkEqual(missed.risingEdges, 1);
                 check(!missed.value);
                 check(!missed.passed);
-                check(missed.detail == "1 rising edge in the window: at least two are needed");
+                checkEqual(missed.detail, "1 rising edge in the window: at least two are needed");
             });
         });
     });
@@ -708,8 +708,8 @@ const Scenario theEdgesAtBothEndsOfA{"The edges at both ends of a measurement wi
             when(std::string{"its "} + quantity + " is measured", [&] {
                 const auto report = runOf(document);
                 then("both edges count and the expectation is met", [&] {
-                    check(measurement(report, "window").risingEdges == 2);
-                    check(report.verdict == scenario::Verdict::Pass);
+                    checkEqual(measurement(report, "window").risingEdges, 2);
+                    checkEqual(report.verdict, scenario::Verdict::Pass);
                 });
             });
         }
@@ -733,7 +733,7 @@ const Scenario risingEdgesThatSpanNoTimeCannot{"Rising edges that span no time c
                 require(informative.risingEdges >= 2);
                 check(!informative.value);
                 check(informative.detail.contains("rising edges in the window all fall on cycle"));
-                check(json["measurements"][0]["detail"] == informative.detail);
+                checkEqual(json["measurements"][0]["detail"], informative.detail);
                 check(!report.steps.at(3).detail.contains("inf Hz"));
             });
             then("a measurement with an expectation fails", [&] {
@@ -750,8 +750,8 @@ const Scenario aVcdTimescaleIs110Or{"A VCD timescale is 1, 10 or 100 of a unit, 
     const auto expectTimescale = [](u64 clockHz, std::string_view timescale, Cycles cycles, u64 time) {
         const VcdClock clock{clockHz};
         const auto note7 = info(clockHz, " Hz");
-        check(clock.timescale() == timescale);
-        check(clock.time(cycles) == time);
+        checkEqual(clock.timescale(), timescale);
+        checkEqual(clock.time(cycles), time);
     };
     given("a clock whose period is a whole number of femtoseconds", [&] {
         then("the timescale is the largest valid one that divides the period, and cycles convert exactly", [&] {
@@ -769,7 +769,7 @@ const Scenario aVcdTimescaleIs110Or{"A VCD timescale is 1, 10 or 100 of a unit, 
         then("the timescale is 1 fs, times are rounded, and every whole second is exact", [&] {
             expectTimescale(3'000'000, "1 fs", 1, 333'333'333);
             expectTimescale(3'000'000, "1 fs", 3'000'000 * Cycles{3600}, 3'600'000'000'000'000'000);
-            check(VcdClock{3'000'000}.time(2) == 666'666'667);
+            checkEqual(VcdClock{3'000'000}.time(2), 666'666'667);
             check(!VcdClock{3'000'000}.exact());
         });
     });
@@ -786,19 +786,19 @@ const Scenario theStepsOfARunEndWhere{"The steps of a run end where the MCU stop
         when("it runs", [&] {
             const auto report = runOf(document);
             then("the wait fails where the MCU stopped, not at its planned end", [&] {
-                require(report.verdict == scenario::Verdict::Fail);
+                requireEqual(report.verdict, scenario::Verdict::Fail);
                 check(report.duration < 16000);
                 const auto& wait = report.steps.at(0);
-                check(wait.outcome == Outcome::Failed);
+                checkEqual(wait.outcome, Outcome::Failed);
                 check(wait.detail.contains("BREAK instruction"));
-                check(wait.start == 0);
-                check(wait.end == report.duration);
+                checkEqual(wait.start, 0);
+                checkEqual(wait.end, report.duration);
             });
             then("the skipped steps start and end there too", [&] {
                 const auto& skipped = report.steps.at(1);
-                check(skipped.outcome == Outcome::Skipped);
-                check(skipped.start == report.duration);
-                check(skipped.end == report.duration);
+                checkEqual(skipped.outcome, Outcome::Skipped);
+                checkEqual(skipped.start, report.duration);
+                checkEqual(skipped.end, report.duration);
                 check(report.measurements.empty());
             });
         });
@@ -849,9 +849,9 @@ const Scenario aScenarioProgramsAGeneratorAndMeasures{"A scenario programs a gen
         ])");
         then("the captured edges give the frequency and duty cycle programmed", [&] {
             const auto report = runOf(document);
-            check(report.verdict == scenario::Verdict::Pass);
-            check(measurement(report, "frequency").value.value() == Approx(1000.0).margin(0.5));
-            check(measurement(report, "duty").value.value() == Approx(25.0).margin(0.5));
+            checkEqual(report.verdict, scenario::Verdict::Pass);
+            check(measurement(report, "frequency").value.value() == approx(1000.0).margin(0.5));
+            check(measurement(report, "duty").value.value() == approx(25.0).margin(0.5));
         });
     });
     given("an arbitrary wave of four samples over 4 ms, two of them above half the supply", [&] {
@@ -863,8 +863,8 @@ const Scenario aScenarioProgramsAGeneratorAndMeasures{"A scenario programs a gen
         ])");
         then("it repeats at 250 Hz with the share of time the samples are high", [&] {
             const auto report = runOf(document);
-            check(report.verdict == scenario::Verdict::Pass);
-            check(measurement(report, "frequency").value.value() == Approx(250.0).margin(0.5));
+            checkEqual(report.verdict, scenario::Verdict::Pass);
+            check(measurement(report, "frequency").value.value() == approx(250.0).margin(0.5));
         });
     });
 }};
@@ -918,8 +918,8 @@ const Scenario theInitialStateOfAGeneratorIs{"The initial state of a generator i
         document["initial"] = Json::parse(R"({"components": {"gbf": {"frequency": 20000, "waveform": 1, "amplitude": 2.5, "offset": 2.5, "enabled": true}}})");
         then("it is accepted, and the run applies it: the pin toggles at 20 kHz", [&] {
             const auto report = runOf(document);
-            check(report.verdict == scenario::Verdict::Pass);
-            check(measurement(report, "frequency").value.value() == Approx(20000.0).margin(20.0));
+            checkEqual(report.verdict, scenario::Verdict::Pass);
+            check(measurement(report, "frequency").value.value() == approx(20000.0).margin(20.0));
         });
     });
     given("the same frequency with the default sine", [&] {
@@ -941,10 +941,10 @@ const Scenario aBoundedWaitOnAGeneratorState{"A bounded wait on a generator stat
         ])");
         then("the wait is met at the cycle of the first step above 1.5 V: step 9 of 64, 2250 cycles after the output was enabled", [&] {
             const auto report = runOf(document);
-            require(report.verdict == scenario::Verdict::Pass);
-            require(report.steps.size() == 4);
-            check(report.steps[3].outcome == Outcome::Done);
-            check(report.steps[3].end - report.steps[2].applied.value() == 2250);
+            requireEqual(report.verdict, scenario::Verdict::Pass);
+            requireEqual(report.steps.size(), 4);
+            checkEqual(report.steps[3].outcome, Outcome::Done);
+            checkEqual(report.steps[3].end - report.steps[2].applied.value(), 2250);
         });
     });
     given("the same wave and a threshold it never reaches", [&] {
@@ -955,7 +955,7 @@ const Scenario aBoundedWaitOnAGeneratorState{"A bounded wait on a generator stat
             {"waitFor": {"component": "gbf", "state": "outputVoltage", "above": 2.5}, "timeout": "2ms"}
         ])");
         then("the wait reaches its timeout", [&] {
-            check(runOf(document).verdict == scenario::Verdict::Fail);
+            checkEqual(runOf(document).verdict, scenario::Verdict::Fail);
         });
     });
 }};

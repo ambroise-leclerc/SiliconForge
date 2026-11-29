@@ -2,8 +2,9 @@
 
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 using namespace webfront::bdd;
 
@@ -29,19 +30,19 @@ const Scenario timer0InNormalModeCountsAtThe{"Timer0 in normal mode counts at th
     data.write(tccr0b, 0x03);  // clk/64
     when("6400 cycles elapse", [&] {
         avr.mcu.run(6400);
-        then("TCNT0 counted 100", [&] { check(data.read(tcnt0) == 100); });
+        then("TCNT0 counted 100", [&] { checkEqual(data.read(tcnt0), 100); });
     });
     when("just before and at 256 * 64 cycles", [&] {
         avr.mcu.run(256 * 64 - 2);
-        check((data.read(tifr0) & 0x01) == 0);
+        checkEqual((data.read(tifr0) & 0x01), 0);
         avr.mcu.run(2);
         then("TOV0 is set when the counter wraps", [&] {
-            check((data.read(tifr0) & 0x01) == 1);
-            check(data.read(tcnt0) == 0);
+            checkEqual((data.read(tifr0) & 0x01), 1);
+            checkEqual(data.read(tcnt0), 0);
         });
         andThen("writing a one clears it", [&] {
             data.write(tifr0, 0x01);
-            check((data.read(tifr0) & 0x01) == 0);
+            checkEqual((data.read(tifr0) & 0x01), 0);
         });
     });
 }};
@@ -56,7 +57,7 @@ const Scenario timer0InCtcModeTogglesOc0a{"Timer0 in CTC mode toggles OC0A", {"a
     bench.runFor(std::chrono::milliseconds{2});
     then("PD6 toggles every 800 cycles: a 100 µs period", [&] {
         require(bench.period("PD6"));
-        check(*bench.period("PD6") == siliconforge::test::Approx(100e-6).epsilon(1e-9));
+        check(*bench.period("PD6") == approx(100e-6).epsilon(1e-9));
         check((data.read(tifr0) & 0x02) != 0);  // OCF0A
     });
 }};
@@ -70,9 +71,9 @@ const Scenario timer0InFastPwmModeDrivesOc0a{"Timer0 in Fast PWM mode drives OC0
     data.write(tccr0a, 0xB3);  // COM0A = clear on match, COM0B = set on match, WGM = Fast PWM
     data.write(tccr0b, 0x01);  // clk/1: 62.5 kHz
     bench.runFor(std::chrono::milliseconds{1});
-    check(*bench.period("D6") == siliconforge::test::Approx(256.0 / 16e6));
-    check(*bench.dutyCycle("D6") == siliconforge::test::Approx(0.25));
-    check(*bench.dutyCycle("D5") == siliconforge::test::Approx(0.25));
+    check(*bench.period("D6") == approx(256.0 / 16e6));
+    check(*bench.dutyCycle("D6") == approx(0.25));
+    check(*bench.dutyCycle("D5") == approx(0.25));
 }};
 
 const Scenario timer0InPhaseCorrectPwmMode{"Timer0 in Phase Correct PWM mode", {"avr", "timer0", "pwm"}, [] {
@@ -84,8 +85,8 @@ const Scenario timer0InPhaseCorrectPwmMode{"Timer0 in Phase Correct PWM mode", {
     data.write(tccr0b, 0x01);
     bench.runFor(std::chrono::milliseconds{1});
     then("the period is 510 timer clocks and the duty cycle OCR0A / 255", [&] {
-        check(*bench.period("PD6") == siliconforge::test::Approx(510.0 / 16e6));
-        check(*bench.dutyCycle("PD6") == siliconforge::test::Approx(128.0 / 255.0).epsilon(0.01));
+        check(*bench.period("PD6") == approx(510.0 / 16e6));
+        check(*bench.dutyCycle("PD6") == approx(128.0 / 255.0).epsilon(0.01));
     });
 }};
 
@@ -103,11 +104,11 @@ const Scenario timer0TimestampsOneCyclePwmPulsesInside{"Timer0 timestamps one-cy
     mcu->run(1024);
     require(edges.size() >= 6);
     for (std::size_t i = 0; i + 1 < edges.size(); i += 2) {
-        check(edges[i].second == PinState::High);
-        check(edges[i + 1].second == PinState::Low);
-        check(edges[i + 1].first - edges[i].first == 1);
+        checkEqual(edges[i].second, PinState::High);
+        checkEqual(edges[i + 1].second, PinState::Low);
+        checkEqual(edges[i + 1].first - edges[i].first, 1);
         if (i >= 2)
-            check(edges[i].first - edges[i - 2].first == 256);
+            checkEqual(edges[i].first - edges[i - 2].first, 256);
     }
-    check(mcu->cycles() == 1024);
+    checkEqual(mcu->cycles(), 1024);
 }};

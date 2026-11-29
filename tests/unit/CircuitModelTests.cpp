@@ -5,8 +5,9 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 #include <filesystem>
 #include <string>
@@ -15,7 +16,6 @@ using namespace webfront::bdd;
 
 using namespace siliconforge;
 using namespace std::chrono_literals;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 
 namespace {
@@ -61,38 +61,38 @@ const Scenario everyCommittedCircuitIsValidBuiltIn{"Every committed circuit is v
         if (!loaded)
             fail(loaded.error().path, ": ", loaded.error().message);
         const auto name = entry.path().stem().string();
-        check(*loaded == circuit::builtinDescription(name));
+        checkEqual(*loaded, circuit::builtinDescription(name));
         names.push_back(name);
         auto model  = build(*loaded);
         auto device = mcu::create(loaded->at("chip").at("mcu").get<std::string>());
         require(device);
         require(model->attach(*device));
         check(model->shorts().empty());
-        check(model->voltageAt("T+1") == Approx(5.0));
-        check(model->voltageAt("B-1") == Approx(0.0));
+        check(model->voltageAt("T+1") == approx(5.0));
+        check(model->voltageAt("B-1") == approx(0.0));
     }
     std::ranges::sort(names);
-    check(names == circuit::builtinNames());
+    checkEqual(names, circuit::builtinNames());
     check(std::ranges::find(names, std::string{"arduino-demo"}) != names.end());
 }};
 
 const Scenario aPotentiometerBetweenTheRailsDividesThe{"A potentiometer between the rails divides the supply voltage", {"circuit", "model"}, [] {
     auto model = build(circuit::builtinDescription("arduino-demo"));
-    check(model->state("pot-a0", "position") == 0.0);
-    check(model->voltageAt("g3") == Approx(0.0).margin(1e-3));
+    checkEqual(model->state("pot-a0", "position"), 0.0);
+    check(model->voltageAt("g3") == approx(0.0).margin(1e-3));
     require(model->set("pot-a0", "position", 0.5));
-    check(model->voltageAt("g3") == Approx(2.5).margin(1e-3));
-    check(model->state("pot-a0", "voltage") == Approx(2.5).margin(1e-3));
+    check(model->voltageAt("g3") == approx(2.5).margin(1e-3));
+    check(model->state("pot-a0", "voltage") == approx(2.5).margin(1e-3));
     require(model->set("pot-a0", "position", 1.0));
-    check(model->voltageAt("g3") == Approx(5.0).margin(1e-3));
+    check(model->voltageAt("g3") == approx(5.0).margin(1e-3));
 
     section("interactions are checked", [&] {
-        check(model->set("no-such-part", "position", 0.5).error() == circuit::SetError::UnknownComponent);
-        check(model->set("pot-a0", "angle", 0.5).error() == circuit::SetError::UnknownState);
-        check(model->set("pot-a0", "voltage", 0.5).error() == circuit::SetError::NotInteractive);
-        check(model->set("pot-a0", "position", 1.5).error() == circuit::SetError::OutOfRange);
-        check(model->set("button-d2", "pressed", 0.5).error() == circuit::SetError::OutOfRange);
-        check(model->state("pot-a0", "position") == 1.0);
+        checkEqual(model->set("no-such-part", "position", 0.5).error(), circuit::SetError::UnknownComponent);
+        checkEqual(model->set("pot-a0", "angle", 0.5).error(), circuit::SetError::UnknownState);
+        checkEqual(model->set("pot-a0", "voltage", 0.5).error(), circuit::SetError::NotInteractive);
+        checkEqual(model->set("pot-a0", "position", 1.5).error(), circuit::SetError::OutOfRange);
+        checkEqual(model->set("button-d2", "pressed", 0.5).error(), circuit::SetError::OutOfRange);
+        checkEqual(model->state("pot-a0", "position"), 1.0);
     });
 }};
 
@@ -100,23 +100,23 @@ const Scenario theWiperVoltageReachesTheAnalogInput{"The wiper voltage reaches t
     testing::Bench bench{mcu::create("atmega328p")};
     bench.attach(circuit::builtinDescription("arduino-demo"));
     bench.turn("pot-a0", 0.3);
-    check(bench.pin("A0").voltage(5.0) == Approx(1.5).margin(1e-3));
-    check(bench.pin("A0").state() == PinState::Low);
+    check(bench.pin("A0").voltage(5.0) == approx(1.5).margin(1e-3));
+    checkEqual(bench.pin("A0").state(), PinState::Low);
     bench.turn("pot-a0", 0.9);
-    check(bench.pin("A0").state() == PinState::High);
+    checkEqual(bench.pin("A0").state(), PinState::High);
 
     section("applying a voltage to the pin turns the potentiometer that feeds it", [&] {
         require(bench.circuit().drive("A0", 4.0));
-        check(bench.component("pot-a0").state("position") == Approx(0.8));
-        check(bench.pin("A0").voltage(5.0) == Approx(4.0).margin(1e-3));
+        check(bench.component("pot-a0").state("position") == approx(0.8));
+        check(bench.pin("A0").voltage(5.0) == approx(4.0).margin(1e-3));
         check(!bench.circuit().forced("A0"));
     });
     section("a pin without a potentiometer gets a probe", [&] {
         require(bench.circuit().drive("A1", 3.3));
-        check(bench.circuit().forced("A1") == 3.3);
-        check(bench.pin("A1").voltage(5.0) == Approx(3.3));
+        checkEqual(bench.circuit().forced("A1"), 3.3);
+        check(bench.pin("A1").voltage(5.0) == approx(3.3));
         require(bench.circuit().force("A1", std::nullopt));
-        check(bench.pin("A1").state() == PinState::Floating);
+        checkEqual(bench.pin("A1").state(), PinState::Floating);
         check(!bench.circuit().force("Z9", 1.0));
     });
 }};
@@ -128,13 +128,13 @@ const Scenario theComponentsKnowTheMcuPinThey{"The components know the MCU pin t
     std::map<std::string, std::string> pins;
     for (const auto& component : view.at("components"))
         pins[component.at("id")] = component.at("pin");
-    check(pins.at("led-d13") == "D13");
-    check(pins.at("led-d6") == "D6");
-    check(pins.at("button-d2") == "D2");
-    check(pins.at("pot-a0") == "A0");
-    check(pins.at("r-d13") == "D13");
-    check(view.at("types").at("led").at("name") == "LED");
-    check(view.at("components")[1].at("properties").at("resistance") == 220);
+    checkEqual(pins.at("led-d13"), "D13");
+    checkEqual(pins.at("led-d6"), "D6");
+    checkEqual(pins.at("button-d2"), "D2");
+    checkEqual(pins.at("pot-a0"), "A0");
+    checkEqual(pins.at("r-d13"), "D13");
+    checkEqual(view.at("types").at("led").at("name"), "LED");
+    checkEqual(view.at("components")[1].at("properties").at("resistance"), 220);
 }};
 
 const Scenario blinkOnTheDemonstrationCircuitTheLed{"blink on the demonstration circuit: the LED on D13 is lit half a second out of two",
@@ -144,16 +144,16 @@ const Scenario blinkOnTheDemonstrationCircuitTheLed{"blink on the demonstration 
     (void)bench.circuit().frame();
     for (int period = 0; period < 3; ++period) {
         bench.runFor(250ms);
-        check(led.brightness() == 1.0);  // (5 V - 1.8 V) / 225 Ω = 14 mA, above the 10 mA nominal current
-        check(led.state("current") == Approx((5.0 - 1.8) / 225.0).epsilon(0.01));
+        checkEqual(led.brightness(), 1.0);  // (5 V - 1.8 V) / 225 Ω = 14 mA, above the 10 mA nominal current
+        check(led.state("current") == approx((5.0 - 1.8) / 225.0).epsilon(0.01));
         bench.runFor(500ms);
-        check(led.brightness() == 0.0);
+        checkEqual(led.brightness(), 0.0);
         check(!led.lit());
         bench.runFor(250ms);
     }
     // What the interface displays is the average over the frame: half the time on.
-    check(bench.circuit().frame().at("led-d13").at("brightness").get<double>() == Approx(0.5).epsilon(0.005));
-    check(bench.component("led-d6").brightness() == 0.0);
+    check(bench.circuit().frame().at("led-d13").at("brightness").get<double>() == approx(0.5).epsilon(0.005));
+    checkEqual(bench.component("led-d6").brightness(), 0.0);
     check(bench.circuit().shorts().empty());
 }};
 
@@ -164,31 +164,31 @@ const Scenario pwmOnTheDemonstrationCircuitTheGreen{"pwm on the demonstration ci
     (void)bench.circuit().frame();
     bench.runFor(50ms);
     const auto frame = bench.circuit().frame();
-    check(frame.at("led-d6").at("brightness").get<double>() == Approx(0.25).epsilon(0.01));
+    check(frame.at("led-d6").at("brightness").get<double>() == approx(0.25).epsilon(0.01));
 }};
 
 const Scenario thePushButtonOfTheDemonstrationCircuit{"the push button of the demonstration circuit pulls D2 to ground", {"circuit", "model"}, [] {
     testing::Bench bench{mcu::create("atmega328p")};
     bench.attach(circuit::builtinDescription("arduino-demo"));
-    check(bench.pin("D2").state() == PinState::Floating);
+    checkEqual(bench.pin("D2").state(), PinState::Floating);
     bench.press("button-d2");
-    check(bench.pin("D2").state() == PinState::Low);
-    check(bench.pin("D2").external() == false);
+    checkEqual(bench.pin("D2").state(), PinState::Low);
+    checkEqual(bench.pin("D2").external(), false);
     bench.release("button-d2");
-    check(bench.pin("D2").state() == PinState::Floating);
+    checkEqual(bench.pin("D2").state(), PinState::Floating);
 }};
 
 const Scenario aSecondCircuitAnLedOnD9{"a second circuit: an LED on D9 and two buttons", {"circuit", "model", "firmware"}, [] {
     auto bench = benchWith("buttons.hex", "led-buttons");
     const auto led = bench.component("led-d9");
     bench.runFor(20ms);
-    check(bench.pin("D2").state() == PinState::High);  // Internal pull-up, button released
+    checkEqual(bench.pin("D2").state(), PinState::High);  // Internal pull-up, button released
     check(!led.lit());
 
     bench.press("button-d2");
     bench.runFor(20ms);
-    check(bench.pin("D2").state() == PinState::Low);
-    check(led.brightness() == 1.0);
+    checkEqual(bench.pin("D2").state(), PinState::Low);
+    checkEqual(led.brightness(), 1.0);
     bench.release("button-d2");
     bench.runFor(20ms);
     check(!led.lit());
@@ -210,8 +210,8 @@ const Scenario counterOnThe7SegmentCircuitThe{"counter on the 7-segment circuit:
     bench.runFor(250ms);
     for (int digit = 0; digit < 12; ++digit) {
         const auto note2 = info("digit ", digit);
-        check(shownDigit(bench, "display") == digit % 10);
-        check((bench.component("display").state("dp.brightness") > 0.5) == (digit % 2 == 1));
+        checkEqual(shownDigit(bench, "display"), digit % 10);
+        checkEqual((bench.component("display").state("dp.brightness") > 0.5), (digit % 2 == 1));
         bench.runFor(500ms);
     }
     check(bench.serial().output().starts_with("0\r\n1\r\n2\r\n"));
@@ -227,12 +227,12 @@ const Scenario aCommonAnodeDisplayLightsTheSegments{"A common-anode display ligh
     section("with commonAnode", [&] {
         description["components"][1]["properties"]["commonAnode"] = true;
         const auto model = build(description);
-        check(model->state("display", "a.brightness") == 1.0);
-        check(model->state("display", "b.brightness") == 0.0);
+        checkEqual(model->state("display", "a.brightness"), 1.0);
+        checkEqual(model->state("display", "b.brightness"), 0.0);
     });
     section("the same wiring leaves a common-cathode display dark", [&] {
         const auto model = build(description);
-        check(model->state("display", "a.brightness") == 0.0);
+        checkEqual(model->state("display", "a.brightness"), 0.0);
     });
 }};
 
@@ -246,7 +246,7 @@ const Scenario aShortCircuitBetweenAnOutputAnd{"a short circuit between an outpu
     bench.attach(description);
     bench.load(path);
     bench.runFor(250ms);  // D13 is high
-    require(bench.circuit().shorts().size() == 1);
+    requireEqual(bench.circuit().shorts().size(), 1);
     check(bench.circuit().shorts().front().find("D13") != std::string::npos);
     check(bench.circuit().shorts().front().find("ground rail") != std::string::npos);
     bench.runFor(500ms);  // D13 is low: the two sources agree
@@ -255,7 +255,7 @@ const Scenario aShortCircuitBetweenAnOutputAnd{"a short circuit between an outpu
     section("two opposite probes on one net", [&] {
         require(bench.circuit().force("D2", 5.0));
         bench.press("button-d2");  // D2 to ground while the probe holds it high
-        check(bench.circuit().shorts().size() == 1);
+        checkEqual(bench.circuit().shorts().size(), 1);
     });
 }};
 
@@ -265,7 +265,7 @@ const Scenario aCircuitIsRefusedWhenItIs{"A circuit is refused when it is invali
         description["components"][1]["properties"]["resistance"] = -1;
         const auto created = circuit::Circuit::create(description);
         require(!created);
-        check(created.error().path == "/components/1/properties/resistance");
+        checkEqual(created.error().path, "/components/1/properties/resistance");
         testing::Bench bench{mcu::create("atmega328p")};
         checkThrows<std::invalid_argument>([&] { bench.attach(description); });
         checkThrows<std::logic_error>([&] { static_cast<void>(bench.circuit()); });
@@ -278,7 +278,7 @@ const Scenario aCircuitIsRefusedWhenItIs{"A circuit is refused when it is invali
         auto device = mcu::create("atmega328p");
         const auto attached = model->attach(*device);
         require(!attached);
-        check(attached.error().path == "/chip/column");
+        checkEqual(attached.error().path, "/chip/column");
     });
 }};
 
@@ -301,9 +301,9 @@ const Scenario aSupplyReferencedOnlyByThePull{"a supply referenced only by the p
         require(bench.circuit().set("psu", "currentLimit", 0.1));
         require(bench.circuit().set("psu", "enabled", 1.0));
         then("it holds 1 V across its terminals and delivers what the pull-up pushes through 36 kohm", [&] {
-            check(psu.state("mode") == 1.0);
-            check(psu.state("outputVoltage") == Approx(1.0).margin(1e-3));
-            check(psu.state("outputCurrent") == Approx(6.0 / 36000.0).epsilon(0.01));
+            checkEqual(psu.state("mode"), 1.0);
+            check(psu.state("outputVoltage") == approx(1.0).margin(1e-3));
+            check(psu.state("outputCurrent") == approx(6.0 / 36000.0).epsilon(0.01));
         });
     });
 }};

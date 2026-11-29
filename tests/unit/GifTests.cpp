@@ -75,7 +75,7 @@ Decoded decode(const Bytes& g) {
     const auto byte = [&] { return g.at(p++); };
     const auto shortValue = [&] { const int lo = byte(); return lo | (byte() << 8); };
     Decoded d;
-    require(std::string(g.begin(), g.begin() + 6) == "GIF89a");
+    requireEqual(std::string(g.begin(), g.begin() + 6), "GIF89a");
     p = 6;
     d.width = shortValue();
     d.height = shortValue();
@@ -97,7 +97,7 @@ Decoded decode(const Bytes& g) {
                 for (int i = 0; i < n; ++i)
                     payload.push_back(byte());
             if (label == 0xF9) {
-                require(((payload[0] >> 2) & 7) == 1);  // Keep the previous frame under the next.
+                requireEqual(((payload[0] >> 2) & 7), 1);  // Keep the previous frame under the next.
                 delay = payload[1] | (payload[2] << 8);
                 transparent = (payload[0] & 1) ? payload[3] : -1;
             } else if (label == 0xFF && std::string(payload.begin(), payload.begin() + 11) == "NETSCAPE2.0") {
@@ -105,16 +105,16 @@ Decoded decode(const Bytes& g) {
             }
             continue;
         }
-        require(block == 0x2C);
+        requireEqual(block, 0x2C);
         const int left = shortValue(), top = shortValue(), w = shortValue(), h = shortValue();
-        require(byte() == 0);
+        requireEqual(byte(), 0);
         const int minimumCodeSize = byte();
         Bytes data;
         for (int n = byte(); n; n = byte())
             for (int i = 0; i < n; ++i)
                 data.push_back(byte());
         const Bytes pixels = unlzw(data, minimumCodeSize);
-        require(pixels.size() == static_cast<std::size_t>(w) * h);
+        requireEqual(pixels.size(), static_cast<std::size_t>(w) * h);
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
                 const auto index = pixels[static_cast<std::size_t>(y) * w + x];
@@ -137,7 +137,7 @@ const Scenario gifLzwCodesReadBackAcrossCode{"GIF LZW codes read back, across co
             // Runs and noise: long runs fill the dictionary slowly, noise fills it fast and forces resets.
             for (std::size_t i = 0; i < length; ++i)
                 indices[i] = static_cast<std::uint8_t>(i % 1000 < 500 ? (i / 37) % alphabet : random() % alphabet);
-            check(unlzw(gif::lzw(indices, minimumCodeSize), minimumCodeSize) == indices);
+            checkEqual(unlzw(gif::lzw(indices, minimumCodeSize), minimumCodeSize), indices);
         }
     }
 }};
@@ -152,24 +152,24 @@ const Scenario gifFramesComposeBackToTheSequence{"GIF frames compose back to the
     frames[3] = frames[1];
     frames[3][8] = 0;
     const Decoded d = decode(gif::encode(width, height, palette, frames, 10));
-    check(d.width == width);
-    check(d.height == height);
-    check(d.loops == 0);
-    check(d.palette[1] == palette[1]);
-    require(d.frames.size() == 3);
-    check(d.frames[0] == frames[0]);
-    check(d.frames[1] == frames[1]);
-    check(d.frames[2] == frames[3]);
-    check(d.delays == std::vector<int>{10, 20, 10});
+    checkEqual(d.width, width);
+    checkEqual(d.height, height);
+    checkEqual(d.loops, 0);
+    checkEqual(d.palette[1], palette[1]);
+    requireEqual(d.frames.size(), 3);
+    checkEqual(d.frames[0], frames[0]);
+    checkEqual(d.frames[1], frames[1]);
+    checkEqual(d.frames[2], frames[3]);
+    checkEqual(d.delays, std::vector<int>{10, 20, 10});
 }};
 
 const Scenario gifPaletteKeepsTheColoursOfA{"GIF palette keeps the colours of a few-colour image and maps each pixel to its nearest", {"gif"}, [] {
     gif::Image image{4, 1, {10, 10, 10, 12, 10, 10, 200, 0, 0, 0, 0, 250}};
     const auto exact = gif::medianCut(std::span(&image, 1), 4);
-    require(exact.size() == 4);
+    requireEqual(exact.size(), 4);
     const auto indices = gif::quantize(image, exact);
     for (std::size_t i = 0; i < 4; ++i)
-        check(exact[indices[i]] == gif::Color{image.rgb[i * 3], image.rgb[i * 3 + 1], image.rgb[i * 3 + 2]});
+        checkEqual(exact[indices[i]], gif::Color{image.rgb[i * 3], image.rgb[i * 3 + 1], image.rgb[i * 3 + 2]});
     const auto distance = [](const gif::Color& a, const gif::Color& b) {
         int sum = 0;
         for (std::size_t c = 0; c < 3; ++c)
@@ -178,7 +178,7 @@ const Scenario gifPaletteKeepsTheColoursOfA{"GIF palette keeps the colours of a 
     };
     for (int colors : {1, 2, 3}) {
         const auto palette = gif::medianCut(std::span(&image, 1), colors);
-        check(palette.size() == static_cast<std::size_t>(colors));
+        checkEqual(palette.size(), static_cast<std::size_t>(colors));
         const auto mapped = gif::quantize(image, palette);
         for (std::size_t i = 0; i < 4; ++i) {
             const gif::Color pixel{image.rgb[i * 3], image.rgb[i * 3 + 1], image.rgb[i * 3 + 2]};
@@ -190,7 +190,7 @@ const Scenario gifPaletteKeepsTheColoursOfA{"GIF palette keeps the colours of a 
 
 const Scenario gifScalingKeepsAnImageOfThe{"GIF scaling keeps an image of the same size and averages a uniform one", {"gif"}, [] {
     gif::Image image{3, 2, {0, 50, 100, 150, 200, 250, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}};
-    check(gif::resize(image, 3, 2).rgb == image.rgb);
+    checkEqual(gif::resize(image, 3, 2).rgb, image.rgb);
     gif::Image uniform{8, 8, Bytes(8 * 8 * 3, 77)};
-    check(gif::resize(uniform, 3, 5).rgb == Bytes(3 * 5 * 3, 77));
+    checkEqual(gif::resize(uniform, 3, 5).rgb, Bytes(3 * 5 * 3, 77));
 }};

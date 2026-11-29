@@ -21,13 +21,13 @@ const Scenario eepromWritesTake34MsAnd{"EEPROM writes take 3.4 ms and read back"
     data.write(eecr, 0x04);  // EEMPE
     data.write(eecr, 0x02);  // EEPE
     check((data.read(eecr) & 0x02) != 0);
-    check(avr.mcu.readMemory(MemorySpace::Eeprom, 10, 1)[0] == 0x5A);
+    checkEqual(avr.mcu.readMemory(MemorySpace::Eeprom, 10, 1)[0], 0x5A);
     avr.mcu.runFor(std::chrono::microseconds{3400});
-    check((data.read(eecr) & 0x02) == 0);
+    checkEqual((data.read(eecr) & 0x02), 0);
 
     data.write(eedr, 0);
     data.write(eecr, 0x01);  // EERE
-    check(data.read(eedr) == 0x5A);
+    checkEqual(data.read(eedr), 0x5A);
 }};
 
 const Scenario aSingleAdcConversionSamplesThePin{"A single ADC conversion samples the pin voltage", {"avr", "adc"}, [] {
@@ -39,10 +39,10 @@ const Scenario aSingleAdcConversionSamplesThePin{"A single ADC conversion sample
     check((data.read(adcsra) & 0x40) != 0);
     avr.mcu.run(13 * 128);
     then("after 13 ADC clocks ADSC is cleared and ADC holds 512", [&] {
-        check((data.read(adcsra) & 0x40) == 0);
+        checkEqual((data.read(adcsra) & 0x40), 0);
         check((data.read(adcsra) & 0x10) != 0);  // ADIF
         const auto low  = data.read(adcl);
         const auto high = data.read(adch);
-        check((low | high << 8) == 512);
+        checkEqual((low | high << 8), 512);
     });
 }};

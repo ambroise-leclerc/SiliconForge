@@ -36,16 +36,16 @@ const Scenario intelHexFilesAreParsedIntoSegments{"Intel HEX files are parsed in
         auto image = parseIntelHex(record(0, 0, {1, 2, 3, 4}) + record(0, 4, {5, 6}) + record(0, 0x100, {7}) + endOfFile);
         require(image);
         then("they are merged into one segment, a gap starts another", [&] {
-            require(image->segments.size() == 2);
-            check(image->segments[0].bytes == std::vector<u8>{1, 2, 3, 4, 5, 6});
-            check(image->segments[1].address == 0x100);
-            check(image->size() == 7);
+            requireEqual(image->segments.size(), 2);
+            checkEqual(image->segments[0].bytes, std::vector<u8>{1, 2, 3, 4, 5, 6});
+            checkEqual(image->segments[1].address, 0x100);
+            checkEqual(image->size(), 7);
         });
     });
     when("an extended linear address record precedes data", [&] {
         auto image = parseIntelHex(record(4, 0, {0x00, 0x01}) + record(0, 0x10, {0xAA}) + endOfFile);
         require(image);
-        check(image->segments[0].address == 0x10010);
+        checkEqual(image->segments[0].address, 0x10010);
     });
     when("Windows line endings are used", [&] {
         check(parseIntelHex(":0100000055AA\r\n:00000001FF\r\n"));
@@ -53,13 +53,13 @@ const Scenario intelHexFilesAreParsedIntoSegments{"Intel HEX files are parsed in
     when("a checksum is wrong", [&] {
         auto image = parseIntelHex(":0100000055AB\n" + endOfFile);
         require(!image);
-        check(image.error().line == 1);
-        check(image.error().message == "bad checksum");
+        checkEqual(image.error().line, 1);
+        checkEqual(image.error().message, "bad checksum");
     });
     when("the end-of-file record is missing", [&] {
         auto image = parseIntelHex(record(0, 0, {1}));
         require(!image);
-        check(image.error().message == "missing end-of-file record");
+        checkEqual(image.error().message, "missing end-of-file record");
     });
 }};
 
@@ -87,8 +87,8 @@ const Scenario elfExecutablesAreLoadedFromTheirProgram{"ELF executables are load
     auto image = parseElf(elf);
     require(image);
     then("both segments land in program memory at their load addresses", [&] {
-        require(image->segments.size() == 1);
-        check(image->segments[0].bytes == std::vector<u8>{0x10, 0x11, 0x12, 0x13, 0x14, 0x15});
+        requireEqual(image->segments.size(), 1);
+        checkEqual(image->segments[0].bytes, std::vector<u8>{0x10, 0x11, 0x12, 0x13, 0x14, 0x15});
     });
     check(!parseElf(std::vector<u8>(10, 0)));
 }};
@@ -98,8 +98,8 @@ const Scenario hexRecordsCannotWrapTheAddressSpace{
         const auto base = record(4, 0, {0xff, 0xff});
         auto lastByte = parseIntelHex(base + record(0, 0xffff, {0x42}) + endOfFile);
         require(lastByte);
-        check(lastByte->segments.at(0).address == 0xffffffff);
+        checkEqual(lastByte->segments.at(0).address, 0xffffffff);
         auto overflow = parseIntelHex(base + record(0, 0xffff, {0x42, 0x43}) + endOfFile);
         require(!overflow);
-        check(overflow.error().line == 2);
+        checkEqual(overflow.error().line, 2);
     }};

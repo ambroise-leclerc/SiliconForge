@@ -100,22 +100,22 @@ const Scenario aTwiMasterWritesToADevice{"a TWI master writes bytes to a device 
         Bus bus;
 
         then("the rate is F_CPU / (16 + 2 * TWBR * 4^TWPS)", [&] {
-            check(bus.avr.io(twsr) == 0xF8);  // Nothing under way after reset
+            checkEqual(bus.avr.io(twsr), 0xF8);  // Nothing under way after reset
             bus.control(twen);
             check(bus.sda.level());
             check(bus.scl.level());
             bus.avr.mcu.dataSpace().write(twsr, 0x01);  // Prescaler 4
             bus.avr.mcu.dataSpace().write(twbr, 2);
             bus.clock.clear();
-            check(bus.start() == 0x08);
+            checkEqual(bus.start(), 0x08);
             bus.clock.clear();
             bus.send(0x4E);
             std::vector<Cycles> rising;
             for (const auto& [at, level] : bus.clock)
                 if (level)
                     rising.push_back(at);
-            require(rising.size() == 9);
-            check(rising[1] - rising[0] == 32);  // 16 + 2 * 2 * 4
+            requireEqual(rising.size(), 9);
+            checkEqual(rising[1] - rising[0], 32);  // 16 + 2 * 2 * 4
         });
         when("it sends START, the address for writing and two bytes, then STOP", [&] {
             bus.control(twen);
@@ -130,22 +130,22 @@ const Scenario aTwiMasterWritesToADevice{"a TWI master writes bytes to a device 
             bus.stop();
 
             then("each step ends with its status", [&] {
-                check(started == 0x08);
-                check(address == 0x18);
-                check(first == 0x28);
-                check(second == 0x28);
+                checkEqual(started, 0x08);
+                checkEqual(address, 0x18);
+                checkEqual(first, 0x28);
+                checkEqual(second, 0x28);
             });
             then("START is SDA falling while SCL is high, half a bit before SCL falls", [&] {
                 check(!bus.data.front().second);
-                check(sclFell - sdaFell == 80);
+                checkEqual(sclFell - sdaFell, 80);
             });
             then("the device took both bytes, and the STOP left both lines high with TWSTO clear", [&] {
-                check(bus.written == std::vector<std::uint8_t>{0xA5, 0x3C});
-                check(bus.device->port() == 0x3C);
-                check((bus.avr.io(twcr) & twsto) == 0);
+                checkEqual(bus.written, std::vector<std::uint8_t>{0xA5, 0x3C});
+                checkEqual(bus.device->port(), 0x3C);
+                checkEqual((bus.avr.io(twcr) & twsto), 0);
                 check(bus.sda.level());
                 check(bus.scl.level());
-                check((bus.avr.io(twsr) & 0xF8) == 0xF8);
+                checkEqual((bus.avr.io(twsr) & 0xF8), 0xF8);
             });
             then("SDA changed only while SCL was low, except for START and STOP", [&] {
                 std::size_t changesWhileHigh = 0;
@@ -160,14 +160,14 @@ const Scenario aTwiMasterWritesToADevice{"a TWI master writes bytes to a device 
                         seen += std::format("SDA {} at {}; ", level ? "rose" : "fell", at);
                 }
                 const auto note = info(seen);
-                check(changesWhileHigh == 2);
+                checkEqual(changesWhileHigh, 2);
             });
         });
         when("the address is another one", [&] {
             bus.control(twen);
             bus.start();
             const auto status = bus.send(0x20 << 1);
-            then("nobody acknowledges: 0x20", [&] { check(status == 0x20); });
+            then("nobody acknowledges: 0x20", [&] { checkEqual(status, 0x20); });
         });
         when("TWDR is written while a byte is being sent", [&] {
             bus.control(twen);
@@ -178,8 +178,8 @@ const Scenario aTwiMasterWritesToADevice{"a TWI master writes bytes to a device 
             bus.avr.mcu.dataSpace().write(twdr, 0x55);
             then("TWWC is set and the byte under way is kept", [&] {
                 check((bus.avr.io(twcr) & twwc) != 0);
-                check(bus.await() == 0x18);
-                check(bus.avr.io(twdr) == (0x27 << 1));
+                checkEqual(bus.await(), 0x18);
+                checkEqual(bus.avr.io(twdr), (0x27 << 1));
             });
         });
     });
@@ -192,9 +192,9 @@ const Scenario aTwiMasterReadsFromADevice{"a TWI master reads bytes after a repe
         bus.control(twen);
 
         when("the master writes, then reads two bytes after a repeated START, the last one not acknowledged", [&] {
-            check(bus.start() == 0x08);
-            check(bus.send(0x27 << 1) == 0x18);
-            check(bus.send(0xFF) == 0x28);
+            checkEqual(bus.start(), 0x08);
+            checkEqual(bus.send(0x27 << 1), 0x18);
+            checkEqual(bus.send(0xFF), 0x28);
             const auto restarted = bus.start();
             const auto address   = bus.send(0x27 << 1 | 1);
             bus.pins             = 0xC3;  // Sampled for the second byte, at the acknowledge of the first: the first was sampled already
@@ -205,15 +205,15 @@ const Scenario aTwiMasterReadsFromADevice{"a TWI master reads bytes after a repe
             bus.stop();
 
             then("the statuses are those of the master receiver", [&] {
-                check(restarted == 0x10);
-                check(address == 0x40);
-                check(first == 0x50);
-                check(second == 0x58);
+                checkEqual(restarted, 0x10);
+                checkEqual(address, 0x40);
+                checkEqual(first, 0x50);
+                checkEqual(second, 0x58);
             });
             then("TWDR holds what the pins read at the acknowledge before each byte", [&] {
-                check(value1 == 0x5A);
-                check(value2 == 0xC3);
-                check(bus.device->reads() == 2);
+                checkEqual(value1, 0x5A);
+                checkEqual(value2, 0xC3);
+                checkEqual(bus.device->reads(), 2);
             });
         });
     });
@@ -230,7 +230,7 @@ const Scenario aTwiMasterLosesTheBus{"a TWI master loses the arbitration and rai
         when("the master sends a one", [&] {
             const auto status = bus.send(0x80);
             then("it lost the arbitration and released both lines", [&] {
-                check(status == 0x38);
+                checkEqual(status, 0x38);
                 check(!bus.scl.isOutput());
                 check(!bus.sda.isOutput());
             });
@@ -248,7 +248,7 @@ const Scenario aTwiMasterLosesTheBus{"a TWI master loses the arbitration and rai
         then("clearing TWEN releases the pins to PORTx and DDRx", [&] {
             bus.control(0);
             check(!bus.scl.isOutput());
-            check((bus.avr.io(twsr) & 0xF8) == 0xF8);
+            checkEqual((bus.avr.io(twsr) & 0xF8), 0xF8);
         });
     });
 }};

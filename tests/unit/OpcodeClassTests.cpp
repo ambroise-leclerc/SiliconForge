@@ -3,6 +3,8 @@
 #include <siliconforge/arch/avr/Opcodes.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 
+#include "../support/JsonChecks.hpp"
+
 #include <webfront/testing/Bdd.hpp>
 #include <nlohmann/json.hpp>
 
@@ -37,8 +39,8 @@ const Scenario eachOfThe65536OpcodesIs{"Each of the 65 536 opcodes is an instruc
         used.insert(std::string(c.mnemonic));
     }
     // The table of the description and the decoder name the same instructions, no more, no fewer.
-    check(used.size() == timing.size());
-    check(reserved == 1766);  // 1 554 unknown to every AVR core, and 212 instructions of the cores not emulated
+    checkEqual(used.size(), timing.size());
+    checkEqual(reserved, 1766);  // 1 554 unknown to every AVR core, and 212 instructions of the cores not emulated
 }};
 
 const Scenario aReservedOpcodeStopsTheExecutionWhichever{"A reserved opcode stops the execution, whichever it is", {"avr", "qualification"}, [] {
@@ -53,35 +55,35 @@ const Scenario aReservedOpcodeStopsTheExecutionWhichever{"A reserved opcode stop
         const auto result = avr.mcu.run(4);
         stopped += result.reason == StopReason::InvalidOpcode && avr.core.pc == 0;
     }
-    check(stopped == reserved);
+    checkEqual(stopped, reserved);
 }};
 
 const Scenario aliasesAndInstructionsOfOtherCoresAre{"Aliases and instructions of other cores are named", {"avr", "qualification"}, [] {
-    check(classify(0x0C00).alias == "lsl");  // ADD r0, r0
+    checkEqual(classify(0x0C00).alias, "lsl");  // ADD r0, r0
     check(classify(0x0C01).alias.empty());   // ADD r0, r1
-    check(classify(0x1FFF).alias == "rol");
-    check(classify(0x2411).alias == "clr");
-    check(classify(0x2000).alias == "tst");
-    check(classify(0xEF0F).alias == "ser");
-    check(classify(0x9478).alias == "sei");
-    check(classify(0x94F8).alias == "cli");
-    check(classify(0xF009).alias == "breq");
-    check(classify(0xF409).alias == "brne");
-    check(classify(0x8000).alias == "ld z");
+    checkEqual(classify(0x1FFF).alias, "rol");
+    checkEqual(classify(0x2411).alias, "clr");
+    checkEqual(classify(0x2000).alias, "tst");
+    checkEqual(classify(0xEF0F).alias, "ser");
+    checkEqual(classify(0x9478).alias, "sei");
+    checkEqual(classify(0x94F8).alias, "cli");
+    checkEqual(classify(0xF009).alias, "breq");
+    checkEqual(classify(0xF409).alias, "brne");
+    checkEqual(classify(0x8000).alias, "ld z");
     check(classify(0x8001).alias.empty());  // LDD r0, Z+1
-    check(classify(0x8208).alias == "st y");
+    checkEqual(classify(0x8208).alias, "st y");
 
-    check(classify(0x9C00).variant == "AVRe+");  // MUL
-    check(classify(0x0100).variant == "AVRe");   // MOVW
-    check(classify(0x95C8).variant == "AVR");    // LPM (R0 implied)
-    check(classify(0x9004).variant == "AVRe");   // LPM Rd, Z
+    checkEqual(classify(0x9C00).variant, "AVRe+");  // MUL
+    checkEqual(classify(0x0100).variant, "AVRe");   // MOVW
+    checkEqual(classify(0x95C8).variant, "AVR");    // LPM (R0 implied)
+    checkEqual(classify(0x9004).variant, "AVRe");   // LPM Rd, Z
 
     for (const auto& [opcode, name] : std::map<u16, std::string_view>{
              {0x9419, "eijmp"}, {0x9519, "eicall"}, {0x95D8, "elpm"}, {0x9006, "elpm"}, {0x9007, "elpm"}, {0x95F8, "spm z+"},
              {0x940B, "des"},   {0x9204, "xch"},    {0x9205, "las"},  {0x9206, "lac"},  {0x9207, "lat"}}) {
         const auto note2 = info(name);
-        check(classify(opcode).kind == OpcodeKind::Reserved);
-        check(classify(opcode).elsewhere == name);
+        checkEqual(classify(opcode).kind, OpcodeKind::Reserved);
+        checkEqual(classify(opcode).elsewhere, name);
     }
     check(classify(0x0001).elsewhere.empty());
 }};
@@ -115,7 +117,7 @@ const Scenario theClassificationAgreesWithTheDisassemblerOf{"The classification 
     }
     pclose(listing);
     std::filesystem::remove(path);
-    require(read == 65536);
+    requireEqual(read, 65536);
 
     unsigned disagreements = 0;
     for (u32 op = 0; op < 65536; ++op) {
@@ -134,6 +136,6 @@ const Scenario theClassificationAgreesWithTheDisassemblerOf{"The classification 
             const auto note3 = info("opcode ", op, ": binutils says ", name, ", classified ", c.mnemonic, " / ", c.alias, " / ", c.elsewhere);
         }
     }
-    check(disagreements == 0);
+    checkEqual(disagreements, 0);
 }};
 #endif
