@@ -63,8 +63,8 @@ Les évolutions de WebFront demandées par l'ADR 0012 sont toutes livrées dans 
 | `Referrer-Policy: no-referrer`, `nosniff`, `Cache-Control` des pages HTML | #674 | #93 |
 | Interface embarquée depuis CMake (`webfront_embed_directory`) | #675 | #95 |
 
-Elles ne sont pas encore utilisées : les stories #92 à #95 les adopteront. Le paragraphe de l'ADR 0012 qui décrit
-« ce que WebFront 1.2.0 fournit » devra être mis à jour quand l'ADR sera intégré.
+Elles ne sont pas encore utilisées : les stories #92 à #95 les adopteront. L'[ADR 0012](adr/0012-double-nature-et-mode-saas.md)
+décrit ce que WebFront fournit depuis la 1.3.0, avec ces noms d'API.
 
 ## Évalué et non retenu
 
