@@ -1,7 +1,9 @@
 // siliconforge: runs a firmware on an emulated MCU, with a web interface (WebFront) or headless.
 
 #include "Simulation.hpp"
+#include "Capabilities.hpp"
 #include "BenchCommand.hpp"
+#include "Seed.hpp"
 #include "WebBridge.hpp"
 
 #include <siliconforge/circuit/Circuit.hpp>
@@ -12,6 +14,8 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
+#include <cstdlib>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -43,7 +47,25 @@ struct Options {
     std::string                  address{"127.0.0.1"};
     std::string                  port;  ///< Empty: WEBFRONT_PORT if set, else 9002 with a free port as fallback (WebFront 1.2).
     std::filesystem::path        ui{SILICONFORGE_UI_DIR};
+    bool                         saas{false};  ///< Served to the public (ADR 0012): no window, no terminal, no agent, limits.
+    std::optional<std::filesystem::path> workspace;  ///< The working directory of the editor, the bench and the terminal.
+    std::optional<double>        maxSpeed;  ///< --saas: the fastest emulation a page may ask for.
 };
+
+/// Where the files of the session go when --saas is given without --workspace.
+const std::filesystem::path defaultSaasWorkspace{std::filesystem::path{".siliconforge"} / "workspace"};
+/// The port of the service when neither --port nor WEBFRONT_PORT gives one (ADR 0012, decision 4).
+constexpr std::string_view defaultSaasPort{"8080"};
+
+/// A test build driven by CTest (tests/ui) shows even the service in a window, where the specs run in its page. A
+/// distribution build never does: WEBFRONT_JASMINE_TESTING is defined only on the targets of webfront_add_jasmine_test.
+bool driveByJasmine() {
+#ifdef WEBFRONT_JASMINE_TESTING
+    return std::getenv("WEBFRONT_JASMINE_CONFIG") != nullptr;
+#else
+    return false;
+#endif
+}
 
 void printUsage() {
     std::println(R"(Usage: siliconforge [options] [firmware.hex|firmware.elf]
@@ -67,6 +89,14 @@ Options:
   --browser           Show the interface in the system browser instead of a window
   --no-browser        Serve the interface without opening a window or a browser
   --ui <directory>    Interface files (default: the ui/ directory of the sources)
+  --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory;
+                      with --saas, .siliconforge/workspace, created if needed)
+  --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server; the
+                      editor and the bench stay in the working directory (16 MiB, 256 files), seeded with the sources
+                      and the scenario of the examples when it is empty; uploads are bounded
+                      (256 KiB of JSON, 1 MiB of firmware), and so are the speed and the scenarios (60 s simulated).
+                      Port 8080 unless --port or WEBFRONT_PORT gives one
+  --max-speed <factor> With --saas, the fastest emulation a page may ask for (default 1, real time)
   --help              This help)",
                  webfront::embeddedFrontendAvailable ? "" : " (this build has no native window engine: the system browser)");
     std::print("Available microcontrollers:");
@@ -106,6 +136,21 @@ std::optional<Options> parseOptions(int argc, char** argv) {
             options.display = Display::Browser;
         } else if (argument == "--no-browser") {
             options.display = Display::None;
+        } else if (argument == "--saas") {
+            options.saas = true;
+        } else if (argument == "--workspace") {
+            const auto text = value();
+            if (!text || text->empty())
+                return std::nullopt;
+            options.workspace = std::filesystem::path{*text};
+        } else if (argument == "--max-speed") {
+            const auto text   = value();
+            const auto number = text ? parseNumber(*text) : std::nullopt;
+            if (!number || !std::isfinite(*number) || *number <= 0) {
+                std::println(stderr, "--max-speed takes a finite factor above 0");
+                return std::nullopt;
+            }
+            options.maxSpeed = *number;
         } else if (argument == "--mcu" || argument == "--address" || argument == "--port" || argument == "--ui" || argument == "--mcu-file"
                    || argument == "--mcu-path" || argument == "--circuit") {
             const auto text = value();
@@ -138,6 +183,19 @@ std::optional<Options> parseOptions(int argc, char** argv) {
             std::println(stderr, "Unknown argument: {}", argument);
             return std::nullopt;
         }
+    }
+    if (options.saas) {
+        if (options.headless) {
+            std::println(stderr, "--saas serves the interface: it cannot be --headless");
+            return std::nullopt;
+        }
+        // A service has no window, and no browser to open on the server.
+        options.display = driveByJasmine() ? Display::Window : Display::None;
+        if (options.port.empty() && !std::getenv("WEBFRONT_PORT"))
+            options.port = defaultSaasPort;
+    } else if (options.maxSpeed) {
+        std::println(stderr, "--max-speed applies to --saas");
+        return std::nullopt;
     }
     return options;
 }
@@ -180,7 +238,7 @@ bool isLoopback(const std::string& address) {
 webfront::WebFrontConfig webConfig(const Options& options) {
     webfront::WebFrontConfig config{.address = options.address, .port = options.port, .documentRoot = options.ui,
                                     .window = {.title = "SiliconForge", .width = 1480, .height = 960}};
-    if (isLoopback(options.address)) {
+    if (isLoopback(options.address) && !options.saas) {  // The service has no terminal, even on a loopback address.
         config.allowPtyPages                    = true;
         config.contentPolicy.allowMissingOrigin = false;
     }
@@ -210,18 +268,53 @@ std::optional<SelectedCircuit> selectCircuit(const Options& options) {
     return SelectedCircuit{std::move(*loaded), std::filesystem::path{wanted}.filename().string()};
 }
 
+/// What the session may do: everything on the workstation, the limits of ADR 0012 with --saas.
+app::Capabilities capabilities(const Options& options) {
+    if (!options.saas)
+        return app::Capabilities::workstation();
+    auto limits = app::Capabilities::saas();
+    if (options.maxSpeed)
+        limits.maxSpeed = *options.maxSpeed;
+    return limits;
+}
+
+/// The working directory of the session: --workspace, else the current directory, or with --saas a directory of its
+/// own, created if needed. Empty after reporting why it cannot be used.
+std::optional<std::filesystem::path> workspaceOf(const Options& options) {
+    if (!options.workspace && !options.saas)
+        return std::filesystem::current_path();
+    const auto      directory = options.workspace.value_or(defaultSaasWorkspace);
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    if (error || !std::filesystem::is_directory(directory)) {
+        std::println(stderr, "siliconforge: cannot use {} as the working directory{}", directory.string(), error ? ": " + error.message() : std::string{});
+        return std::nullopt;
+    }
+    if (options.saas) {  // A session cannot create files: an empty directory gets the sources and the scenario of the examples.
+        if (auto filled = app::seed::fill(directory); !filled) {
+            std::println(stderr, "siliconforge: {}", filled.error());
+            return std::nullopt;
+        }
+    }
+    return std::filesystem::absolute(directory).lexically_normal();
+}
+
 /// Serves the interface until the window is closed or, without a window, until the program is stopped.
 template <typename App>
-int serve(App& web, app::Simulation& simulation, const Options& options, const std::string& firmwareName, SelectedCircuit circuit) {
+int serve(App& web, app::Simulation& simulation, const Options& options, const std::string& firmwareName, SelectedCircuit circuit,
+          const std::filesystem::path& workspace) {
     app::WebBridge<App> bridge{web, simulation, firmwareName,
                                options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
-                               std::move(circuit.description), std::move(circuit.name), options.address};
+                               std::move(circuit.description), std::move(circuit.name), options.address, workspace, capabilities(options)};
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
     if (options.firmware)
         simulation.run();
-    std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
+    std::println("SiliconForge{}: http://{}:{}/", options.saas ? " (SaaS)" : "", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
+    if (options.saas)
+        std::println("Working directory of the session: {}", workspace.string());
     if (const auto agent = bridge.agentUrl())
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
+    std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
     if (options.display == Display::None)
         web.run();
     else
@@ -310,6 +403,9 @@ int main(int argc, char** argv) {
         return runHeadless(*device, *options);
     }
 
+    const auto workspace = workspaceOf(*options);
+    if (!workspace)
+        return 1;
     try {
         app::Simulation simulation{std::move(device)};
         simulation.setSpeed(options->speed);
@@ -323,12 +419,12 @@ int main(int argc, char** argv) {
                     std::println(stderr, "siliconforge: no native window ({}), using the system browser", error.what());
                 }
                 if (window) {
-                    return serve(*window, simulation, *options, firmwareName, std::move(*selected));
+                    return serve(*window, simulation, *options, firmwareName, std::move(*selected), *workspace);
                 }
             }
         }
         webfront::WebFront web{webConfig(*options)};
-        return serve(web, simulation, *options, firmwareName, std::move(*selected));
+        return serve(web, simulation, *options, firmwareName, std::move(*selected), *workspace);
     } catch (const std::exception& error) {
         std::println(stderr, "siliconforge: {}", error.what());
         return 1;

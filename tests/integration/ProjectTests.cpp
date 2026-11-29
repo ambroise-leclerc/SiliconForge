@@ -434,3 +434,65 @@ const Scenario aFileRemovedFromTheIndexIs{"A file removed from the index is stil
     check(std::string{(*diff)["diff"]}.contains("-to delete"));
     check(!project.diff("never-existed.txt"));
 }};
+
+const Scenario aSaveKeepsToTheQuotaOfTheDirectory{"A save keeps to the quota of the directory of a session", {"app", "project", "saas"}, [] {
+    given("a directory of 100 bytes in two files, with a quota of 150 bytes", [&] {
+        Directory directory;
+        put(directory.path / "a.c", std::string(60, 'a'));
+        put(directory.path / "b.c", std::string(40, 'b'));
+        Project project{directory.path};
+        project.quota = {.bytes = 150, .files = 0};
+        const auto version = project.read("a.c")->at("version").get<std::string>();
+        when("a file grows within the quota", [&] {
+            const auto saved = project.write("a.c", std::string(110, 'a'), version);
+            then("it is saved", [&] {
+                check(saved.has_value());
+                checkEqual(get(directory.path / "a.c").size(), 110);
+            });
+        });
+        when("a file would grow beyond the quota", [&] {
+            const auto saved = project.write("a.c", std::string(111, 'a'), version);
+            then("it is refused with overQuota, and the file is left as it was", [&] {
+                require(!saved);
+                checkEqual(saved.error().code, std::string{code::overQuota});
+                check(saved.error().message.contains("quota of 150 bytes"));
+                checkEqual(get(directory.path / "a.c"), std::string(60, 'a'));
+            });
+        });
+        when("a file shrinks", [&] {
+            project.quota.bytes = 10;
+            then("it is saved even above the quota: it frees room", [&] { check(project.write("a.c", "a", version).has_value()); });
+        });
+    });
+    given("a directory that holds more files than its quota", [&] {
+        Directory directory;
+        put(directory.path / "a.c", "a");
+        put(directory.path / "b.c", "b");
+        Project project{directory.path};
+        project.quota = {.bytes = 0, .files = 1};
+        then("no save is accepted", [&] {
+            const auto saved = project.write("a.c", "x", project.read("a.c")->at("version").get<std::string>());
+            require(!saved);
+            checkEqual(saved.error().code, std::string{code::overQuota});
+            check(saved.error().message.contains("quota of 1"));
+        });
+    });
+}};
+
+const Scenario theDirectoryOfASessionIgnoresTheRepository{"The directory of a session is listed as it is, even inside a repository that ignores it", {"app", "project", "saas"}, [] {
+    if (!hasGit())
+        return;
+    given("a session directory ignored by the repository around it", [&] {
+        Directory directory;
+        git(directory.path, "init -q");
+        put(directory.path / ".gitignore", "session/\n");
+        put(directory.path / "session" / "src" / "main.c", "int main() {}\n");
+        Project project{directory.path / "session"};
+        project.useGit = false;
+        then("its files are listed, with no Git status", [&] {
+            const auto list = project.list();
+            checkEqual(list["git"], false);
+            checkEqual(statusOf(list, "src/main.c"), "");
+        });
+    });
+}};

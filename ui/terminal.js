@@ -57,6 +57,12 @@ window.SiliconForgeTerminal = (root, host) => {
 
   async function refresh() {
     await host.ready;
+    // A session without a terminal (sf.mode(), ADR 0012) does not register sf.terminal.*: nothing to ask.
+    if (host.available && !(await host.available)) {
+      list = {enabled: false, clients: []};
+      render();
+      return;
+    }
     list = parse(await host.call("sf.terminal.clients"));
     const select = $("[data-select=client]");
     const previous = select.value;

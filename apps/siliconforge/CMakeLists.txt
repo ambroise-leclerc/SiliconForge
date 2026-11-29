@@ -28,6 +28,9 @@ foreach(_source_file IN LISTS _source_files)
     string(APPEND SILICONFORGE_SOURCE_VIEWS "    {\"${_source_name}\", view(source_${_source_id})},\n")
 endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_source_files})
+# The scenario of the demonstration, with which a new working directory of the service is seeded (Seed.hpp).
+siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/scenarios/pwm-setpoint.json" SILICONFORGE_SEED_SCENARIO_BYTES)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/scenarios/pwm-setpoint.json")
 configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedFirmware.hpp.in"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedFirmware.hpp" @ONLY)
 

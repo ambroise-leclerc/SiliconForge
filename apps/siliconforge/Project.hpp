@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <random>
 #include <optional>
 #include <string>
@@ -51,6 +52,7 @@ inline constexpr std::string_view tooLarge    = "siliconforge.tooLarge";     ///
 inline constexpr std::string_view fileChanged = "siliconforge.fileChanged";  ///< The file is no longer the version the editor read.
 inline constexpr std::string_view notEditable = "siliconforge.notEditable";  ///< Mixed line endings: saving would alter them.
 inline constexpr std::string_view writeFailed = "siliconforge.writeFailed";  ///< The file could not be written.
+inline constexpr std::string_view overQuota   = "siliconforge.overQuota";    ///< The directory would exceed its quota (Quota).
 }  // namespace code
 
 /// Largest file the editor opens, in bytes.
@@ -64,6 +66,36 @@ struct Failure {
     std::string code;
     std::string message;
 };
+
+/// What the directory of a session of the service may hold (ADR 0012): a save, or the evidence of a bench run, that
+/// would go beyond is refused with code::overQuota. Zero is no limit.
+struct Quota {
+    std::uintmax_t bytes{0};
+    std::size_t    files{0};
+
+    [[nodiscard]] bool limited() const noexcept { return bytes != 0 || files != 0; }
+};
+
+/// What a directory holds: its regular files and their bytes.
+struct Usage {
+    std::uintmax_t bytes{0};
+    std::size_t    files{0};
+};
+
+/// The regular files under `directory`, links not followed.
+[[nodiscard]] inline Usage usage(const std::filesystem::path& directory) {
+    Usage           total;
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it{directory, std::filesystem::directory_options::skip_permission_denied, error}, end;
+         !error && it != end; it.increment(error)) {
+        std::error_code ignored;
+        if (!std::filesystem::is_regular_file(it->symlink_status(ignored)))
+            continue;
+        ++total.files;
+        total.bytes += it->file_size(ignored);
+    }
+    return total;
+}
 
 /// Whether `text` is UTF-8 without NUL: what the editor accepts as text.
 [[nodiscard]] inline bool isText(std::string_view text) {
@@ -331,6 +363,15 @@ public:
 
     [[nodiscard]] const std::filesystem::path& directory() const { return root; }
 
+    /// The quota sf.files.write keeps to; none by default.
+    Quota quota;
+    /// False for the directory of a session of the service: it is listed as a plain directory and shows no changes,
+    /// even inside a repository (that of the service would hide it as ignored), and `git` is never run.
+    bool useGit = true;
+    /// Held from the check of the quota to the replacement of the file, when there is a quota: the bench, which writes
+    /// in the same directory, takes it too (bench::Workspace), so that two writes cannot both count on the same room.
+    std::mutex* publication = nullptr;
+
     /// Called by write() once the new content is ready and the file was found at the expected version, just before the
     /// replacement: a seam for tests, which play the agent writing in that interval.
     std::function<void()> beforeReplace;
@@ -425,6 +466,11 @@ public:
             return std::unexpected{Failure{std::string{code::tooLarge}, "The file would be larger than 1 MiB: " + std::string{name}}};
         if (!isText(bytes))
             return std::unexpected{Failure{std::string{code::notText}, "Not UTF-8 text: " + std::string{name}}};
+        std::unique_lock<std::mutex> published;
+        if (publication && quota.limited())
+            published = std::unique_lock{*publication};
+        if (const auto refused = overQuota(current->size(), bytes.size(), name))
+            return std::unexpected{*refused};
         // Written to a file of its own next to the target, then put in its place: the agent never reads half a file.
         const auto created = detail::createTemporary(*target, bytes);
         if (!created)
@@ -494,6 +540,22 @@ public:
 
 private:
     std::filesystem::path root;
+
+    /// Why replacing a file of `before` bytes by `after` bytes would break the quota, if it would. Every regular file
+    /// under the directory counts, the evidence of the bench included; links are not followed.
+    [[nodiscard]] std::optional<Failure> overQuota(std::uintmax_t before, std::uintmax_t after, std::string_view name) const {
+        if (!quota.limited())
+            return std::nullopt;
+        const auto [total, files] = usage(root);
+        if (quota.files != 0 && files > quota.files)
+            return Failure{std::string{code::overQuota},
+                           std::format("The working directory holds {} files, more than its quota of {}: {} was not saved", files, quota.files, name)};
+        const auto next = total - std::min(total, before) + after;
+        if (quota.bytes != 0 && after > before && next > quota.bytes)
+            return Failure{std::string{code::overQuota},
+                           std::format("The working directory would hold {} bytes, more than its quota of {} bytes: {} was not saved", next, quota.bytes, name)};
+        return std::nullopt;
+    }
 
     /// Puts `temporary` in the place of `target`, provided `target` still is the version `expected` at the moment of the
     /// replacement: true when done, false when the file had changed (nothing of it is lost), a failure otherwise.
@@ -610,6 +672,8 @@ private:
 
     /// Where the directory is in its repository ("" at the top, "apps/x/" below it), or nothing outside a repository.
     [[nodiscard]] std::optional<std::string> repositoryPrefix() const {
+        if (!useGit)
+            return std::nullopt;
         const auto answer = git("rev-parse --is-inside-work-tree --show-prefix", 8192);
         if (!answer)
             return std::nullopt;

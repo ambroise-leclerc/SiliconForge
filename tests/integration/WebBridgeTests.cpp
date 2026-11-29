@@ -9,6 +9,10 @@
 #include <algorithm>
 #include <cstdlib>
 #include <condition_variable>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <random>
 #include <functional>
 #include <memory>
 #include <type_traits>
@@ -66,8 +70,12 @@ struct TestApp {
     std::function<std::string()> circuit;
     std::function<std::string()> filesList;
     std::function<std::string(std::string)> filesRead;
+    std::function<std::string()> mode;
+    std::function<void(double)> setSpeed;
+    std::vector<std::string> registered;  ///< Every function name, in the order of registration.
     template <typename F>
     void cppFunction(std::string_view name, F f) {
+        registered.emplace_back(name);
         if constexpr (std::is_invocable_v<F, std::string>) {
             if (name == "sf.selectMcu")
                 select = std::move(f);
@@ -107,6 +115,11 @@ struct TestApp {
                 circuit = std::move(f);
             else if (name == "sf.files.list")
                 filesList = std::move(f);
+            else if (name == "sf.mode")
+                mode = std::move(f);
+        } else if constexpr (std::is_invocable_v<F, double> && !std::is_invocable_v<F, double, double>) {
+            if (name == "sf.setSpeed")
+                setSpeed = std::move(f);
         } else if constexpr (std::is_invocable_r_v<void, F>) {
             if (name == "sf.reset")
                 reset = std::move(f);
@@ -460,4 +473,140 @@ const Scenario theSpiDisplayExampleLoadsThe{"The SPI display example loads the I
     checkEqual(nlohmann::json::parse(web.circuit()).at("id"), "tft-spi-demo");
     simulation.access([](Mcu& mcu) { mcu.run(mcu.cyclesFor(std::chrono::milliseconds{1500}) - mcu.cycles()); });
     check(simulation.access([](Mcu& mcu) { return mcu.pin("D12")->level(); }));  // The firmware raises D12 once the window is painted
+}};
+
+namespace {
+
+/// A working directory of its own, removed with it.
+struct Workspace {
+    Workspace() : path{std::filesystem::temp_directory_path() / std::format("siliconforge-saas-{:x}", std::random_device{}())} {
+        std::filesystem::create_directories(path);
+    }
+    ~Workspace() {
+        std::error_code error;
+        std::filesystem::remove_all(path, error);
+    }
+    Workspace(const Workspace&)            = delete;
+    Workspace& operator=(const Workspace&) = delete;
+    std::filesystem::path path;
+};
+
+bool registered(const TestApp& web, std::string_view name) {
+    return std::ranges::find(web.registered, name) != web.registered.end();
+}
+
+}  // namespace
+
+const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service registers neither the terminal nor the agent, and says so", {"app", "bridge", "saas"}, [] {
+    given("a bridge with the capabilities of --saas", [&] {
+        Workspace       directory;
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        then("no sf.terminal.* function and no sf.agent.drive is registered, so the page gets \"unknown function\"", [&] {
+            check(std::ranges::none_of(web.registered, [](const std::string& name) { return name.starts_with("sf.terminal."); }));
+            check(!registered(web, "sf.agent.drive"));
+            check(!bridge.agentUrl());
+        });
+        then("the emulation, the editor and the bench are still there", [&] {
+            for (const auto* name : {"sf.run", "sf.loadFirmware", "sf.loadCircuit", "sf.files.read", "sf.files.write", "sf.bench.run", "sf.agent.state"})
+                check(registered(web, name));
+        });
+        then("sf.mode() names the mode and its limits", [&] {
+            const auto mode = nlohmann::json::parse(web.mode());
+            checkEqual(mode.at("mode"), "saas");
+            checkEqual(mode.at("terminal"), false);
+            checkEqual(mode.at("agent"), false);
+            checkEqual(mode.at("maxSpeed"), 1.0);
+            checkEqual(mode.at("jsonLimit"), 256 * 1024);
+            checkEqual(mode.at("firmwareLimit"), 1024 * 1024);
+        });
+    });
+    given("a bridge of the workstation", [&] {
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, ""};
+        then("sf.mode() names it, with every capability and no limit", [&] {
+            const auto mode = nlohmann::json::parse(web.mode());
+            checkEqual(mode.at("mode"), "workstation");
+            checkEqual(mode.at("terminal"), true);
+            check(mode.at("maxSpeed").is_null());
+            check(mode.at("firmwareLimit").is_null());
+        });
+        then("as fast as possible is still accepted", [&] {
+            web.setSpeed(0);
+            checkEqual(simulation.speedFactor(), 0.0);
+        });
+    });
+}};
+
+const Scenario aSessionOfTheServiceRefusesWhatGoesBeyond{"A session of the service refuses what goes beyond its limits with a message that names them", {"app", "bridge", "saas"}, [] {
+    given("a bridge with the capabilities of --saas, started as fast as possible", [&] {
+        Workspace       directory;
+        app::Simulation simulation{mcu::create("atmega328p")};
+        simulation.setSpeed(0);
+        TestApp        web;
+        app::WebBridge bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        then("the session starts in real time", [&] { checkEqual(simulation.speedFactor(), 1.0); });
+        when("the page asks for more speed than real time", [&] {
+            const auto refused = rejection([&] { web.setSpeed(0); });
+            const auto faster  = rejection([&] { web.setSpeed(2); });
+            then("it is refused, and the speed stays", [&] {
+                checkEqual(refused.code(), "siliconforge.overLimit");
+                check(std::string_view{refused.what()}.contains("at most at x1 real time"));
+                checkEqual(faster.code(), "siliconforge.overLimit");
+                checkEqual(simulation.speedFactor(), 1.0);
+            });
+            then("a slower speed is accepted", [&] {
+                web.setSpeed(0.5);
+                checkEqual(simulation.speedFactor(), 0.5);
+            });
+        });
+        when("the page uploads a firmware larger than 1 MiB", [&] {
+            const auto error = rejection([&] { web.loadFirmware("big.hex", std::vector<std::uint8_t>(1024 * 1024 + 1, ':')); });
+            then("it is refused before it is parsed, with the limit in the message", [&] {
+                checkEqual(error.code(), "siliconforge.overLimit");
+                checkEqual(std::string{error.what()}, "The firmware is 1048577 bytes, more than the 1 MiB this session accepts");
+            });
+        });
+        when("the page uploads a circuit or an MCU description larger than 256 KiB", [&] {
+            const std::string big(256 * 1024 + 1, ' ');
+            const auto circuit = rejection([&] { web.loadCircuit("big", big); });
+            const auto mcu     = rejection([&] { web.loadMcu(big); });
+            then("both are refused with the limit in the message", [&] {
+                checkEqual(circuit.code(), "siliconforge.overLimit");
+                check(std::string_view{circuit.what()}.contains("256 KiB"));
+                checkEqual(mcu.code(), "siliconforge.overLimit");
+            });
+        });
+    });
+}};
+
+const Scenario theEditorOfASessionStaysInItsDirectory{"The editor of a session stays in its working directory", {"app", "bridge", "saas"}, [] {
+    given("a session whose directory holds a source, beside a file outside it", [&] {
+        Workspace outside;
+        Workspace directory;
+        std::ofstream{directory.path / "main.c", std::ios::binary} << "int main() {}\n";
+        std::ofstream{outside.path / "secret.txt"} << "secret\n";
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        then("its sources are read from the directory of the session, not from the current directory", [&] {
+            checkEqual(nlohmann::json::parse(web.filesRead("main.c")).at("content"), "int main() {}\n");
+            const auto listed = nlohmann::json::parse(web.filesList());
+            checkEqual(listed.at("files").size(), 1);
+        });
+        then("an absolute path, .. and a link that leaves it are refused", [&] {
+            const auto absolute = rejection([&] { (void)web.filesRead((outside.path / "secret.txt").generic_string()); });
+            checkEqual(absolute.code(), "siliconforge.unknownFile");
+            const auto above = rejection([&] { (void)web.filesRead("../" + outside.path.filename().generic_string() + "/secret.txt"); });
+            checkEqual(above.code(), "siliconforge.unknownFile");
+            std::error_code error;
+            std::filesystem::create_symlink(outside.path / "secret.txt", directory.path / "link.txt", error);
+            if (!error) {
+                const auto linked = rejection([&] { (void)web.filesRead("link.txt"); });
+                checkEqual(linked.code(), "siliconforge.unknownFile");
+            }
+        });
+    });
 }};

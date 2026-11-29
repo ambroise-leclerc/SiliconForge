@@ -2,6 +2,7 @@
 // reading and writing the evidence the command line keeps.
 
 #include "../../apps/siliconforge/Bench.hpp"
+#include "../../apps/siliconforge/Seed.hpp"
 #include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -371,5 +372,210 @@ const Scenario theEvidenceOfARunIsAlways{"The evidence of a run is always a repo
                 check(opened->at("trace").is_null());
             });
         });
+    });
+}};
+
+namespace {
+
+/// The scenario of the project with one of its fields replaced, written as scenarios/<name>.
+void variant(const Project& project, const std::string& name, const std::string& field, const Json& value) {
+    auto document   = Json::parse(text(sourceDir / "scenarios" / "pwm-setpoint.json"));
+    document[field] = value;
+    std::ofstream{project.root / "scenarios" / name} << document.dump(2);
+}
+
+}  // namespace
+
+const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs its scenarios in its directory, for a bounded time", {"app", "bench", "saas"}, [] {
+    given("the working directory of a session, which is not the current directory", [&] {
+        Project                    project;
+        const app::bench::Workspace session{project.root, {.root = project.root, .maxSeconds = 60, .maxEvents = std::nullopt}, {}};
+        fs::current_path(fs::temp_directory_path());
+        when("its scenario names its circuit and firmware through ../, inside the directory", [&] {
+            const auto result = app::bench::run("pwm-setpoint.json", session);
+            require(result);
+            then("it runs, and its evidence is kept and listed in that directory", [&] {
+                checkEqual(result->at("report").at("verdict"), "pass");
+                check(fs::exists(project.root / ".siliconforge" / "runs" / "pwm-setpoint" / "report.json"));
+                const auto runs = app::bench::list(session).at("runs");
+                requireEqual(runs.size(), 1);
+                checkEqual(runs[0].at("name"), "pwm-setpoint");
+                check(app::bench::open("pwm-setpoint", session));
+            });
+        });
+        when("a scenario names a firmware by an absolute path", [&] {
+            variant(project, "absolute.json", "firmware", fs::absolute(sourceDir / "firmware" / "prebuilt" / "pwm_setpoint.hex").generic_string());
+            const auto result = app::bench::run("absolute.json", session);
+            require(result);
+            then("it is incompatible: the file is outside the working directory", [&] {
+                const auto& report = result->at("report");
+                checkEqual(report.at("verdict"), "incompatible");
+                checkEqual(report.at("problem").at("path"), "/firmware");
+                check(report.at("problem").at("message").get<std::string>().contains("outside the working directory"));
+            });
+        });
+        when("a scenario names a circuit above the working directory", [&] {
+            variant(project, "above.json", "circuit", "../../circuits/arduino-demo.json");
+            const auto result = app::bench::run("above.json", session);
+            require(result);
+            then("it is incompatible and reads nothing there", [&] {
+                const auto& report = result->at("report");
+                checkEqual(report.at("verdict"), "incompatible");
+                checkEqual(report.at("problem").at("path"), "/circuit");
+                checkEqual(report.at("inputs").size(), 1);  // The scenario only: no hash of the file outside.
+            });
+        });
+        when("a scenario reaches its firmware through a link", [&] {
+            std::error_code error;
+            fs::create_symlink(sourceDir / "firmware", project.root / "linked", error);
+            if (error)
+                return;  // No links on this system (Windows without the privilege): nothing to refuse.
+            variant(project, "linked.json", "firmware", "../linked/prebuilt/pwm_setpoint.hex");
+            const auto result = app::bench::run("linked.json", session);
+            require(result);
+            then("it is incompatible", [&] {
+                checkEqual(result->at("report").at("verdict"), "incompatible");
+                checkEqual(result->at("report").at("problem").at("path"), "/firmware");
+            });
+        });
+        when("a scenario goes up through a link that leads elsewhere", [&] {
+            // scenarios/link -> <outside>/deep: the file system would read link/../pwm_setpoint.hex as
+            // <outside>/pwm_setpoint.hex, the lexical path as scenarios/pwm_setpoint.hex, which does not exist.
+            const auto outside = fs::temp_directory_path() / std::format("siliconforge-outside-{:x}", std::random_device{}());
+            fs::create_directories(outside / "deep");
+            fs::copy_file(sourceDir / "firmware" / "prebuilt" / "pwm_setpoint.hex", outside / "pwm_setpoint.hex");
+            std::error_code error;
+            fs::create_symlink(outside / "deep", project.root / "scenarios" / "link", error);
+            if (!error) {
+                variant(project, "through.json", "firmware", "link/../pwm_setpoint.hex");
+                const auto result = app::bench::run("through.json", session);
+                require(result);
+                then("what is read is the path as normalized, inside the directory: the file outside is not reached", [&] {
+                    const auto& report = result->at("report");
+                    checkEqual(report.at("verdict"), "incompatible");
+                    checkEqual(report.at("problem").at("path"), "/firmware");
+                    for (const auto& input : report.at("inputs"))
+                        check(input.at("role") != "firmware");
+                });
+            }
+            fs::remove_all(outside, error);
+        });
+        when("the evidence of a run would exceed the quota of the directory", [&] {
+            auto bounded  = session;
+            bounded.quota = {.bytes = 4096, .files = 0};
+            const auto result = app::bench::run("pwm-setpoint.json", bounded);
+            then("it is refused with overQuota and nothing is kept", [&] {
+                require(!result);
+                checkEqual(result.error().code, "siliconforge.overQuota");
+                check(result.error().message.contains("quota of 4096 bytes"));
+                check(!fs::exists(project.root / ".siliconforge" / "runs" / "pwm-setpoint"));
+            });
+        });
+        when("the directory of the evidence holds another file, which a run does not replace", [&] {
+            auto bounded  = session;
+            bounded.quota = {.bytes = 0, .files = 6};  // The five files of the project, and the report.
+            fs::create_directories(project.root / ".siliconforge" / "runs" / "pwm-setpoint");
+            std::ofstream{project.root / ".siliconforge" / "runs" / "pwm-setpoint" / "notes.txt"} << "kept";
+            const auto result = app::bench::run("pwm-setpoint.json", bounded);
+            then("it counts, and the evidence is refused", [&] {
+                require(!result);
+                checkEqual(result.error().code, "siliconforge.overQuota");
+            });
+        });
+        when("the evidence fits the quota", [&] {
+            auto bounded  = session;
+            bounded.quota = {.bytes = 16 * 1024 * 1024, .files = 256};
+            const auto first  = app::bench::run("pwm-setpoint.json", bounded);
+            const auto second = app::bench::run("pwm-setpoint.json", bounded);
+            then("it is kept, and a new run replaces it without counting it twice", [&] {
+                require(first);
+                require(second);
+                checkEqual(second->at("identical"), true);
+            });
+        });
+        when("a scenario cannot be opened", [&] {
+            fs::permissions(project.root / "scenarios" / "off-target.json", fs::perms::none);
+            if (std::ifstream{project.root / "scenarios" / "off-target.json"}.is_open())
+                return;  // Run with privileges that read it anyway (root): nothing to observe.
+            const auto result = app::bench::run("off-target.json", session);
+            fs::permissions(project.root / "scenarios" / "off-target.json", fs::perms::owner_read | fs::perms::owner_write);
+            require(result);
+            then("the report says it cannot be read, not that it is not JSON", [&] {
+                checkEqual(result->at("report").at("problem").at("cause"), "unreadable");
+                check(result->at("report").at("problem").at("message").get<std::string>().starts_with("Cannot read the scenario"));
+            });
+        });
+        when("a scenario may last longer than the session allows", [&] {
+            variant(project, "long.json", "steps", Json::array({{{"label", "Long wait"}, {"wait", "45s"}}, {{"label", "And more"}, {"wait", "20s"}}}));
+            const auto result = app::bench::run("long.json", session);
+            require(result);
+            then("it is incompatible, with the limit named, before anything runs", [&] {
+                const auto& report = result->at("report");
+                checkEqual(report.at("verdict"), "incompatible");
+                checkEqual(report.at("problem").at("cause"), "capacity");
+                check(report.at("problem").at("message").get<std::string>().contains("beyond the limit of 60 s"));
+                check(result->at("trace").is_null());
+            });
+        });
+    });
+}};
+
+const Scenario aNewWorkspaceOfTheServiceIsSeeded{"A new working directory of the service is seeded with the examples", {"app", "bench", "saas"}, [] {
+    given("an empty directory", [&] {
+        const auto root = fs::temp_directory_path() / std::format("siliconforge-seed-{:x}", std::random_device{}());
+        fs::create_directories(root);
+        require(app::seed::fill(root));
+        then("it holds the C sources of the examples for the editor", [&] {
+            checkEqual(text(root / "src" / "blink.c"), std::string{app::embedded::source("blink.c")});
+        });
+        then("its scenario runs on its bench, within the bounds and the quota of a session", [&] {
+            const app::bench::Workspace session{root, {.root = root, .maxSeconds = 60, .maxEvents = 1000000}, {.bytes = 16 * 1024 * 1024, .files = 256}};
+            checkEqual(app::bench::list(session).at("scenarios"), Json::array({"pwm-setpoint.json"}));
+            const auto result = app::bench::run("pwm-setpoint.json", session);
+            require(result);
+            checkEqual(result->at("report").at("verdict"), "pass");
+        });
+        when("it is seeded again after a change", [&] {
+            std::ofstream{root / "src" / "blink.c"} << "changed";
+            require(app::seed::fill(root));
+            then("nothing is replaced", [&] { checkEqual(text(root / "src" / "blink.c"), "changed"); });
+        });
+        std::error_code error;
+        fs::remove_all(root, error);
+    });
+}};
+
+const Scenario theWorkstationKeepsTheLimitOfEachDuration{"Outside a session, the bench limits each duration, not their sum", {"app", "bench"}, [] {
+    given("a scenario whose waits sum to more than an hour, each within it", [&] {
+        auto document     = Json::parse(text(sourceDir / "scenarios" / "pwm-setpoint.json"));
+        document["steps"] = Json::array({{{"label", "First"}, {"wait", "3000s"}}, {{"label", "Second"}, {"wait", "3000s"}}});
+        const auto prepared = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json");
+        then("it is accepted without bounds, and refused with a bound on the sum", [&] {
+            check(prepared.has_value());
+            const auto bounded = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json", {.root = std::nullopt, .maxSeconds = 3600, .maxEvents = std::nullopt});
+            require(!bounded);
+            checkEqual(bounded.error().cause, scenario::Problem::Cause::Capacity);
+        });
+    });
+}};
+
+const Scenario aRunStopsBeyondTheEventsItMayRecord{"A run of a session stops when it has recorded the pin changes it may keep", {"app", "bench", "saas"}, [] {
+    given("the PWM scenario, whose firmware toggles D6 at 62.5 kHz, bounded to 100 recorded events", [&] {
+        const auto text     = ::text(sourceDir / "scenarios" / "pwm-setpoint.json");
+        const auto prepared = scenario::Scenario::prepare(text, sourceDir / "scenarios", "pwm-setpoint.json", {.root = std::nullopt, .maxSeconds = std::nullopt, .maxEvents = 100});
+        require(prepared);
+        const auto report = (*prepared)->run();
+        then("it fails at the step under way, says why, and keeps no more than it may", [&] {
+            checkEqual(report.verdict, scenario::Verdict::Fail);
+            const auto failed = std::ranges::find(report.steps, scenario::StepRecord::Outcome::Failed, &scenario::StepRecord::outcome);
+            require(failed != report.steps.end());
+            check(failed->detail.contains("more than 100 pin changes, serial bytes and component states"));
+            check(report.trace.size() < 10'000);
+        });
+    });
+    given("the same scenario without that bound", [&] {
+        const auto prepared = scenario::Scenario::prepare(::text(sourceDir / "scenarios" / "pwm-setpoint.json"), sourceDir / "scenarios", "pwm-setpoint.json");
+        require(prepared);
+        then("it passes", [&] { checkEqual((*prepared)->run().verdict, scenario::Verdict::Pass); });
     });
 }};
