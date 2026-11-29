@@ -594,10 +594,22 @@
       if (side.selected === "terminal") side.select("bench");
     }
     if (next.maxSpeed) {
-      for (const option of [...$("speed").options]) {
+      const select = $("speed");
+      for (const option of [...select.options]) {
         const factor = Number(option.value);
         if (factor === 0 || factor > next.maxSpeed) option.remove();
       }
+      // The limit itself is offered, and the speed in use is the one shown, even when it is none of the usual ones.
+      const offer = (factor) => {
+        const found = [...select.options].find((option) => Number(option.value) === factor);
+        if (found) return found;
+        const option = new Option(`×${factor}`, String(factor));
+        select.add(option, [...select.options].find((other) => Number(other.value) > factor) ?? null);
+        return option;
+      };
+      offer(next.maxSpeed);
+      const speed = state?.speed;
+      offer(speed > 0 && speed <= next.maxSpeed ? speed : next.maxSpeed).selected = true;
     }
   }
 

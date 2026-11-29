@@ -40,6 +40,7 @@ describe("The interface of the service", () => {
   it("offers no speed beyond real time", () => {
     const factors = [...$("speed").options].map((option) => Number(option.value));
     expect(factors).toEqual([0.1, 0.5, 1]);
+    expect(Number($("speed").value)).toBe(sf().state.speed);
   });
 
   it("has no terminal and no agent on the C++ side", async () => {
