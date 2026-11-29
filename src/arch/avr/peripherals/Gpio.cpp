@@ -52,6 +52,7 @@ void GpioPort::mapPortBlock(const PortBlock& block) {
     };
     strobed(block.dir, regs.ddr);
     strobed(block.out, regs.port);
+    // PORTx.IN, like VPORTx.IN: writing a one to a bit toggles that bit of OUT (datasheet, PORT, "Input Value").
     data.map(block.in, {[this] { return input(); }, [this](u8 value, u8 mask) {
                             data.raw(regs.port) ^= static_cast<u8>(value & mask & implementedMask);
                             refresh();
