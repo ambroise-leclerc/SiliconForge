@@ -677,6 +677,8 @@ struct Scenario::State {
     Bounds                                                    bounds;
 
     // One run.
+    std::size_t                          events{0};      ///< Pin changes and serial bytes recorded.
+    bool                                 saturated{false};  ///< More than bounds.maxEvents: the run was asked to stop.
     std::unique_ptr<Mcu>                 device;
     std::unique_ptr<circuit::Circuit>    model;
     std::vector<std::vector<Transition>> history;
@@ -698,6 +700,18 @@ struct Scenario::State {
         }
     }
 
+    /// One more pin change or serial byte: beyond the bound, the run is asked to stop at the next instruction.
+    void count() {
+        if (bounds.maxEvents && !saturated && ++events > *bounds.maxEvents) {
+            saturated = true;
+            device->debugger().requestStop();
+        }
+    }
+
+    [[nodiscard]] std::string saturation() const {
+        return std::format("The run recorded more than {} pin changes and serial bytes, the limit of this bench: it was stopped", *bounds.maxEvents);
+    }
+
     void notice(Cycles at) {
         if (watch && !satisfiedAt && watch()) {
             satisfiedAt = at;
@@ -717,6 +731,7 @@ struct Scenario::State {
             const auto index = static_cast<std::size_t>(&pin - device->pins().data());
             pin.subscribe([this, index](const Pin& changed, Cycles at) {
                 history[index].push_back({at, changed.state()});
+                count();
                 notice(at);
             });
             pin.subscribeDrive([this](const Pin&, Cycles at) {
@@ -736,6 +751,7 @@ struct Scenario::State {
         for (std::size_t port = 0; port < transmitted.size(); ++port)
             device->serialPorts()[port].onTransmit([this, port](u8, Cycles at) {
                 transmitted[port].push_back(at);
+                count();
                 notice(at);
             });
         for (const auto& [id, entry, value] : initialComponents)
@@ -748,6 +764,9 @@ struct Scenario::State {
             changes.clear();
         for (auto& log : transmitted)
             log.clear();
+        events    = 0;
+        saturated = false;
+        (void)device->debugger().takeStopRequest();
         stateHistory.assign(watchedStates.size(), {});
         recordStates(0);
         watch = {};
@@ -1113,6 +1132,8 @@ Report Scenario::run() {
     const auto advanceTo = [&](Cycles target) -> std::optional<std::string> {
         while (device.cycles() < target) {
             const auto result = device.run(target - device.cycles());
+            if (s.saturated)
+                return s.saturation();
             if (result.reason != StopReason::BudgetReached)
                 return stopped(result.reason);
         }
@@ -1242,6 +1263,10 @@ Report Scenario::run() {
                     s.satisfiedAt = satisfied;
                     while (!s.satisfiedAt && device.cycles() < deadline) {
                         const auto result = device.run(deadline - device.cycles());
+                        if (s.saturated) {
+                            failure = s.saturation();
+                            break;
+                        }
                         if (result.reason != StopReason::BudgetReached && result.reason != StopReason::Requested) {
                             failure = stopped(result.reason);
                             break;

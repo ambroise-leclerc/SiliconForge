@@ -389,7 +389,7 @@ void variant(const Project& project, const std::string& name, const std::string&
 const Scenario aSessionOfTheServiceKeepsItsBench{"A session of the service runs its scenarios in its directory, for a bounded time", {"app", "bench", "saas"}, [] {
     given("the working directory of a session, which is not the current directory", [&] {
         Project                    project;
-        const app::bench::Workspace session{project.root, {.root = project.root, .maxSeconds = 60}, {}};
+        const app::bench::Workspace session{project.root, {.root = project.root, .maxSeconds = 60, .maxEvents = std::nullopt}, {}};
         fs::current_path(fs::temp_directory_path());
         when("its scenario names its circuit and firmware through ../, inside the directory", [&] {
             const auto result = app::bench::run("pwm-setpoint.json", session);
@@ -517,7 +517,7 @@ const Scenario aNewWorkspaceOfTheServiceIsSeeded{"A new working directory of the
             checkEqual(text(root / "src" / "blink.c"), std::string{app::embedded::source("blink.c")});
         });
         then("its scenario runs on its bench, within the bounds and the quota of a session", [&] {
-            const app::bench::Workspace session{root, {.root = root, .maxSeconds = 60}, {.bytes = 16 * 1024 * 1024, .files = 256}};
+            const app::bench::Workspace session{root, {.root = root, .maxSeconds = 60, .maxEvents = 1000000}, {.bytes = 16 * 1024 * 1024, .files = 256}};
             checkEqual(app::bench::list(session).at("scenarios"), Json::array({"pwm-setpoint.json"}));
             const auto result = app::bench::run("pwm-setpoint.json", session);
             require(result);
@@ -540,9 +540,30 @@ const Scenario theWorkstationKeepsTheLimitOfEachDuration{"Outside a session, the
         const auto prepared = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json");
         then("it is accepted without bounds, and refused with a bound on the sum", [&] {
             check(prepared.has_value());
-            const auto bounded = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json", {.root = std::nullopt, .maxSeconds = 3600});
+            const auto bounded = scenario::Scenario::prepare(document.dump(), sourceDir / "scenarios", "long.json", {.root = std::nullopt, .maxSeconds = 3600, .maxEvents = std::nullopt});
             require(!bounded);
             checkEqual(bounded.error().cause, scenario::Problem::Cause::Capacity);
         });
+    });
+}};
+
+const Scenario aRunStopsBeyondTheEventsItMayRecord{"A run of a session stops when it has recorded the pin changes it may keep", {"app", "bench", "saas"}, [] {
+    given("the PWM scenario, whose firmware toggles D6 at 62.5 kHz, bounded to 100 recorded events", [&] {
+        const auto text     = ::text(sourceDir / "scenarios" / "pwm-setpoint.json");
+        const auto prepared = scenario::Scenario::prepare(text, sourceDir / "scenarios", "pwm-setpoint.json", {.root = std::nullopt, .maxSeconds = std::nullopt, .maxEvents = 100});
+        require(prepared);
+        const auto report = (*prepared)->run();
+        then("it fails at the step under way, says why, and keeps no more than it may", [&] {
+            checkEqual(report.verdict, scenario::Verdict::Fail);
+            const auto failed = std::ranges::find(report.steps, scenario::StepRecord::Outcome::Failed, &scenario::StepRecord::outcome);
+            require(failed != report.steps.end());
+            check(failed->detail.contains("more than 100 pin changes and serial bytes"));
+            check(report.trace.size() < 10'000);
+        });
+    });
+    given("the same scenario without that bound", [&] {
+        const auto prepared = scenario::Scenario::prepare(::text(sourceDir / "scenarios" / "pwm-setpoint.json"), sourceDir / "scenarios", "pwm-setpoint.json");
+        require(prepared);
+        then("it passes", [&] { checkEqual((*prepared)->run().verdict, scenario::Verdict::Pass); });
     });
 }};

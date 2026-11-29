@@ -798,6 +798,8 @@ private:
             space.bounds.root = workspace;
         if (capabilities.benchSeconds > 0)
             space.bounds.maxSeconds = capabilities.benchSeconds;
+        if (capabilities.benchEvents > 0)
+            space.bounds.maxEvents = capabilities.benchEvents;
         return space;
     }
 
