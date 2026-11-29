@@ -361,10 +361,10 @@ private:
                                                          circuitName, std::string{}, directory, start.capabilities);
         live.bridge->keepSources(std::move(mcuText), std::move(firmwareBytes));
         live.bridge->restore(saved.components, saved.page, std::move(warnings), restored.saved ? "disk" : "new");
+        if (runs && !firmwareName.empty())
+            live.simulation->run();  // Before the first save, which records the run state.
         live.bridge->persist(directory, restored.created);
         live.bridge->adopt(ui);
-        if (runs && !firmwareName.empty())
-            live.simulation->run();
     }
 
     /// Whether the emulation of a session is still stopping: its last save is not written yet.

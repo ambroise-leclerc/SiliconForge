@@ -241,7 +241,7 @@ ses sessions :
 Le circuit, le microcontrôleur et le firmware de la ligne de commande sont ceux de chaque nouvelle session.
 
 Une session survit à l’arrêt de son émulation. Son état est enregistré dans `session.json`, à côté du dernier firmware
-chargé (`firmware.hex` ou `firmware.elf`) et d’une description de MCU téléversée (`mcu.json`), dans la seconde qui suit
+chargé (`firmware.hex` ou `firmware.elf`) et d’une description de MCU téléversée (`mcu.json`), chacun écrit à une seconde place (`firmware-2.hex`…) tant que le nouvel état n’a pas remplacé l’ancien, dans la seconde qui suit
 chaque changement puis à l’arrêt : le microcontrôleur, le circuit avec ses composants déplacés, le firmware, la vitesse,
 ce qui a été réglé sur les composants et les réglages de la page (instruments, appareils affichés, broches forcées). Les
 sources de l’éditeur et les essais du banc sont déjà des fichiers de la session. Qui revient sur l’URL pendant le délai

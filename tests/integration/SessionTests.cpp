@@ -208,6 +208,22 @@ const Scenario aSavedStateIsReadBack{"The state a session saves is read back as 
     checkEqual(read.state.page, fullState().page);
     check(!fs::exists(directory.path / "session.json.tmp"));
 
+    // Another HEX goes to the other place of its kind, even for a writer made again on the same directory: the file
+    // the state on the disk names is never written over before the new state replaces it.
+    {
+        auto newer     = fullState();
+        newer.firmware = session::SavedFirmware{"counter.hex", {':', '0', '0', '\n'}};
+        session::Writer again{directory.path, "2026-11-29T10:00:00Z"};
+        require(again.save(newer));
+        check(fs::is_regular_file(directory.path / "firmware-2.hex"));
+        check(!fs::exists(directory.path / "firmware.hex"));
+        checkEqual(session::read(directory.path).state.firmware->name, "counter.hex");
+        require(again.save(fullState()));
+        check(fs::is_regular_file(directory.path / "firmware.hex"));
+        check(!fs::exists(directory.path / "firmware-2.hex"));
+        checkEqual(session::read(directory.path).state.firmware->bytes, fullState().firmware->bytes);
+    }
+
     // A description of its own and an ELF image take the files of their kind; the files no longer named go.
     auto other     = fullState();
     other.mcu      = session::SavedMcu{std::nullopt, R"({"name": "custom"})"};

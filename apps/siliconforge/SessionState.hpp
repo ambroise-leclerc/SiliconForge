@@ -2,6 +2,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -24,7 +26,7 @@
 /// again from a reset: there is no snapshot of the core.
 ///
 /// <directory>/session.json holds the state, and names the files beside it: firmware.hex or firmware.elf (the last
-/// firmware loaded) and mcu.json (a description loaded by the page). Every file is written atomically: a temporary
+/// firmware loaded) and mcu.json (a description loaded by the page), or their second place (firmware-2.hex...). Every file is written atomically: a temporary
 /// file, then a rename. A state that cannot be read, entirely or in part, never prevents the session from opening: it
 /// opens with what could be read, and the reading says what was not.
 namespace siliconforge::app::session {
@@ -37,9 +39,15 @@ inline constexpr std::size_t pageLimit = 64 * 1024;
 inline constexpr std::uintmax_t fileLimit = 16 * 1024 * 1024;
 
 inline constexpr std::string_view stateFile   = "session.json";
-inline constexpr std::string_view mcuFile     = "mcu.json";
-inline constexpr std::string_view hexFile     = "firmware.hex";
-inline constexpr std::string_view elfFile     = "firmware.elf";
+/// The files a state may name, two of each kind: a new firmware or description goes to the one the state on the disk
+/// does not name, so that the previous state stays whole until the new session.json replaces it.
+inline constexpr std::array<std::string_view, 2> mcuFiles = {"mcu.json", "mcu-2.json"};
+inline constexpr std::array<std::string_view, 2> hexFiles = {"firmware.hex", "firmware-2.hex"};
+inline constexpr std::array<std::string_view, 2> elfFiles = {"firmware.elf", "firmware-2.elf"};
+
+[[nodiscard]] inline bool oneOf(std::span<const std::string_view> names, std::string_view name) {
+    return std::ranges::find(names, name) != names.end();
+}
 
 /// The microcontroller: one of the catalog, or the JSON text of a description loaded by the page.
 struct SavedMcu {
@@ -102,9 +110,12 @@ inline bool writeBytes(const std::filesystem::path& file, std::span<const char> 
     }
     std::error_code error;
     std::filesystem::rename(temporary, file, error);
-    if (error)
-        std::filesystem::remove(temporary, error);
-    return !error;
+    if (error) {
+        std::error_code ignored;  // The rename failed: so does the write, whatever the cleanup gives.
+        std::filesystem::remove(temporary, ignored);
+        return false;
+    }
+    return true;
 }
 
 inline bool writeFile(const std::filesystem::path& file, std::string_view text) { return writeBytes(file, std::span{text.data(), text.size()}); }
@@ -191,11 +202,12 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
             state.mcu = SavedMcu{catalog->get<std::string>(), {}};
             return {};
         }
-        if (entry.value("file", std::string{}) != mcuFile)
+        const auto name = entry.value("file", std::string{});
+        if (!oneOf(mcuFiles, name))
             return "neither a chip of the catalog nor its description file";
-        auto description = readFile(directory / mcuFile);
+        auto description = readFile(directory / name);
         if (!description)
-            return std::format("{} is missing", mcuFile);
+            return std::format("{} is missing", name);
         state.mcu = SavedMcu{std::nullopt, std::move(*description)};
         return {};
     });
@@ -214,7 +226,7 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
             return "not an object";
         // Only the two names this version writes: a path read from the file never leaves the directory.
         const auto name = entry.value("file", std::string{});
-        if (name != hexFile && name != elfFile)
+        if (!oneOf(hexFiles, name) && !oneOf(elfFiles, name))
             return "no firmware file";
         auto bytes = readFile(directory / name);
         if (!bytes || bytes->empty())
@@ -254,12 +266,24 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
 }
 
 /// Writes the state of a session in its directory, and the files it names. The firmware and the description are
-/// written again only when they changed since the last save of this writer.
+/// written again only when they changed, each time to the file of its kind that the state on the disk does not name:
+/// until the new session.json replaces the previous one, the previous state stays whole.
 class Writer {
 public:
-    Writer(std::filesystem::path directory, std::string created) : directory(std::move(directory)), created(std::move(created)) {
-        if (this->created.empty())
-            this->created = timestamp();
+    Writer(std::filesystem::path where, std::string date) : directory(std::move(where)), created(std::move(date)) {
+        if (created.empty())
+            created = timestamp();
+        // The files the state on the disk names: they are not written over.
+        try {
+            if (const auto text = readFile(directory / stateFile)) {
+                const auto file = nlohmann::json::parse(*text);
+                if (file.contains("mcu") && file.at("mcu").is_object())
+                    committedMcu = file.at("mcu").value("file", std::string{});
+                if (file.contains("firmware") && file.at("firmware").is_object())
+                    committedFirmware = file.at("firmware").value("file", std::string{});
+            }
+        } catch (const std::exception&) {
+        }
     }
 
     [[nodiscard]] const std::filesystem::path& path() const { return directory; }
@@ -267,31 +291,37 @@ public:
     /// Returns false when a file could not be written; the previous state then stays whole on the disk.
     bool save(const State& state) {
         nlohmann::json file{{"format", stateFormat}, {"created", created}, {"saved", timestamp()}};
-        std::error_code ignored;
         // The files first, session.json last: until it is renamed, the previous one still names the previous files.
+        std::string mcuName;
         if (state.mcu) {
             if (state.mcu->catalog)
                 file["mcu"] = {{"catalog", *state.mcu->catalog}};
             else {
-                if (writtenMcu != state.mcu->description && !writeFile(directory / mcuFile, state.mcu->description))
-                    return false;
-                writtenMcu  = state.mcu->description;
-                file["mcu"] = {{"file", mcuFile}};
+                mcuName = committedMcu;
+                if (committedMcu.empty() || writtenMcu != state.mcu->description) {
+                    mcuName = std::string{other(mcuFiles, committedMcu)};
+                    if (!writeFile(directory / mcuName, state.mcu->description))
+                        return false;
+                }
+                file["mcu"] = {{"file", mcuName}};
             }
         }
         if (state.circuit)
             file["circuit"] = {{"name", state.circuit->name}, {"description", state.circuit->description}};
-        std::string_view firmwareFile;
+        std::string firmwareName;
         if (state.firmware) {
             if (state.firmware->bytes.empty())
                 file["firmware"] = nullptr;
             else {
-                firmwareFile = state.firmware->elf() ? elfFile : hexFile;
-                if (writtenFirmware != state.firmware->bytes
-                    && !writeBytes(directory / firmwareFile, std::span{reinterpret_cast<const char*>(state.firmware->bytes.data()), state.firmware->bytes.size()}))
-                    return false;
-                writtenFirmware  = state.firmware->bytes;
-                file["firmware"] = {{"name", state.firmware->name}, {"file", firmwareFile}};
+                const auto& kind = state.firmware->elf() ? elfFiles : hexFiles;
+                firmwareName     = committedFirmware;
+                if (!oneOf(kind, committedFirmware) || writtenFirmware != state.firmware->bytes) {
+                    firmwareName = std::string{other(kind, committedFirmware)};
+                    if (!writeBytes(directory / firmwareName,
+                                    std::span{reinterpret_cast<const char*>(state.firmware->bytes.data()), state.firmware->bytes.size()}))
+                        return false;
+                }
+                file["firmware"] = {{"name", state.firmware->name}, {"file", firmwareName}};
             }
         }
         if (state.speed)
@@ -302,24 +332,32 @@ public:
         file["page"]       = state.page;
         if (!writeFile(directory / stateFile, file.dump(2, ' ', true, nlohmann::json::error_handler_t::replace) + "\n"))
             return false;
-        // The files the new state no longer names.
-        for (const auto name : {hexFile, elfFile})
-            if (name != firmwareFile)
-                std::filesystem::remove(directory / name, ignored);
-        if (!state.mcu || state.mcu->catalog) {
-            std::filesystem::remove(directory / mcuFile, ignored);
-            writtenMcu.clear();
-        }
-        if (firmwareFile.empty())
-            writtenFirmware.clear();
+        // Committed: the files the new state names are the ones not to write over, and the others go.
+        committedMcu      = mcuName;
+        committedFirmware = firmwareName;
+        writtenMcu        = mcuName.empty() ? std::string{} : state.mcu->description;
+        writtenFirmware   = firmwareName.empty() ? std::vector<std::uint8_t>{} : state.firmware->bytes;
+        std::error_code ignored;
+        for (const auto& names : {std::span<const std::string_view>{mcuFiles}, std::span<const std::string_view>{hexFiles},
+                                  std::span<const std::string_view>{elfFiles}})
+            for (const auto name : names)
+                if (name != mcuName && name != firmwareName)
+                    std::filesystem::remove(directory / name, ignored);
         return true;
     }
 
 private:
+    /// The file of a kind that is not `taken`.
+    static std::string_view other(const std::array<std::string_view, 2>& names, std::string_view taken) {
+        return names[0] == taken ? names[1] : names[0];
+    }
+
     std::filesystem::path     directory;
     std::string               created;
-    std::string               writtenMcu;       // What mcu.json holds, as written by this writer.
-    std::vector<std::uint8_t> writtenFirmware;  // What the firmware file holds, as written by this writer.
+    std::string               committedMcu;       // The description file the state on the disk names, if any.
+    std::string               committedFirmware;  // The firmware file the state on the disk names, if any.
+    std::string               writtenMcu;         // What committedMcu holds, as written by this writer.
+    std::vector<std::uint8_t> writtenFirmware;    // What committedFirmware holds, as written by this writer.
 };
 
 }  // namespace siliconforge::app::session
