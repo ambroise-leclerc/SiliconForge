@@ -208,12 +208,27 @@ Give the agent the requirement, ideally as a scenario in `scenarios/`, and follo
 ### As an online service
 
 `siliconforge --saas` serves the interface without a window, on port 8080, for a public demonstrator
-([ADR 0012, French](docs/adr/0012-double-nature-et-mode-saas.md)). What gives access to the machine is removed or
-bounded: no **Terminal** tab and no MCP server, an editor and a bench confined to the working directory
-(`--workspace`, `.siliconforge/workspace` by default, at most 16 MiB and 256 files, seeded with the sources and the
-scenario of the examples when it is created), bounded uploads (256 KiB of JSON,
-1 MiB of firmware), a speed capped at real time (`--max-speed`) and scenarios limited to 60 simulated seconds. For
-now every visitor shares the same emulation: one session per URL comes with #93.
+([ADR 0012, French](docs/adr/0012-double-nature-et-mode-saas.md)). Each visit of `/` opens a **session** at the URL
+`/s/<id>/`, with its own emulation and its own working directory: keeping the URL is enough to come back, sharing it is
+enough to drive the same emulation together. The interface shows that link with a button that copies it, and reminds
+that whoever has it drives the session. An unknown or expired identifier leads to a page that offers a new session.
+
+What gives access to the machine is removed or bounded: no **Terminal** tab and no MCP server, an editor and a bench
+confined to the directory of the session (`<data>/sessions/<id>/`, at most 16 MiB and 256 files, seeded with the
+sources and the scenario of the examples when it is created), bounded uploads (256 KiB of JSON, 1 MiB of firmware), a
+speed capped at real time (`--max-speed`) and scenarios limited to 60 simulated seconds. The service bounds its
+sessions too:
+
+| Option | Role | Default |
+| --- | --- | --- |
+| `--data <dir>` | where the sessions are kept | `.siliconforge` |
+| `--max-sessions <n>` | emulations in memory; beyond, the "server full" page tries again by itself | number of cores |
+| `--grace <s>` | delay before the emulation of a session without a connected page stops | 600 |
+| `--max-pending <n>` | sessions handed out and never opened, kept in memory for 10 minutes | 1024 |
+| `--max-stored-sessions <n>` | sessions stored on disk | 10000 |
+| `--session-days <d>` | a session unused for that long is deleted | 30 |
+
+The circuit, the microcontroller and the firmware of the command line are those of every new session.
 
 ## Automate your checks
 

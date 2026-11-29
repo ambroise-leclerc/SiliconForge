@@ -94,8 +94,10 @@ Les limites sont des options de l'exécutable, avec des valeurs par défaut prud
 - **Identifiant** : 128 bits tirés du générateur du système (`getentropy`, `BCryptGenRandom`), écrits en base32
   minuscule sans remplissage (26 caractères). La base32 survit à une recopie à la main et aux outils qui changent la
   casse. `std::random_device` n'est pas retenu : la norme ne le garantit pas cryptographique.
-- **Création** : `GET /` tire un identifiant, le range parmi les sessions **en attente**, en mémoire seulement, et
-  répond `303` vers `/s/<id>/`. Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
+- **Création** : `GET /new/` tire un identifiant, le range parmi les sessions **en attente**, en mémoire seulement, et
+  répond `303` vers `/s/<id>/`. La page `/` y mène d'elle-même : WebFront 1.3.0 refuse une route sur `/`, qui sert
+  `index.html`, et la page de l'interface, hors de toute session, y trouve `sf.mode()` à `"lobby"` ([WebFront #740](https://github.com/ambroise-leclerc/WebFront/issues/740)
+  demande une route sur `/`, et [WebFront #741](https://github.com/ambroise-leclerc/WebFront/issues/741) le statut `303`). Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
   sa date) n'est créé qu'à la connexion du premier WebSocket, qui démarre aussi l'émulation. Un robot qui suit le lien
   ne coûte qu'une entrée en mémoire.
 - **Création bornée** : `GET /` étant public et sans authentification, chaque étape a sa limite, pour qu'une boucle de
@@ -106,7 +108,8 @@ Les limites sont des options de l'exécutable, avec des valeurs par défaut prud
   limite de débit par adresse, si elle devient nécessaire, revient au proxy (Caddy, décision 7), qui voit l'adresse
   réelle du client.
 - **Session inconnue ou expirée** : `/s/<id>/` qui n'est ni en attente ni enregistrée répond `404` avec une page qui
-  l'explique et propose d'ouvrir une nouvelle session. Un identifiant n'est jamais accepté parce qu'il est bien formé :
+  l'explique et propose d'ouvrir une nouvelle session. La page « serveur complet » (`503`) se recharge d'elle-même toutes les
+  5 secondes. Un identifiant n'est jamais accepté parce qu'il est bien formé :
   seul le serveur en crée.
 - **Expiration** : une session utilisée est purgée 30 jours après sa dernière activité (`--session-days`). La purge
   tourne au démarrage puis toutes les heures.

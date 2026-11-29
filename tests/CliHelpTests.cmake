@@ -27,3 +27,20 @@ foreach(arguments IN ITEMS "--max-speed;2" "--saas;--max-speed;0" "--saas;--max-
         message(FATAL_ERROR "${arguments} was not refused: ${result}\n${output}\n${error}")
     endif()
 endforeach()
+# The sessions of the service (#93): their options are described, belong to --saas, and take sensible values.
+foreach(option IN ITEMS "--data <dir>" "--max-sessions <n>" "--grace <seconds>" "--max-pending <n>" "--max-stored-sessions <n>" "--session-days <d>")
+    execute_process(COMMAND "${APP}" --help RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    string(FIND "${output}" "${option}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "The help does not describe ${option}:\n${output}")
+    endif()
+endforeach()
+foreach(arguments IN ITEMS "--data;sessions" "--max-sessions;2" "--grace;5" "--saas;--workspace;w" "--saas;--max-sessions;0"
+                           "--saas;--max-sessions;-1" "--saas;--max-sessions;2x" "--saas;--max-pending;0" "--saas;--max-stored-sessions;x"
+                           "--saas;--grace;0" "--saas;--grace;nan" "--saas;--grace;inf" "--saas;--grace;max" "--saas;--session-days;-3"
+                           "--saas;--session-days;40000" "--saas;--data;")
+    execute_process(COMMAND "${APP}" ${arguments} RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT result EQUAL 1)
+        message(FATAL_ERROR "${arguments} was not refused: ${result}\n${output}\n${error}")
+    endif()
+endforeach()

@@ -139,6 +139,18 @@ select {
 }
 .banner::before { content: "⚡ "; }
 
+/* The session of the service (ADR 0012): its link, to share it, and why it cannot open. */
+.session-share {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 8px; padding: 6px 12px; border-radius: 6px;
+  background: var(--panel); border: 1px solid var(--panel-edge);
+}
+.session-share input { flex: 1 1 28ch; min-width: 0; font-family: var(--mono); font-size: 12.5px; padding: 4px 8px; color: var(--text);
+  background: var(--panel-raised); border: 1px solid var(--panel-edge); border-radius: 5px; }
+.session-warning { color: var(--accent-ink); font-size: 12.5px; }
+.session-refused { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.session-refused > div { max-width: 30rem; padding: 20px 24px; border-radius: 8px; background: var(--panel); border: 1px solid var(--panel-edge); }
+.session-refused h2 { margin-top: 0; font-size: 16px; }
+
 /* Workspace --------------------------------------------------------------------------------------------------------- */
 .workspace {
   flex: 1; min-height: 0;

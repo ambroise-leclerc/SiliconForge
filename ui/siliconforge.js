@@ -589,6 +589,20 @@
   function applyMode(next) {
     mode = next;
     document.body.dataset.session = next.mode;
+    // The root page of the service is outside any session: it asks for one, which the server makes and redirects to.
+    if (next.mode === "lobby") {
+      location.replace(next.session);
+      return;
+    }
+    if (next.mode === "refused") {
+      $("session-refused-message").textContent = next.retry
+        ? `${next.message} This page tries again every ${next.retry} seconds.` : next.message;
+      if (next.retry) setTimeout(() => location.reload(), next.retry * 1000);  // In place: not one more page of history.
+      $("session-refused-new").href = next.session;
+      $("session-refused").hidden = false;
+      return;
+    }
+    if (next.mode === "saas") shareSession();
     if (!next.terminal) {
       $("terminal-toggle").hidden = true;
       if (side.selected === "terminal") side.select("bench");
@@ -611,6 +625,30 @@
       const speed = state?.speed;
       offer(speed > 0 && speed <= next.maxSpeed ? speed : next.maxSpeed).selected = true;
     }
+  }
+
+  /**
+   * Shows the link of the session of the service, which is all it takes to come back or to drive the same emulation
+   * from another browser, and copies it. The clipboard API needs a secure context (HTTPS or localhost): elsewhere the
+   * link is selected for the person to copy.
+   */
+  function shareSession() {
+    const url = location.origin + location.pathname;
+    $("session-url").value = url;
+    $("session-share").hidden = false;
+    $("session-copy").onclick = async () => {
+      const said = $("session-copied");
+      try {
+        await navigator.clipboard.writeText(url);
+        said.textContent = "Copied";
+        said.dataset.copied = "clipboard";
+      } catch {
+        $("session-url").focus();
+        $("session-url").select();
+        said.textContent = "Press Ctrl+C to copy";
+        said.dataset.copied = "selected";
+      }
+    };
   }
 
   let theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";

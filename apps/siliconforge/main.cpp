@@ -3,7 +3,7 @@
 #include "Simulation.hpp"
 #include "Capabilities.hpp"
 #include "BenchCommand.hpp"
-#include "Seed.hpp"
+#include "SessionHost.hpp"
 #include "WebBridge.hpp"
 
 #include <siliconforge/circuit/Circuit.hpp>
@@ -19,7 +19,10 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <sstream>
+#include <thread>
 #include <optional>
 #include <print>
 #include <string>
@@ -50,10 +53,17 @@ struct Options {
     bool                         saas{false};  ///< Served to the public (ADR 0012): no window, no terminal, no agent, limits.
     std::optional<std::filesystem::path> workspace;  ///< The working directory of the editor, the bench and the terminal.
     std::optional<double>        maxSpeed;  ///< --saas: the fastest emulation a page may ask for.
+    // --saas: where the sessions are kept and how many of them (ADR 0012, decisions 3 and 5).
+    std::optional<std::filesystem::path> data;
+    std::optional<std::size_t>   maxSessions;
+    std::optional<std::size_t>   maxPending;
+    std::optional<std::size_t>   maxStored;
+    std::optional<double>        sessionDays;
+    std::optional<double>        grace;  ///< Seconds.
 };
 
-/// Where the files of the session go when --saas is given without --workspace.
-const std::filesystem::path defaultSaasWorkspace{std::filesystem::path{".siliconforge"} / "workspace"};
+/// Where the service keeps its sessions without --data: <data>/sessions/<id>/.
+const std::filesystem::path defaultSaasData{".siliconforge"};
 /// The port of the service when neither --port nor WEBFRONT_PORT gives one (ADR 0012, decision 4).
 constexpr std::string_view defaultSaasPort{"8080"};
 
@@ -89,14 +99,21 @@ Options:
   --browser           Show the interface in the system browser instead of a window
   --no-browser        Serve the interface without opening a window or a browser
   --ui <directory>    Interface files (default: the ui/ directory of the sources)
-  --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory;
-                      with --saas, .siliconforge/workspace, created if needed)
-  --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server; the
-                      editor and the bench stay in the working directory (16 MiB, 256 files), seeded with the sources
-                      and the scenario of the examples when it is empty; uploads are bounded
-                      (256 KiB of JSON, 1 MiB of firmware), and so are the speed and the scenarios (60 s simulated).
+  --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory)
+  --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server. Each
+                      visit of / gets a session of its own at /s/<id>/, with its emulation and its working directory
+                      (<data>/sessions/<id>/, 16 MiB, 256 files), seeded with the sources and the scenario of the
+                      examples; whoever has the link drives the session. Uploads are bounded (256 KiB of JSON, 1 MiB of
+                      firmware), and so are the speed and the scenarios (60 s simulated). The circuit, the
+                      microcontroller and the firmware of the command line are those of every new session.
                       Port 8080 unless --port or WEBFRONT_PORT gives one
   --max-speed <factor> With --saas, the fastest emulation a page may ask for (default 1, real time)
+  --data <dir>        With --saas, where the sessions are kept (default .siliconforge, created if needed)
+  --max-sessions <n>  With --saas, emulations at once (default: the number of cores); beyond, "server full"
+  --grace <seconds>   With --saas, how long a session without a page keeps its emulation (default 600)
+  --max-pending <n>   With --saas, sessions handed out and never opened, kept in memory (default 1024)
+  --max-stored-sessions <n>  With --saas, sessions kept on disk (default 10000); beyond, "server full"
+  --session-days <d>  With --saas, a session unused for that many days is deleted (default 30)
   --help              This help)",
                  webfront::embeddedFrontendAvailable ? "" : " (this build has no native window engine: the system browser)");
     std::print("Available microcontrollers:");
@@ -151,6 +168,30 @@ std::optional<Options> parseOptions(int argc, char** argv) {
                 return std::nullopt;
             }
             options.maxSpeed = *number;
+        } else if (argument == "--data") {
+            const auto text = value();
+            if (!text || text->empty())
+                return std::nullopt;
+            options.data = std::filesystem::path{*text};
+        } else if (argument == "--max-sessions" || argument == "--max-pending" || argument == "--max-stored-sessions") {
+            const auto  text  = value();
+            std::size_t count = 0;
+            const auto  end   = text ? text->data() + text->size() : nullptr;
+            if (!text || std::from_chars(text->data(), end, count).ptr != end || text->empty() || count == 0) {
+                std::println(stderr, "{} takes a whole number above 0", argument);
+                return std::nullopt;
+            }
+            (argument == "--max-sessions" ? options.maxSessions : argument == "--max-pending" ? options.maxPending : options.maxStored) = count;
+        } else if (argument == "--session-days" || argument == "--grace") {
+            const auto text   = value();
+            const auto number = text && *text != "max" ? parseNumber(*text) : std::nullopt;
+            // At most a year of grace and a century of retention: the dates of the store stay within their clock.
+            const auto most = argument == "--grace" ? 365 * 86400.0 : 36500.0;
+            if (!number || !std::isfinite(*number) || *number <= 0 || *number > most) {
+                std::println(stderr, "{} takes a number above 0 and at most {}", argument, most);
+                return std::nullopt;
+            }
+            (argument == "--grace" ? options.grace : options.sessionDays) = *number;
         } else if (argument == "--mcu" || argument == "--address" || argument == "--port" || argument == "--ui" || argument == "--mcu-file"
                    || argument == "--mcu-path" || argument == "--circuit") {
             const auto text = value();
@@ -189,12 +230,17 @@ std::optional<Options> parseOptions(int argc, char** argv) {
             std::println(stderr, "--saas serves the interface: it cannot be --headless");
             return std::nullopt;
         }
+        if (options.workspace) {
+            std::println(stderr, "--saas keeps each session in a directory of its own under --data, not in --workspace");
+            return std::nullopt;
+        }
         // A service has no window, and no browser to open on the server.
         options.display = driveByJasmine() ? Display::Window : Display::None;
         if (options.port.empty() && !std::getenv("WEBFRONT_PORT"))
             options.port = defaultSaasPort;
-    } else if (options.maxSpeed) {
-        std::println(stderr, "--max-speed applies to --saas");
+    } else if (options.maxSpeed || options.data || options.maxSessions || options.maxPending || options.maxStored || options.sessionDays
+               || options.grace) {
+        std::println(stderr, "--max-speed, --data, --max-sessions, --grace, --max-pending, --max-stored-sessions and --session-days apply to --saas");
         return std::nullopt;
     }
     return options;
@@ -242,6 +288,12 @@ webfront::WebFrontConfig webConfig(const Options& options) {
         config.allowPtyPages                    = true;
         config.contentPolicy.allowMissingOrigin = false;
     }
+    if (options.saas) {
+        // The identifier of a session is its only key: no page sends it to another site, and no cache keeps a page.
+        config.contentPolicy.referrerPolicy   = "no-referrer";
+        config.contentPolicy.noSniff          = true;
+        config.contentPolicy.htmlCacheControl = "no-cache";
+    }
     return config;
 }
 
@@ -278,25 +330,92 @@ app::Capabilities capabilities(const Options& options) {
     return limits;
 }
 
-/// The working directory of the session: --workspace, else the current directory, or with --saas a directory of its
-/// own, created if needed. Empty after reporting why it cannot be used.
+/// The working directory of the workstation: --workspace, else the current directory. Empty after reporting why it
+/// cannot be used.
 std::optional<std::filesystem::path> workspaceOf(const Options& options) {
-    if (!options.workspace && !options.saas)
+    if (!options.workspace)
         return std::filesystem::current_path();
-    const auto      directory = options.workspace.value_or(defaultSaasWorkspace);
+    const auto      directory = *options.workspace;
     std::error_code error;
     std::filesystem::create_directories(directory, error);
     if (error || !std::filesystem::is_directory(directory)) {
         std::println(stderr, "siliconforge: cannot use {} as the working directory{}", directory.string(), error ? ": " + error.message() : std::string{});
         return std::nullopt;
     }
-    if (options.saas) {  // A session cannot create files: an empty directory gets the sources and the scenario of the examples.
-        if (auto filled = app::seed::fill(directory); !filled) {
-            std::println(stderr, "siliconforge: {}", filled.error());
-            return std::nullopt;
-        }
-    }
     return std::filesystem::absolute(directory).lexically_normal();
+}
+
+/// The bounds of the sessions of the service, from the command line.
+app::HostLimits hostLimits(const Options& options) {
+    app::HostLimits limits{.maxActive = options.maxSessions.value_or(std::max(1u, std::thread::hardware_concurrency()))};
+    if (options.grace)
+        limits.grace = std::chrono::seconds{static_cast<std::chrono::seconds::rep>(std::ceil(*options.grace))};
+    return limits;
+}
+
+app::session::StoreLimits storeLimits(const Options& options) {
+    app::session::StoreLimits limits;
+    if (options.maxPending)
+        limits.maxPending = *options.maxPending;
+    if (options.maxStored)
+        limits.maxStored = *options.maxStored;
+    if (options.sessionDays)
+        limits.retention = std::chrono::hours{static_cast<std::chrono::hours::rep>(std::ceil(*options.sessionDays * 24))};
+    return limits;
+}
+
+/// Serves the sessions of the service (--saas) until the program is stopped, or until the window of a UI test closes.
+template <typename App>
+int serveSessions(App& web, app::session::Store& store, app::SessionStart start, const Options& options) {
+    int exitCode = 0;
+    {
+        app::SessionHost<App>         host{web, store, std::move(start), hostLimits(options)};
+        webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
+        std::println("SiliconForge (SaaS): http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
+        std::println("Sessions: {}, at most {} at once", store.root().string(), hostLimits(options).maxActive);
+        std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
+        if (options.display == Display::None)
+            web.run();
+        else
+            web.show("new/");  // A UI test: the window opens a session of its own.
+        web.shutdown();  // The spaces of the sessions go before the server; the host is destroyed after it stopped.
+        exitCode = tests.exitCode();
+    }
+    return exitCode;
+}
+
+/// The service: the options of the command line become what every new session starts with.
+int runService(const Options& options, SelectedCircuit circuit, std::optional<ProgramImage> image, const std::string& firmwareName) {
+    app::SessionStart start{.mcuName = std::nullopt, .mcuDescription = {}, .firmware = std::move(image), .firmwareName = firmwareName,
+                            .circuit = std::move(circuit.description), .circuitName = std::move(circuit.name), .speed = options.speed,
+                            .capabilities = capabilities(options)};
+    if (options.mcuFile) {
+        std::ifstream      stream{*options.mcuFile, std::ios::binary};
+        std::ostringstream text;
+        text << stream.rdbuf();
+        start.mcuDescription = text.str();
+    } else
+        start.mcuName = options.mcu;
+    try {
+        (void)start.device();  // Every session makes its own: one that cannot be made is reported now.
+    } catch (const std::exception& error) {
+        std::println(stderr, "siliconforge: {}", error.what());
+        return 1;
+    }
+    try {
+        app::session::Store store{options.data.value_or(defaultSaasData) / "sessions", storeLimits(options)};
+        if constexpr (webfront::embeddedFrontendAvailable) {
+            if (options.display == Display::Window) {
+                webfront::EmbeddedWebFront window{webConfig(options)};
+                return serveSessions(window, store, std::move(start), options);
+            }
+        }
+        webfront::WebFront web{webConfig(options)};
+        return serveSessions(web, store, std::move(start), options);
+    } catch (const std::exception& error) {
+        std::println(stderr, "siliconforge: {}", error.what());
+        return 1;
+    }
 }
 
 /// Serves the interface until the window is closed or, without a window, until the program is stopped.
@@ -309,9 +428,7 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
     if (options.firmware)
         simulation.run();
-    std::println("SiliconForge{}: http://{}:{}/", options.saas ? " (SaaS)" : "", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
-    if (options.saas)
-        std::println("Working directory of the session: {}", workspace.string());
+    std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
     if (const auto agent = bridge.agentUrl())
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
     std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
@@ -363,7 +480,8 @@ int main(int argc, char** argv) {
         printUsage();
         return 1;
     }
-    std::string firmwareName;
+    std::string                 firmwareName;
+    std::optional<ProgramImage> program;
     if (options->firmware) {
         auto image = loadProgram(*options->firmware);
         if (!image) {
@@ -378,6 +496,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         firmwareName = options->firmware->filename().string();
+        program      = std::move(*image);
     } else if (options->headless) {
         std::println(stderr, "--headless needs a firmware");
         return 1;
@@ -403,6 +522,8 @@ int main(int argc, char** argv) {
         return runHeadless(*device, *options);
     }
 
+    if (options->saas)
+        return runService(*options, std::move(*selected), std::move(program), firmwareName);
     const auto workspace = workspaceOf(*options);
     if (!workspace)
         return 1;

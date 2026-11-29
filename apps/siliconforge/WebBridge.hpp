@@ -146,6 +146,13 @@ public:
         simulation.shutdown();  // The pin observers refer to this bridge: no instruction may run after it is gone.
     }
 
+    /// Pushes the state to a page that connected before the bridge existed: the first page of a session of the service
+    /// creates its emulation (SessionHost.hpp). A page already known is left as it is.
+    void adopt(UI ui) {
+        std::scoped_lock lock{clientsMutex};
+        clients.try_emplace(ui.id(), Client{ui, 0});
+    }
+
     /// The URL of the MCP server of the agent, when it is served (on a loopback address).
     [[nodiscard]] std::optional<std::string> agentUrl() const {
         return agentServer ? std::optional{agentServer->url} : std::nullopt;

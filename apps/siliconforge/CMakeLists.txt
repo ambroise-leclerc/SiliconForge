@@ -41,8 +41,9 @@ target_include_directories(SiliconForge_app INTERFACE "${CMAKE_CURRENT_BINARY_DI
 target_link_libraries(SiliconForge_app INTERFACE SiliconForge::mcu SiliconForge::circuit SiliconForge::scenario WebFront::WebFront)
 target_compile_definitions(SiliconForge_app INTERFACE SILICONFORGE_UI_DIR="${PROJECT_SOURCE_DIR}/ui")
 if(WIN32)
-    # `siliconforge bench` reaches the window of its terminal over the loopback interface (LocalHttp.hpp).
-    target_link_libraries(SiliconForge_app INTERFACE ws2_32)
+    # `siliconforge bench` reaches the window of its terminal over the loopback interface (LocalHttp.hpp); the
+    # identifiers of the sessions of the service come from the system's generator (SessionStore.hpp).
+    target_link_libraries(SiliconForge_app INTERFACE ws2_32 bcrypt)
 endif()
 
 add_executable(siliconforge main.cpp)
