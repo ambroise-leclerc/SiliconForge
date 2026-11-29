@@ -46,6 +46,11 @@ opérandes quand elles échouent.
   `checkEqual(u, -1)` est faux pour un non signé, là où `u == -1` le convertissait. Tous les tests passent avec cette
   règle plus stricte. Le code nouveau écrit `checkEqual(a, b)` ; `check(condition)` reste pour le reste.
 
+  Sous MSVC, `nlohmann::json` se convertit implicitement en `std::string_view` : `checkEqual` de WebFront 1.3.0 comparait
+  alors deux valeurs JSON comme des chaînes et levait `type_error.302` (WebFront#739). `tests/support/JsonChecks.hpp`
+  ajoute des surcharges plus contraintes qui comparent un opérande JSON avec `==` et l'écrivent en JSON. Les fichiers de
+  test qui comparent du JSON l'incluent ; elles disparaîtront quand WebFront#739 sera corrigé.
+
 ## Pour le mode SaaS (épique #90)
 
 Les évolutions de WebFront demandées par l'ADR 0012 sont toutes livrées dans la 1.3.0 :

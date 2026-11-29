@@ -11,7 +11,7 @@
 // nlohmann::json converts implicitly to std::string_view (GCC and Clang exclude that conversion), so checkEqual(json,
 // "text") or checkEqual(json, json) read an object as a string and throw type_error.302. These overloads, more
 // constrained than those of webfront::bdd, compare a JSON operand with == and write both operands as JSON. A test file
-// that compares JSON values includes this header.
+// that compares JSON values includes this header. To remove once ambroise-leclerc/WebFront#739 is fixed.
 
 namespace siliconforge::test {
 
