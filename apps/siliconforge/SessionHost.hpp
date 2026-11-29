@@ -192,8 +192,8 @@ public:
             ids.push_back(id);
         for (const auto& id : ids)
             end(sessions.find(id));
-        for (auto& stopping : reapers)
-            stopping.wait();
+        for (auto& reaper : reapers)
+            reaper.wait();
     }
 
     /// Emulations running now, those still stopping included.
