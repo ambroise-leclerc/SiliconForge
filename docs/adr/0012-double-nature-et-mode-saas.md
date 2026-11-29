@@ -1,7 +1,7 @@
 # ADR 0012 — La double nature de SiliconForge et le mode SaaS
 
 - Statut : proposée
-- Date : 2026-11-25
+- Date : 2026-11-25, mise à jour le 2026-11-29 pour WebFront 1.3.0
 - Épique : #90 (stories #92, #93, #94, #95)
 
 ## Contexte
@@ -19,13 +19,23 @@ Plusieurs fonctions supposent que l'application tourne pour son propriétaire, s
   `std::filesystem::current_path()` et son `scenarios/` ;
 - les chemins de la ligne de commande (`--circuit <fichier>`, `--mcu-file`, le firmware).
 
-Ce que WebFront 1.2.0 fournit et ne fournit pas, vérifié dans ses sources :
+Ce que WebFront fournit, vérifié dans ses sources :
 
-- `WebFrontBridge.defaultUrl()` ouvre le WebSocket sur `ws(s)://<host>`, **sans chemin** : une page servie sous
-  `/s/<id>/` se connecte à `/`, et rien dans la poignée de main ne dit de quelle session elle vient.
-- Un `WebFront` a un seul ensemble de fonctions (`cppFunction`) et de pages (`onUIStarted`) : il n'y a pas de notion
-  de plusieurs applications dans un même serveur.
-- Les routes (`addRoute`) ne masquent un chemin secret dans les journaux que sous `/webfront/services/`.
+- **Jusqu'à la 1.2.0**, `WebFrontBridge.defaultUrl()` ouvrait le WebSocket sur `ws(s)://<host>`, sans chemin, un
+  `WebFront` n'avait qu'un ensemble de fonctions (`cppFunction`) et de pages (`onUIStarted`), et seul un chemin sous
+  `/webfront/services/` était masqué dans les journaux. C'est ce qui a conduit aux demandes de la décision 4.
+- **Depuis la 1.3.0** (épinglée par #105, [bilan](../WEBFRONT-1.3.md)), les cinq évolutions de la décision 4 sont
+  livrées :
+  - le WebSocket s'ouvre dans le répertoire de la page (`wss://host/s/<id>/`), et `ui.path()` donne ce chemin, relatif
+    à l'espace ;
+  - les **espaces** existent : `app.spaces("/s/", resolver)` déclare la famille, le résolveur crée un
+    `WebFront::Space` (`std::make_unique<WebFront::Space>(app, "/s/", segment)`) ou renvoie la réponse qui le refuse,
+    et `space.onLastUIClosed(...)` signale la fermeture de la dernière page ;
+  - `app.addSecretPrefix("/s/")` masque dans les journaux le segment qui suit un préfixe, hors de
+    `/webfront/services/` ; une famille d'espaces masque toujours le sien ;
+  - `contentPolicy.referrerPolicy`, `noSniff` et `htmlCacheControl` règlent les en-têtes des pages ;
+  - `webfront_embed_directory(app ui CLASS AppUI)` embarque `ui/` dans l'exécutable, et
+    `fs::DocumentRootFirstFSWith<AppUI>` garde un `ui/` sur disque devant elle pendant le développement.
 - Il n'a ni client TCP ni relais HTTP/WebSocket : une passerelle sur WebFront demanderait de les écrire.
 - Il sert le HTTPS lui-même (TLS 1.3 intégré, [WebFront ADR-024](https://github.com/ambroise-leclerc/WebFront/blob/develop/docs/adr/ADR-024-tls-integre.md)),
   mais sa documentation le réserve aux réseaux maîtrisés tant qu'il n'est pas audité.
@@ -109,26 +119,39 @@ siliconforge --saas                     # http://localhost:8080, sessions dans .
 siliconforge --saas --address 0.0.0.0 --port 8080 --data /var/lib/siliconforge --origin https://forge.example.org
 ```
 
-`WebBridge` est déjà un modèle sur le type de l'application (`WebBridge<App>`). Si l'espace offre la même interface
-que `WebFront` (`cppFunction`, `onUIStarted`, `subscribeUIClosed`, `addRoute`), le pont s'y attache sans changement,
-et deux sessions ne partagent ni fonctions ni pages.
+`WebBridge` est déjà un modèle sur le type de l'application (`WebBridge<App>`), et il n'appelle de l'application que
+`cppFunction`, `onUIStarted`, `subscribeUIClosed` et `addRoute`. `WebFront::Space` offre ces quatre fonctions : le
+pont s'y attache sans changement, et deux sessions ne partagent ni fonctions ni pages. Le serveur MCP et le terminal
+sont déjà conditionnés à `app.allowsPtyPages()` et `app.port()`, qu'un espace n'a pas : sous un espace, ils ne sont
+pas enregistrés, ce qui rejoint la décision 2. Les fonctions de l'application restent visibles des pages de tous les
+espaces (celles d'un espace masquent seulement les homonymes) : en mode SaaS, l'application elle-même n'en enregistre
+aucune, et elle est créée avec `allowPtyPages = false`.
 
-Cette décision demande à WebFront des évolutions générales, suivies chacune dans une issue de WebFront :
+Cette décision a demandé à WebFront des évolutions générales, suivies chacune dans une issue et **livrées dans
+WebFront 1.3.0** :
 
-1. **Espaces d'application par préfixe de chemin** ([WebFront #671](https://github.com/ambroise-leclerc/WebFront/issues/671)). `app.spaces("/s/", resolver)` : une requête HTTP ou un WebSocket
-   dont le chemin commence par `/s/<segment>/` appartient à l'espace `<segment>`. Le résolveur, appelé pour un
-   segment encore inconnu, crée l'espace ou le refuse (page 404, serveur complet). L'espace a ses propres fonctions,
-   ses pages et ses routes relatives. Les fichiers du `documentRoot` sont servis sous le préfixe. WebFront prévient
-   l'application quand la dernière page d'un espace se ferme, pour qu'elle l'arrête après un délai.
-2. **WebSocket sur le chemin de la page** ([WebFront #672](https://github.com/ambroise-leclerc/WebFront/issues/672)). `WebFrontBridge.defaultUrl()` garde le répertoire de `location.pathname`
-   (`wss://host/s/<id>/`), et le serveur rattache la connexion à l'espace de ce chemin. À la racine, rien ne change.
-3. **Segment secret hors des journaux** ([WebFront #673](https://github.com/ambroise-leclerc/WebFront/issues/673)). Le segment qui suit le préfixe d'un espace est déclaré secret et n'est jamais
-   journalisé, comme `secretPath` le fait aujourd'hui sous `/webfront/services/`.
-4. **En-têtes de déploiement** ([WebFront #674](https://github.com/ambroise-leclerc/WebFront/issues/674)). `Referrer-Policy` (et la politique d'origine déjà configurable,
-   `bridgeAllowedOrigins`) réglés par la configuration, pour les pages et les réponses générées.
-5. **Interface embarquée** ([WebFront #675](https://github.com/ambroise-leclerc/WebFront/issues/675)). `ui/` est embarquée dans l'exécutable (`wf embed`, ou une fonction CMake équivalente),
-   pour qu'un seul fichier suffise au déploiement. Aujourd'hui l'exécutable lit `ui/` dans les sources
-   (`SILICONFORGE_UI_DIR`).
+1. **Espaces d'application par préfixe de chemin** ([WebFront #671](https://github.com/ambroise-leclerc/WebFront/issues/671)).
+   `app.spaces("/s/", resolver)` : une requête HTTP ou un WebSocket dont le chemin commence par `/s/<segment>/`
+   appartient à l'espace `<segment>`, servi comme s'il était à la racine. Le résolveur, appelé pour un segment encore
+   inconnu, crée le `WebFront::Space` ou renvoie la réponse qui le refuse (page 404, serveur complet). L'espace a ses
+   propres fonctions, ses pages et ses routes relatives (`space.addRoute`). Les fichiers du `documentRoot` sont servis
+   sous le préfixe. `space.onLastUIClosed(...)` prévient l'application quand la dernière page d'un espace se ferme,
+   pour qu'elle l'arrête après un délai.
+2. **WebSocket sur le chemin de la page** ([WebFront #672](https://github.com/ambroise-leclerc/WebFront/issues/672)).
+   `WebFrontBridge.defaultUrl()` garde le répertoire de `location.pathname` (`wss://host/s/<id>/`), le serveur
+   rattache la connexion à l'espace de ce chemin, et `ui.path()` rend ce répertoire relatif à l'espace. À la racine,
+   rien ne change.
+3. **Segment secret hors des journaux** ([WebFront #673](https://github.com/ambroise-leclerc/WebFront/issues/673)).
+   `app.addSecretPrefix("/s/")` : le segment qui suit le préfixe n'est jamais journalisé (fichiers, routes, WebSocket
+   et leurs erreurs), comme `secretPath` sous `/webfront/services/`. Une famille d'espaces masque toujours le sien.
+4. **En-têtes de déploiement** ([WebFront #674](https://github.com/ambroise-leclerc/WebFront/issues/674)).
+   `contentPolicy.referrerPolicy = "no-referrer"`, `contentPolicy.noSniff` et `contentPolicy.htmlCacheControl`
+   règlent les en-têtes des pages et des réponses générées, à côté de la politique d'origine déjà configurable
+   (`bridgeAllowedOrigins`).
+5. **Interface embarquée** ([WebFront #675](https://github.com/ambroise-leclerc/WebFront/issues/675)).
+   `webfront_embed_directory(app ui CLASS AppUI)` embarque `ui/` dans l'exécutable, en CMake pur, pour qu'un seul
+   fichier suffise au déploiement ; `fs::DocumentRootFirstFSWith<AppUI>` sert un `ui/` sur disque devant elle en
+   développement. Aujourd'hui l'exécutable lit `ui/` dans les sources (`SILICONFORGE_UI_DIR`).
 
 Les espaces servent d'autres applications que SiliconForge : un tableau de bord par appareil, un atelier par élève,
 une démonstration par visiteur.
@@ -208,8 +231,8 @@ Le répertoire d'une session contient :
 ## Conséquences
 
 - Le démonstrateur se lance avec un seul exécutable, en local comme sur le VPS, où seul Caddy s'y ajoute.
-- WebFront gagne les espaces, le WebSocket sous un chemin, les segments secrets et l'interface embarquée. Ces
-  évolutions servent toute application multi-utilisateur, pas seulement SiliconForge.
+- WebFront a gagné, dans sa 1.3.0, les espaces, le WebSocket sous un chemin, les segments secrets, les en-têtes de
+  déploiement et l'interface embarquée. Ces évolutions servent toute application multi-utilisateur, pas seulement SiliconForge.
 - Les sessions d'un service partagent un processus : un défaut du simulateur les arrête toutes, et la persistance les
   relance.
 - Le poste local ne change pas de comportement. Il reçoit son répertoire de travail et ses capacités explicitement au
