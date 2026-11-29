@@ -5,7 +5,6 @@
 #include <siliconforge/circuit/Description.hpp>
 
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 #include <format>
 #include <memory>
@@ -13,7 +12,6 @@
 using namespace webfront::bdd;
 
 using namespace siliconforge;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 
 namespace {
@@ -60,19 +58,19 @@ const Scenario aSupplySetTo5VAnd{"a supply set to 5 V and 100 mA feeds a 100 ohm
         require(circuit->set("psu", "currentLimit", 0.1));
 
         then("its output is open: nothing at the node, nothing delivered", [&] {
-            check(circuit->voltageAt("a22").value() == Approx(0.0).margin(1e-6));
+            check(circuit->voltageAt("a22").value() == approx(0.0).margin(1e-6));
             check(reading(*circuit, "psu", "outputCurrent") == 0.0);
             check(reading(*circuit, "psu", "mode") == 0.0);
         });
         when("the channel is enabled", [&] {
             require(circuit->set("psu", "enabled", 1.0));
             then("the node holds the setpoint and the load draws V / R, in constant voltage", [&] {
-                check(circuit->voltageAt("a22").value() == Approx(5.0).margin(1e-6));
-                check(reading(*circuit, "psu", "outputVoltage") == Approx(5.0).margin(1e-6));
-                check(reading(*circuit, "psu", "outputCurrent") == Approx(0.05).margin(1e-6));
+                check(circuit->voltageAt("a22").value() == approx(5.0).margin(1e-6));
+                check(reading(*circuit, "psu", "outputVoltage") == approx(5.0).margin(1e-6));
+                check(reading(*circuit, "psu", "outputCurrent") == approx(0.05).margin(1e-6));
                 check(reading(*circuit, "psu", "mode") == 1.0);
-                check(reading(*circuit, "load", "voltage") == Approx(5.0).margin(1e-6));
-                check(reading(*circuit, "load", "current") == Approx(0.05).margin(1e-6));
+                check(reading(*circuit, "load", "voltage") == approx(5.0).margin(1e-6));
+                check(reading(*circuit, "load", "current") == approx(0.05).margin(1e-6));
             });
         });
     });
@@ -89,16 +87,16 @@ const Scenario aChangeOfLoadMovesTheSupply{"a change of load moves the supply be
             require(circuit->set("load", "resistance", 25.0));
             then("the current is limited to 100 mA and the voltage falls to 100 mA x 25 ohms", [&] {
                 check(reading(*circuit, "psu", "mode") == 2.0);
-                check(reading(*circuit, "psu", "outputCurrent") == Approx(0.1).margin(1e-6));
-                check(circuit->voltageAt("a22").value() == Approx(2.5).margin(1e-6));
-                check(reading(*circuit, "load", "current") == Approx(0.1).margin(1e-6));
+                check(reading(*circuit, "psu", "outputCurrent") == approx(0.1).margin(1e-6));
+                check(circuit->voltageAt("a22").value() == approx(2.5).margin(1e-6));
+                check(reading(*circuit, "load", "current") == approx(0.1).margin(1e-6));
             });
             andWhen("the load rises again to 100 ohms", [&] {
                 require(circuit->set("load", "resistance", 100.0));
                 then("the supply regulates the voltage again", [&] {
                     check(reading(*circuit, "psu", "mode") == 1.0);
-                    check(circuit->voltageAt("a22").value() == Approx(5.0).margin(1e-6));
-                    check(reading(*circuit, "psu", "outputCurrent") == Approx(0.05).margin(1e-6));
+                    check(circuit->voltageAt("a22").value() == approx(5.0).margin(1e-6));
+                    check(reading(*circuit, "psu", "outputCurrent") == approx(0.05).margin(1e-6));
                 });
             });
         });
@@ -106,29 +104,29 @@ const Scenario aChangeOfLoadMovesTheSupply{"a change of load moves the supply be
             require(circuit->set("load", "resistance", 50.0));
             then("the supply is still in constant voltage and delivers the limit", [&] {
                 check(reading(*circuit, "psu", "mode") == 1.0);
-                check(reading(*circuit, "psu", "outputCurrent") == Approx(0.1).margin(1e-6));
-                check(circuit->voltageAt("a22").value() == Approx(5.0).margin(1e-6));
+                check(reading(*circuit, "psu", "outputCurrent") == approx(0.1).margin(1e-6));
+                check(circuit->voltageAt("a22").value() == approx(5.0).margin(1e-6));
             });
         });
         when("the load is just below the critical resistance, 49 ohms", [&] {
             require(circuit->set("load", "resistance", 49.0));
             then("the supply is limiting", [&] {
                 check(reading(*circuit, "psu", "mode") == 2.0);
-                check(circuit->voltageAt("a22").value() == Approx(4.9).margin(1e-6));
+                check(circuit->voltageAt("a22").value() == approx(4.9).margin(1e-6));
             });
         });
         when("the limit is lowered to 20 mA", [&] {
             require(circuit->set("psu", "currentLimit", 0.02));
             then("the 100 ohm load now limits it: 20 mA, 2 V", [&] {
                 check(reading(*circuit, "psu", "mode") == 2.0);
-                check(circuit->voltageAt("a22").value() == Approx(2.0).margin(1e-6));
-                check(reading(*circuit, "psu", "outputCurrent") == Approx(0.02).margin(1e-6));
+                check(circuit->voltageAt("a22").value() == approx(2.0).margin(1e-6));
+                check(reading(*circuit, "psu", "outputCurrent") == approx(0.02).margin(1e-6));
             });
         });
         when("the channel is disabled again", [&] {
             require(circuit->set("psu", "enabled", 0.0));
             then("the output reads zero", [&] {
-                check(circuit->voltageAt("a22").value() == Approx(0.0).margin(1e-6));
+                check(circuit->voltageAt("a22").value() == approx(0.0).margin(1e-6));
                 check(reading(*circuit, "psu", "outputCurrent") == 0.0);
                 check(reading(*circuit, "psu", "mode") == 0.0);
             });
@@ -168,13 +166,13 @@ const Scenario aMultimeterReadsTheVoltageAcrossThe{"a multimeter reads the volta
         require(circuit.set("load", "resistance", 100.0));
         configure(circuit, 5.0, 0.1, true);
         then("the multimeter reads the setpoint and the supply delivers V / R", [&] {
-            check(reading(circuit, "dmm", "voltage") == Approx(5.0).margin(1e-6));
-            check(reading(circuit, "psu", "outputCurrent") == Approx(0.05).margin(1e-6));
+            check(reading(circuit, "dmm", "voltage") == approx(5.0).margin(1e-6));
+            check(reading(circuit, "psu", "outputCurrent") == approx(0.05).margin(1e-6));
         });
         when("the load drops until the supply limits its current", [&] {
             require(circuit.set("load", "resistance", 25.0));
             then("the multimeter follows the voltage that falls", [&] {
-                check(reading(circuit, "dmm", "voltage") == Approx(2.5).margin(1e-6));
+                check(reading(circuit, "dmm", "voltage") == approx(2.5).margin(1e-6));
                 check(reading(circuit, "psu", "mode") == 2.0);
             });
         });
@@ -209,8 +207,8 @@ const Scenario aSupplyWithItsTerminalsShortedLimits{"a supply with its terminals
         configure(*circuit, 5.0, 0.1, true);
         then("it is in current limitation at the limit, with no voltage across it, and the short is reported", [&] {
             check(reading(*circuit, "psu", "mode") == 2.0);
-            check(reading(*circuit, "psu", "outputCurrent") == Approx(0.1).margin(1e-9));
-            check(reading(*circuit, "psu", "outputVoltage") == Approx(0.0).margin(1e-6));
+            check(reading(*circuit, "psu", "outputCurrent") == approx(0.1).margin(1e-9));
+            check(reading(*circuit, "psu", "outputVoltage") == approx(0.0).margin(1e-6));
             check(!circuit->shorts().empty());
         });
     });
@@ -227,17 +225,17 @@ const Scenario aSupplyCarriesTheCurrentOfThe{"a supply carries the current of th
         require(circuit->set("psu", "enabled", 1.0));
         require(circuit->set("upper", "enabled", 1.0));
         then("both deliver 100 mA at 10 V across the load", [&] {
-            check(circuit->voltageAt("a26").value() == Approx(10.0).margin(1e-6));
-            check(reading(*circuit, "upper", "outputCurrent") == Approx(0.1).margin(1e-6));
-            check(reading(*circuit, "psu", "outputCurrent") == Approx(0.1).margin(1e-6));
+            check(circuit->voltageAt("a26").value() == approx(10.0).margin(1e-6));
+            check(reading(*circuit, "upper", "outputCurrent") == approx(0.1).margin(1e-6));
+            check(reading(*circuit, "psu", "outputCurrent") == approx(0.1).margin(1e-6));
             check(reading(*circuit, "psu", "mode") == 1.0);
         });
         when("the lower supply is limited to 50 mA", [&] {
             require(circuit->set("psu", "currentLimit", 0.05));
             then("it limits, and the whole stack carries 50 mA: 5 V + 5 V would drive 100 mA, 50 mA gives 5 V", [&] {
                 check(reading(*circuit, "psu", "mode") == 2.0);
-                check(reading(*circuit, "psu", "outputCurrent") == Approx(0.05).margin(1e-6));
-                check(reading(*circuit, "load", "current") == Approx(0.05).margin(1e-6));
+                check(reading(*circuit, "psu", "outputCurrent") == approx(0.05).margin(1e-6));
+                check(reading(*circuit, "load", "current") == approx(0.05).margin(1e-6));
             });
         });
     });
@@ -252,7 +250,7 @@ const Scenario aSupplyWhoseOutputAnotherSourceHolds{"a supply whose output anoth
         configure(*circuit, 5.0, 0.1, true);
         then("it is in current limitation at its limit instead of staying in constant voltage with no current", [&] {
             check(reading(*circuit, "psu", "mode") == 2.0);
-            check(reading(*circuit, "psu", "outputCurrent") == Approx(0.1).margin(1e-9));
+            check(reading(*circuit, "psu", "outputCurrent") == approx(0.1).margin(1e-9));
         });
         then("the conflict is still reported once the supply limits its current", [&] {
             const auto shorts = circuit->shorts();
@@ -274,7 +272,7 @@ const Scenario aSupplyWhoseOutputAnotherSourceHolds{"a supply whose output anoth
         configure(*circuit, 5.0, 0.1, true);
         then("the lower one is driven above its setpoint: it stays in constant voltage and pushes no current into the other", [&] {
             check(reading(*circuit, "psu", "mode") == 1.0);
-            check(reading(*circuit, "psu", "outputCurrent") == Approx(0.0).margin(1e-9));
+            check(reading(*circuit, "psu", "outputCurrent") == approx(0.0).margin(1e-9));
             check(circuit->shorts().empty());
         });
     });
@@ -347,10 +345,10 @@ const Scenario twoSuppliesInParallelGiveTheSame{"two supplies in parallel give t
         then("the 10 V one holds the node and feeds the load, the 5 V one delivers nothing, in both orders", [&] {
             for (auto* circuit : {first.get(), second.get()}) {
                 check(reading(*circuit, "upper", "mode") == 1.0);
-                check(reading(*circuit, "upper", "outputCurrent") == Approx(0.1).margin(1e-9));
+                check(reading(*circuit, "upper", "outputCurrent") == approx(0.1).margin(1e-9));
                 check(reading(*circuit, "psu", "mode") == 1.0);
-                check(reading(*circuit, "psu", "outputCurrent") == Approx(0.0).margin(1e-9));
-                check(circuit->voltageAt("a22").value() == Approx(10.0).margin(1e-6));
+                check(reading(*circuit, "psu", "outputCurrent") == approx(0.0).margin(1e-9));
+                check(circuit->voltageAt("a22").value() == approx(10.0).margin(1e-6));
                 check(circuit->shorts().empty());
             }
         });
@@ -365,7 +363,7 @@ const Scenario aSupplyHeldAFewMillivoltsBelow{"a supply held a few millivolts be
         configure(*circuit, 0.04, 0.1, true);
         then("it is in current limitation at its limit", [&] {
             check(reading(*circuit, "psu", "mode") == 2.0);
-            check(reading(*circuit, "psu", "outputCurrent") == Approx(0.1).margin(1e-9));
+            check(reading(*circuit, "psu", "outputCurrent") == approx(0.1).margin(1e-9));
         });
     });
 }};
@@ -381,7 +379,7 @@ const Scenario aDisabledSupplyStillReportsTheVoltage{"a disabled supply still re
         then("its output is open, with no current and no mode, but it measures the 10 V", [&] {
             check(reading(*circuit, "psu", "mode") == 0.0);
             check(reading(*circuit, "psu", "outputCurrent") == 0.0);
-            check(reading(*circuit, "psu", "outputVoltage") == Approx(10.0).margin(1e-6));
+            check(reading(*circuit, "psu", "outputVoltage") == approx(10.0).margin(1e-6));
         });
     });
 }};
@@ -458,8 +456,8 @@ const Scenario twoSuppliesInSeriesBeatALower{"two supplies in series beat a lowe
             require(circuit->set(id, "enabled", 1.0));
         }
         then("the stack holds the node at 6 V, the 5 V channel opens, and nothing is reported as a short", [&] {
-            check(circuit->voltageAt("e26").value() == Approx(6.0).margin(1e-6));
-            check(reading(*circuit, "load", "current") == Approx(0.06).margin(1e-9));
+            check(circuit->voltageAt("e26").value() == approx(6.0).margin(1e-6));
+            check(reading(*circuit, "load", "current") == approx(0.06).margin(1e-9));
             check(reading(*circuit, "upper", "mode") == 1.0);
             check(reading(*circuit, "low", "mode") == 0.0);
             check(circuit->shorts().empty());
@@ -485,9 +483,9 @@ const Scenario aChannelThatOpenedTakesTheRegulation{"a channel that opened takes
         channel("upper", 0.05);
         channel("low", 0.03);
         then("the load gets 1 V and 40 mA: 30 mA from the stack and 10 mA from the third channel", [&] {
-            check(circuit->voltageAt("e26").value() == Approx(1.0).margin(1e-6));
-            check(reading(*circuit, "load", "current") == Approx(0.04).margin(1e-6));
-            check(reading(*circuit, "low", "outputCurrent") == Approx(0.01).margin(1e-6));
+            check(circuit->voltageAt("e26").value() == approx(1.0).margin(1e-6));
+            check(reading(*circuit, "load", "current") == approx(0.04).margin(1e-6));
+            check(reading(*circuit, "low", "outputCurrent") == approx(0.01).margin(1e-6));
             check(reading(*circuit, "low", "mode") == 1.0);
         });
     });
@@ -501,8 +499,8 @@ const Scenario aSupplySetTo0VWith{"a supply set to 0 V with its terminals togeth
         configure(*circuit, 0.0, 0.1, true);
         then("it stays in constant voltage with no current, and nothing is reported as a short", [&] {
             check(reading(*circuit, "psu", "mode") == 1.0);
-            check(reading(*circuit, "psu", "outputCurrent") == Approx(0.0).margin(1e-9));
-            check(reading(*circuit, "psu", "outputVoltage") == Approx(0.0).margin(1e-9));
+            check(reading(*circuit, "psu", "outputCurrent") == approx(0.0).margin(1e-9));
+            check(reading(*circuit, "psu", "outputVoltage") == approx(0.0).margin(1e-9));
             check(circuit->shorts().empty());
         });
     });

@@ -1,6 +1,5 @@
 #include "../../apps/siliconforge/WebBridge.hpp"
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 #include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/circuit/Description.hpp>
 #include <siliconforge/mcu/Description.hpp>
@@ -338,7 +337,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         web.setComponent("button-d2", "pressed", 1);
         check(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }) == PinState::Low);
         web.setComponent("pot-a0", "position", 0.5);
-        check(simulation.access([](Mcu& mcu) { return mcu.pin("A0")->voltage(5.0); }) == siliconforge::test::Approx(2.5).margin(1e-3));
+        check(simulation.access([](Mcu& mcu) { return mcu.pin("A0")->voltage(5.0); }) == approx(2.5).margin(1e-3));
 
         check(rejection([&] { web.setComponent("no-such-part", "pressed", 1); }).code() == app::error_code::unknownComponent);
         check(rejection([&] { web.setComponent("button-d2", "depth", 1); }).code() == app::error_code::unknownComponent);
@@ -357,7 +356,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         check(moved.at("wires")[6].at("from") == "b10");
         check(moved.at("types").at("resistor").at("footprint").at("maximum") == 12);
         check(moved.at("types").at("wire").at("footprint").at("maximum") == 24);
-        check(simulation.access([](Mcu& mcu) { return mcu.pin("A0")->voltage(5.0); }) == siliconforge::test::Approx(2.5).margin(1e-3));
+        check(simulation.access([](Mcu& mcu) { return mcu.pin("A0")->voltage(5.0); }) == approx(2.5).margin(1e-3));
         const auto count = frames->waitFor(0).size();
         check(nlohmann::json::parse(frames->waitFor(count + 2).back()).at("circuitRevision").get<unsigned>() > revision);
 
@@ -431,8 +430,8 @@ const Scenario anExampleLoadsItsCircuitAndIts{"An example loads its circuit and 
             (state[i] == 1 ? rises : falls).push_back(at[i]);
     require(rises.size() == 2);
     require(falls.size() == 2);
-    check(falls[0] - rises[0] == siliconforge::test::Approx(8e6).epsilon(0.001));  // Half a second, in cycles
-    check(rises[1] - rises[0] == siliconforge::test::Approx(16e6).epsilon(0.001));
+    check(falls[0] - rises[0] == approx(8e6).epsilon(0.001));  // Half a second, in cycles
+    check(rises[1] - rises[0] == approx(16e6).epsilon(0.001));
     for (std::size_t i = 0; i < at.size(); ++i)
         if (channel[i] == d13)
             check(volts[i] == (state[i] == 1 ? 5.0f : 0.0f));

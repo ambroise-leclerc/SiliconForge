@@ -2,7 +2,6 @@
 #include "../support/AvrAssembler.hpp"
 #include "../support/AvrCoreAccess.hpp"
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 #include <siliconforge/arch/avr/Device.hpp>
 #include <siliconforge/arch/avr/Opcodes.hpp>
 #include <siliconforge/mcu/atmega328p/Atmega328p.hpp>
@@ -218,7 +217,7 @@ const Scenario aJsonOnlyAtmega168RunsBlinkWith{"A JSON-only ATmega168 runs blink
     bench.load(std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex");
     bench.runFor(std::chrono::seconds{3});
     require(bench.period("D13"));
-    check(*bench.period("D13") == siliconforge::test::Approx(1.0).epsilon(0.001));
+    check(*bench.period("D13") == approx(1.0).epsilon(0.001));
 }};
 const Scenario registerResetValuesAndRemappedPeripheralsCome{"Register reset values and remapped peripherals come from JSON", {"mcu"}, [] {
     auto d                             = mcu::builtinDescription("atmega328p");

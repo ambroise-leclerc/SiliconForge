@@ -128,8 +128,11 @@ const Scenario aClientDoesNotInheritTheSession{"A client does not inherit the se
     check(terminal::clientEnvironment({{"GIT_ASKPASS", "/opt/mine.sh"}}).contains("GIT_ASKPASS"));
     // The UI tests give the browser a throwaway XDG profile; the client gets the user's own values instead, or the defaults.
     check(terminal::clientEnvironment({{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/build/profile/data"}, {"XDG_CACHE_HOME", "/build/profile/cache"},
-                                       {"SILICONFORGE_CLIENT_ENV_XDG_DATA_HOME", "/data/mine"}, {"SILICONFORGE_CLIENT_ENV_XDG_CACHE_HOME", ""}})
-          == std::map<std::string, std::string>{{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/data/mine"}});
+                                       {"WEBFRONT_TEST_XDG_CAPTURED", "1"}, {"WEBFRONT_TEST_REAL_XDG_DATA_HOME", "/data/mine"}})
+          == std::map<std::string, std::string>{{"HOME", "/home/user"}, {"XDG_DATA_HOME", "/data/mine"}, {"WEBFRONT_TEST_XDG_CAPTURED", "1"},
+                                                {"WEBFRONT_TEST_REAL_XDG_DATA_HOME", "/data/mine"}});
+    // Outside the tests, the XDG roots of the user pass unchanged.
+    check(terminal::clientEnvironment({{"XDG_DATA_HOME", "/data/mine"}}) == std::map<std::string, std::string>{{"XDG_DATA_HOME", "/data/mine"}});
 }};
 
 const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server of the window in its own terms, the token by the environment",

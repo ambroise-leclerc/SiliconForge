@@ -8,7 +8,6 @@
 #include <siliconforge/testing/Bench.hpp>
 
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -20,7 +19,6 @@ using namespace webfront::bdd;
 
 using namespace siliconforge;
 using namespace std::chrono_literals;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 
 namespace {
@@ -106,8 +104,8 @@ const Scenario aSineIsProgrammedByFrequencyAmplitude{"a sine is programmed by fr
                     highest = std::max(highest, volts);
                     lowest  = std::min(lowest, volts);
                 }
-                check(highest == Approx(3.5).margin(1e-9));
-                check(lowest == Approx(1.5).margin(1e-9));
+                check(highest == approx(3.5).margin(1e-9));
+                check(lowest == approx(1.5).margin(1e-9));
             });
         });
     });
@@ -129,7 +127,7 @@ const Scenario aSquareWaveChangesAtItsTwo{"a square wave changes at its two edge
                 require(capture.samples.size() >= 6);
                 for (std::size_t i = 0; i < 6; ++i) {
                     check(capture.samples[i].first - start == static_cast<Cycles>(i / 2) * 16000 + (i % 2 ? 4000 : 0));
-                    check(capture.samples[i].second == Approx(i % 2 ? 0.0 : 4.0).margin(1e-9));
+                    check(capture.samples[i].second == approx(i % 2 ? 0.0 : 4.0).margin(1e-9));
                 }
             });
         });
@@ -178,13 +176,13 @@ const Scenario anArbitraryWaveHoldsEachSampleFor{"an arbitrary wave holds each s
                 require(capture.samples.size() >= 10);
                 for (std::size_t i = 0; i < 10; ++i) {
                     check(capture.samples[i].first - start == static_cast<Cycles>(i) * 16000);
-                    check(capture.samples[i].second == Approx(samples[i % 5]).margin(1e-9));
+                    check(capture.samples[i].second == approx(samples[i % 5]).margin(1e-9));
                 }
             });
             then("the generator reports the samples it holds", [&] {
                 check(bench.circuit().state("gbf", "sampleCount").value() == 5.0);
                 check(bench.circuit().state("gbf", "waveform").value() == 3.0);
-                check(bench.circuit().state("gbf", "period").value() == Approx(0.005));
+                check(bench.circuit().state("gbf", "period").value() == approx(0.005));
             });
         });
     });
@@ -203,10 +201,10 @@ const Scenario aRequestBeyondTheCapacityIsRefused{"a request beyond the capacity
             check(limits->at("amplitude").at("max") == 10.0);
             check(limits->at("frequency").at("min") == 0.1);
             check(limits->at("timeResolution").at("cycles") == 1);
-            check(limits->at("timeResolution").at("seconds").get<double>() == Approx(1.0 / clockHz));
+            check(limits->at("timeResolution").at("seconds").get<double>() == approx(1.0 / clockHz));
             check(limits->at("stepsPerPeriod").at("sine") == 64);
-            check(limits->at("maxFrequency").at("sine").get<double>() == Approx(15625.0));
-            check(limits->at("maxFrequency").at("square").get<double>() == Approx(100000.0));  // 500 kHz by the clock, capped by the type.
+            check(limits->at("maxFrequency").at("sine").get<double>() == approx(15625.0));
+            check(limits->at("maxFrequency").at("square").get<double>() == approx(100000.0));  // 500 kHz by the clock, capped by the type.
         });
         then("the bounds are also in the view the interface draws", [&] {
             const auto view = circuit.view();
@@ -275,7 +273,7 @@ const Scenario theWaveStartsAgainFromItsFirst{"the wave starts again from its fi
             then("the output stays open and nothing steps any more", [&] {
                 check(bench.circuit().state("gbf", "mode").value() == 0.0);
                 for (const auto& sample : capture.samples)
-                    check(sample.second == Approx(0.0).margin(1e-9));
+                    check(sample.second == approx(0.0).margin(1e-9));
                 check(capture.samples.size() <= 1);
             });
         });
@@ -292,14 +290,14 @@ const Scenario aGeneratorSourcesAndSinksCurrentAnd{"a generator sources and sink
         require(circuit.set("gbf", "offset", -2.0));
         require(circuit.set("gbf", "enabled", 1.0));
         then("it holds -2 V and absorbs 2 mA, as a source of both signs must", [&] {
-            check(circuit.state("gbf", "outputVoltage").value() == Approx(-2.0).margin(1e-6));
-            check(circuit.state("gbf", "outputCurrent").value() == Approx(-0.002).margin(1e-7));
+            check(circuit.state("gbf", "outputVoltage").value() == approx(-2.0).margin(1e-6));
+            check(circuit.state("gbf", "outputCurrent").value() == approx(-0.002).margin(1e-7));
             check(circuit.state("gbf", "mode").value() == 1.0);
             check(circuit.shorts().empty());
         });
         when("the load is replaced by a ground-to-output short of 1 V on 1 ohm", [&] {
             then("without an MCU the wave holds its first sample and there is nothing to step", [&] {
-                check(circuit.state("gbf", "setpoint").value() == Approx(-2.0));
+                check(circuit.state("gbf", "setpoint").value() == approx(-2.0));
             });
         });
     });
@@ -314,7 +312,7 @@ const Scenario aGeneratorSourcesAndSinksCurrentAnd{"a generator sources and sink
         require(circuit.set("gbf", "offset", 5.0));
         require(circuit.set("gbf", "enabled", 1.0));
         then("it still holds 5 V but is flagged as overloaded: 500 mA against a rating of 100 mA", [&] {
-            check(circuit.state("gbf", "outputVoltage").value() == Approx(5.0).margin(1e-6));
+            check(circuit.state("gbf", "outputVoltage").value() == approx(5.0).margin(1e-6));
             check(circuit.state("gbf", "mode").value() == 2.0);
             require(circuit.shorts().size() == 1);
             check(circuit.shorts()[0].find("Overload") == 0);
@@ -348,8 +346,8 @@ const Scenario theAdcConvertsTheGeneratorOnA0{"the ADC converts the generator on
             bench.runFor(390us);
             const auto low = convert();
             then("the counts are those of 4 V and 1 V on a 5 V reference: V * 1024 / 5", [&] {
-                check(high == Approx(819.0).margin(1.0));
-                check(low == Approx(205.0).margin(1.0));
+                check(high == approx(819.0).margin(1.0));
+                check(low == approx(205.0).margin(1.0));
             });
         });
     });

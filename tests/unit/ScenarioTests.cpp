@@ -6,7 +6,6 @@
 #include "scenario/Sha256.hpp"
 #include "scenario/VcdClock.hpp"
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 #include <siliconforge/scenario/Scenario.hpp>
 
 #include <algorithm>
@@ -21,7 +20,6 @@
 using namespace webfront::bdd;
 
 using namespace siliconforge;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 using siliconforge::test::AvrAssembler;
 using Outcome = scenario::StepRecord::Outcome;
@@ -183,11 +181,11 @@ const Scenario aScenarioSwitchesAnInputOnIts{"A scenario switches an input on it
                 check(acknowledged.end - press.start < 16000);
             });
             then("the duty cycle follows the setpoint, at 62.5 kHz, with its unit", [&] {
-                check(measurement(report, "duty-released").value == Approx(25.0));
+                check(measurement(report, "duty-released").value == approx(25.0));
                 check(measurement(report, "duty-released").unit == "%");
-                check(measurement(report, "frequency").value == Approx(62500.0));
+                check(measurement(report, "frequency").value == approx(62500.0));
                 check(measurement(report, "frequency").unit == "Hz");
-                check(measurement(report, "duty-held").value.value_or(0) == Approx(75.0).margin(0.1));
+                check(measurement(report, "duty-held").value.value_or(0) == approx(75.0).margin(0.1));
                 check(measurement(report, "duty-held").risingEdges >= 60);
             });
             then("the trace holds every pin from reset on a valid VCD timescale: 100 ps, 625 units per cycle", [&] {
@@ -251,7 +249,7 @@ const Scenario aMissedExpectationFailsTheRunBut{"A missed expectation fails the 
                 check(report.verdict == scenario::Verdict::Fail);
                 const auto& held = measurement(report, "duty-held");
                 check(!held.passed);
-                check(held.value.value_or(0) == Approx(75.0).margin(0.1));
+                check(held.value.value_or(0) == approx(75.0).margin(0.1));
                 check(held.detail.contains("is outside [59.5, 60.5] %"));
                 check(report.steps.at(5).outcome == Outcome::Failed);
             });
@@ -683,7 +681,7 @@ const Scenario aFrequencyWindowOfOnePeriodOr{"A frequency window of one period o
                 const auto& caught = measurement(report, "two-edges");
                 check(caught.risingEdges == 2);
                 check(caught.passed);
-                check(caught.value.value_or(0) == Approx(62500).margin(500));
+                check(caught.value.value_or(0) == approx(62500).margin(500));
             });
             then("the window that holds one says so, and fails", [&] {
                 const auto& missed = measurement(report, "one-edge");
@@ -850,8 +848,8 @@ const Scenario aScenarioProgramsAGeneratorAndMeasures{"A scenario programs a gen
         then("the captured edges give the frequency and duty cycle programmed", [&] {
             const auto report = runOf(document);
             check(report.verdict == scenario::Verdict::Pass);
-            check(measurement(report, "frequency").value.value() == Approx(1000.0).margin(0.5));
-            check(measurement(report, "duty").value.value() == Approx(25.0).margin(0.5));
+            check(measurement(report, "frequency").value.value() == approx(1000.0).margin(0.5));
+            check(measurement(report, "duty").value.value() == approx(25.0).margin(0.5));
         });
     });
     given("an arbitrary wave of four samples over 4 ms, two of them above half the supply", [&] {
@@ -864,7 +862,7 @@ const Scenario aScenarioProgramsAGeneratorAndMeasures{"A scenario programs a gen
         then("it repeats at 250 Hz with the share of time the samples are high", [&] {
             const auto report = runOf(document);
             check(report.verdict == scenario::Verdict::Pass);
-            check(measurement(report, "frequency").value.value() == Approx(250.0).margin(0.5));
+            check(measurement(report, "frequency").value.value() == approx(250.0).margin(0.5));
         });
     });
 }};
@@ -919,7 +917,7 @@ const Scenario theInitialStateOfAGeneratorIs{"The initial state of a generator i
         then("it is accepted, and the run applies it: the pin toggles at 20 kHz", [&] {
             const auto report = runOf(document);
             check(report.verdict == scenario::Verdict::Pass);
-            check(measurement(report, "frequency").value.value() == Approx(20000.0).margin(20.0));
+            check(measurement(report, "frequency").value.value() == approx(20000.0).margin(20.0));
         });
     });
     given("the same frequency with the default sine", [&] {

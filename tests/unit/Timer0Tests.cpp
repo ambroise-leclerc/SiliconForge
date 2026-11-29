@@ -3,7 +3,6 @@
 #include <siliconforge/testing/Bench.hpp>
 
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 using namespace webfront::bdd;
 
@@ -56,7 +55,7 @@ const Scenario timer0InCtcModeTogglesOc0a{"Timer0 in CTC mode toggles OC0A", {"a
     bench.runFor(std::chrono::milliseconds{2});
     then("PD6 toggles every 800 cycles: a 100 µs period", [&] {
         require(bench.period("PD6"));
-        check(*bench.period("PD6") == siliconforge::test::Approx(100e-6).epsilon(1e-9));
+        check(*bench.period("PD6") == approx(100e-6).epsilon(1e-9));
         check((data.read(tifr0) & 0x02) != 0);  // OCF0A
     });
 }};
@@ -70,9 +69,9 @@ const Scenario timer0InFastPwmModeDrivesOc0a{"Timer0 in Fast PWM mode drives OC0
     data.write(tccr0a, 0xB3);  // COM0A = clear on match, COM0B = set on match, WGM = Fast PWM
     data.write(tccr0b, 0x01);  // clk/1: 62.5 kHz
     bench.runFor(std::chrono::milliseconds{1});
-    check(*bench.period("D6") == siliconforge::test::Approx(256.0 / 16e6));
-    check(*bench.dutyCycle("D6") == siliconforge::test::Approx(0.25));
-    check(*bench.dutyCycle("D5") == siliconforge::test::Approx(0.25));
+    check(*bench.period("D6") == approx(256.0 / 16e6));
+    check(*bench.dutyCycle("D6") == approx(0.25));
+    check(*bench.dutyCycle("D5") == approx(0.25));
 }};
 
 const Scenario timer0InPhaseCorrectPwmMode{"Timer0 in Phase Correct PWM mode", {"avr", "timer0", "pwm"}, [] {
@@ -84,8 +83,8 @@ const Scenario timer0InPhaseCorrectPwmMode{"Timer0 in Phase Correct PWM mode", {
     data.write(tccr0b, 0x01);
     bench.runFor(std::chrono::milliseconds{1});
     then("the period is 510 timer clocks and the duty cycle OCR0A / 255", [&] {
-        check(*bench.period("PD6") == siliconforge::test::Approx(510.0 / 16e6));
-        check(*bench.dutyCycle("PD6") == siliconforge::test::Approx(128.0 / 255.0).epsilon(0.01));
+        check(*bench.period("PD6") == approx(510.0 / 16e6));
+        check(*bench.dutyCycle("PD6") == approx(128.0 / 255.0).epsilon(0.01));
     });
 }};
 

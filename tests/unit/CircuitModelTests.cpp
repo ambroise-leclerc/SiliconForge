@@ -6,7 +6,6 @@
 #include <siliconforge/testing/Bench.hpp>
 
 #include <webfront/testing/Bdd.hpp>
-#include "../support/Approx.hpp"
 
 #include <filesystem>
 #include <string>
@@ -15,7 +14,6 @@ using namespace webfront::bdd;
 
 using namespace siliconforge;
 using namespace std::chrono_literals;
-using siliconforge::test::Approx;
 using Json = nlohmann::json;
 
 namespace {
@@ -68,8 +66,8 @@ const Scenario everyCommittedCircuitIsValidBuiltIn{"Every committed circuit is v
         require(device);
         require(model->attach(*device));
         check(model->shorts().empty());
-        check(model->voltageAt("T+1") == Approx(5.0));
-        check(model->voltageAt("B-1") == Approx(0.0));
+        check(model->voltageAt("T+1") == approx(5.0));
+        check(model->voltageAt("B-1") == approx(0.0));
     }
     std::ranges::sort(names);
     check(names == circuit::builtinNames());
@@ -79,12 +77,12 @@ const Scenario everyCommittedCircuitIsValidBuiltIn{"Every committed circuit is v
 const Scenario aPotentiometerBetweenTheRailsDividesThe{"A potentiometer between the rails divides the supply voltage", {"circuit", "model"}, [] {
     auto model = build(circuit::builtinDescription("arduino-demo"));
     check(model->state("pot-a0", "position") == 0.0);
-    check(model->voltageAt("g3") == Approx(0.0).margin(1e-3));
+    check(model->voltageAt("g3") == approx(0.0).margin(1e-3));
     require(model->set("pot-a0", "position", 0.5));
-    check(model->voltageAt("g3") == Approx(2.5).margin(1e-3));
-    check(model->state("pot-a0", "voltage") == Approx(2.5).margin(1e-3));
+    check(model->voltageAt("g3") == approx(2.5).margin(1e-3));
+    check(model->state("pot-a0", "voltage") == approx(2.5).margin(1e-3));
     require(model->set("pot-a0", "position", 1.0));
-    check(model->voltageAt("g3") == Approx(5.0).margin(1e-3));
+    check(model->voltageAt("g3") == approx(5.0).margin(1e-3));
 
     section("interactions are checked", [&] {
         check(model->set("no-such-part", "position", 0.5).error() == circuit::SetError::UnknownComponent);
@@ -100,21 +98,21 @@ const Scenario theWiperVoltageReachesTheAnalogInput{"The wiper voltage reaches t
     testing::Bench bench{mcu::create("atmega328p")};
     bench.attach(circuit::builtinDescription("arduino-demo"));
     bench.turn("pot-a0", 0.3);
-    check(bench.pin("A0").voltage(5.0) == Approx(1.5).margin(1e-3));
+    check(bench.pin("A0").voltage(5.0) == approx(1.5).margin(1e-3));
     check(bench.pin("A0").state() == PinState::Low);
     bench.turn("pot-a0", 0.9);
     check(bench.pin("A0").state() == PinState::High);
 
     section("applying a voltage to the pin turns the potentiometer that feeds it", [&] {
         require(bench.circuit().drive("A0", 4.0));
-        check(bench.component("pot-a0").state("position") == Approx(0.8));
-        check(bench.pin("A0").voltage(5.0) == Approx(4.0).margin(1e-3));
+        check(bench.component("pot-a0").state("position") == approx(0.8));
+        check(bench.pin("A0").voltage(5.0) == approx(4.0).margin(1e-3));
         check(!bench.circuit().forced("A0"));
     });
     section("a pin without a potentiometer gets a probe", [&] {
         require(bench.circuit().drive("A1", 3.3));
         check(bench.circuit().forced("A1") == 3.3);
-        check(bench.pin("A1").voltage(5.0) == Approx(3.3));
+        check(bench.pin("A1").voltage(5.0) == approx(3.3));
         require(bench.circuit().force("A1", std::nullopt));
         check(bench.pin("A1").state() == PinState::Floating);
         check(!bench.circuit().force("Z9", 1.0));
@@ -145,14 +143,14 @@ const Scenario blinkOnTheDemonstrationCircuitTheLed{"blink on the demonstration 
     for (int period = 0; period < 3; ++period) {
         bench.runFor(250ms);
         check(led.brightness() == 1.0);  // (5 V - 1.8 V) / 225 Ω = 14 mA, above the 10 mA nominal current
-        check(led.state("current") == Approx((5.0 - 1.8) / 225.0).epsilon(0.01));
+        check(led.state("current") == approx((5.0 - 1.8) / 225.0).epsilon(0.01));
         bench.runFor(500ms);
         check(led.brightness() == 0.0);
         check(!led.lit());
         bench.runFor(250ms);
     }
     // What the interface displays is the average over the frame: half the time on.
-    check(bench.circuit().frame().at("led-d13").at("brightness").get<double>() == Approx(0.5).epsilon(0.005));
+    check(bench.circuit().frame().at("led-d13").at("brightness").get<double>() == approx(0.5).epsilon(0.005));
     check(bench.component("led-d6").brightness() == 0.0);
     check(bench.circuit().shorts().empty());
 }};
@@ -164,7 +162,7 @@ const Scenario pwmOnTheDemonstrationCircuitTheGreen{"pwm on the demonstration ci
     (void)bench.circuit().frame();
     bench.runFor(50ms);
     const auto frame = bench.circuit().frame();
-    check(frame.at("led-d6").at("brightness").get<double>() == Approx(0.25).epsilon(0.01));
+    check(frame.at("led-d6").at("brightness").get<double>() == approx(0.25).epsilon(0.01));
 }};
 
 const Scenario thePushButtonOfTheDemonstrationCircuit{"the push button of the demonstration circuit pulls D2 to ground", {"circuit", "model"}, [] {
@@ -302,8 +300,8 @@ const Scenario aSupplyReferencedOnlyByThePull{"a supply referenced only by the p
         require(bench.circuit().set("psu", "enabled", 1.0));
         then("it holds 1 V across its terminals and delivers what the pull-up pushes through 36 kohm", [&] {
             check(psu.state("mode") == 1.0);
-            check(psu.state("outputVoltage") == Approx(1.0).margin(1e-3));
-            check(psu.state("outputCurrent") == Approx(6.0 / 36000.0).epsilon(0.01));
+            check(psu.state("outputVoltage") == approx(1.0).margin(1e-3));
+            check(psu.state("outputCurrent") == approx(6.0 / 36000.0).epsilon(0.01));
         });
     });
 }};
