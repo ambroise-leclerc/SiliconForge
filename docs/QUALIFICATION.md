@@ -180,7 +180,8 @@ cmake --build build --target qualification                               # l'ATm
 ```
 
 Le test `TargetsAcceptance` exécute les scénarios d'intégration marqués `[acceptance]` dans `FirmwareTests`, puis les
-deux scénarios de banc. Aucun ne doit être sauté. Il écrit ce qu'il a observé dans
+deux scénarios de banc. Aucun ne doit être sauté. Comme les tests d'intégration, les scénarios chargent les firmwares
+compilés depuis les sources (`build/firmware`), et ceux de `firmware/prebuilt/` seulement sans chaîne AVR. Il écrit ce qu'il a observé dans
 `build/tests/TargetsAcceptance/observations.md` : étapes, mesures et sortie de chaque port série. Les mêmes
 scénarios se lancent un par un avec `siliconforge bench run scenarios/attiny424-tca.json`.
 

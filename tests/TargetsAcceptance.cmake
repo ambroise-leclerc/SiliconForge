@@ -1,7 +1,9 @@
 # The acceptance of the ATtiny424 and the ATmega2560 (#98, #103), as docs/QUALIFICATION.md documents it: the integration
 # tests of their acceptance firmware, then their bench scenarios, whose observations are written in observations.md.
-# cmake -DAPP=<siliconforge> -DTESTS=<siliconforge_tests> -DSOURCE=<repository> -DWORK=<scratch directory> -P TargetsAcceptance.cmake
-foreach(variable IN ITEMS APP TESTS SOURCE WORK)
+# The firmware is that of FIRMWARE: built from the sources when the AVR toolchain is there, else firmware/prebuilt.
+# cmake -DAPP=<siliconforge> -DTESTS=<siliconforge_tests> -DSOURCE=<repository> -DFIRMWARE=<firmware directory>
+#       -DWORK=<scratch directory> -P TargetsAcceptance.cmake
+foreach(variable IN ITEMS APP TESTS SOURCE FIRMWARE WORK)
     if(NOT DEFINED ${variable})
         message(FATAL_ERROR "${variable} is not defined")
     endif()
@@ -21,13 +23,25 @@ if(scenarios LESS 4)
     message(FATAL_ERROR "Only ${scenarios} acceptance scenarios ran:\n${out}")
 endif()
 
-set(observations "# Observations de la recette des cibles\n\n${scenarios} scénarios d'intégration `[acceptance]` réussis.\n")
+set(observations "# Observations de la recette des cibles\n\nFirmwares : `${FIRMWARE}`.\n\n${scenarios} scénarios d'intégration `[acceptance]` réussis.\n")
 
-# Each bench scenario runs on the chip its circuit names; its verdict, its measurements and its serial output are kept.
+# Each bench scenario runs on the chip its circuit names, with the firmware of FIRMWARE rather than the committed one it
+# names; its verdict, its measurements and its serial output are kept.
 foreach(target IN ITEMS "attiny424-tca;ATtiny424" "atmega2560-far;ATmega2560")
     list(GET target 0 scenario)
     list(GET target 1 chip)
-    execute_process(COMMAND "${APP}" bench run --out "${WORK}/${scenario}" "${SOURCE}/scenarios/${scenario}.json" TIMEOUT 60
+    file(READ "${SOURCE}/scenarios/${scenario}.json" document)
+    string(JSON circuit GET "${document}" circuit)
+    string(JSON firmware GET "${document}" firmware)
+    get_filename_component(circuit "${circuit}" ABSOLUTE BASE_DIR "${SOURCE}/scenarios")
+    get_filename_component(firmware "${firmware}" NAME)
+    if(NOT EXISTS "${FIRMWARE}/${firmware}")
+        message(FATAL_ERROR "${FIRMWARE}/${firmware} is missing: build the firmware (see firmware/README.md)")
+    endif()
+    string(JSON document SET "${document}" circuit "\"${circuit}\"")
+    string(JSON document SET "${document}" firmware "\"${FIRMWARE}/${firmware}\"")
+    file(WRITE "${WORK}/${scenario}.json" "${document}")
+    execute_process(COMMAND "${APP}" bench run --out "${WORK}/${scenario}" "${WORK}/${scenario}.json" TIMEOUT 60
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT result EQUAL 0)
         message(FATAL_ERROR "siliconforge bench run ${scenario}.json: exit ${result}\n${out}\n${err}")

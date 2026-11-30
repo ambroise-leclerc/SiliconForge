@@ -85,7 +85,7 @@ set_tests_properties(BenchCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
 # integration tests, then their bench scenarios, whose observations it writes in TargetsAcceptance/observations.md.
 add_test(NAME TargetsAcceptance
     COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:siliconforge> -DTESTS=$<TARGET_FILE:siliconforge_tests>
-            -DSOURCE=${PROJECT_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/TargetsAcceptance
+            -DSOURCE=${PROJECT_SOURCE_DIR} -DFIRMWARE=${SILICONFORGE_FIRMWARE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/TargetsAcceptance
             -P ${CMAKE_CURRENT_SOURCE_DIR}/TargetsAcceptance.cmake)
 set_tests_properties(TargetsAcceptance PROPERTIES TIMEOUT 120 LABELS "fast;acceptance")
 
