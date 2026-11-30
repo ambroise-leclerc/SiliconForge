@@ -86,9 +86,10 @@ std::string_view peripheralLimits(std::string_view type) {
 std::vector<std::string> knownLimits(const nlohmann::json& description, bool differential, bool programs, bool consistencyOnly) {
     std::vector<std::string> limits;
     const auto&              cpu      = description.at("cpu");
-    const auto               unmodeled = [&](std::string_view name) {
+    // Strings on both sides: MSVC finds a json compared with a string_view ambiguous.
+    const auto               unmodeled = [&](std::string_view name) -> bool {
         return std::ranges::any_of(description.at("peripherals"), [&](const nlohmann::json& peripheral) {
-            return peripheral.at("name") == name && peripheral.at("type") == "avr.unmodeled";
+            return peripheral.at("name").get<std::string>() == name && peripheral.at("type").get<std::string>() == "avr.unmodeled";
         });
     };
     if (!cpu.value("absoluteJump", true))
