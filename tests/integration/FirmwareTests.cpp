@@ -11,6 +11,7 @@
 #include <webfront/testing/Bdd.hpp>
 
 #include <filesystem>
+#include <optional>
 
 using namespace webfront::bdd;
 
@@ -239,26 +240,46 @@ const Scenario atmega2560ReturnsFromFarCodeAndUsesTwoUsarts{
         constexpr Address farRoutine = 0x30000;
         const Address     overflowVector = 23 * 4;  // TIMER0_OVF, two words per vector.
 
+        // CALL pushed the three bytes of a return address in main; RET goes back there, with SP where it was.
         device.debugger().addBreakpoint(farRoutine);
         require(bench.runFor(10ms).reason == StopReason::Breakpoint);
         checkEqual(bench.mcu().programCounter(), farRoutine);
-        const auto caller = stacked();
-        check(caller < 0x20000);  // CALL pushed the three bytes of a return address in main.
+        const auto caller   = stacked();
+        const auto callerSp = core.sp + 3;
+        check(caller < 0x20000);
         device.debugger().removeBreakpoint(farRoutine);
 
-        // An overflow interrupt that lands in the far routine pushes a return address beyond 128 KiB.
+        // An overflow interrupt that lands in the far routine pushes a return address beyond 128 KiB, and RETI resumes
+        // the far routine there, with SP where it was.
         device.debugger().addBreakpoint(overflowVector);
-        bool interruptedFarCode = false;
-        for (int i = 0; i < 20 && !interruptedFarCode; ++i) {
+        std::optional<Address> resumed;
+        Address                interruptedSp = 0;
+        for (int i = 0; i < 20 && !resumed; ++i) {
             require(bench.runFor(10ms).reason == StopReason::Breakpoint);
-            interruptedFarCode = stacked() >= farRoutine;
+            if (const auto at = stacked(); at >= farRoutine) {
+                resumed       = at;
+                interruptedSp = core.sp + 3;
+            }
         }
-        check(interruptedFarCode);
+        require(resumed.has_value());
         device.debugger().removeBreakpoint(overflowVector);
+        device.debugger().addBreakpoint(*resumed);
+        require(bench.runFor(1ms).reason == StopReason::Breakpoint);
+        checkEqual(bench.mcu().programCounter(), *resumed);
+        checkEqual(Address{core.sp}, interruptedSp);
+        device.debugger().removeBreakpoint(*resumed);
+
+        device.debugger().addBreakpoint(caller);
+        require(bench.runFor(10ms).reason == StopReason::Breakpoint);
+        checkEqual(bench.mcu().programCounter(), caller);
+        checkEqual(Address{core.sp}, callerSp);
+        device.debugger().removeBreakpoint(caller);
 
         require(bench.waitForSerial("USART0: far call at 0x30000 returned\r\n", 50ms, 0));
         require(bench.waitForSerial("USART1: far code interrupted 0x", 50ms, 1));
-        require(bench.waitForSerial(" times\r\n", 50ms, 1));
+        require(bench.waitForSerial(" times, SP kept\r\n", 50ms, 1));
+        // The firmware measured SP itself around a CALL of farStackPointer(), also beyond 128 KiB.
+        check(bench.serial(0).output().contains("USART0: SP restored after a 3-byte return: 0x"));
         check(bench.serial(0).output().find("USART1") == std::string::npos);
         check(bench.serial(1).output().find("USART0") == std::string::npos);
         check(bench.serial(1).output().find("never") == std::string::npos);

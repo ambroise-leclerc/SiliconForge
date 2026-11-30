@@ -2,7 +2,10 @@
 // (Makefile: --section-start=.fartext=0x30000): CALL and RET carry a three-byte return address there, and so do the
 // Timer0 overflow interrupts that occur while it runs (RETI). The interrupt toggles PE4 (pin 6, D2 of the Arduino Mega)
 // every 1.024 ms and counts the overflows that interrupted the far routine.
-// USART0 (TXD0, PE1) reports the far call, USART1 (TXD1, PD3) the interrupts, both at 115200 bauds.
+// The firmware checks the stack pointer itself (#101): farStackPointer(), also beyond 128 KiB, returns SP as CALL left it,
+// three bytes below the SP of the caller, and SP is the same after RET; the far routine checks that SP is the same after
+// each interrupt that RETI ended.
+// USART0 (TXD0, PE1) reports the far call and the stack, USART1 (TXD1, PD3) the interrupts, both at 115200 bauds.
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <stdint.h>
@@ -13,6 +16,7 @@
 static volatile uint8_t  inFarCode;
 static volatile uint16_t farInterrupts;
 static volatile uint16_t overflows;
+static volatile uint8_t  farStackMoved;
 
 ISR(TIMER0_OVF_vect) {
     PINE = _BV(PE4);  // Writing a one to PINE4 toggles PE4.
@@ -26,10 +30,19 @@ __attribute__((section(".fartext"), noinline)) uint16_t farChecksum(uint16_t rou
     inFarCode       = 1;
     uint16_t sum    = 0;
     volatile uint16_t step = 7;
-    for (uint16_t i = 0; i < rounds; ++i)
+    const uint16_t entry = SP;
+    for (uint16_t i = 0; i < rounds; ++i) {
         sum = (uint16_t)(sum * 31 + step + i);
+        if (SP != entry)  // An interrupt that returned with a two-byte address would have left SP one byte off.
+            farStackMoved = 1;
+    }
     inFarCode = 0;
     return sum;
+}
+
+// SP as this routine beyond 128 KiB sees it: nothing but the return address that CALL pushed lies above it.
+__attribute__((section(".fartext"), naked, noinline)) uint16_t farStackPointer(void) {
+    __asm__ volatile("in r24, %0\n\tin r25, %1\n\tret" ::"I"(_SFR_IO_ADDR(SPL)), "I"(_SFR_IO_ADDR(SPH)));
 }
 
 static uint16_t nearChecksum(uint16_t rounds) {
@@ -82,12 +95,24 @@ int main(void) {
     printHex(&UCSR0A, &UDR0, address, 5);
     PRINT0(" returned\r\n");
 
+    // CALL pushes three bytes beyond 128 KiB and RET pops them: SP comes back to where it was.
+    const uint16_t before = SP;
+    const uint16_t inside = farStackPointer();
+    const uint16_t after  = SP;
+    PRINT0(before - inside == 3 && after == before ? "USART0: SP restored after a 3-byte return: 0x" : "USART0: SP FAILED: 0x");
+    printHex(&UCSR0A, &UDR0, before, 4);
+    PRINT0(", 0x");
+    printHex(&UCSR0A, &UDR0, inside, 4);
+    PRINT0(" in the far code, 0x");
+    printHex(&UCSR0A, &UDR0, after, 4);
+    PRINT0(" after\r\n");
+
     cli();
     const uint16_t interrupted = farInterrupts;
     sei();
     PRINT1(interrupted ? "USART1: far code interrupted 0x" : "USART1: far code never interrupted 0x");
     printHex(&UCSR1A, &UDR1, interrupted, 4);
-    PRINT1(" times\r\n");
+    PRINT1(farStackMoved ? " times, SP MOVED\r\n" : " times, SP kept\r\n");
 
     for (;;) {}
 }
