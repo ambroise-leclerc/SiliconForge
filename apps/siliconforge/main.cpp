@@ -600,7 +600,8 @@ int main(int argc, char** argv) {
     auto selected = selectCircuit(*options);
     if (!selected)
         return 1;
-    if (selected->description.is_object() && !options->explicitMcu && !options->mcuFile)
+    const bool circuitChoosesMcu = selected->description.is_object() && !options->explicitMcu && !options->mcuFile;
+    if (circuitChoosesMcu)
         options->mcu = circuit::targetMcu(selected->description);  // The circuit chooses its chip.
     std::unique_ptr<Mcu> device;
     if (options->mcuFile) {
@@ -615,7 +616,15 @@ int main(int argc, char** argv) {
     } else
         device = mcu::create(options->mcu);
     if (!device) {
-        std::println(stderr, "Unknown microcontroller '{}'", options->mcu);
+        // Says where the name comes from and what could be chosen instead (#102).
+        std::string known;
+        for (const auto name : mcu::available())
+            known += (known.empty() ? "" : ", ") + std::string{name};
+        if (circuitChoosesMcu)
+            std::println(stderr, "{}/chip/mcu: Unknown microcontroller '{}' (available: {})",
+                         options->circuit.value_or("arduino-demo"), options->mcu, known);
+        else
+            std::println(stderr, "Unknown microcontroller '{}' (available: {})", options->mcu, known);
         printUsage();
         return 1;
     }

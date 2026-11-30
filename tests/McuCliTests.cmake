@@ -84,3 +84,28 @@ run(2 --headless --mcu attiny424 --duration 0.001 "${SOURCE}/tests/data/attiny42
 expect_contains("${stderr}" "stop: break instruction" "the image that ends on the last byte of the ATtiny424 Flash")
 run(1 --headless --mcu attiny424 --duration 0.001 "${SOURCE}/tests/data/attiny424-flash-overflow.hex")
 expect_contains("${stderr}" "Flash address 0x1000 is outside ATtiny424 memory" "the launch of an image beyond the ATtiny424 Flash")
+
+# The three targets chosen in a project (#102): a circuit saved in the project names its chip, and opening it again
+# selects that chip and its pins, whatever the firmware was built for.
+file(MAKE_DIRECTORY "${WORK}/project")
+foreach(target IN ITEMS "arduino-demo;uart_echo.hex;ready" "attiny424-demo;attiny424_tca.hex;ATtiny424 ready"
+                        "atmega2560-demo;atmega2560_far.hex;USART0: SP restored after a 3-byte return")
+    list(GET target 0 circuit)
+    list(GET target 1 firmware)
+    list(GET target 2 expected)
+    file(READ "${SOURCE}/circuits/${circuit}.json" saved)
+    file(WRITE "${WORK}/project/${circuit}.json" "${saved}")
+    run(0 --headless --circuit "${WORK}/project/${circuit}.json" --duration 0.05 "${SOURCE}/firmware/prebuilt/${firmware}")
+    expect_contains("${stdout}" "${expected}" "the target of ${circuit}.json")
+endforeach()
+
+# An unknown target is named, with where it comes from and the chips of the catalog.
+run(1 --headless --mcu attiny9999 --duration 0.01 "${firmware}")
+expect_contains("${stderr}" "Unknown microcontroller 'attiny9999' (available: atmega328p, attiny424, atmega2560)" "--mcu attiny9999")
+file(READ "${SOURCE}/circuits/attiny424-demo.json" saved)
+string(JSON saved SET "${saved}" chip mcu "\"attiny9999\"")
+file(WRITE "${WORK}/project/unknown.json" "${saved}")
+run(1 --headless --circuit "${WORK}/project/unknown.json" --duration 0.01 "${firmware}")
+expect_contains("${stderr}" "${WORK}/project/unknown.json/chip/mcu: Unknown microcontroller 'attiny9999' (available: atmega328p, attiny424, atmega2560)"
+                "a circuit that names an unknown chip")
+file(REMOVE_RECURSE "${WORK}")
