@@ -2,6 +2,15 @@
   "exceptions": 0,
   "instructions": 82,
   "level": "partiellement qualifié",
+  "limits": [
+    "**`call` et `jmp` absents** : comme sur la puce, ils ne font pas partie du jeu d'instructions ; leur opcode arrête l'exécution (`InvalidOpcode`) avant de changer l'état. Les vecteurs et les appels passent par `rjmp` et `rcall`.",
+    "**`spm` absent** : sans registre de contrôle de l'auto-programmation dans la description, l'opcode arrête l'exécution (`InvalidOpcode`).",
+    "**Horloge fixe** : CLKCTRL n'est pas émulé ; le CPU et ses périphériques tournent à 3,33 MHz (`clockHz`). Un firmware qui change le prescaler doit changer `clockHz` en conséquence.",
+    "**Contrôleur d'interruptions** : CPUINT n'est pas émulé. Seule sa règle de niveau 0 s'applique : I n'est pas effacé à l'entrée du vecteur et une seule interruption est servie jusqu'au `reti`. Il n'y a ni niveau 1 ni priorité tournante.",
+    "**Cycles provisoires** : la table `timing` est contrôlée pour sa cohérence avec le profil, pas encore avec la colonne de ce cœur dans l'*AVR Instruction Set Manual*.",
+    "**Pas de différentiel** : la campagne contre simavr n'a pas été exécutée pour cette puce. Ses instructions sont exercées par les tests unitaires et par son firmware de recette ([périphériques par cible](../QUALIFICATION.md#périphériques-par-cible)).",
+    "**Pas de programme compilé** : les programmes de `firmware/qualification/` n'ont pas été compilés pour cette puce."
+  ],
   "mcu": "ATtiny424",
   "peripherals": [
     {
@@ -552,7 +561,7 @@
       "mnemonic": "ldi",
       "opcodes": 4096,
       "semantics": "missing",
-      "testedOpcodes": 24
+      "testedOpcodes": 25
     },
     {
       "cycles": "missing",
@@ -752,7 +761,7 @@
       "mnemonic": "rjmp",
       "opcodes": 4096,
       "semantics": "missing",
-      "testedOpcodes": 11
+      "testedOpcodes": 12
     },
     {
       "cycles": "missing",

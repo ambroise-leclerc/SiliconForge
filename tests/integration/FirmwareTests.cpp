@@ -164,7 +164,7 @@ testing::Bench benchFor(const char* target, const char* firmware) {
 }  // namespace
 
 const Scenario attiny424TogglesAPinFromTca0AndReports{
-    "attiny424_tca: the TCA0 interrupt toggles PA7 with PORT.OUTTGL and USART0 reports", {"firmware", "avrxt"}, [] {
+    "attiny424_tca: the TCA0 interrupt toggles PA7 with PORT.OUTTGL and USART0 reports", {"firmware", "avrxt", "acceptance"}, [] {
         auto bench = benchFor("attiny424", "attiny424_tca.hex");
         require(bench.waitForSerial("ATtiny424 ready\r\n", 10ms));
         require(bench.waitForSerial("TCA0 200\r\n", 250ms));
@@ -178,7 +178,7 @@ const Scenario attiny424TogglesAPinFromTca0AndReports{
     }};
 
 const Scenario attiny424ReachesItsTca0HandlerAndTogglesAtEachInterrupt{
-    "attiny424_tca: each TCA0 overflow enters its vector and its handler toggles PA7 once", {"firmware", "avrxt"}, [] {
+    "attiny424_tca: each TCA0 overflow enters its vector and its handler toggles PA7 once", {"firmware", "avrxt", "acceptance"}, [] {
         auto        bench  = benchFor("attiny424", "attiny424_tca.hex");
         auto&       device = static_cast<avr::Device&>(bench.mcu());
         // One word per vector below 8 KiB of Flash.
@@ -202,7 +202,7 @@ const Scenario attiny424ReachesItsTca0HandlerAndTogglesAtEachInterrupt{
     }};
 
 const Scenario attiny424AcceptsItsLastFlashByteAndRefusesTheNext{
-    "ATtiny424 runs an image ending on the last byte of its Flash and refuses one byte more", {"firmware", "avrxt"}, [] {
+    "ATtiny424 runs an image ending on the last byte of its Flash and refuses one byte more", {"firmware", "avrxt", "acceptance"}, [] {
         const std::filesystem::path images{SILICONFORGE_SOURCE_DIR "/tests/data"};
         given("an image whose last instruction, BREAK, ends at 0x0FFF", [&] {
             testing::Bench bench{mcu::create("attiny424")};
@@ -229,7 +229,7 @@ const Scenario attiny424AcceptsItsLastFlashByteAndRefusesTheNext{
     }};
 
 const Scenario atmega2560ReturnsFromFarCodeAndUsesTwoUsarts{
-    "atmega2560_far: calls and interrupts beyond 128 KiB return, and two USARTs carry distinct messages", {"firmware"}, [] {
+    "atmega2560_far: calls and interrupts beyond 128 KiB return, and two USARTs carry distinct messages", {"firmware", "acceptance"}, [] {
         auto  bench  = benchFor("atmega2560", "atmega2560_far.hex");
         auto& device = static_cast<avr::Device&>(bench.mcu());
         auto& core   = device.avrCore();

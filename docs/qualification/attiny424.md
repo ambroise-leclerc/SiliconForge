@@ -55,7 +55,7 @@
 | `ld z+` | ✅ 32 opcodes, AVR | —  | —  | —  | —  | 1 / 1 sur 32 |
 | `ldd y` | ✅ 2048 opcodes, AVR (alias : ld y) | —  | —  | —  | —  | 0 / 0 sur 2048 |
 | `ldd z` | ✅ 2048 opcodes, AVR (alias : ld z) | —  | —  | —  | —  | 1 / 1 sur 2048 |
-| `ldi` | ✅ 4096 opcodes, AVR (alias : ser) | —  | —  | —  | —  | 24 / 24 sur 4096 |
+| `ldi` | ✅ 4096 opcodes, AVR (alias : ser) | —  | —  | —  | —  | 25 / 25 sur 4096 |
 | `lds` | ✅ 32 opcodes, AVR | —  | —  | —  | —  | 2 / 2 sur 32 |
 | `lpm` | ✅ 33 opcodes, AVR | —  | —  | —  | —  | 0 / 0 sur 33 |
 | `lpm z+` | ✅ 32 opcodes, AVRe | —  | —  | —  | —  | 0 / 0 sur 32 |
@@ -75,7 +75,7 @@
 | `rcall` | ✅ 4096 opcodes, AVR | —  | —  | —  | —  | 6 / 6 sur 4096 |
 | `ret` | ✅ 1 opcode, AVR | —  | —  | —  | —  | 1 / 1 sur 1 |
 | `reti` | ✅ 1 opcode, AVR | —  | —  | —  | —  | 1 / 1 sur 1 |
-| `rjmp` | ✅ 4096 opcodes, AVR | —  | —  | —  | —  | 11 / 11 sur 4096 |
+| `rjmp` | ✅ 4096 opcodes, AVR | —  | —  | —  | —  | 12 / 12 sur 4096 |
 | `ror` | ✅ 32 opcodes, AVR | —  | —  | —  | —  | 0 / 0 sur 32 |
 | `sbc` | ✅ 1024 opcodes, AVR | —  | —  | —  | —  | 2 / 2 sur 1024 |
 | `sbci` | ✅ 4096 opcodes, AVR | —  | —  | —  | —  | 1 / 1 sur 4096 |
@@ -148,5 +148,12 @@ Les périphériques de la description, émulés par une fabrique de l'architectu
 
 ## Exceptions
 
+- **`call` et `jmp` absents** : comme sur la puce, ils ne font pas partie du jeu d'instructions ; leur opcode arrête l'exécution (`InvalidOpcode`) avant de changer l'état. Les vecteurs et les appels passent par `rjmp` et `rcall`.
+- **`spm` absent** : sans registre de contrôle de l'auto-programmation dans la description, l'opcode arrête l'exécution (`InvalidOpcode`).
+- **Horloge fixe** : CLKCTRL n'est pas émulé ; le CPU et ses périphériques tournent à 3,33 MHz (`clockHz`). Un firmware qui change le prescaler doit changer `clockHz` en conséquence.
+- **Contrôleur d'interruptions** : CPUINT n'est pas émulé. Seule sa règle de niveau 0 s'applique : I n'est pas effacé à l'entrée du vecteur et une seule interruption est servie jusqu'au `reti`. Il n'y a ni niveau 1 ni priorité tournante.
+- **Cycles provisoires** : la table `timing` est contrôlée pour sa cohérence avec le profil, pas encore avec la colonne de ce cœur dans l'*AVR Instruction Set Manual*.
+- **Pas de différentiel** : la campagne contre simavr n'a pas été exécutée pour cette puce. Ses instructions sont exercées par les tests unitaires et par son firmware de recette ([périphériques par cible](../QUALIFICATION.md#périphériques-par-cible)).
+- **Pas de programme compilé** : les programmes de `firmware/qualification/` n'ont pas été compilés pour cette puce.
 
 Les encodages que le manuel déclare indéfinis (`LD r26, X+`, `ST X+, r26`…) sont exécutés de façon déterministe mais ne sont pas comparés.

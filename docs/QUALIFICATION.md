@@ -157,13 +157,50 @@ broche attendue.
 | Cible | Tests unitaires | Firmware de recette | Scénario |
 | --- | --- | --- | --- |
 | ATmega328P | `GpioTests`, `Timer0Tests`, `UsartTests`, `SpiTests`, `TwiTests`, `EepromAdcTests` | `firmware/src/*.c` (`FirmwareTests`) | `scenarios/pwm-setpoint.json`, `lcd1602*.json`, `tft-*.json` |
-| ATtiny424 | `AvrXtPeripheralTests` : PORT/VPORT, TCA0 (TEMP, tampons, PWM simple et double pente, FRQ), USART (BAUD fractionnaire, CLK2X, réception) ; `AvrInterruptTests` (niveau 0 de CPUINT) | `attiny424_tca.c` : TCA0 bascule PA7 par PORT.OUTTGL, l’USART0 compte | `scenarios/attiny424-tca.json` : 500 Hz et 50 % sur PA7 |
-| ATmega2560 | `GpioTests` (port G), `DescriptionTests` (mémoires, ELPM, PC de 3 octets) | `atmega2560_far.c` : routine à 0x30000 appelée et interrompue, messages distincts sur USART0 et USART1 | `scenarios/atmega2560-far.json` : les deux USART, 488 Hz sur PE4 |
+| ATtiny424 | `AvrXtPeripheralTests` : PORT/VPORT, TCA0 (TEMP, tampons, PWM simple et double pente, FRQ), USART (BAUD fractionnaire, CLK2X, réception) ; `AvrInterruptTests` (niveau 0 de CPUINT) | `attiny424_tca.c` : TCA0 bascule PA7 par PORT.OUTTGL, l’USART0 compte | `scenarios/attiny424-tca.json` : transitions de PA7 à 1 ms d’intervalle, 500 Hz et 50 %, messages de l’USART0 |
+| ATmega2560 | `GpioTests` (port G), `DescriptionTests` (mémoires, ELPM, PC de 3 octets) | `atmega2560_far.c` : routine à 0x30000 appelée et interrompue, messages distincts sur USART0 et USART1 | `scenarios/atmega2560-far.json` : SP restauré après les retours à trois octets, les deux USART, 488 Hz sur PE4 |
 
 Le test d’intégration de l’ATmega2560 arrête l’exécution à l’entrée de la routine et du vecteur de Timer0. Il lit sur
 la pile les trois octets de l’adresse de retour, puis vérifie que RET et RETI y reviennent. Les deux cibles gardent des
 exceptions documentées. Les cycles de l’ATtiny424 sont seulement cohérents avec son profil provisoire. Aucun programme
 de qualification n’est compilé pour ces cibles, et le différentiel simavr ne couvre que l’ATmega328P.
+
+### Recette des cibles ATtiny424 et ATmega2560
+
+Les sources des firmwares de recette sont dans `firmware/src/` (`attiny424_tca.c`, `atmega2560_far.c`). Leurs commandes
+de compilation sont dans `firmware/Makefile`, qui fixe `MCU` et `F_CPU` par cible. Les circuits sont dans `circuits/`,
+les scénarios dans `scenarios/`, et les deux images de la frontière de Flash de l'ATtiny424 dans `tests/data/`.
+L'exécution suivante reproduit la recette depuis un clone, avec la chaîne AVR installée :
+
+```sh
+make -C firmware -B -n build/attiny424_tca.hex build/atmega2560_far.hex   # les commandes avr-gcc, sans les lancer
+cmake -S . -B build && cmake --build build                               # compile les firmwares dans build/firmware, puis SiliconForge
+ctest --test-dir build -L acceptance --output-on-failure                  # les deux nouvelles cibles
+cmake --build build --target qualification                               # l'ATmega328P doit rester qualifié
+```
+
+Le test `TargetsAcceptance` exécute les scénarios d'intégration marqués `[acceptance]` dans `FirmwareTests`, puis les
+deux scénarios de banc. Aucun ne doit être sauté. Il écrit ce qu'il a observé dans
+`build/tests/TargetsAcceptance/observations.md` : étapes, mesures et sortie de chaque port série. Les mêmes
+scénarios se lancent un par un avec `siliconforge bench run scenarios/attiny424-tca.json`.
+
+| Cible | Observation attendue | Vérifiée par |
+| --- | --- | --- |
+| ATtiny424 | Le vecteur `TCA0_OVF` est atteint, et chaque interruption bascule PA7 une fois par `PORTA.OUTTGL` | `FirmwareTests` (point d'arrêt sur le vecteur) |
+| ATtiny424 | PA7 change d'état toutes les millisecondes : 500 Hz, 50 % ; USART0 émet `ATtiny424 ready` puis `TCA0 100` | `attiny424-tca.json` |
+| ATtiny424 | Une image dont le dernier octet est à 0x0FFF s'exécute jusqu'à son `BREAK` ; un octet à 0x1000 est refusé | `FirmwareTests`, `McuCliTests`, `BenchCliTests` |
+| ATmega2560 | `farChecksum()` à 0x30000 est appelée, interrompue par Timer0, et RETI puis RET reviennent au point attendu avec SP restauré | `FirmwareTests` (points d'arrêt sur les adresses de retour) |
+| ATmega2560 | Le firmware mesure SP : 3 octets de moins dans le code lointain, la même valeur après RET et après chaque RETI | `atmega2560-far.json` (`SP restored…`, `SP kept`) |
+| ATmega2560 | USART0 et USART1 émettent chacun leurs messages ; 488,28 Hz sur PE4 | `atmega2560-far.json` |
+| ATmega328P | La qualification existante : **qualifié, avec exceptions documentées** | cible `qualification` (sortie 1 sinon) |
+
+La CI exécute les mêmes tests (`ctest -L fast`, dont `TargetsAcceptance`) et la même matrice à chaque PR.
+
+La page de chaque cible dans [`docs/qualification/`](qualification/README.md) publie la couverture de ses
+instructions (décodage, cycles, opcodes exercés par les tests), l'état de chacun de ses périphériques et ses
+exceptions. La section *Exceptions* liste aussi les limites de la puce entière, déduites de sa description et des
+sources de vérité absentes : `call`, `jmp` et `spm` absents de l'ATtiny424, horloge fixe sans CLKCTRL, CPUINT réduit à
+son niveau 0, cycles provisoires, différentiel et programmes compilés non exécutés pour la puce.
 
 Le même cadre servira aux futures architectures : pour ARM et RISC-V, la référence différentielle sera un autre
 simulateur (QEMU, Spike) et les suites de conformité s'y brancheront.

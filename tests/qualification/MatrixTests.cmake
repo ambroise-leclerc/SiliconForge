@@ -99,3 +99,30 @@ file(STRINGS "${WORK}/matrix/attiny424.md" adcLine ENCODING UTF-8 REGEX "^\\| AD
 if(NOT adcLine MATCHES "registres seuls")
     message(FATAL_ERROR "ATtiny424: the page does not say that ADC0 is not emulated: ${adcLine}")
 endif()
+
+# The limits of the whole chip are published with its exceptions (#103): those its description implies, and the sources
+# of truth that were not run for it. The ATmega2560 has CALL, JMP, SPM and no CLKCTRL to speak of.
+foreach(chip IN ITEMS attiny424 atmega2560)
+    file(READ "${WORK}/matrix/${chip}.matrix.json" matrix)
+    # Each element on its own: CMake writes back a whole array with \u escapes.
+    set(limits "")
+    string(JSON count LENGTH "${matrix}" limits)
+    math(EXPR last "${count} - 1")
+    foreach(index RANGE ${last})
+        string(JSON limit GET "${matrix}" limits ${index})
+        string(APPEND limits "${limit}\n")
+    endforeach()
+    file(READ "${WORK}/matrix/${chip}.md" page)
+    foreach(expected IN ITEMS "Pas de différentiel" "Pas de programme compilé" "`call` et `jmp` absents" "`spm` absent"
+                              "Horloge fixe" "Contrôleur d'interruptions" "Cycles provisoires")
+        string(FIND "${limits}" "${expected}" inData)
+        string(FIND "${page}" "- **${expected}**" inPage)
+        if(chip STREQUAL "attiny424" OR expected MATCHES "^Pas de")
+            if(inData EQUAL -1 OR inPage EQUAL -1)
+                message(FATAL_ERROR "${chip}: the limit '${expected}' is missing from the matrix")
+            endif()
+        elseif(NOT inData EQUAL -1)
+            message(FATAL_ERROR "${chip}: the matrix states the limit '${expected}', which does not apply")
+        endif()
+    endforeach()
+endforeach()

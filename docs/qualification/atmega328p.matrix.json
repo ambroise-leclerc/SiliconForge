@@ -2,6 +2,7 @@
   "exceptions": 11,
   "instructions": 85,
   "level": "qualifié, avec exceptions documentées",
+  "limits": [],
   "mcu": "ATmega328P",
   "peripherals": [
     {

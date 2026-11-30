@@ -18,6 +18,8 @@
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace siliconforge::qualification {
 
@@ -77,6 +79,47 @@ std::string_view peripheralLimits(std::string_view type) {
     if (type == "avr.unmodeled")
         return "Registres de stockage simple : le firmware relit ce qu'il écrit, sans autre effet.";
     return "";
+}
+
+/// The limits of the emulation of a whole chip, beyond those of each instruction and peripheral: what its description
+/// leaves out and the sources of truth that were not run for it.
+std::vector<std::string> knownLimits(const nlohmann::json& description, bool differential, bool programs, bool consistencyOnly) {
+    std::vector<std::string> limits;
+    const auto&              cpu      = description.at("cpu");
+    const auto               unmodeled = [&](std::string_view name) {
+        return std::ranges::any_of(description.at("peripherals"), [&](const nlohmann::json& peripheral) {
+            return peripheral.at("name") == name && peripheral.at("type") == "avr.unmodeled";
+        });
+    };
+    if (!cpu.value("absoluteJump", true))
+        limits.emplace_back("**`call` et `jmp` absents** : comme sur la puce, ils ne font pas partie du jeu d'instructions ; leur "
+                            "opcode arrête l'exécution (`InvalidOpcode`) avant de changer l'état. Les vecteurs et les appels "
+                            "passent par `rjmp` et `rcall`.");
+    if (!cpu.contains("spmcsr"))
+        limits.emplace_back("**`spm` absent** : sans registre de contrôle de l'auto-programmation dans la description, l'opcode "
+                            "arrête l'exécution (`InvalidOpcode`).");
+    if (unmodeled("CLKCTRL")) {
+        auto megahertz = std::format("{:.2f}", description.at("clockHz").get<double>() / 1e6);
+        std::ranges::replace(megahertz, '.', ',');  // The pages are in French.
+        limits.emplace_back(std::format("**Horloge fixe** : CLKCTRL n'est pas émulé ; le CPU et ses périphériques tournent à {} MHz "
+                                        "(`clockHz`). Un firmware qui change le prescaler doit changer `clockHz` en conséquence.",
+                                        megahertz));
+    }
+    if (unmodeled("CPUINT"))
+        limits.emplace_back("**Contrôleur d'interruptions** : CPUINT n'est pas émulé. Seule sa règle de niveau 0 s'applique : I "
+                            "n'est pas effacé à l'entrée du vecteur et une seule interruption est servie jusqu'au `reti`. Il "
+                            "n'y a ni niveau 1 ni priorité tournante.");
+    if (consistencyOnly)
+        limits.emplace_back("**Cycles provisoires** : la table `timing` est contrôlée pour sa cohérence avec le profil, pas "
+                            "encore avec la colonne de ce cœur dans l'*AVR Instruction Set Manual*.");
+    if (!differential)
+        limits.emplace_back("**Pas de différentiel** : la campagne contre simavr n'a pas été exécutée pour cette puce. Ses "
+                            "instructions sont exercées par les tests unitaires et par son firmware de recette "
+                            "([périphériques par cible](../QUALIFICATION.md#périphériques-par-cible)).");
+    if (!programs)
+        limits.emplace_back("**Pas de programme compilé** : les programmes de `firmware/qualification/` n'ont pas été compilés "
+                            "pour cette puce.");
+    return limits;
 }
 
 std::string join(const std::set<std::string>& names) {
@@ -324,6 +367,10 @@ int matrix(const Options& options) {
     if (differential.is_object())
         for (const auto& [mnemonic, reason] : differential.at("excluded").items())
             page << std::format("- **`{}` hors différentiel** : {}\n", mnemonic, reason.get<std::string>());
+    // What is known not to match the chip, read from its description and from the evidence that is missing (#103).
+    const auto limits = knownLimits(description, differential.is_object(), !programs.empty(), consistencyOnly);
+    for (const auto& limit : limits)
+        page << "- " << limit << "\n";
     page << "\nLes encodages que le manuel déclare indéfinis (`LD r26, X+`, `ST X+, r26`…) sont exécutés de façon "
             "déterministe mais ne sont pas comparés.\n";
     page.close();
@@ -331,7 +378,7 @@ int matrix(const Options& options) {
     // Data for tools, and the summary of every chip --------------------------------------------------------------------------
     nlohmann::json data{{"mcu", name}, {"level", level}, {"qualified", qualified}, {"instructions", rows.size()},
                         {"exceptions", withExceptions}, {"programs", programs.size()}, {"programsPassed", passedPrograms},
-                        {"peripherals", nlohmann::json::array()}, {"rows", nlohmann::json::array()}};
+                        {"limits", limits}, {"peripherals", nlohmann::json::array()}, {"rows", nlohmann::json::array()}};
     for (const auto& peripheral : description.at("peripherals"))
         data["peripherals"].push_back({{"name", peripheral.at("name")}, {"type", peripheral.at("type")},
                                        {"emulated", peripheral.at("type") != "avr.unmodeled"}});
