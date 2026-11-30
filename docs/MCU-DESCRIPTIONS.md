@@ -15,6 +15,10 @@ vecteurs, GPIO et périphériques.
 Le banc choisit la cible avec `chip.mcu` dans le circuit. Si ce champ est absent,
 il utilise l’ATmega328P. Le chargement valide tous les segments du firmware avant
 l’installation et signale le premier octet hors de la plage du segment concerné.
+Deux images de `tests/data` vérifient cette frontière sur l’ATtiny424 : `attiny424-flash-last-byte.hex` saute du
+vecteur de reset à sa dernière instruction, un `BREAK` qui occupe les octets 0x0FFE et 0x0FFF, et s’y arrête ;
+`attiny424-flash-overflow.hex` ajoute un octet à 0x1000 et elle est refusée au lancement comme par le banc
+(`Flash address 0x1000 is outside ATtiny424 memory`).
 
 Les cartes des deux nouveaux profils proviennent des fichiers ATDF des packs
 Microchip ATtiny_DFP 3.4.278 et ATmega_DFP 3.6.299. Le champ facultatif `cpu.absoluteJump` désactive les opcodes `JMP` et `CALL`

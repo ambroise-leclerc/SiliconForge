@@ -78,3 +78,9 @@ expect_contains("${stdout}" "ATtiny424 ready" "the ATtiny424 chosen with --mcu")
 expect_contains("${stdout}" "TCA0 200" "the TCA0 interrupts of the ATtiny424")
 run(0 --headless --circuit atmega2560-demo --duration 0.05 "${SOURCE}/firmware/prebuilt/atmega2560_far.hex")
 expect_contains("${stdout}" "USART0: far call at 0x30000 returned" "the ATmega2560 chosen by its circuit")
+# The image that ends on the last byte of the ATtiny424 Flash runs until its BREAK, there; one byte more is refused at
+# launch (#100).
+run(2 --headless --mcu attiny424 --duration 0.001 "${SOURCE}/tests/data/attiny424-flash-last-byte.hex")
+expect_contains("${stderr}" "stop: break instruction" "the image that ends on the last byte of the ATtiny424 Flash")
+run(1 --headless --mcu attiny424 --duration 0.001 "${SOURCE}/tests/data/attiny424-flash-overflow.hex")
+expect_contains("${stderr}" "Flash address 0x1000 is outside ATtiny424 memory" "the launch of an image beyond the ATtiny424 Flash")

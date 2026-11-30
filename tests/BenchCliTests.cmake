@@ -95,17 +95,18 @@ if(NOT legacyMcu STREQUAL "ATmega328P")
     message(FATAL_ERROR "A circuit without chip.mcu selected ${legacyMcu}")
 endif()
 
-# The bench checks the selected ATtiny424's Flash, including an odd final address.
+# The bench checks the selected ATtiny424's Flash with the two images of tests/data (#100): the last valid byte at 0x0FFF,
+# then one byte more at 0x1000.
 file(WRITE "${WORK}/tiny-circuit.json" [=[
 {"formatVersion":1,"name":"ATtiny424","board":{"type":"breadboard","columns":30},"chip":{"mcu":"attiny424","column":1},"components":[],"wires":[]}
 ]=])
-file(WRITE "${WORK}/tiny.json" [=[
-{"formatVersion":1,"name":"ATtiny424 Flash","circuit":"tiny-circuit.json","firmware":"tiny.hex","steps":[{"wait":"1us"}]}
-]=])
-file(WRITE "${WORK}/tiny.hex" ":010FFF00AA47\n:00000001FF\n")
-run(0 check "${WORK}/tiny.json")
-file(WRITE "${WORK}/tiny.hex" ":01100000AA45\n:00000001FF\n")
-run(2 check "${WORK}/tiny.json")
+foreach(image IN ITEMS last-byte overflow)
+    file(COPY_FILE "${SOURCE}/tests/data/attiny424-flash-${image}.hex" "${WORK}/tiny-${image}.hex")
+    file(WRITE "${WORK}/tiny-${image}.json"
+        "{\"formatVersion\":1,\"name\":\"ATtiny424 Flash\",\"circuit\":\"tiny-circuit.json\",\"firmware\":\"tiny-${image}.hex\",\"steps\":[{\"wait\":\"1us\"}]}")
+endforeach()
+run(0 check "${WORK}/tiny-last-byte.json")
+run(2 check "${WORK}/tiny-overflow.json")
 expect_contains("${stderr}" "Flash address 0x1000 is outside ATtiny424 memory" "ATtiny424 Flash diagnostic")
 
 # The acceptance scenarios of the other targets (#98): each circuit selects its chip, and the signal of the firmware is
