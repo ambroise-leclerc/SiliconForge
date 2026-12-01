@@ -52,6 +52,8 @@ describe("Circuit editor, several parts", () => {
       console[level] = (...args) => { warnings.push(args.join(" ")); original.apply(console, args); };
     }
     window.addEventListener("error", (event) => warnings.push(String(event.message)));
+    // The system clipboard of the test machine is not this page's: copies reach a stand-in, pastes come as paste events.
+    try { Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async () => {}, readText: async () => ""}}); } catch { /* Kept */ }
   }, 40000);
 
   it("selects with a lasso exactly the parts it touches, and Shift+click takes one out", async () => {

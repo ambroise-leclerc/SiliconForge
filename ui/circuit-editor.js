@@ -15,6 +15,8 @@ window.SiliconForgeCircuitEditor = (api) => {
   let lastHint = "";
   let undoToast = null;   // The message of the last deletion, whose Undo button takes it back
   let clipboard = null;   // The fragment copied in this page (Ctrl+C), kept from one circuit to the next
+  let systemHolds = true; // Whether the last copy reached the system clipboard
+  let arming = 0;         // Counts the calls of arm and disarm: a ghost still loading its modules is dropped by a later one
   let ghost = null;       // A fragment armed under the pointer (Ctrl+V, the dock): {fragment, layer, holes, valid, sticky}
   let hover = null;       // Where the pointer is on the board ({x, y} in board units), null when it is elsewhere
   let drawnRevision = -1; // The circuit revision the board shows
@@ -768,15 +770,20 @@ window.SiliconForgeCircuitEditor = (api) => {
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
     clipboard = fragmentOf(ids);
-    navigator.clipboard?.writeText?.(JSON.stringify(clipboard)).catch(() => {});
+    // Whether the system clipboard holds it too: when it does not, Ctrl+V pastes the fragment of the page anyway.
+    systemHolds = false;
+    const written = navigator.clipboard?.writeText?.(JSON.stringify(clipboard));
+    written?.then(() => { systemHolds = true; }, () => { systemHolds = false; });
     announce(`${cut ? "Cut" : "Copied"} ${ids.length} part${ids.length === 1 ? "" : "s"}`);
     if (cut) remove(ids).catch(() => {});
   };
   /** Pastes the text of the system clipboard when it is a fragment, the fragment of this page when there is no text. */
   const paste = (text) => {
     if (!board?.circuit) return;
-    const fragment = text ? parseFragment(text) : clipboard;
-    if (!fragment) return;  // Any other text: nothing happens, and no error
+    // Any other text: nothing happens, and no error; unless the last copy could not reach the system clipboard, which
+    // then holds something older than the fragment of this page.
+    const fragment = text ? parseFragment(text) ?? (systemHolds ? null : clipboard) : clipboard;
+    if (!fragment) return;
     if (hover) arm(fragment).catch(() => {});
     else {
       const parts = partsOf(fragment);
@@ -828,8 +835,10 @@ window.SiliconForgeCircuitEditor = (api) => {
    */
   const arm = async (fragment, {sticky = false, footprints = {}, onPlaced = null} = {}) => {
     disarm();
+    const call = ++arming;
     const types = new Set([...fragment.components.map((part) => part.type), ...(fragment.wires.length ? ["wire"] : [])]);
     const renderers = new Map(await Promise.all([...types].map(async (type) => [type, await window.SiliconForge.components.load(type)])));
+    if (call !== arming || !board) return;  // Disarmed, or armed with something else, meanwhile
     ghost = {fragment, sticky, footprints, onPlaced, renderers, layer: null, parts: null, placed: null, valid: false};
     drawGhost();
     setHelp(`Click to place${sticky ? " · Shift+click to place several" : ""} · Shift+R to rotate · Esc to cancel`);
@@ -887,6 +896,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
   };
   const disarm = () => {
+    ++arming;
     if (!ghost) return;
     ghost.layer?.remove();
     ghost = null;
