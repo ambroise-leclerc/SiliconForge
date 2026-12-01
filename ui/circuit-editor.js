@@ -982,7 +982,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (selection.length) { select([]); event.preventDefault(); }
       return;
     }
-    if (event.shiftKey && letter === "r") { event.preventDefault(); rotate().catch(() => {}); return; }
+    if (event.shiftKey && letter === "r") { if (onBoard() || ghost) { event.preventDefault(); rotate().catch(() => {}); } return; }
     // Tab on a part goes to the next part in reading order; after the last one (before the first with Shift), the focus
     // leaves the board as usual. The controls over the board keep their own Tab.
     const onPart = document.activeElement?.closest?.("[data-id], .bb-chip");
