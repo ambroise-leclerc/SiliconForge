@@ -102,7 +102,7 @@ describe("Circuit editor, diagnostics", () => {
     const short = diagnostics().diagnostics.find((item) => item.rule === "short-circuit");
     expect(short.components.length).toBe(1);
     expect(banner.textContent).toContain(short.components[0]);
-    expect(layer(short.components[0]).classList.contains("ce-diag-halo-error")).toBe(true);
+    await until(() => layer(short.components[0])?.classList.contains("ce-diag-halo-error"), "the halo on the wire in fault");
     await editor().undo();
     await editor().settled();
     await until(() => badge("short-circuit") === null, "the short gone", 15000);
