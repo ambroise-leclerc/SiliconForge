@@ -155,6 +155,21 @@ describe("Circuit editor, dock", () => {
     }
   });
 
+  it("places a wire dragged from its tile onto the board", async () => {
+    const before = (await sf().circuit()).wires.length;
+    const box = tile("wire").getBoundingClientRect();
+    const from = {clientX: box.x + box.width / 2, clientY: box.y + box.height / 2};
+    pointer(tile("wire"), "pointerdown", from);
+    const to = screenOf("h26");
+    for (const at of [{clientX: from.clientX + 10, clientY: from.clientY - 10}, to]) document.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 13, ...at}));
+    await until(() => editor().armed, "the wire carried");
+    document.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerId: 13, ...to}));
+    expect(await changes(() => document.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 13, ...to})))).toBe(true);
+    expect((await sf().circuit()).wires.length).toBe(before + 1);
+    expect(editor().tool).toBe("select");
+    await changes(() => editor().undo());
+  });
+
   it("is used entirely with the keyboard: the arrows go from tile to tile, Enter arms, then the arrows and Enter place", async () => {
     const before = (await sf().circuit()).components;
     tile("wire").focus();
