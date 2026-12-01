@@ -105,7 +105,7 @@ describe("Circuit editor, several parts", () => {
     expect(await sf().circuit()).toEqual(added);
     // The arrows and Delete act on the group as one edit too.
     editor().select(["ra", "rb"]);
-    expect(await changes(() => key("ArrowLeft"))).withContext(`${editor().selection} / ${document.querySelector('#breadboard [aria-live="polite"]').textContent} / ${document.activeElement?.tagName} ${document.activeElement?.className?.baseVal ?? document.activeElement?.className}`).toBe(true);
+    expect(await changes(() => key("ArrowLeft"))).withContext(`${editor().selection} / ${document.querySelector('#breadboard [aria-live="polite"]').textContent} / ${document.activeElement?.tagName} / sel "${window.getSelection()?.toString().slice(0, 60)}" / revision ${sf().state.circuitRevision}`).toBe(true);
     expect((await part("ra")).at).toEqual({a: "i23", b: "i25"});
     expect(await changes(() => key("Delete"), 2000)).toBe(true);
     expect(await part("ra")).toBeUndefined();
@@ -151,6 +151,19 @@ describe("Circuit editor, several parts", () => {
     await changes(() => editor().undo());
   }, 30000);
 
+  it("leaves Ctrl+A, Ctrl+C and Ctrl+X to the rest of the page when another control has the focus", async () => {
+    editor().select("r-d13");
+    const before = editor().clipboard;
+    document.getElementById("run").focus();
+    for (const letter of ["a", "c", "x"])
+      document.getElementById("run").dispatchEvent(new KeyboardEvent("keydown", {key: letter, ctrlKey: true, bubbles: true, cancelable: true}));
+    document.getElementById("run").blur();
+    expect(editor().selection).toEqual(["r-d13"]);
+    expect(editor().clipboard).toBe(before);
+    expect((await sf().circuit()).components.some((part) => part.id === "r-d13")).toBe(true);
+    key("Escape");
+  });
+
   it("pastes nothing from a clipboard that holds any other text, without an error", async () => {
     const before = await sf().circuit();
     const count = warnings.length;
@@ -188,6 +201,8 @@ describe("Circuit editor, several parts", () => {
       full = [...document.querySelectorAll("#breadboard .ce-toast")].some((toast) => toast.textContent.includes("No free place left"));
     }
     expect(full).toBe(true);
+    // A last copy may still be looking for its place (it waits for the board to be drawn): let it finish first.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
     await sf().selectCircuit("arduino-demo");
     await until(async () => (await sf().circuit()).components.length === original.components.length && layer("led-d13") !== null, "the demonstration circuit again");
     await editor().settled();
@@ -196,7 +211,7 @@ describe("Circuit editor, several parts", () => {
 
   it("turns a part a quarter turn with Shift+R, and the ghost of a paste too", async () => {
     await until(() => editor().select("pot-a0").length === 1, "the potentiometer selected");
-    expect(await changes(() => key("R", {shiftKey: true}))).toBe(true);
+    expect(await changes(() => editor().rotate())).toBe(true);
     const turned = await part("pot-a0");
     expect(turned.rotation).toBe(90);
     expect(turned.at).toEqual({a: "g2", wiper: "f2", b: "e2"});

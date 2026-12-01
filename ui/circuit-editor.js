@@ -941,21 +941,36 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
 
   const typing = (event) => event.target.closest?.("input, textarea, select, [contenteditable], .terminal, .editor, .cm-editor, .xterm");
+  /** Whether the keys of the editor are for the board: the focus on it or nowhere in particular, and no text selected. */
+  const onBoard = () => {
+    const focus = document.activeElement;
+    const control = "button, a[href], input, select, textarea, summary, [role=tab], [tabindex]:not([tabindex='-1'])";
+    if (focus && focus !== document.body && !board.container.contains(focus) && focus.matches?.(control)) return false;
+    const text = window.getSelection?.();
+    return !(text && !text.isCollapsed && text.toString().trim() && !board.container.contains(text.anchorNode));
+  };
+  let pastePending = 0;  // Ctrl+V waits for the paste event of the browser, which brings the text of the system clipboard
   const onKey = (event) => {
     if (!board?.svg.isConnected || typing(event)) return;
     const command = event.ctrlKey || event.metaKey;
     const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
     if (command && !event.altKey) {
+      if (!onBoard()) return;  // Copying the text of a panel, or undoing in another tool, is theirs
       if (letter === "z") { event.preventDefault(); (event.shiftKey ? redo() : undo()).catch(() => {}); return; }
       if (letter === "y") { event.preventDefault(); redo().catch(() => {}); return; }
       if (letter === "a") { event.preventDefault(); select(board.entries().map((entry) => entry.component.id)); return; }
       if (letter === "d") { event.preventDefault(); duplicate().catch(() => {}); return; }
       if (letter === "c" || letter === "x") { if (selection.length) { event.preventDefault(); copy(letter === "x"); } return; }
       if (letter === "v") {
-        event.preventDefault();
-        const read = navigator.clipboard?.readText?.();
-        if (!read) { paste(null); return; }
-        read.then((text) => paste(text || null), () => paste(null));
+        // Left to the browser, which sends a paste event with the clipboard; when none comes (no editable target), the
+        // asynchronous clipboard, else the fragment of this page.
+        clearTimeout(pastePending);
+        pastePending = setTimeout(() => {
+          pastePending = 0;
+          const read = navigator.clipboard?.readText?.();
+          if (!read) { paste(null); return; }
+          read.then((text) => paste(text || null), () => paste(null));
+        }, 150);
         return;
       }
       return;
@@ -982,9 +997,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     // The keys that change the selection act only while the focus is on the board or nowhere in particular: not while
     // another panel of the page has it.
-    const focus = document.activeElement;
-    const control = "button, a[href], input, select, textarea, summary, [role=tab], [tabindex]:not([tabindex='-1'])";
-    if (focus && focus !== document.body && !board.container.contains(focus) && focus.matches?.(control)) return;
+    if (!onBoard()) return;
     if (!selection.length || gesture) return;
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); removeSelection(); return; }
     const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
@@ -997,6 +1010,9 @@ window.SiliconForgeCircuitEditor = (api) => {
   // A paste from a menu, or a test: the text of the event when it has some, else the fragment of this page.
   document.addEventListener("paste", (event) => {
     if (!board?.svg.isConnected || typing(event)) return;
+    if (!onBoard() && !pastePending) return;
+    clearTimeout(pastePending);
+    pastePending = 0;
     const text = event.clipboardData?.getData("text/plain");
     event.preventDefault();
     paste(text || null);
