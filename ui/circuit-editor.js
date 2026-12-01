@@ -63,7 +63,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!board) return null;
     const message = document.createElement("div");
     message.className = `ce-toast ce-floating${at ? " ce-toast-at" : ""}`;
-    message.setAttribute("role", at ? "alert" : "status");
+    // Not a live region itself: what it says is announced once, by the region of the editor (announce).
     const words = document.createElement("span");
     words.textContent = text;
     message.append(words);
@@ -448,7 +448,9 @@ window.SiliconForgeCircuitEditor = (api) => {
     const id = selection[0];
     if (id === chipId) {
       if (!dc) return;
-      const column = board.circuit.chip.column + dc;
+      const last = board.columns - board.chip.half + 1;
+      const column = Math.max(1, Math.min(last, board.circuit.chip.column + dc));
+      if (column === board.circuit.chip.column) { announce("The chip is at the end of the board"); return; }
       commitMove(chipId, {op: "setChip", column});
       return;
     }
