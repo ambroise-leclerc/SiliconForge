@@ -144,6 +144,36 @@ describe("Circuit editor, view", () => {
     expect(editor().tool).toBe("select");
   });
 
+  it("moves the view with a finger anywhere with the Hand tool, and in the void only with the Select tool", async () => {
+    camera().set({x: 0, y: 0, scale: 2});
+    const part = document.querySelector('#breadboard [data-id="led-d13"]');
+    const box = part.getBoundingClientRect();
+    const from = {clientX: box.x + box.width / 2, clientY: box.y + box.height / 2};
+    const touch = (type, at) => board().dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 41, pointerType: "touch", isPrimary: true, ...at}));
+    key("h");
+    const before = JSON.stringify(await sf().circuit());
+    touch("pointerdown", from);
+    touch("pointermove", {clientX: from.clientX + 30, clientY: from.clientY + 10});
+    touch("pointerup", {clientX: from.clientX + 30, clientY: from.clientY + 10});
+    expect(camera().state.x).not.toBe(0);  // The view moved...
+    expect(JSON.stringify(await sf().circuit())).toBe(before);  // ...and the part stayed where it was
+    key("Escape");
+    expect(editor().tool).toBe("select");
+    camera().set({x: 0, y: 0, scale: 1});
+  });
+
+  it("tells F from Shift+F by Shift, not by the case of the letter", async () => {
+    camera().set({x: 0, y: 0, scale: 4});
+    editor().select(["led-d13"]);
+    key("F", {shiftKey: false});  // Caps Lock: a capital F without Shift fits the circuit
+    await until(() => camera().state.scale < 1.01, "the fit of the circuit");
+    camera().set({x: 0, y: 0, scale: 1});
+    key("f", {shiftKey: true});
+    await until(() => camera().state.scale > 1.5, "the fit of the selection");
+    editor().select([]);
+    camera().set({x: 0, y: 0, scale: 1});
+  });
+
   it("zooms with + and −, in steps of 25 points, and goes back to 100 % by the percentage", async () => {
     key("+");
     await until(() => Math.abs(camera().state.scale - 1.25) < 1e-6, "125 %");

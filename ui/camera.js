@@ -318,8 +318,8 @@ window.SiliconForgeCamera = (() => {
             event.preventDefault();
             return;
           }
-          if (pointers.size === 1 && tool() !== "wire" && !onPart(event.target) && !event.target.closest?.(".ce-floating")) {
-            // A finger in the void moves the view.
+          if (pointers.size === 1 && tool() !== "wire" && (tool() === "hand" || !onPart(event.target)) && !event.target.closest?.(".ce-floating")) {
+            // A finger in the void moves the view, and with the Hand tool anywhere on the board, a part included.
             event.stopImmediatePropagation();
             event.preventDefault();
             startPan(event);
@@ -437,8 +437,8 @@ window.SiliconForgeCamera = (() => {
         }
         if (event.key === "+" || event.key === "=") { event.preventDefault(); stepBy(1); return true; }
         if (event.key === "-" || event.key === "_") { event.preventDefault(); stepBy(-1); return true; }
-        if (event.key === "F") { event.preventDefault(); fitSelection({animate: true}); return true; }
-        if (event.key === "f") { event.preventDefault(); fit({animate: true}); return true; }
+        // Shift tells the two apart, not the case of the letter: Caps Lock would swap them.
+        if (event.key === "f" || event.key === "F") { event.preventDefault(); (event.shiftKey ? fitSelection : fit)({animate: true}); return true; }
         return false;
       },
       toView,
