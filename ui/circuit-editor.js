@@ -32,6 +32,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   let tool = "select";    // The active tool: "select" or "wire" (#121)
   let drawing = null;     // The wire being drawn (#121): {from, pointerId, screen, drag}
+  let inspector = null;   // Told of the selection and of each new circuit (ui/inspector.js)
 
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const icons = {
@@ -202,9 +203,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     showSelection();
     rove();
     if (focus && selection.length === 1) layerOf(selection[0])?.focus?.({preventScroll: true});
-    if (changed) setHelp();
+    if (changed) { setHelp(); inspect(); }
     return selection;
   };
+  const inspect = () => inspector?.show({board, selection: [...selection], layerOf});
   const setHelp = (text) => {
     const next = text ?? (drawing ? (drawing.drag ? "Release on a free hole to place the wire · Esc to cancel" : "Click a free hole to end the wire · Esc to cancel")
       : tool === "wire" ? "Click a hole to start a wire · Esc to cancel"
@@ -1025,6 +1027,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     // another panel of the page has it.
     if (!onBoard()) return;
     if (!selection.length || gesture) return;
+    if (event.key === "Enter" && inspector?.focus()) { event.preventDefault(); return; }
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); removeSelection(); return; }
     const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
     if (!step) return;
@@ -1536,6 +1539,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       setHelp();
       showSelection();
       rove();
+      inspect();
     },
     /** The board was drawn again for an edit: `changed` lists the parts drawn again. */
     refresh(changed = [], revision = undefined) {
@@ -1544,6 +1548,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       selection = selection.filter((id) => exists(id) || board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       showSelection();
       rove();
+      inspect();
       if (flashNext && !reducedMotion()) {
         for (const id of changed) {
           const layer = layerOf(id);
@@ -1559,7 +1564,12 @@ window.SiliconForgeCircuitEditor = (api) => {
       undoButton.disabled = !state?.canUndo;
       redoButton.disabled = !state?.canRedo;
       if (selection.length === 1 && !pill.hidden && !gesture) placePill();
+      inspector?.update(state);
     },
+    /** The inspector of the selection (ui/inspector.js): `show({board, selection, layerOf})`, `update(state)`, `focus()`. */
+    set inspector(next) { inspector = next; inspect(); },
+    /** A part about to be renamed stays selected under its new id. */
+    follow(from, to) { selection = selection.map((id) => (id === from ? to : id)); },
     get selection() { return [...selection]; },
     /** The active tool: "select" or "wire". */
     get tool() { return tool; },

@@ -180,6 +180,7 @@ circuit qui en résulte.
 | `rotate` | `{"op":"rotate","ids":["pot-a0"],"quarterTurns":1}` | Quarts de tour dans le sens horaire : une pièce seule autour de sa première borne, un groupe autour de son centre arrondi au trou. Un dipôle `span` ne tourne que par demi-tours ; une empreinte `fixed` gagne `rotation` (0, 90, 180, 270), sauf si son type dit `footprint.rotatable: false` (#120) |
 | `setProperty` | `{"op":"setProperty","id":"r-d13","name":"resistance","value":4700}` | Règle une propriété déclarée par le type ; `color` pour un fil |
 | `setView` | `{"op":"setView","id":"tft","view":{"offset":[0,120]}}` | Règle des indications de dessin (`view`) d’un composant ou d’un fil ; `null` en retire une (#119) |
+| `rename` | `{"op":"rename","id":"led-1","to":"status-led"}` | Change l’identifiant d’un composant ou d’un fil. Refusé sur `/to` si un autre composant ou fil le porte (« The id r-d13 is taken »), ou s’il ne suit pas le motif `^[a-z][a-zA-Z0-9-]*$`. Rien d’autre dans le fichier ne désigne un identifiant (les bornes désignent des trous) : rien d’autre ne change. Les scénarios de banc et l’agent, qui désignent les composants par leur identifiant, doivent employer le nouveau (#122) |
 | `addWire` | `{"op":"addWire","from":"a13","to":"B-13","color":"black"}` | Ajoute un fil ; sans `id`, il reçoit le plus petit `wire-<n>` libre |
 | `setChip` | `{"op":"setChip","column":8}` | Fait glisser la puce ; les composants ne suivent pas. Refusé si une patte tombe dans un trou occupé ou hors de la plaque, sur `/chip/column` (#119) |
 | `batch` | `{"op":"batch","operations":[…]}` | Applique plusieurs opérations, tout ou rien, validées sur l’état final seulement |
@@ -190,6 +191,7 @@ règle du circuit (trou occupé, valeur hors bornes) est signalée **dans le cir
 comme `validateCircuit` ; une opération mal formée, un identifiant ou un type inconnu, **dans l’opération**
 (`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle
 (`rename`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
+(`rotate`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
 `src/circuit/Description.cpp` et une définition du schéma.
 
 ### Pont, historique et automatisation
@@ -197,6 +199,7 @@ comme `validateCircuit` ; une opération mal formée, un identifiant ou un type 
 | Fonction | Rend |
 | --- | --- |
 | `sf.circuit.edit(opération)` | `{"revision": n, "created": ["led-1"]}` |
+| `sf.circuit.amend(opération, révision)` | Comme `sf.circuit.edit`, mais l’édition rejoint dans l’historique celle qui a rendu `révision`, tant que le circuit en est toujours là : une seule annulation les reprend toutes. Sinon (une annulation, une autre page ou l’agent est passé entre les deux), c’est une édition à part (#122) |
 | `sf.circuit.undo()`, `sf.circuit.redo()` | `{"revision": n}` ; sans effet et sans erreur quand la pile est vide |
 
 - `WebBridge::editCircuit` applique l’opération et rebranche la puce **sans arrêter l’émulation** : les états réglés
@@ -211,7 +214,12 @@ comme `validateCircuit` ; une opération mal formée, un identifiant ou un type 
   (« `<pointeur JSON>: <règle>` ») pour tout autre refus. `sf.component.move` passe par la même édition (il s’annule
   donc comme le reste) et garde ses codes : `siliconforge.invalidPlacement` pour un placement refusé.
 - Une opération est limitée en taille comme une description de circuit (`jsonLimit`, mode SaaS).
-- Côté page : `window.siliconForge.circuitEditor` (`edit`, `undo`, `redo`, `canUndo`, `canRedo`), décrit dans
+- Une pièce renommée garde ce que l’utilisateur y a réglé (bouton tenu, potentiomètre, générateur), sous son nouvel
+  identifiant, comme à l’annulation et au rétablissement du renommage. `apply` rend les renommages
+  (`Edited::renamed`, de l’identifiant d’avant à celui d’après, composés dans un `batch` ; une pièce que le même
+  `batch` ajoute ou retire n’en a pas), et chaque entrée de l’historique garde ceux qui la ramènent. Ce qui était
+  réglé sur une pièce retirée ne passe pas à celle qui reprend son identifiant.
+- Côté page : `window.siliconForge.circuitEditor` (`edit`, `amend`, `undo`, `redo`, `canUndo`, `canRedo`), décrit dans
   [`tests/ui/README.md`](../tests/ui/README.md).
 
 ## Sélectionner, déplacer, supprimer
@@ -313,3 +321,52 @@ le calcul des nets est dans `ui/breadboard.js`.
   région `aria-live` avec ce qu’il porte (« Hole j15, D13 ») ou pourquoi il est refusé.
 - Automatisation : `siliconForge.circuitEditor.tool`, `setTool(name)`, `net(hole)` ; spec `UI-CircuitEditor-Wires`
   (`tests/ui/circuit-editor-wires.spec.js`).
+## Inspecteur
+
+Livré par #122. `ui/inspector.js` montre, dans une carte flottante de 264 px à 12 px du bord droit de la plaque, les
+propriétés de la sélection ; elle apparaît avec elle (220 ms, fondu seul avec `prefers-reduced-motion`) et disparaît
+avec elle. Quand la sélection est sous la carte, la carte passe au bord gauche. Sous 720 px de large, c’est un tiroir
+en bas. `ui/circuit-editor.js` ne lui donne que la sélection (`inspector.show({board, selection, layerOf})`, à chaque
+changement de sélection et à chaque circuit redessiné), chaque image (`update(state)`) et la touche `Entrée`
+(`focus()`).
+
+- **En-tête** : une vignette du composant dessinée par son `render.js` avec ses propriétés du moment (elle suit la
+  saisie : les anneaux de la résistance changent avec la valeur, la LED change de couleur), le nom du type, son
+  identifiant et la description du type. L’identifiant se modifie au clic : le motif et l’unicité sont vérifiés à la
+  frappe, et `Entrée` ou la perte du focus envoie `rename`. La sélection suit la pièce renommée.
+- **Bornes** : le trou de chaque borne et le nom de son net, celui de la broche de la puce qu’il atteint par les
+  bandes et les fils (« D13 », « GND », « VCC ») ; un rail n’a pas de nom à lui. Survoler ou atteindre au clavier une
+  ligne éclaire les trous du net sur la plaque.
+- **Champs**, générés depuis `circuit.types[<type>].properties`, sans aucun nom de type dans le code :
+
+  | Propriété | Champ |
+  | --- | --- |
+  | `number` avec `unit` | Texte aligné à droite, unité à côté. Accepte `4700`, `4.7k`, `4k7`, `100n`, `16M`, `2,2k` (préfixes p, n, u ou µ, m, k, M, G, unité facultative). Affiche la valeur normalisée (« 4.7 k ») à la perte du focus |
+  | `number` sans unité | Champ numérique, pas de 1 si la valeur par défaut et les bornes sont entières, sinon 1 % de l’étendue |
+  | `enum` de 5 valeurs au plus | Boutons segmentés ; pastilles de couleur pour une propriété nommée `color` |
+  | `enum` plus long | Liste déroulante |
+  | `boolean` | Interrupteur |
+  | `string` libre | Champ texte, envoyé à `Entrée` ou à la perte du focus |
+
+- **Scrub** : glisser le libellé d’un champ numérique change la valeur d’un pas tous les 6 px (`Maj` : dix pas).
+- **Séries** : pour Ω, F et H, les flèches passent à la valeur E12 voisine (`Maj` : E24) et trois valeurs de la série
+  sont proposées sous le champ ; pour une autre unité, le pas est 1 % de l’étendue (`Maj` : 10 %).
+- **Effet immédiat** : chaque valeur valide est envoyée aussitôt par `setProperty` (un `batch` pour plusieurs pièces),
+  le modèle et le dessin suivent pendant la saisie. Une valeur hors bornes est signalée sous le champ (« Between 0.5 V
+  and 5 V. »), en `--edit-invalid`, et n’est pas envoyée ; un refus du C++ s’affiche de même.
+- **Historique** : une rafale de changements d’un même champ est une seule entrée. Le premier changement est une
+  édition ; les suivants passent par `sf.circuit.amend` avec la révision rendue par le précédent, jusqu’à 500 ms sans
+  changement ou la perte du focus. Pendant une rafale rapide, seule la dernière valeur en attente est envoyée.
+- **Reset** : un bouton discret ramène une propriété à sa valeur par défaut ; il n’apparaît que si elle en diffère.
+- **Sélection multiple** : même type, les propriétés communes, « Mixed » pour celles qui diffèrent, et un seul `batch`
+  pour toutes ; types différents, le nombre de pièces par type et aucun champ. Un fil montre sa couleur et sa longueur ;
+  la puce son microcontrôleur, son boîtier (`package` dans `sf.chip()`) et sa colonne, réglable (`setChip`).
+- **Clavier et accessibilité** : `Entrée` sur une pièce sélectionnée place le focus dans le premier champ, `Échap` le
+  rend à la pièce. La carte est un `<form>` avec un `role="group"` par section ; chaque champ a un `<label>` (le nom de
+  la propriété mis en forme, `forwardVoltage` → « Forward voltage »), la `description` du schéma en infobulle et en
+  `aria-describedby`, comme le message d’erreur.
+- La vignette est dessinée par une aide interne de l’inspecteur, qui appelle le module de rendu du type ;
+  `SiliconForge.components.preview` de #123 la remplacera quand les deux seront fusionnées.
+- Automatisation : `siliconForge.circuitEditor.amend` et `siliconForge.circuitEditor.inspector`, décrits dans
+  [`tests/ui/README.md`](../tests/ui/README.md) ; spec `UI-CircuitEditorInspector`
+  (`tests/ui/circuit-editor-inspector.spec.js`).

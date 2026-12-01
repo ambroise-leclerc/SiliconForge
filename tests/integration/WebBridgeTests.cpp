@@ -67,6 +67,7 @@ struct TestApp {
     std::function<void(std::string, std::string)> loadCircuit;
     std::function<void(std::string, std::string)> moveComponent;
     std::function<std::string(std::string)> circuitEdit;
+    std::function<std::string(std::string, double)> circuitAmend;
     std::function<std::string()> circuitUndo;
     std::function<std::string()> circuitRedo;
     std::function<bool(std::string, int)> setPin;
@@ -138,6 +139,9 @@ struct TestApp {
         } else if constexpr (std::is_invocable_r_v<bool, F, std::string, int>) {
             if (name == "sf.setPin")
                 setPin = std::move(f);
+        } else if constexpr (std::is_invocable_r_v<std::string, F, std::string, double>) {
+            if (name == "sf.circuit.amend")
+                circuitAmend = std::move(f);
         } else if constexpr (std::is_invocable_v<F, double> && !std::is_invocable_v<F, double, double>) {
             if (name == "sf.setSpeed")
                 setSpeed = std::move(f);
@@ -549,6 +553,98 @@ const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are
             check(revisions[199] > revisions[198]);
             checkEqual(revisions[200], revisions[199]);
             checkEqual(lastFrame().at("canUndo"), false);
+        });
+    });
+}};
+
+const Scenario aBurstOfEditsIsUndoneAtOnce{"A burst of changes of one field is undone at once, and a part renamed keeps what is set on it", {"app", "bridge", "circuit", "edit"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp web;
+    app::WebBridge bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("led-buttons"), "led-buttons"};
+    auto frames = std::make_shared<Frames>();
+    web.started(TestUI{frames});
+    const auto lastFrame = [&] {
+        const auto count = frames->waitFor(0).size();
+        return nlohmann::json::parse(frames->waitFor(count + 2).back());
+    };
+    const auto resistance = [&] { return nlohmann::json::parse(web.circuit()).at("components")[1].at("properties").at("resistance"); };
+    const auto set        = [](int value) { return std::format(R"({{"op":"setProperty","id":"r-d9","name":"resistance","value":{}}})", value); };
+
+    given("the resistor of D9 at 220 ohms", [&] {
+        const auto before = web.circuit();
+        when("it goes to 330, then 470 and 1000 joining the first edit", [&] {
+            auto revision = nlohmann::json::parse(web.circuitEdit(set(330))).at("revision").get<double>();
+            for (const int value : {470, 1000})
+                revision = nlohmann::json::parse(web.circuitAmend(set(value), revision)).at("revision").get<double>();
+            then("the circuit has the last value, and one undo gives back the first", [&] {
+                checkEqual(resistance(), 1000);
+                (void)web.circuitUndo();
+                checkEqual(web.circuit(), before);
+                checkEqual(lastFrame().at("canUndo"), false);
+            });
+        });
+        when("an undo comes between, or the revision is not the last one", [&] {
+            const auto first = nlohmann::json::parse(web.circuitEdit(set(330))).at("revision").get<double>();
+            (void)web.circuitEdit(set(470));
+            (void)web.circuitAmend(set(1000), first);  // Another edit came after `first`: an edit of its own.
+            then("each is an edit of its own", [&] {
+                (void)web.circuitUndo();
+                checkEqual(resistance(), 470);
+                (void)web.circuitUndo();
+                checkEqual(resistance(), 330);
+                (void)web.circuitUndo();
+                checkEqual(web.circuit(), before);
+            });
+        });
+    });
+    given("a button held down", [&] {
+        web.setComponent("button-d2", "pressed", 1);
+        when("it is renamed, then the rename undone", [&] {
+            (void)web.circuitEdit(R"({"op":"rename","id":"button-d2","to":"start"})");
+            then("it is still held under its new id, then under its old one", [&] {
+                checkEqual(lastFrame().at("components").at("start").at("pressed"), true);
+                (void)web.circuitUndo();
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
+            });
+        });
+        when("a batch renames it and adds a part, then the rename is joined by another one", [&] {
+            const auto first = nlohmann::json::parse(web.circuitEdit(R"({"op":"batch","operations":[{"op":"rename","id":"button-d2","to":"start"},
+                {"op":"add","type":"resistor","at":{"a":"g15","b":"g21"}}]})")).at("revision").get<double>();
+            (void)web.circuitAmend(R"({"op":"rename","id":"start","to":"go"})", first);
+            then("it is still held under its last id, and under its first one after a single undo", [&] {
+                checkEqual(lastFrame().at("components").at("go").at("pressed"), true);
+                (void)web.circuitUndo();
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
+                (void)web.circuitRedo();
+                checkEqual(lastFrame().at("components").at("go").at("pressed"), true);
+                (void)web.circuitUndo();
+            });
+        });
+        when("a batch removes it and gives its id to the other button by a rename", [&] {
+            (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"remove","ids":["button-d2"]},
+                {"op":"rename","id":"button-d3","to":"button-d2"}]})");
+            then("the other button is not held: what was set on the removed one is gone with it", [&] {
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), false);
+                (void)web.circuitUndo();
+                web.setComponent("button-d2", "pressed", 1);  // A part removed comes back as it was described
+            });
+        });
+        when("a batch removes it and adds another button in its place", [&] {
+            (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"remove","ids":["button-d2"]},
+                {"op":"add","id":"other","type":"push-button","at":{"a":"c4","b":"c2"}}]})");
+            then("the new button is not held", [&] {
+                checkEqual(lastFrame().at("components").at("other").at("pressed"), false);
+                (void)web.circuitUndo();
+            });
+        });
+        when("a batch renames it and moves it", [&] {
+            (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"rename","id":"button-d2","to":"start"},
+                {"op":"move","id":"start","holes":{"a":"c5","b":"c3"}}]})");
+            then("it is still held, and after the undo of the batch too", [&] {
+                checkEqual(lastFrame().at("components").at("start").at("pressed"), true);
+                (void)web.circuitUndo();
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
+            });
         });
     });
 }};

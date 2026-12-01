@@ -9,7 +9,7 @@
       "description": "Any operation: \"op\" names it, and the definition of that name gives its fields.",
       "type": "object",
       "required": ["op"],
-      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "addWire", "setChip", "batch"]}},
+      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "rename", "addWire", "setChip", "batch"]}},
       "allOf": [
         {"if": {"properties": {"op": {"const": "add"}}}, "then": {"$ref": "#/definitions/add"}},
         {"if": {"properties": {"op": {"const": "remove"}}}, "then": {"$ref": "#/definitions/remove"}},
@@ -17,6 +17,7 @@
         {"if": {"properties": {"op": {"const": "rotate"}}}, "then": {"$ref": "#/definitions/rotate"}},
         {"if": {"properties": {"op": {"const": "setProperty"}}}, "then": {"$ref": "#/definitions/setProperty"}},
         {"if": {"properties": {"op": {"const": "setView"}}}, "then": {"$ref": "#/definitions/setView"}},
+        {"if": {"properties": {"op": {"const": "rename"}}}, "then": {"$ref": "#/definitions/rename"}},
         {"if": {"properties": {"op": {"const": "addWire"}}}, "then": {"$ref": "#/definitions/addWire"}},
         {"if": {"properties": {"op": {"const": "setChip"}}}, "then": {"$ref": "#/definitions/setChip"}},
         {"if": {"properties": {"op": {"const": "batch"}}}, "then": {"$ref": "#/definitions/batch"}}
@@ -93,6 +94,17 @@
         "op": {"const": "setView"},
         "id": {"$ref": "#/definitions/identifier"},
         "view": {"type": "object", "minProperties": 1}
+      }
+    },
+    "rename": {
+      "description": "Changes the id of a component or a wire. The new id may not be taken by another component or wire.",
+      "type": "object",
+      "required": ["op", "id", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "rename"},
+        "id": {"$ref": "#/definitions/identifier"},
+        "to": {"$ref": "#/definitions/identifier"}
       }
     },
     "addWire": {

@@ -636,6 +636,8 @@ Json* findIn(Json& list, const std::string& id) {
 struct EditContext {
     const Library&           library;
     std::vector<std::string> created;           ///< The ids given to what was added, in order.
+    std::map<std::string, std::string> renamed;  ///< Id before apply() -> id now, for the parts renamed.
+    std::set<std::string>              added;    ///< The ids now of the parts this apply() added: they were not before.
     bool                     chipMoved = false;  ///< A setChip: the legs are checked on the final circuit.
 };
 
@@ -658,10 +660,11 @@ void addComponent(Json& circuit, const Json& operation, const std::string& path,
     if (component.value("rotation", 0) == 0)
         component.erase("rotation");
     circuit.at("components").push_back(std::move(component));
+    context.added.insert(id);
     context.created.push_back(std::move(id));
 }
 
-void removeParts(Json& circuit, const Json& operation, const std::string& path, EditContext&) {
+void removeParts(Json& circuit, const Json& operation, const std::string& path, EditContext& context) {
     std::set<std::string> ids;
     const auto&           listed = operation.at("ids");
     for (std::size_t k = 0; k < listed.size(); ++k) {
@@ -670,6 +673,9 @@ void removeParts(Json& circuit, const Json& operation, const std::string& path, 
             refuse(EditError::Kind::UnknownComponent, at(path + "/ids", k), "Unknown component: " + id);
         ids.insert(id);
     }
+    // A part renamed then removed is gone: a part added later under its id is another one.
+    std::erase_if(context.renamed, [&](const auto& pair) { return ids.contains(pair.second); });
+    std::erase_if(context.added, [&](const auto& removed) { return ids.contains(removed); });
     for (const auto* list : {"components", "wires"}) {
         auto& entries = circuit.at(list);
         Json  kept    = Json::array();
@@ -815,6 +821,7 @@ void addWire(Json& circuit, const Json& operation, const std::string&, EditConte
         if (operation.contains(optional))
             wire[optional] = operation.at(optional);
     circuit.at("wires").push_back(std::move(wire));
+    context.added.insert(id);
     context.created.push_back(std::move(id));
 }
 
@@ -835,6 +842,32 @@ void setView(Json& circuit, const Json& operation, const std::string& path, Edit
             view[key] = value;
     if (view.empty())
         entry->erase("view");
+}
+
+/// Changes the id of a component or a wire. Nothing else in a circuit refers to an id (the terminals name holes), so
+/// nothing else changes; the bench scenarios and the agent, which name components by id, must use the new one.
+void renamePart(Json& circuit, const Json& operation, const std::string& path, EditContext& context) {
+    const std::string id = operation.at("id");
+    const std::string to = operation.at("to");
+    Json*             entry = findIn(circuit.at("components"), id);
+    if (!entry)
+        entry = findIn(circuit.at("wires"), id);
+    if (!entry)
+        refuse(EditError::Kind::UnknownComponent, path + "/id", "Unknown component: " + id);
+    if (to != id && takenIds(circuit).contains(to))
+        refuse(EditError::Kind::Invalid, path + "/to", "The id " + to + " is taken");
+    (*entry)["id"] = to;
+    if (context.added.erase(id)) {  // A part added by this batch: it has no settings from before to keep
+        context.added.insert(to);
+        std::ranges::replace(context.created, id, to);  // The id it is created under is its last one
+        return;
+    }
+    auto origin = std::ranges::find_if(context.renamed, [&](const auto& pair) { return pair.second == id; });
+    const auto first = origin == context.renamed.end() ? id : origin->first;
+    if (origin != context.renamed.end())
+        context.renamed.erase(origin);
+    if (first != to)
+        context.renamed.emplace(first, to);
 }
 
 void setChip(Json& circuit, const Json& operation, const std::string&, EditContext& context) {
@@ -863,7 +896,7 @@ void applyBatch(Json& circuit, const Json& operation, const std::string& path, E
         edit(circuit, operations[i], at(path + "/operations", i), context);
 }
 
-/// The operations by name. rename and setBoard (ADR 0013) come with their stories: an entry here and a
+/// The operations by name. setBoard (ADR 0013) comes with its story: an entry here and a
 /// definition in schemas/circuit-operation.schema.json.
 const std::map<std::string, Operation, std::less<>>& operations() {
     static const std::map<std::string, Operation, std::less<>> table{
@@ -873,6 +906,7 @@ const std::map<std::string, Operation, std::less<>>& operations() {
         {"rotate",      rotateParts  },
         {"setProperty", setProperty  },
         {"setView",     setView      },
+        {"rename",      renamePart   },
         {"addWire",     addWire      },
         {"setChip",     setChip      },
         {"batch",       applyBatch   }
@@ -967,13 +1001,13 @@ std::expected<Edited, EditError> apply(Json circuit, const Json& operation, cons
                 {"", "There is no circuit to edit"}
             });
         identifyWires(circuit);
-        EditContext context{library, {}};
+        EditContext context{library, {}, {}, {}};
         edit(circuit, operation, "", context);
         if (auto valid = validateCircuit(circuit, library); !valid)
             return std::unexpected(EditError{EditError::Kind::Invalid, valid.error()});
         if (context.chipMoved)
             checkChipLegs(circuit);
-        return Edited{std::move(circuit), std::move(context.created)};
+        return Edited{std::move(circuit), std::move(context.created), std::move(context.renamed)};
     } catch (const EditFailure& failure) {
         return std::unexpected(failure.error);
     } catch (const std::exception& e) {
