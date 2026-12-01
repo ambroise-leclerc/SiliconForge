@@ -180,7 +180,9 @@ Voir la [matrice de qualification](docs/qualification/README.md).
 (`--mcu`), par le circuit d’un projet de banc (`chip.mcu`) ou par leurs exemples. Sur l’ATtiny424, les ports, le
 timer TCA0 et les deux USART sont émulés ; sur l’ATmega2560, le code au-delà de 128 Kio de Flash, Timer0, les quatre
 USART, le SPI, le TWI et l’EEPROM. La matrice publie pour chaque cible la couverture de ses instructions et de ses
-périphériques, avec leurs limites.
+périphériques, avec leurs limites. Une cible inconnue est refusée au lancement par un message qui dit d’où vient son
+nom (`--mcu` ou le `chip.mcu` du circuit) et liste les cibles disponibles. Une session du service garde la cible
+choisie : rouverte, elle retrouve sa puce, son brochage et son circuit.
 
 **Limites actuelles :** Timer1/2, les modes esclaves du SPI et du TWI, watchdog, comparateur analogique et
 interruptions externes ne sont pas encore émulés. Leurs noms sur le brochage ne signifient pas qu’ils sont
