@@ -5,6 +5,10 @@
   "core": "avr:AVRe+",
   "clockHz": 16000000,
   "supplyVoltage": 5.0,
+  "inputThresholds": {
+    "low": 0.3,
+    "high": 0.6
+  },
   "memories": {
     "flash": {
       "start": 0,
