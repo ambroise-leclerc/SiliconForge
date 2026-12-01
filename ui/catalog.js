@@ -289,8 +289,7 @@ window.SiliconForgeCatalog = (api, editor) => {
     arm: (type, properties, {several = false, dragged = false} = {}) =>
       // No properties chosen: the variant last used for this type applies, as when its tile is clicked.
       arm(type, dock.querySelector(`.ce-dock-tile[data-type="${CSS.escape(type)}"]`), properties && Object.keys(properties).length ? properties : undefined,
-          {dragged, sticky: several || dragged}).then(() => {
-        note(type);
+          {dragged, sticky: several || dragged}).then(() => {  // It goes to the recents when it is placed (onPlaced), not when it is chosen
         if (!dragged) board?.svg.focus({preventScroll: true});
       }),
   });
