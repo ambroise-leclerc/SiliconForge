@@ -829,11 +829,17 @@ window.SiliconForgeCircuitEditor = (api) => {
     clipboardBefore = undefined;
     // A copy refused by the system clipboard leaves this page's fragment as the one to paste, unless another copy
     // changes the text there: what it held at the time is kept to tell the two apart.
-    const remember = () => navigator.clipboard?.readText?.().then((text) => { if (clipboard === fragment) clipboardBefore = text; }, () => {});
-    const written = navigator.clipboard?.writeText?.(JSON.stringify(fragment));
+    // The copy is pending until the write is settled and, when it was refused, until what the clipboard held is known (or
+    // known to be unreadable): a paste in between does not guess.
     const settled = () => { if (clipboard === fragment) clipboardPending = false; };
-    if (written) written.then(() => { if (clipboard === fragment) clipboardSynced = true; settled(); }, () => { settled(); remember(); });
-    else { settled(); remember(); }
+    const remember = () => {
+      const read = navigator.clipboard?.readText?.();
+      if (!read) { settled(); return; }
+      read.then((text) => { if (clipboard === fragment) clipboardBefore = text; settled(); }, settled);
+    };
+    const written = navigator.clipboard?.writeText?.(JSON.stringify(fragment));
+    if (written) written.then(() => { if (clipboard === fragment) clipboardSynced = true; settled(); }, remember);
+    else remember();
     announce(`${cut ? "Cut" : "Copied"} ${ids.length} part${ids.length === 1 ? "" : "s"}`);
     if (cut) remove(ids).catch(() => {});
   };
