@@ -90,7 +90,7 @@ const Scenario aShortCircuitIsAnError{"A short between two sources is an error, 
         dg::Facts rails;
         rails.nets = {net(true, true), net(false)};
         rails.nets[0].ground = true;
-        rails.wires = {{"wire-4", "T+3", "T-3", 0}, {"wire-5", "j3", "j4", 1}};
+        rails.wires = {{"wire-4", "T+3", "T-3", 0}, {"wire-5", "j3", "j4", 1}, {"wire-6", "j3", "T+5", 0}};  // wire-6 is on the same net, but joins no two rails
         rails.shorts = {"Short circuit: the supply rail (5 V) and the ground rail (0 V) are connected together"};
         const auto joined = dg::shortCircuit(rails);
         require(joined.size() == 1);

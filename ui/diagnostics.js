@@ -94,7 +94,9 @@ window.SiliconForgeDiagnostics = ({api, editor, camera}) => {
     for (const element of board?.svg.querySelectorAll("[class*='ce-diag-halo']") ?? []) element.classList.remove("ce-diag-halo-error", "ce-diag-halo-warning", "ce-diag-halo-info");
     board?.svg.querySelector(".ce-diag-holes")?.remove();
     if (!board) return;
-    const holes = board.el("g", {class: "ce-diag-holes", "aria-hidden": "true"}, board.world);
+    // Below the handles, and below the plates that stay the last of the drawing: before the layer of the selection.
+    const holes = board.el("g", {class: "ce-diag-holes", "aria-hidden": "true"});
+    board.overlay.parentNode ? board.overlay.before(holes) : board.world.append(holes);
     for (const diagnostic of list) {
       for (const id of diagnostic.components) partLayer(id)?.classList.add(`ce-diag-halo-${diagnostic.severity}`);
       for (const spec of diagnostic.holes) {
