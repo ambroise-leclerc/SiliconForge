@@ -203,7 +203,8 @@ window.SiliconForgeCircuitEditor = (api) => {
       for (const [terminal, spec] of Object.entries(holes)) {
         const {x, y} = board.hole(spec);
         // A hit area of 44 units around the handle (a finger), the size of which does not follow the scale either (#127).
-        board.el("rect", {x: x - 22, y: y - 22, width: 44, height: 44, class: "bb-handle-hit", "data-terminal": terminal}, board.overlay);
+        const hit = board.el("rect", {x: x - 22, y: y - 22, width: 44, height: 44, class: "bb-handle-hit", "data-terminal": terminal}, board.overlay);
+        board.el("title", {}, hit, `${id} ${terminal}: ${spec}. Drag to move this end only.`);
         const handle = board.el("rect", {x: x - 4, y: y - 4, width: 8, height: 8, rx: 1.5, class: "bb-handle", "data-terminal": terminal}, board.overlay);
         board.el("title", {}, handle, `${id} ${terminal}: ${spec}. Drag to move this end only.`);
       }

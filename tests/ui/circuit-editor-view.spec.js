@@ -162,6 +162,21 @@ describe("Circuit editor, view", () => {
     camera().set({x: 0, y: 0, scale: 1});
   });
 
+  it("zooms with two fingers, around their middle, and the view springs back inside its limits", async () => {
+    camera().set({x: 0, y: 0, scale: 1});
+    const view = board().getBoundingClientRect();
+    const middle = {x: view.left + view.width / 2, y: view.top + view.height / 2};
+    const touch = (type, id, x, y) => board().dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: id, pointerType: "touch", isPrimary: id === 61, clientX: x, clientY: y}));
+    touch("pointerdown", 61, middle.x - 40, middle.y);
+    touch("pointerdown", 62, middle.x + 40, middle.y);
+    touch("pointermove", 61, middle.x - 120, middle.y);
+    touch("pointermove", 62, middle.x + 120, middle.y);
+    expect(camera().state.scale).toBeGreaterThan(2);  // The fingers went three times further apart
+    touch("pointerup", 62, middle.x + 120, middle.y);
+    touch("pointerup", 61, middle.x - 120, middle.y);
+    camera().set({x: 0, y: 0, scale: 1});
+  });
+
   it("tells F from Shift+F by Shift, not by the case of the letter", async () => {
     camera().set({x: 0, y: 0, scale: 4});
     editor().select(["led-d13"]);

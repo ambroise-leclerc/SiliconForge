@@ -345,6 +345,7 @@ window.SiliconForgeCamera = (() => {
         const wasPinching = pinch !== null && pointers.size >= 2;
         pointers.delete(event.pointerId);
         if (pointers.size < 2) { if (wasPinching) lastPinchCentre = pinch ? toView(pinch.centre.x, pinch.centre.y) : lastPinchCentre; pinch = null; }
+        if (pointers.size === 0) setTimeout(() => { if (pointers.size === 0) lastPinchCentre = null; }, 400);  // A later gesture springs back around the view
         else if (pinch && !pinch.ids.every((id) => pointers.has(id))) startPinch();
         if (pan && event.pointerId === pan.pointerId) { event.stopImmediatePropagation(); endPan(); }
         if (event.type !== "pointermove" && !dragging()) edge = null;
