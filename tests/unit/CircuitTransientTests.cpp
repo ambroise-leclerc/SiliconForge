@@ -506,3 +506,17 @@ const Scenario anLcRingsDownToItsSteadyState{"An LC rings down to its steady sta
         });
     });
 }};
+
+const Scenario aVerySlowRcKeepsCharging{"A very slow RC keeps charging although each step barely moves it", {"circuit", "transient", "rest"}, [] {
+    given("10 kohm and 1 F on the probe of D2 (tau = 10 000 s): 0.5 uV per step of 1 ms", [&] {
+        auto bench = idleBench(probeSeries(10'000, part("c", "capacitor", {}, {{"capacitance", 1.0}})));
+        require(bench.circuit().force("D2", 5.0));
+        then("it does not rest far from its steady state", [&] {
+            runFor(bench, 1.0);
+            checkEqual(capacitorVolts(bench), approx(5.0 * (1.0 - std::exp(-1e-4))).epsilon(0.02));
+            const auto before = bench.circuit().scheduledSteps();
+            runFor(bench, 0.01);
+            check(bench.circuit().scheduledSteps() > before);
+        });
+    });
+}};

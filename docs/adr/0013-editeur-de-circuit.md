@@ -235,10 +235,11 @@ Ce que la décision 8 a livré, story par story.
   temps (quarante au plus), est sous 1 mV (1 µA pour une inductance), sans source qui change, le modèle cesse de
   planifier des pas jusqu’au prochain événement. La règle de la story, « moins de 1 mV par pas », endormait un
   condensateur de 100 ms à 2 % de sa charge, le pas étant plafonné à 1 ms. Bouger lentement n’est pas encore le repos :
-  un circuit LC passe lentement par ses extrema. Le modèle compare donc aussi la mémoire au régime établi des sources
-  présentes (condensateurs ouverts, inductances réduites à leur bobinage) et ne s’arrête que s’il y est, ou si plus rien
-  ne bouge du tout (moins du centième de la tolérance par pas : deux condensateurs en série gardent leur charge, et
-  n’ont pas de régime établi). Un condensateur entre deux rails (découplage) ne passe même pas par ce chemin : les rails
+  un circuit LC passe lentement par ses extrema, un condensateur de 1 F derrière 10 kΩ ne bouge que de 0,5 µV par pas.
+  Le modèle compare donc aussi la mémoire au régime établi des sources présentes (condensateurs ouverts, inductances
+  réduites à leur bobinage) et ne s’arrête que s’il y est. Un condensateur qu’aucune source n’atteint sans traverser un
+  autre condensateur (deux en série, un condensateur flottant) n’a pas de régime établi, seule la fuite des nets en
+  fixerait un : il est au repos quand il ne bouge plus (moins du centième de la tolérance par pas). Un condensateur entre deux rails (découplage) ne passe même pas par ce chemin : les rails
   le tiennent.
 - **Coût.** Un circuit sans élément à mémoire, ou dont les seuls sont entre deux rails, garde la mémoire des solutions
   de l’ADR 0005 : pas un pas, pas une résolution de plus. Les autres résolvent à chaque événement et à chaque pas ; la

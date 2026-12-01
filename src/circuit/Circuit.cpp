@@ -971,8 +971,10 @@ struct Circuit::Model {
         // so that an input left to its pull-up stays "released" for the MCU.
         Sets reach{netCount};
         for (const auto& element : elements) {
-            if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Meter || element.kind == Kind::Display || element.kind == Kind::FirstOrder)
-                continue;  // A voltmeter or a display draws no current: it joins nothing. A first-order element is not electrical.
+            if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Meter || element.kind == Kind::Display || element.kind == Kind::FirstOrder
+                || (steadyProbe && element.kind == Kind::Capacitor))
+                continue;  // A voltmeter or a display draws no current: it joins nothing. A first-order element is not electrical,
+                           // and in steady state a capacitor is open.
             if (element.kind == Kind::Supply && !active[static_cast<std::size_t>(&element - elements.data())])
                 continue;  // An output that is off is an open circuit.
             reach.unite(static_cast<int>(net(element.nodes[0])), static_cast<int>(net(element.nodes[1])));
@@ -1186,27 +1188,27 @@ struct Circuit::Model {
             const auto steps = std::min(solution.tau[i] / seconds, stepsPerTimeConstant);
             quiet            = quiet && change * steps < (element.kind == Kind::Inductor ? restAmperes : restVolts);
         }
-        if (quiet && !still(solution)) {
-            // Moving slowly is not resting: an LC passes its turning points slowly. At rest, the memory is where the
-            // sources hold it in steady state (capacitors open, inductors their winding).
+        if (quiet) {
+            // Moving slowly is not resting: an LC passes its turning points slowly, a capacitor of a second behind 10 kohm
+            // barely moves in a step. At rest, the memory is where the sources hold it in steady state (capacitors open,
+            // inductors their winding). Where no source reaches a capacitor but through other capacitors (two in series,
+            // a floating one), only the leak of the nets would set it: there is none, it rests once it no longer moves.
             steadyProbe       = true;
             const auto steady = solve(supplyVolts, drives, seconds);
             steadyProbe       = false;
-            for (std::size_t i = 0; i < elements.size() && quiet; ++i)
-                if (elements[i].remembers() && !solution.instant[i])
-                    quiet = std::abs(solution.memory[i] - steady.memory[i]) < (elements[i].kind == Kind::Inductor ? restAmperes : restVolts);
+            for (std::size_t i = 0; i < elements.size() && quiet; ++i) {
+                const auto& element = elements[i];
+                if (!element.remembers() || solution.instant[i])
+                    continue;
+                const auto tolerance = element.kind == Kind::Inductor ? restAmperes : restVolts;
+                // In the steady state, `driven` tells the nets a source reaches without crossing a capacitor.
+                const bool leakOnly = element.kind == Kind::Capacitor
+                                      && (!steady.driven[net(element.nodes[0])] || !steady.driven[net(element.nodes[1])]);
+                quiet = leakOnly ? std::abs(solution.memory[i] - element.memory) < tolerance / 100
+                                 : std::abs(solution.memory[i] - steady.memory[i]) < tolerance;
+            }
         }
         return solution;
-    }
-
-    /// Whether no memory of a step moved by more than a hundredth of the rest tolerance: nothing to wait for, even where
-    /// a steady state does not exist (two capacitors in series hold their charge, a floating capacitor its voltage).
-    [[nodiscard]] bool still(const Solution& solution) const {
-        for (std::size_t i = 0; i < elements.size(); ++i)
-            if (elements[i].remembers() && !solution.instant[i]
-                && std::abs(solution.memory[i] - elements[i].memory) >= (elements[i].kind == Kind::Inductor ? restAmperes : restVolts) / 100)
-                return false;
-        return true;
     }
 
     /// The cycle where an input should cross its threshold if its voltage goes on as it did over the last step, when that
