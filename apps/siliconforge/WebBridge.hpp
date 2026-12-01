@@ -33,10 +33,12 @@
 #include <format>
 #include <map>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <variant>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -262,6 +264,12 @@ public:
     static constexpr double      supplyVoltage     = 5.0;
 
 private:
+    using Renames = std::map<std::string, std::string>;  ///< Id of a part -> its id after a rename
+    /// A description of the undo or redo history, and the renames that lead from the circuit in use to it.
+    struct HistoryEntry {
+        nlohmann::json description;
+        Renames        renamed;
+    };
     /// High time of one pin over the current frame.
     struct Activity {
         Cycles windowStart{0};
@@ -449,8 +457,8 @@ private:
     /// Plugs the chip in `next`, a validated description, without stopping the emulation (ADR 0013, decision 6): what
     /// the user set by hand (a button held, a potentiometer position, the settings of a generator) and the probes on a
     /// pin still on the board survive the new model. The simulation lock is held. On failure, the description in use
-    /// is plugged again and the error thrown.
-    void replug(Mcu& mcu, nlohmann::json next) {
+    /// is plugged again and the error thrown. `renamed` maps the ids of the parts renamed on the way to their new ids.
+    void replug(Mcu& mcu, nlohmann::json next, const Renames& renamed = {}) {
         std::vector<std::tuple<std::string, std::string, double>> kept;
         std::vector<std::pair<std::string, double>>               probes;
         std::vector<std::tuple<std::string, std::vector<double>, double>> waves;  // Arbitrary waves of the generators
@@ -478,6 +486,19 @@ private:
             plug(mcu);
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error->path + ": " + error->message};
         }
+        // A part renamed (rename, or the undo of one) keeps what the user set on it under its new id. A part whose id
+        // another one took by a rename is gone: what was set on it is not given to the other.
+        std::set<std::string> taken;
+        for (const auto& [from, to] : renamed)
+            taken.insert(to);
+        const auto follow = [&](auto& settings) {
+            std::erase_if(settings, [&](const auto& setting) { return !renamed.contains(std::get<0>(setting)) && taken.contains(std::get<0>(setting)); });
+            for (auto& setting : settings)
+                if (const auto found = renamed.find(std::get<0>(setting)); found != renamed.end())
+                    std::get<0>(setting) = found->second;
+        };
+        follow(kept);
+        follow(waves);
         if (!carried.is_null())
             circuit->remember(carried);
         for (const auto& [component, samples, period] : waves)
@@ -497,9 +518,22 @@ private:
             (void)circuit->force(pin, volts);
     }
 
+    /// The renames that take the ids of `renamed` back.
+    static Renames inverse(const Renames& renamed) {
+        Renames result;
+        for (const auto& [from, to] : renamed)
+            result.emplace(to, from);
+        return result;
+    }
+
     /// Applies an edit operation (circuit::apply) to the plugged circuit and keeps the description it replaces for
     /// undo. Returns the ids of what it created. The simulation lock is held.
-    std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation) {
+    ///
+    /// `amending` is the revision an earlier edit returned: when the circuit is still at that revision, this edit joins
+    /// it in the history (one undo takes both back), so that a burst of changes of one field of the inspector is undone
+    /// at once (#122). Anything that changed the circuit in between (an undo, another page, the agent) makes it an edit
+    /// of its own.
+    std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation, std::optional<unsigned> amending = std::nullopt) {
         if (!circuit)
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": No circuit is plugged"};
         auto edited = circuit::apply(description, operation);
@@ -514,11 +548,27 @@ private:
             if (const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false); package.is_object() && package.contains("pins"))
                 if (auto placed = circuit::checkChipPlacement(edited->circuit, package.at("pins").size()); !placed)
                     throw webfront::BridgeError{std::string{error_code::invalidEdit}, placed.error().path + ": " + placed.error().message};
-        auto previous = description;
-        replug(mcu, std::move(edited->circuit));
-        undoStack.push_back(std::move(previous));
-        if (undoStack.size() > historyDepth)
-            undoStack.pop_front();
+        auto       previous = description;
+        const bool joins    = amending && *amending == circuitRevision && !undoStack.empty();
+        replug(mcu, std::move(edited->circuit), edited->renamed);
+        if (joins) {
+            // The entry takes the ids of now back to those before the first edit it holds.
+            Renames back;
+            for (const auto& [now, before] : undoStack.back().renamed)
+                if (const auto later = edited->renamed.find(now); later != edited->renamed.end())
+                    back.emplace(later->second, before);
+                else
+                    back.emplace(now, before);
+            for (const auto& [before, now] : edited->renamed)
+                if (!undoStack.back().renamed.contains(before))
+                    back.emplace(now, before);
+            std::erase_if(back, [](const auto& pair) { return pair.first == pair.second; });
+            undoStack.back().renamed = std::move(back);
+        } else {
+            undoStack.push_back({std::move(previous), inverse(edited->renamed)});
+            if (undoStack.size() > historyDepth)
+                undoStack.pop_front();
+        }
         redoStack.clear();
         changed();
         return std::move(edited->created);
@@ -526,13 +576,14 @@ private:
 
     /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
     /// The simulation lock is held.
-    void travel(Mcu& mcu, std::deque<nlohmann::json>& from, std::deque<nlohmann::json>& to) {
+    void travel(Mcu& mcu, std::deque<HistoryEntry>& from, std::deque<HistoryEntry>& to) {
         if (from.empty() || !circuit)
             return;
         auto previous = description;
-        replug(mcu, std::move(from.back()));
+        replug(mcu, from.back().description, from.back().renamed);
+        auto back = inverse(from.back().renamed);
         from.pop_back();
-        to.push_back(std::move(previous));
+        to.push_back({std::move(previous), std::move(back)});
         if (to.size() > historyDepth)
             to.pop_front();
         changed();
@@ -1160,6 +1211,24 @@ private:
                 return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
             });
         });
+        // An edit that joins the one that returned `revision` in the history, while the circuit is still at that
+        // revision; otherwise an edit of its own. The inspector sends each change of a burst on one field this way.
+        app.cppFunction("sf.circuit.amend", [this](std::string operation, double revision) {
+            checkSize("circuit operation", operation.size(), capabilities.jsonLimit);
+            nlohmann::json parsed;
+            try {
+                parsed = nlohmann::json::parse(operation);
+            } catch (const std::exception& e) {
+                throw webfront::BridgeError{std::string{error_code::invalidEdit}, std::string{": Invalid operation: "} + e.what()};
+            }
+            std::optional<unsigned> amending;
+            if (revision >= 0 && revision <= (std::numeric_limits<unsigned>::max)() && revision == std::floor(revision))
+                amending = static_cast<unsigned>(revision);
+            return simulation.access([&](Mcu& mcu) {
+                const auto created = editCircuit(mcu, parsed, amending);
+                return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
+            });
+        });
         // Undo and redo the edits of the session, shared by every page and the agent: {"revision": n}, and nothing
         // happens when there is nothing to undo or redo.
         app.cppFunction("sf.circuit.undo", [this] {
@@ -1466,8 +1535,8 @@ private:
     std::string                        circuitView{"null"};
     unsigned                           circuitRevision{0};
     static constexpr std::size_t       historyDepth{200};  // Descriptions kept for undo (ADR 0013, decision 3).
-    std::deque<nlohmann::json>         undoStack;  // The descriptions before each edit, the last on top; simulation lock.
-    std::deque<nlohmann::json>         redoStack;  // The descriptions undone, the last on top; simulation lock.
+    std::deque<HistoryEntry>           undoStack;  // The descriptions before each edit, the last on top; simulation lock.
+    std::deque<HistoryEntry>           redoStack;  // The descriptions undone, the last on top; simulation lock.
     unsigned                           circuitEpoch{0};  // Counts the circuits loaded or chosen (not the edits); simulation lock.
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.

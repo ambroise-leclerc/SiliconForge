@@ -86,6 +86,7 @@ const Scenario theShippedMcuFileValidatesAgainstThe{"The shipped MCU file valida
     checkEqual((*result)->pins().size(), 22);
     const auto chip = Json::parse((*result)->chipJson());
     checkEqual(chip.at("pins").size(), 28);
+    checkEqual(chip.at("package"), "PDIP28");
     const auto clockPin = std::ranges::find_if(chip.at("pins"), [](const Json& pin) { return pin.at("port") == "PB0"; });
     require(clockPin != chip.at("pins").end());
     const auto functions = clockPin->at("functions").get<std::vector<std::string>>();

@@ -52,8 +52,9 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
     const auto& flash = description->at("memories").at("flash");
     if (flash.contains("mappedStart"))
         data.mapFlash(flash.at("mappedStart"), coreConfig.flashBytes, [this](Address offset) { return core.flashByte(offset); });
-    auto view    = description->at("package");
-    view["name"] = deviceName;
+    auto view       = description->at("package");
+    view["package"] = view.value("name", std::string{});  // "PDIP28": the name of the package, which the device name replaces
+    view["name"]    = deviceName;
     chip = view.dump();
     for (const auto& p : description->at("peripherals"))
         if (p.contains("pins"))
