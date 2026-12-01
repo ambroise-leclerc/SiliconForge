@@ -3,8 +3,8 @@ name: Build and Test
 on:
   push:
     branches: [develop, master]
+  # Every pull request, stacked ones included (their base is another feature branch): their checks show on them.
   pull_request:
-    branches: [develop, master]
   workflow_dispatch:
 
 permissions:
