@@ -281,6 +281,11 @@ const Scenario aDiagnosticMustHoldBeforeItIsShown{"A diagnostic is shown after 1
     check(monitor.shown().empty());
     check(!monitor.update({flicker}, 0.700));
     check(monitor.update({flicker}, 0.860));
+    // A short circuit is an alert: it shows as soon as it is found, then goes with its cause.
+    circuit::Diagnostic alert{"short-circuit", "error", {}, {}, "Short circuit", nullptr};
+    monitor.clear();
+    check(monitor.update({alert}, 5.000));
+    check(monitor.update({}, 5.010));
     // A PWM output (found for 2 ms in 4) never holds: the mean of what it shows is nothing.
     monitor.clear();
     bool shown = false;
