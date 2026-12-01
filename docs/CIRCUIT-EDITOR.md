@@ -212,3 +212,36 @@ comme `validateCircuit` ; une opération mal formée, un identifiant ou un type 
 - Une opération est limitée en taille comme une description de circuit (`jsonLimit`, mode SaaS).
 - Côté page : `window.siliconForge.circuitEditor` (`edit`, `undo`, `redo`, `canUndo`, `canRedo`), décrit dans
   [`tests/ui/README.md`](../tests/ui/README.md).
+
+## Sélectionner, déplacer, supprimer
+
+Livré par #119. L’édition vit dans `ui/circuit-editor.js` ; `ui/breadboard.js` ne fait plus que dessiner et lui expose
+la géométrie de la plaque (trous, empreintes, trous occupés, conversion écran ↔ trou).
+
+- **Redessin par différence.** Après une édition, la vue compare la « signature » de chaque pièce (sa description, et
+  ce que ses voisins lui donnent : la broche et la couleur de fil de chacun de ses trous) et ne redessine que les
+  pièces ajoutées, retirées ou changées. Les autres gardent leurs nœuds SVG. Un changement de plaque ou de puce
+  (`setChip`) reconstruit la vue ; la sélection survit tant que ses pièces existent.
+- **Sélection** : un clic sur une pièce, un fil ou la puce ; `Échap` ou un clic dans le vide désélectionne ; `Tab` et
+  `Maj+Tab` parcourent les pièces de gauche à droite puis de haut en bas. Contour de 1,5 px `--edit-select` à 3 px de
+  la silhouette (filtre SVG `ce-outline`), à 40 % au survol. La pastille au-dessus de la sélection donne les limites
+  du type (« Resistor · 7 holes (2–12) »), l’identifiant, **Duplicate** (désactivé, #120) et **Delete**.
+- **Déplacement** : toute pièce se glisse, accrochée à la position valide la plus proche à moins de deux trous ; les
+  trous d’arrivée s’éclairent en `--edit-valid`, ou en `--edit-invalid` avec une croix, la pièce translucide, quand il
+  n’y en a pas. Une extrémité de dipôle se glisse jusqu’à la limite de l’empreinte. Un bouton poussoir ou un
+  potentiomètre s’actionne d’un clic ou d’un glisser tant qu’il n’est pas sélectionné, et se déplace une fois
+  sélectionné. La puce glisse horizontalement (`setChip`). Flèches : un trou, `Maj` : cinq. `Échap` annule le geste.
+- **Refus** : la pièce revient à sa place (260 ms) et la raison s’affiche 4 s au point de relâchement, reformulée
+  (« Hole e6 is taken by r-d13. Drop on a free hole. ») ; le bandeau d’erreur du circuit n’est plus utilisé.
+- **Écrans et instruments** : la plaque flottante d’un écran garde son décalage libre dans le circuit
+  (`view.offset`, opération `setView`), et non plus dans le `localStorage` du navigateur. Une position qu’y avait
+  laissée une version précédente est lue une fois et versée dans le circuit.
+- **Suppression** : `Suppr` ou `Retour arrière`, fondu de 140 ms, message « Deleted r-d13 · Undo » 5 s en bas au
+  centre. La puce ne se supprime pas ; l’aide contextuelle le dit.
+- **Annuler, rétablir** : `Ctrl+Z`, `Ctrl+Maj+Z`, `Ctrl+Y`, et deux boutons en haut à droite, désactivés selon
+  `canUndo` et `canRedo`. Ce qu’une annulation change clignote une fois (400 ms).
+- **Accessibilité** : chaque pièce est focalisable, avec un nom accessible (« Resistor r-d13, 220 Ω, from h15 to
+  h22 ») ; une région `aria-live="polite"` annonce chaque déplacement, suppression, annulation et refus.
+- `circuit.types` servi à la page porte désormais les `properties` de chaque type, pour ces noms et pour l’inspecteur.
+- Automatisation : `siliconForge.circuitEditor.selection`, `select(ids)`, `remove(ids)` ; spec `UI-CircuitEditor`
+  (`tests/ui/circuit-editor.spec.js`).

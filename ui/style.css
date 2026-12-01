@@ -23,6 +23,13 @@
   --shadow: 0 1px 2px rgb(0 0 0 / .4);
   --syn-keyword: #ff7b72; --syn-string: #a5d6ff; --syn-number: #79c0ff; --syn-comment: #8d99a8; --syn-function: #d2a8ff; --syn-type: #ffa657;
   --probe-plus: #e5484d; --probe-minus: #2b2f36; --probe-volt: #f5d90a; --probe-com: #6b7280; --probe-load: #2fb5e0;
+  /* Circuit editor (docs/CIRCUIT-EDITOR.md, "Jetons visuels"). */
+  --edit-select: var(--info);
+  --edit-valid: var(--ok);
+  --edit-invalid: var(--error);
+  --edit-surface: rgb(22 27 34 / .86);
+  --edit-shadow: 0 8px 24px rgb(0 0 0 / .45);
+  --edit-radius: 10px;
   /* Generic families only: under fontconfig, every other name, and system-ui or ui-monospace, walks all the
      installed fonts on the first style computation (#67). platform.js names the platforms where they cost nothing. */
   --sans: sans-serif;
@@ -60,6 +67,8 @@
   --scope-cursor: #1c2430;
   --shadow: 0 1px 2px rgb(20 30 50 / .08);
   --syn-keyword: #cf222e; --syn-string: #0a3069; --syn-number: #0550ae; --syn-comment: #5b6776; --syn-function: #8250df; --syn-type: #953800;
+  --edit-surface: rgb(255 255 255 / .9);
+  --edit-shadow: 0 8px 24px rgb(28 36 48 / .16);
   color-scheme: light;
 }
 
@@ -342,13 +351,59 @@ select {
 .bb-pot-knob { fill: #f2f2f2; stroke: #9a9a9a; }
 .bb-pot-mark { stroke: #333; stroke-width: 2; stroke-linecap: round; }
 .bb-value { fill: #ffffff; font: 600 10px var(--mono); }
-/* A dipole clicked on the breadboard: outlined, a square on each end to stretch it, its limits above it. */
-.bb-movable { cursor: pointer; }
-.bb-selected { filter: drop-shadow(0 0 1.2px #2f6fd8) drop-shadow(0 0 1.2px #2f6fd8) drop-shadow(0 0 2.5px rgb(47 111 216 / .7)); cursor: move; }
-.bb-handle { fill: #ffffff; stroke: #2f6fd8; stroke-width: 1.6; cursor: crosshair; }
-.bb-handle:hover { fill: #cfe0ff; }
-.bb-limits { fill: #1d4fa8; font: 600 9px var(--mono); paint-order: stroke; stroke: var(--bb-board); stroke-width: 3px; pointer-events: none; }
+/* Circuit editor (ui/circuit-editor.js): a part selected is outlined (ce-outline, defined in the board), the ends of a
+   dipole carry a square to stretch it, a pill above it names it; the holes it would take light up during a drag. */
+.bb-part { cursor: pointer; }
+.bb-part:focus-visible, .bb-chip:focus-visible { outline: none; }
+.bb-hover { filter: url(#ce-outline-hover); }
+.bb-selected { filter: url(#ce-outline); cursor: move; }
+.ce-outline-colour { flood-color: var(--edit-select); }
+.bb-handle { fill: var(--panel); stroke: var(--edit-select); stroke-width: 1.5; cursor: crosshair; }
+.bb-handle:hover { fill: color-mix(in srgb, var(--edit-select) 25%, var(--panel)); }
 .bb-dragging, .bb-dragging * { cursor: grabbing !important; }
+.ce-target { fill: color-mix(in srgb, var(--edit-valid) 55%, transparent); stroke: var(--edit-valid); stroke-width: 1.2; pointer-events: none; }
+.ce-target.invalid { fill: color-mix(in srgb, var(--edit-invalid) 35%, transparent); stroke: var(--edit-invalid); }
+.ce-cross { stroke: var(--edit-invalid); stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
+.ce-invalid { opacity: .55; }
+.ce-dropped { animation: ce-drop 140ms cubic-bezier(.2, .8, .2, 1); transform-box: fill-box; transform-origin: center; }
+@keyframes ce-drop { from { scale: 1.08; } to { scale: 1; } }
+.ce-returning { transition: transform 260ms cubic-bezier(.34, 1.56, .64, 1); }
+.ce-removing { opacity: 0; transition: opacity 140ms ease-out; }
+.ce-flash { animation: ce-flash 400ms ease-out; }
+@keyframes ce-flash { 0%, 60% { filter: url(#ce-outline); } 100% { filter: none; } }
+#breadboard { position: relative; }
+.ce-floating {
+  position: absolute; z-index: 2; background: var(--panel); background: var(--edit-surface); color: var(--text);
+  border: 1px solid var(--panel-edge); border-radius: var(--edit-radius); box-shadow: var(--edit-shadow);
+}
+@supports (backdrop-filter: blur(12px)) { .ce-floating { backdrop-filter: blur(12px); } }
+.ce-history { top: 8px; right: 8px; display: flex; gap: 2px; padding: 3px; }
+.ce-icon {
+  display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text); cursor: pointer;
+}
+.ce-icon svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ce-icon:hover:not(:disabled) { background: var(--panel-raised); }
+.ce-icon:disabled { color: var(--muted); opacity: .5; cursor: default; }
+.ce-icon:focus-visible, .ce-toast button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.ce-pill {
+  display: flex; align-items: center; gap: 8px; padding: 2px 3px 2px 10px; transform: translate(-50%, -100%);
+  font: 12px var(--sans); white-space: nowrap; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.ce-pill[hidden] { display: none; }
+.ce-pill .bb-limits { font-weight: 600; }
+.ce-pill-id { font-family: var(--mono); color: var(--muted); }
+@keyframes ce-appear { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+.ce-toast { padding: 6px 12px; font: 12px var(--sans); animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
+.ce-toast:not(.ce-toast-at) { left: 50%; bottom: 12px; transform: translateX(-50%); }
+.ce-toast-at { transform: translate(-50%, calc(-100% - 12px)); border-color: var(--edit-invalid); max-width: 320px; white-space: normal; }
+.ce-help { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 1.4em; }
+@media (prefers-reduced-motion: reduce) {
+  .ce-pill, .ce-toast { animation: ce-fade 90ms ease-out; }
+  .ce-dropped, .ce-flash { animation: none; }
+  .ce-returning { transition: none; }
+}
+@keyframes ce-fade { from { opacity: 0; } to { opacity: 1; } }
 .bb-seg-body { fill: #17191c; stroke: #000; stroke-width: 1; }
 .bb-seg-off { fill: #2b2f35; }
 

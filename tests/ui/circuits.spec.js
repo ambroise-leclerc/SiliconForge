@@ -327,11 +327,15 @@ describe("Circuits", () => {
     expect(picture.left).toBeGreaterThanOrEqual(outline.left - 1); expect(picture.right).toBeLessThanOrEqual(outline.right + 1);
     expect(picture.top).toBeGreaterThanOrEqual(outline.top - 1); expect(picture.bottom).toBeLessThanOrEqual(outline.bottom + 1);
     expect(viewBox()[1]).toBeGreaterThan(-60);  // Mostly over the board now: the view shrinks back
-    expect(JSON.parse(localStorage.getItem("siliconforge.plate.tft")).dy).toBeGreaterThan(100);
-    // A new load remembers the position
-    await sf().loadExample("tft_spi");
-    await until(() => document.querySelector("#breadboard .bb-tft-panel")?.getAttribute("transform")?.startsWith("translate("), "the remembered position");
-    try { localStorage.removeItem("siliconforge.plate.tft"); } catch { /* Storage may be unavailable */ }
+    // Where the plate was left is part of the circuit (view.offset, #119), not of the storage of this browser
+    const offset = async () => (await sf().circuit()).components.find((component) => component.id === "tft").view?.offset;
+    for (let wait = 0; wait < 100 && !((await offset())?.[1] > 100); ++wait) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await offset())[1]).toBeGreaterThan(100);
+    expect(localStorage.getItem("siliconforge.plate.tft")).toBeNull();
+    // The edit is undone like any other
+    await sf().circuitEditor.undo();
+    for (let wait = 0; wait < 100 && (await offset()) !== undefined; ++wait) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await offset()).toBeUndefined();
   }, 40000);
 
   it("switches to the chip of the ATtiny424 and ATmega2560 examples, with their pinouts and signals", async () => {

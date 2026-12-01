@@ -995,12 +995,14 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
         model.wires.emplace_back(node(wire.at("from")), node(wire.at("to")));
     // The interface draws and moves the wires as components of this type: it needs their footprint too.
     if (const auto* wire = library.find("wire"); wire && !description.at("wires").empty())
-        model.types["wire"] = {{"name", wire->at("name")}, {"description", wire->value("description", std::string{})}, {"footprint", wire->at("footprint")}};
+        model.types["wire"] = {{"name", wire->at("name")}, {"description", wire->value("description", std::string{})}, {"footprint", wire->at("footprint")},
+                               {"properties", wire->at("properties")}};
 
     for (const auto& placed : description.at("components")) {
         const auto&      type = *library.find(placed.at("type").get<std::string>());
         model.types[placed.at("type").get<std::string>()] = {
-            {"name", type.at("name")}, {"description", type.value("description", std::string{})}, {"footprint", type.at("footprint")}};
+            {"name", type.at("name")}, {"description", type.value("description", std::string{})}, {"footprint", type.at("footprint")},
+            {"properties", type.at("properties")}};
         Model::Component component;
         component.id         = placed.at("id");
         component.type       = placed.at("type");

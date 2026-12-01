@@ -85,6 +85,12 @@
       redo: async () => JSON.parse(await call("sf.circuit.redo")),
       get canUndo() { return Boolean(state?.canUndo); },
       get canRedo() { return Boolean(state?.canRedo); },
+      /** The ids of the selected parts on the breadboard ("chip" for the chip). */
+      get selection() { return circuitEditor?.selection ?? []; },
+      /** Selects parts by id (an id, an array, or [] to deselect); returns the selection. */
+      select: (ids) => circuitEditor?.select(ids) ?? [],
+      /** Removes parts (the selection when no id is given), as one edit that can be undone. */
+      remove: (ids) => circuitEditor?.remove(ids),
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -265,12 +271,11 @@
     channelName: () => (instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"),
     setComponent: (id, name, value) => api.setComponent(id, name, value).catch((error) => console.warn(error.message)),
     screen: (id) => api.screen(id),
-    moveComponent: (id, holes) => api.moveComponent(id, holes).then(() => showCircuitError(null), (error) => {
-      showCircuitError(new Error(`Cannot move ${id}: ${error.message}`));
-      throw error;
-    }),
+    setView: (id, view) => api.circuitEditor.edit({op: "setView", id, view}),
   };
   let views = null;
+  let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings
+  let breadboardView = null;
 
   let boardRevision = null;  // Chip and circuit revisions the views were built for
   let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
@@ -279,6 +284,25 @@
   let chipRetryAt = 0;
   function renderViews(s) {
     const revision = `${s.chipRevision}:${s.circuitRevision}`;
+    const sameChip = boardRevision && boardRevision.split(":")[0] === String(s.chipRevision);
+    // An edit of the circuit (same chip, same circuit epoch): only the parts that changed are drawn again (ADR 0013).
+    if (boardRevision !== revision && pendingRevision !== revision && sameChip && boardEpoch === s.circuitEpoch && breadboardView && circuit) {
+      pendingRevision = revision;
+      const request = ++chipRequest;
+      api.circuit().then((plugged) => {
+        if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
+        const changed = breadboardView.setCircuit(plugged);
+        if (!changed) { boardRevision = null; return; }  // The board itself changed: built again on the next frame
+        circuit = plugged;
+        boardRevision = revision;
+        circuitEditor?.refresh(changed);
+        syncCircuitSelection(plugged);
+      }).catch((error) => {
+        if (request === chipRequest) showCircuitError(error);
+      }).finally(() => {
+        if (request === chipRequest) pendingRevision = null;
+      });
+    }
     if (boardRevision !== revision && pendingRevision !== revision && performance.now() >= chipRetryAt) {
       pendingRevision = revision;
       const request = ++chipRequest;
@@ -293,7 +317,7 @@
       }
       for (const name of ["breadboard", "pinout"]) {
         const container = $(name);
-        container.querySelectorAll("svg").forEach((svg) => svg.remove());
+        container.querySelectorAll(":scope > svg").forEach((svg) => svg.remove());  // Not the icons of the editor
         container.querySelector(".hint").textContent = "Loading chip description…";
       }
       Promise.all([api.chip(), api.circuit()]).then(([chip, plugged]) => {
@@ -304,8 +328,12 @@
           : "A bare board: no circuit is plugged for this microcontroller. Click a chip pin to drive it.";
         $("pinout").querySelector(".hint").textContent = chip
           ? "Click a port to drive it: released → high → low → released." : `No package description for ${s.mcu}: see the Pins tab.`;
+        breadboardView = null;
         if (chip) {
-          views.push(window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged));
+          breadboardView = window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged);
+          views.push(breadboardView);
+          circuitEditor ??= window.SiliconForgeCircuitEditor(api);
+          circuitEditor.attach(breadboardView.board);
           views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
         }
         syncCircuitSelection(plugged);
@@ -322,6 +350,7 @@
       });
     }
     for (const view of views || []) view.update(s);
+    circuitEditor?.update(s);
   }
 
   function syncCircuitSelection(plugged) {
