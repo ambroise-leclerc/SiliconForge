@@ -724,6 +724,21 @@ void setView(Json& circuit, const Json& operation, const std::string& path, Edit
         entry->erase("view");
 }
 
+/// Changes the id of a component or a wire. Nothing else in a circuit refers to an id (the terminals name holes), so
+/// nothing else changes; the bench scenarios and the agent, which name components by id, must use the new one.
+void renamePart(Json& circuit, const Json& operation, const std::string& path, EditContext&) {
+    const std::string id = operation.at("id");
+    const std::string to = operation.at("to");
+    Json*             entry = findIn(circuit.at("components"), id);
+    if (!entry)
+        entry = findIn(circuit.at("wires"), id);
+    if (!entry)
+        refuse(EditError::Kind::UnknownComponent, path + "/id", "Unknown component: " + id);
+    if (to != id && takenIds(circuit).contains(to))
+        refuse(EditError::Kind::Invalid, path + "/to", "The id " + to + " is taken");
+    (*entry)["id"] = to;
+}
+
 void setChip(Json& circuit, const Json& operation, const std::string&, EditContext& context) {
     circuit.at("chip")["column"] = operation.at("column");
     context.chipMoved            = true;
@@ -750,7 +765,7 @@ void applyBatch(Json& circuit, const Json& operation, const std::string& path, E
         edit(circuit, operations[i], at(path + "/operations", i), context);
 }
 
-/// The operations by name. rotate, rename and setBoard (ADR 0013) come with their stories: an entry here and a
+/// The operations by name. rotate and setBoard (ADR 0013) come with their stories: an entry here and a
 /// definition in schemas/circuit-operation.schema.json.
 const std::map<std::string, Operation, std::less<>>& operations() {
     static const std::map<std::string, Operation, std::less<>> table{
@@ -759,6 +774,7 @@ const std::map<std::string, Operation, std::less<>>& operations() {
         {"move",        moveTerminals},
         {"setProperty", setProperty  },
         {"setView",     setView      },
+        {"rename",      renamePart   },
         {"addWire",     addWire      },
         {"setChip",     setChip      },
         {"batch",       applyBatch   }

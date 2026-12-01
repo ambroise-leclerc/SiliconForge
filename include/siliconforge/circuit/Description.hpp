@@ -116,6 +116,7 @@ struct Edited {
 /// - {"op":"move","id":"r-d13","holes":{"b":"h20"}}: moves terminals, as move() does;
 /// - {"op":"setProperty","id":"r-d13","name":"resistance","value":4700}: sets a property, or the "color" of a wire;
 /// - {"op":"setView","id":"tft","view":{"offset":[0,120]}}: sets drawing hints (null removes one);
+/// - {"op":"rename","id":"led-1","to":"status-led"}: changes the id of a component or a wire, refused when it is taken;
 /// - {"op":"addWire","from":"a13","to":"B-13","color":"black"}: adds a wire, named "wire-<n>" when no "id" is given;
 /// - {"op":"setChip","column":8}: slides the chip; refused when a leg would land in a hole taken by a lead or a wire;
 /// - {"op":"batch","operations":[...]}: all or none, validated on the final circuit only.

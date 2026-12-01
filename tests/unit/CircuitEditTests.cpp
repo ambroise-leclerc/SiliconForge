@@ -370,3 +370,47 @@ const Scenario setViewKeepsDrawingHints{"setView keeps where the user left a dis
         });
     });
 }};
+
+const Scenario renameChangesTheIdOfAPart{"rename changes the id of a component or a wire, never to one that is taken", {"circuit", "edit"}, [] {
+    given("the demonstration circuit", [&] {
+        when("led-d13 is renamed status-led", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"rename","id":"led-d13","to":"status-led"})"));
+            require(edited);
+            then("the LED keeps its place, type and properties under its new id, and the old one is gone", [&] {
+                auto expected  = find(demo(), "led-d13");
+                expected["id"] = "status-led";
+                checkEqual(find(edited->circuit, "status-led"), expected);
+                checkEqual(find(edited->circuit, "led-d13"), Json(nullptr));
+                checkEqual(edited->circuit.at("components").size(), demo().at("components").size());
+                checkEqual(edited->created, std::vector<std::string>{});
+            });
+        });
+        when("a wire is renamed, then set in the same batch under its new id", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"rename","id":"wire-2","to":"ground"},
+                {"op":"setProperty","id":"ground","name":"color","value":"blue"}]})"));
+            require(edited);
+            then("the wire carries both", [&] {
+                const auto wire = find(edited->circuit, "ground");
+                checkEqual(wire.at("from"), "a13");
+                checkEqual(wire.at("color"), "blue");
+            });
+        });
+        when("a part is renamed to its own id", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"rename","id":"r-d13","to":"r-d13"})"));
+            then("nothing changes", [&] {
+                require(edited);
+                checkEqual(edited->circuit, demo());
+            });
+        });
+        when("the new id is taken by a component or a wire, malformed, or the part unknown", [&] {
+            then("it is refused, located in the operation", [&] {
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13","to":"r-d13"})"), Kind::Invalid, "/to", "The id r-d13 is taken");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13","to":"wire-3"})"), Kind::Invalid, "/to", "taken");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13","to":"Status LED"})"), Kind::Invalid, "/to");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13"})"), Kind::Invalid, "/to");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"flux","to":"capacitor"})"), Kind::UnknownComponent, "/id");
+            });
+        });
+    });
+}};
