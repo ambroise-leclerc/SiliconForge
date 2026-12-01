@@ -607,6 +607,27 @@ const Scenario aBurstOfEditsIsUndoneAtOnce{"A burst of changes of one field is u
                 checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
             });
         });
+        when("a batch renames it and adds a part, then the rename is joined by another one", [&] {
+            const auto first = nlohmann::json::parse(web.circuitEdit(R"({"op":"batch","operations":[{"op":"rename","id":"button-d2","to":"start"},
+                {"op":"add","type":"resistor","at":{"a":"g15","b":"g21"}}]})")).at("revision").get<double>();
+            (void)web.circuitAmend(R"({"op":"rename","id":"start","to":"go"})", first);
+            then("it is still held under its last id, and under its first one after a single undo", [&] {
+                checkEqual(lastFrame().at("components").at("go").at("pressed"), true);
+                (void)web.circuitUndo();
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
+                (void)web.circuitRedo();
+                checkEqual(lastFrame().at("components").at("go").at("pressed"), true);
+                (void)web.circuitUndo();
+            });
+        });
+        when("a batch removes it and adds another button in its place", [&] {
+            (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"remove","ids":["button-d2"]},
+                {"op":"add","id":"other","type":"push-button","at":{"a":"c4","b":"c2"}}]})");
+            then("the new button is not held", [&] {
+                checkEqual(lastFrame().at("components").at("other").at("pressed"), false);
+                (void)web.circuitUndo();
+            });
+        });
         when("a batch renames it and moves it", [&] {
             (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"rename","id":"button-d2","to":"start"},
                 {"op":"move","id":"start","holes":{"a":"c5","b":"c3"}}]})");

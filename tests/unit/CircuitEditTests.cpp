@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -383,6 +384,16 @@ const Scenario renameChangesTheIdOfAPart{"rename changes the id of a component o
                 checkEqual(find(edited->circuit, "led-d13"), Json(nullptr));
                 checkEqual(edited->circuit.at("components").size(), demo().at("components").size());
                 checkEqual(edited->created, std::vector<std::string>{});
+                checkEqual(edited->renamed, std::map<std::string, std::string>{{"led-d13", "status-led"}});
+            });
+        });
+        when("a batch renames a part twice, and another one there and back", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"rename","id":"r-d13","to":"r-1"}, {"op":"rename","id":"r-1","to":"r-led"},
+                {"op":"rename","id":"r-d6","to":"r-2"}, {"op":"rename","id":"r-2","to":"r-d6"}]})"));
+            require(edited);
+            then("only the first is renamed, from its first id to its last", [&] {
+                checkEqual(edited->renamed, std::map<std::string, std::string>{{"r-d13", "r-led"}});
             });
         });
         when("a wire is renamed, then set in the same batch under its new id", [&] {

@@ -107,6 +107,8 @@ struct EditError {
 struct Edited {
     nlohmann::json           circuit;  ///< Validated.
     std::vector<std::string> created;  ///< The ids given to what the operation added, in order.
+    /// The parts renamed, from their id before the operation to their id after it (a batch may rename one twice).
+    std::map<std::string, std::string> renamed;
 };
 
 /// Applies one edit operation, validated by `schemas/circuit-operation.schema.json` (ADR 0013, decision 1):

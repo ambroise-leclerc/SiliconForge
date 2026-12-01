@@ -610,6 +610,7 @@ Json* findIn(Json& list, const std::string& id) {
 struct EditContext {
     const Library&           library;
     std::vector<std::string> created;           ///< The ids given to what was added, in order.
+    std::map<std::string, std::string> renamed;  ///< Id before apply() -> id now, for the parts renamed.
     bool                     chipMoved = false;  ///< A setChip: the legs are checked on the final circuit.
 };
 
@@ -726,7 +727,7 @@ void setView(Json& circuit, const Json& operation, const std::string& path, Edit
 
 /// Changes the id of a component or a wire. Nothing else in a circuit refers to an id (the terminals name holes), so
 /// nothing else changes; the bench scenarios and the agent, which name components by id, must use the new one.
-void renamePart(Json& circuit, const Json& operation, const std::string& path, EditContext&) {
+void renamePart(Json& circuit, const Json& operation, const std::string& path, EditContext& context) {
     const std::string id = operation.at("id");
     const std::string to = operation.at("to");
     Json*             entry = findIn(circuit.at("components"), id);
@@ -737,6 +738,12 @@ void renamePart(Json& circuit, const Json& operation, const std::string& path, E
     if (to != id && takenIds(circuit).contains(to))
         refuse(EditError::Kind::Invalid, path + "/to", "The id " + to + " is taken");
     (*entry)["id"] = to;
+    auto origin = std::ranges::find_if(context.renamed, [&](const auto& pair) { return pair.second == id; });
+    const auto first = origin == context.renamed.end() ? id : origin->first;
+    if (origin != context.renamed.end())
+        context.renamed.erase(origin);
+    if (first != to)
+        context.renamed.emplace(first, to);
 }
 
 void setChip(Json& circuit, const Json& operation, const std::string&, EditContext& context) {
@@ -869,13 +876,13 @@ std::expected<Edited, EditError> apply(Json circuit, const Json& operation, cons
                 {"", "There is no circuit to edit"}
             });
         identifyWires(circuit);
-        EditContext context{library, {}};
+        EditContext context{library, {}, {}};
         edit(circuit, operation, "", context);
         if (auto valid = validateCircuit(circuit, library); !valid)
             return std::unexpected(EditError{EditError::Kind::Invalid, valid.error()});
         if (context.chipMoved)
             checkChipLegs(circuit);
-        return Edited{std::move(circuit), std::move(context.created)};
+        return Edited{std::move(circuit), std::move(context.created), std::move(context.renamed)};
     } catch (const EditFailure& failure) {
         return std::unexpected(failure.error);
     } catch (const std::exception& e) {
