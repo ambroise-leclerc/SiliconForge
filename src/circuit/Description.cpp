@@ -85,6 +85,10 @@ ElementRule ruleFor(std::string_view type) {
         return {2, {"capacitance", "esr"}, "voltage", "number", {{"current", "number"}, {"charge", "number"}}};
     if (type == "inductor")
         return {2, {"inductance", "resistance"}, "current", "number", {{"voltage", "number"}}};
+    if (type == "photoresistor")
+        return {2, {"darkResistance", "lightResistance"}, "light", "number", {{"resistance", "number"}}};
+    if (type == "thermistor")
+        return {2, {"nominalResistance", "beta"}, "temperature", "number", {{"resistance", "number"}}};
     if (type == "buzzer")
         return {2, {"resistance", "resonance"}, "frequency", "number", {{"sounding", "boolean"}, {"level", "number"}}};
     if (type == "first-order")
@@ -225,8 +229,13 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             if (!properties.contains(property) || properties.at(property).at("type") != "boolean")
                 fail(path + "/swapWhen", "A reversed led needs the boolean property '" + property + "'");
         }
+        if (element.contains("state") && type != "switch")
+            fail(path + "/state", "Only a switch names its state");
+        if (element.contains("invert") && type != "switch")
+            fail(path + "/invert", "Only a switch can be inverted");
         if (!rule.state.empty()) {
-            const auto key = name.empty() ? std::string(rule.state) : name + "." + std::string(rule.state);
+            // A switch may name its state in full (a DIP switch has one per lever); the others keep <name>.<state>.
+            const auto key = element.contains("state") ? element.at("state").get<std::string>() : name.empty() ? std::string(rule.state) : name + "." + std::string(rule.state);
             if (!state.contains(key) || state.at(key).at("type") != std::string(rule.stateType))
                 fail(path + "/type", "A " + type + " needs the " + std::string(rule.stateType) + " state '" + key + "'");
         }

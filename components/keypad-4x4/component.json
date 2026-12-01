@@ -1,0 +1,341 @@
+{
+  "formatVersion": 1,
+  "type": "keypad-4x4",
+  "name": "Matrix keypad 4×4",
+  "description": "16 keys: each joins a row (r1 to r4) to a column (c1 to c4) while it is held, as the keypad of a kit does. Press them with the mouse, or with the keys of the computer (0 to 9, A to D, *, #) while the keypad has the focus. Not simulated: the bounce (not yet).",
+  "catalog": {
+    "category": "inputs/buttons",
+    "keywords": [
+      "keypad",
+      "matrix",
+      "clavier",
+      "pavé numérique",
+      "4x4",
+      "touches",
+      "keyboard"
+    ],
+    "placement": {
+      "r1": "f1",
+      "r2": "f2",
+      "r3": "f3",
+      "r4": "f4",
+      "c1": "f5",
+      "c2": "f6",
+      "c3": "f7",
+      "c4": "f8"
+    },
+    "presets": []
+  },
+  "terminals": [
+    {
+      "name": "r1"
+    },
+    {
+      "name": "r2"
+    },
+    {
+      "name": "r3"
+    },
+    {
+      "name": "r4"
+    },
+    {
+      "name": "c1"
+    },
+    {
+      "name": "c2"
+    },
+    {
+      "name": "c3"
+    },
+    {
+      "name": "c4"
+    }
+  ],
+  "properties": {},
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "offsets": {
+      "r1": [
+        0,
+        0
+      ],
+      "r2": [
+        1,
+        0
+      ],
+      "r3": [
+        2,
+        0
+      ],
+      "r4": [
+        3,
+        0
+      ],
+      "c1": [
+        4,
+        0
+      ],
+      "c2": [
+        5,
+        0
+      ],
+      "c3": [
+        6,
+        0
+      ],
+      "c4": [
+        7,
+        0
+      ]
+    },
+    "description": "A row of eight pins, rows first, then columns."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "switch",
+        "name": "k00",
+        "between": [
+          "r1",
+          "c1"
+        ],
+        "state": "key1"
+      },
+      {
+        "type": "switch",
+        "name": "k01",
+        "between": [
+          "r1",
+          "c2"
+        ],
+        "state": "key2"
+      },
+      {
+        "type": "switch",
+        "name": "k02",
+        "between": [
+          "r1",
+          "c3"
+        ],
+        "state": "key3"
+      },
+      {
+        "type": "switch",
+        "name": "k03",
+        "between": [
+          "r1",
+          "c4"
+        ],
+        "state": "keyA"
+      },
+      {
+        "type": "switch",
+        "name": "k10",
+        "between": [
+          "r2",
+          "c1"
+        ],
+        "state": "key4"
+      },
+      {
+        "type": "switch",
+        "name": "k11",
+        "between": [
+          "r2",
+          "c2"
+        ],
+        "state": "key5"
+      },
+      {
+        "type": "switch",
+        "name": "k12",
+        "between": [
+          "r2",
+          "c3"
+        ],
+        "state": "key6"
+      },
+      {
+        "type": "switch",
+        "name": "k13",
+        "between": [
+          "r2",
+          "c4"
+        ],
+        "state": "keyB"
+      },
+      {
+        "type": "switch",
+        "name": "k20",
+        "between": [
+          "r3",
+          "c1"
+        ],
+        "state": "key7"
+      },
+      {
+        "type": "switch",
+        "name": "k21",
+        "between": [
+          "r3",
+          "c2"
+        ],
+        "state": "key8"
+      },
+      {
+        "type": "switch",
+        "name": "k22",
+        "between": [
+          "r3",
+          "c3"
+        ],
+        "state": "key9"
+      },
+      {
+        "type": "switch",
+        "name": "k23",
+        "between": [
+          "r3",
+          "c4"
+        ],
+        "state": "keyC"
+      },
+      {
+        "type": "switch",
+        "name": "k30",
+        "between": [
+          "r4",
+          "c1"
+        ],
+        "state": "keyStar"
+      },
+      {
+        "type": "switch",
+        "name": "k31",
+        "between": [
+          "r4",
+          "c2"
+        ],
+        "state": "key0"
+      },
+      {
+        "type": "switch",
+        "name": "k32",
+        "between": [
+          "r4",
+          "c3"
+        ],
+        "state": "keyHash"
+      },
+      {
+        "type": "switch",
+        "name": "k33",
+        "between": [
+          "r4",
+          "c4"
+        ],
+        "state": "keyD"
+      }
+    ]
+  },
+  "state": {
+    "key1": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 1 held."
+    },
+    "key2": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 2 held."
+    },
+    "key3": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 3 held."
+    },
+    "keyA": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key A held."
+    },
+    "key4": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 4 held."
+    },
+    "key5": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 5 held."
+    },
+    "key6": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 6 held."
+    },
+    "keyB": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key B held."
+    },
+    "key7": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 7 held."
+    },
+    "key8": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 8 held."
+    },
+    "key9": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 9 held."
+    },
+    "keyC": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key C held."
+    },
+    "keyStar": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key * held."
+    },
+    "key0": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key 0 held."
+    },
+    "keyHash": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key # held."
+    },
+    "keyD": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Key D held."
+    }
+  }
+}

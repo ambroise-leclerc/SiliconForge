@@ -1,0 +1,285 @@
+{
+  "formatVersion": 1,
+  "type": "dip-switch-8",
+  "name": "DIP switch ×8",
+  "description": "8 independent levers in a dual in-line package: lever k joins a-k to b-k when it is on. The three DIP types (2, 4 and 8 levers) share one drawing. Not simulated: the contact resistance, the bounce (not yet).",
+  "catalog": {
+    "category": "inputs/buttons",
+    "keywords": [
+      "dip",
+      "switch",
+      "dipswitch",
+      "interrupteur",
+      "micro-interrupteur",
+      "configuration",
+      "8 positions"
+    ],
+    "placement": {
+      "a1": "f1",
+      "a2": "f2",
+      "a3": "f3",
+      "a4": "f4",
+      "a5": "f5",
+      "a6": "f6",
+      "a7": "f7",
+      "a8": "f8",
+      "b1": "e1",
+      "b2": "e2",
+      "b3": "e3",
+      "b4": "e4",
+      "b5": "e5",
+      "b6": "e6",
+      "b7": "e7",
+      "b8": "e8"
+    },
+    "presets": []
+  },
+  "terminals": [
+    {
+      "name": "a1"
+    },
+    {
+      "name": "a2"
+    },
+    {
+      "name": "a3"
+    },
+    {
+      "name": "a4"
+    },
+    {
+      "name": "a5"
+    },
+    {
+      "name": "a6"
+    },
+    {
+      "name": "a7"
+    },
+    {
+      "name": "a8"
+    },
+    {
+      "name": "b1"
+    },
+    {
+      "name": "b2"
+    },
+    {
+      "name": "b3"
+    },
+    {
+      "name": "b4"
+    },
+    {
+      "name": "b5"
+    },
+    {
+      "name": "b6"
+    },
+    {
+      "name": "b7"
+    },
+    {
+      "name": "b8"
+    }
+  ],
+  "properties": {},
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "offsets": {
+      "a1": [
+        0,
+        0
+      ],
+      "a2": [
+        1,
+        0
+      ],
+      "a3": [
+        2,
+        0
+      ],
+      "a4": [
+        3,
+        0
+      ],
+      "a5": [
+        4,
+        0
+      ],
+      "a6": [
+        5,
+        0
+      ],
+      "a7": [
+        6,
+        0
+      ],
+      "a8": [
+        7,
+        0
+      ],
+      "b1": [
+        0,
+        1
+      ],
+      "b2": [
+        1,
+        1
+      ],
+      "b3": [
+        2,
+        1
+      ],
+      "b4": [
+        3,
+        1
+      ],
+      "b5": [
+        4,
+        1
+      ],
+      "b6": [
+        5,
+        1
+      ],
+      "b7": [
+        6,
+        1
+      ],
+      "b8": [
+        7,
+        1
+      ]
+    },
+    "description": "8 columns over the channel, 2.54 mm apart."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "switch",
+        "name": "s1",
+        "between": [
+          "a1",
+          "b1"
+        ],
+        "state": "on1"
+      },
+      {
+        "type": "switch",
+        "name": "s2",
+        "between": [
+          "a2",
+          "b2"
+        ],
+        "state": "on2"
+      },
+      {
+        "type": "switch",
+        "name": "s3",
+        "between": [
+          "a3",
+          "b3"
+        ],
+        "state": "on3"
+      },
+      {
+        "type": "switch",
+        "name": "s4",
+        "between": [
+          "a4",
+          "b4"
+        ],
+        "state": "on4"
+      },
+      {
+        "type": "switch",
+        "name": "s5",
+        "between": [
+          "a5",
+          "b5"
+        ],
+        "state": "on5"
+      },
+      {
+        "type": "switch",
+        "name": "s6",
+        "between": [
+          "a6",
+          "b6"
+        ],
+        "state": "on6"
+      },
+      {
+        "type": "switch",
+        "name": "s7",
+        "between": [
+          "a7",
+          "b7"
+        ],
+        "state": "on7"
+      },
+      {
+        "type": "switch",
+        "name": "s8",
+        "between": [
+          "a8",
+          "b8"
+        ],
+        "state": "on8"
+      }
+    ]
+  },
+  "state": {
+    "on1": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 1: on joins a1 to b1."
+    },
+    "on2": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 2: on joins a2 to b2."
+    },
+    "on3": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 3: on joins a3 to b3."
+    },
+    "on4": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 4: on joins a4 to b4."
+    },
+    "on5": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 5: on joins a5 to b5."
+    },
+    "on6": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 6: on joins a6 to b6."
+    },
+    "on7": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 7: on joins a7 to b7."
+    },
+    "on8": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 8: on joins a8 to b8."
+    }
+  }
+}

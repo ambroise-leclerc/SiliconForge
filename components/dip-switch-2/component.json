@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "type": "dip-switch-2",
+  "name": "DIP switch ×2",
+  "description": "2 independent levers in a dual in-line package: lever k joins a-k to b-k when it is on. The three DIP types (2, 4 and 8 levers) share one drawing. Not simulated: the contact resistance, the bounce (not yet).",
+  "catalog": {
+    "category": "inputs/buttons",
+    "keywords": [
+      "dip",
+      "switch",
+      "dipswitch",
+      "interrupteur",
+      "micro-interrupteur",
+      "configuration",
+      "2 positions"
+    ],
+    "placement": {
+      "a1": "f1",
+      "a2": "f2",
+      "b1": "e1",
+      "b2": "e2"
+    },
+    "presets": []
+  },
+  "terminals": [
+    {
+      "name": "a1"
+    },
+    {
+      "name": "a2"
+    },
+    {
+      "name": "b1"
+    },
+    {
+      "name": "b2"
+    }
+  ],
+  "properties": {},
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "offsets": {
+      "a1": [
+        0,
+        0
+      ],
+      "a2": [
+        1,
+        0
+      ],
+      "b1": [
+        0,
+        1
+      ],
+      "b2": [
+        1,
+        1
+      ]
+    },
+    "description": "2 columns over the channel, 2.54 mm apart."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "switch",
+        "name": "s1",
+        "between": [
+          "a1",
+          "b1"
+        ],
+        "state": "on1"
+      },
+      {
+        "type": "switch",
+        "name": "s2",
+        "between": [
+          "a2",
+          "b2"
+        ],
+        "state": "on2"
+      }
+    ]
+  },
+  "state": {
+    "on1": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 1: on joins a1 to b1."
+    },
+    "on2": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 2: on joins a2 to b2."
+    }
+  }
+}

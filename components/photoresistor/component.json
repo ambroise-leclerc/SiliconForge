@@ -1,0 +1,88 @@
+{
+  "formatVersion": 1,
+  "type": "photoresistor",
+  "name": "Photoresistor (LDR)",
+  "description": "A light-dependent resistor: its resistance falls from the dark to the light resistance along a logarithmic scale as the light goes from 0 to 1. Not simulated: the response time (instant here), the spectral response, the self-heating and the manufacturing tolerance.",
+  "catalog": {
+    "category": "inputs/sensors",
+    "keywords": [
+      "LDR",
+      "light",
+      "photoresistor",
+      "photorésistance",
+      "lumière",
+      "luminosité",
+      "capteur",
+      "sensor"
+    ],
+    "placement": {
+      "a": "g1",
+      "b": "g2"
+    },
+    "presets": [
+      {
+        "label": "Typical LDR",
+        "properties": {
+          "darkResistance": 1000000,
+          "lightResistance": 1000
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "a"
+    },
+    {
+      "name": "b"
+    }
+  ],
+  "properties": {
+    "darkResistance": {
+      "type": "number",
+      "unit": "Ω",
+      "default": 1000000,
+      "minimum": 100,
+      "maximum": 100000000
+    },
+    "lightResistance": {
+      "type": "number",
+      "unit": "Ω",
+      "default": 1000,
+      "minimum": 10,
+      "maximum": 10000000
+    }
+  },
+  "footprint": {
+    "kind": "span",
+    "minimum": 1,
+    "maximum": 3,
+    "description": "Leads 2.54 mm apart, splayed up to three holes."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "photoresistor",
+        "between": [
+          "a",
+          "b"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "light": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.5,
+      "interactive": true,
+      "description": "The light, from 0 (dark) to 1 (bright)."
+    },
+    "resistance": {
+      "type": "number",
+      "default": 31622,
+      "description": "The resistance now, in ohms."
+    }
+  }
+}

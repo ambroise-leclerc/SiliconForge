@@ -204,6 +204,11 @@ struct Circuit::Model {
         double      timeConstant{0};  ///< How fast it moves in this circuit, estimated at the last solve (s).
         bool        instant{false};   ///< Faster than the clock can step: in steady state at every solve.
         bool        inert{false};     ///< A capacitor across two rails: they hold it, it changes nothing.
+        bool        invert{false};    ///< A switch closed while its state is false: the other contact of a changeover switch.
+        // A sensor (#132): a resistor whose resistance follows one of its states, the light or the temperature.
+        int         sensor{0};        ///< 0 none, 1 photoresistor (logarithmic), 2 thermistor (beta equation)
+        double      sensorA{0}, sensorB{0};  ///< Dark and light resistances, or the nominal resistance and beta
+        int         sensorOutput{-1}; ///< The state entry that tells the resistance
         // A buzzer (#131) is a resistor that listens to its own voltage: the frequency of a passive one is that of the signal
         // across it, measured on the rising edges the solutions date to the cycle.
         bool        buzzer{false};
@@ -288,6 +293,7 @@ struct Circuit::Model {
 
     std::vector<int>                          netOf;
     std::size_t                               netCount{0};
+    std::vector<std::size_t>                  sensors;  ///< The elements whose resistance follows a state (a photoresistor, a thermistor)
     std::size_t                               buzzers{0};  ///< Elements that listen to their voltage: nothing is measured without one.
     bool                                      topologyDirty{true};
     std::vector<std::optional<double>>        fixed;  ///< Per net, from the last solve.
@@ -332,7 +338,7 @@ struct Circuit::Model {
         for (const auto& [from, to] : wires)
             sets.unite(from, to);
         for (const auto& element : elements) {
-            const auto closed = element.kind == Kind::Switch && components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0;
+            const auto closed = element.kind == Kind::Switch && ((components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0) != element.invert);
             if (element.kind == Kind::Wire || closed)
                 sets.unite(element.nodes[0], element.nodes[1]);
         }
@@ -1149,6 +1155,19 @@ struct Circuit::Model {
             pace(solution);
     }
 
+    /// A sensor takes the resistance its state says: a photoresistor goes from its dark to its light resistance along a logarithmic
+    /// scale as the light goes from 0 to 1; a thermistor follows the beta equation, R0 e^(B (1/T - 1/T0)) with T0 = 25 degrees.
+    void refreshSensors() {
+        for (const auto index : sensors) {
+            auto&      element = elements[index];
+            const auto input   = components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value;
+            element.resistance = element.sensor == 1
+                ? std::max(minimumResistance, element.sensorA * std::pow(element.sensorB / element.sensorA, std::clamp(input, 0.0, 1.0)))
+                : std::max(minimumResistance, element.sensorA * std::exp(element.sensorB * (1.0 / (input + 273.15) - 1.0 / 298.15)));
+            components[element.component].state[static_cast<std::size_t>(element.sensorOutput)].value = element.resistance;
+        }
+    }
+
     /// A buzzer hears the voltage across it: an active one sounds above 3 V; a passive one follows the signal, its frequency
     /// the inverse of the period between the last two rising edges (through half the supply), which the solutions date to
     /// the cycle, and nothing once the signal has stopped for 40 ms.
@@ -1618,9 +1637,19 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 element.soundingIndex = stateIndex(prefix + "sounding");
                 element.levelIndex    = stateIndex(prefix + "level");
                 ++model.buzzers;
+            } else if (kind == "photoresistor" || kind == "thermistor") {
+                element.kind         = Model::Kind::Resistor;
+                element.sensor       = kind == "photoresistor" ? 1 : 2;
+                element.sensorA      = number(kind == "photoresistor" ? "darkResistance" : "nominalResistance");
+                element.sensorB      = number(kind == "photoresistor" ? "lightResistance" : "beta");
+                element.stateIndex   = stateIndex(prefix + (kind == "photoresistor" ? "light" : "temperature"));
+                element.sensorOutput = stateIndex(prefix + "resistance");
+                model.sensors.push_back(model.elements.size());
+                element.resistance = element.sensorA;
             } else if (kind == "switch") {
                 element.kind       = Model::Kind::Switch;
-                element.stateIndex = stateIndex(prefix + "pressed");
+                element.stateIndex = stateIndex(described.contains("state") ? described.at("state").get<std::string>() : prefix + "pressed");
+                element.invert     = described.value("invert", false);
             } else if (kind == "potentiometer") {
                 element.kind       = Model::Kind::Potentiometer;
                 element.resistance = number("resistance");
@@ -1684,6 +1713,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
         model.components.push_back(std::move(component));
     }
     circuit->source = std::move(description);
+    model.refreshSensors();
     circuit->update();
     return circuit;
 }
@@ -2113,6 +2143,7 @@ std::expected<void, SetError> Circuit::set(std::string_view id, std::string_view
     reach();  // The memory reaches this instant under the value that stood until now.
     model->accumulate();
     entry->value         = value;
+    model->refreshSensors();
     model->topologyDirty = true;  // A switch changes the nets; everything else only needs the memory cleared, which this does too.
     for (std::size_t i = 0; i < model->elements.size(); ++i)
         if (model->elements[i].generator && model->elements[i].component == static_cast<std::size_t>(component - model->components.begin()))
@@ -2390,7 +2421,7 @@ diagnostics::Facts Circuit::facts() const {
         for (const auto& element : m.elements) {
             const bool passes = element.kind == Model::Kind::Resistor || element.kind == Model::Kind::Led || element.kind == Model::Kind::Potentiometer
                                 || element.kind == Model::Kind::Load || element.kind == Model::Kind::Inductor
-                                || (element.kind == Model::Kind::Switch && m.components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0);
+                                || (element.kind == Model::Kind::Switch && ((m.components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0) != element.invert));
             if (!passes)
                 continue;
             bool any = false;
