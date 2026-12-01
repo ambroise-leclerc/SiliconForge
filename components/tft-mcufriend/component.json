@@ -3,6 +3,11 @@
   "type": "tft-mcufriend",
   "name": "MCUFRIEND 3.5\" TFT (ILI9481, parallel)",
   "description": "A 3.5-inch 320 x 480 TFT shield with an ILI9481 controller on an 8-bit parallel (8080) bus: CS, RS (command or data), WR, RD, RESET and D0 to D7. The byte on D0-D7 is taken at the rising edge of WR while CS is low; a read cycle is counted and not answered. The pixels written with RAMWR (16 or 18 bits per pixel, windowed by CASET and PASET, oriented by MADCTL) are kept in a memory the bench can read and compare with an expected image. It draws no current. An unconnected RESET or RD is held high by the module.",
+  "catalog": {
+    "category": "opto/displays",
+    "keywords": ["TFT", "ILI9481", "MCUFRIEND", "parallel", "8080", "3.5 inch", "shield", "graphic display", "écran", "écran couleur"],
+    "placement": {"gnd": "j1", "vcc": "j2", "cs": "j3", "rs": "j4", "wr": "j5", "rd": "j6", "reset": "j7", "d0": "j8", "d1": "j9", "d2": "j10", "d3": "j11", "d4": "j12", "d5": "j13", "d6": "j14", "d7": "j15"}
+  },
   "terminals": [
     {
       "name": "gnd"

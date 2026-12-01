@@ -17,10 +17,19 @@ inline constexpr unsigned char circuitSchemaBytes[] = {
 inline constexpr unsigned char operationSchemaBytes[] = {
 @SILICONFORGE_OPERATION_SCHEMA_BYTES@
 };
+inline constexpr unsigned char catalogBytes[] = {
+@SILICONFORGE_CATALOG_BYTES@
+};
+inline constexpr unsigned char catalogSchemaBytes[] = {
+@SILICONFORGE_CATALOG_SCHEMA_BYTES@
+};
 @SILICONFORGE_CIRCUIT_ARRAYS@@SILICONFORGE_COMPONENT_ARRAYS@
 inline const std::string_view componentSchema = view(componentSchemaBytes);
 inline const std::string_view circuitSchema   = view(circuitSchemaBytes);
 inline const std::string_view operationSchema = view(operationSchemaBytes);
+/// components/catalog.json: the ordered categories of the component catalog.
+inline const std::string_view catalog       = view(catalogBytes);
+inline const std::string_view catalogSchema = view(catalogSchemaBytes);
 /// Every circuits/<name>.json of the source tree, by name.
 inline const std::vector<std::pair<std::string_view, std::string_view>> circuits = {
 @SILICONFORGE_CIRCUIT_VIEWS@};

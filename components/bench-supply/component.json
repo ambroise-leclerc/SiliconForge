@@ -3,6 +3,11 @@
   "type": "bench-supply",
   "name": "Programmable supply",
   "description": "One channel of a bench power supply. Enabled, it holds the set voltage between its terminals until the load asks for more than the current limit; it then limits the current and lets the voltage fall (constant-voltage to constant-current transition). Its negative terminal must be tied to a reference: the ground rail or any other source.",
+  "catalog": {
+    "category": "instruments",
+    "keywords": ["power supply", "PSU", "alimentation", "alimentation de laboratoire", "source", "voltage", "tension"],
+    "placement": {"positive": "a1", "negative": "a3"}
+  },
   "terminals": [{"name": "positive"}, {"name": "negative"}],
   "properties": {},
   "footprint": {"kind": "fixed", "offsets": {"positive": [0, 0], "negative": [2, 0]}},

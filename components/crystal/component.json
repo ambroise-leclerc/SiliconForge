@@ -3,6 +3,16 @@
   "type": "crystal",
   "name": "Crystal",
   "description": "Quartz crystal. Drawn only: the clock frequency comes from the MCU description.",
+  "catalog": {
+    "category": "passives/others",
+    "keywords": ["quartz", "oscillator", "clock", "horloge", "oscillateur", "HC-49", "16 MHz"],
+    "placement": {"a": "d1", "b": "d2"},
+    "presets": [
+      {"label": "8 MHz", "properties": {"frequency": 8000000}},
+      {"label": "16 MHz", "properties": {"frequency": 16000000}},
+      {"label": "20 MHz", "properties": {"frequency": 20000000}}
+    ]
+  },
   "terminals": [{"name": "a"}, {"name": "b"}],
   "properties": {
     "frequency": {"type": "number", "unit": "Hz", "default": 16000000, "minimum": 1000, "maximum": 100000000}

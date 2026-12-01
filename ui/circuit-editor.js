@@ -32,6 +32,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     drawnRevision = revision;
     for (const waiter of [...drawnWaiters]) if (waiter.revision <= revision) { drawnWaiters.delete(waiter); waiter.resolve(); }
   };
+  let tool = "select";    // The active tool: "select" or "wire" (#121)
+  let drawing = null;     // The wire being drawn (#121): {from, pointerId, screen, drag}
 
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const icons = {
@@ -39,6 +41,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     redo: '<path d="m10.5 3.5 3 3-3 3"/><path d="M13.5 6.5h-7a4 4 0 0 0 0 8h3"/>',
     duplicate: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/>',
     delete: '<path d="M2.5 4.5h11"/><path d="M6 4.5V3h4v1.5"/><path d="M4 4.5l.8 9h6.4l.8-9"/>',
+    select: '<path d="M3.5 2.5 12.5 8l-4.2 1-2 4.5z"/>',
+    wire: '<circle cx="3.5" cy="12.5" r="1.5"/><circle cx="12.5" cy="3.5" r="1.5"/><path d="M4.6 11.4C6 6.5 10 9.5 11.4 4.6"/>',
   };
   const icon = (name) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${icons[name]}</svg>`;
   const button = (name, label, onClick) => {
@@ -58,6 +62,18 @@ window.SiliconForgeCircuitEditor = (api) => {
   const undoButton = button("undo", "Undo (Ctrl+Z)", () => undo());
   const redoButton = button("redo", "Redo (Ctrl+Shift+Z)", () => redo());
   tools.append(undoButton, redoButton);
+  // The tools, top left: one active at a time (docs/CIRCUIT-EDITOR.md, "Disposition").
+  const toolbar = document.createElement("div");
+  toolbar.className = "ce-tools ce-floating";
+  toolbar.setAttribute("role", "toolbar");
+  toolbar.setAttribute("aria-label", "Tools");
+  const toolButtons = [["select", "Select (V)"], ["wire", "Wire (W)"]].map(([name, label]) => {
+    const element = button(name, label, () => setTool(name));
+    element.dataset.tool = name;
+    element.setAttribute("aria-pressed", String(name === tool));
+    return element;
+  });
+  toolbar.append(...toolButtons);
   const pill = document.createElement("div");
   pill.className = "ce-pill ce-floating";
   pill.hidden = true;
@@ -67,7 +83,12 @@ window.SiliconForgeCircuitEditor = (api) => {
   pillId.className = "ce-pill-id";
   const duplicateButton = button("duplicate", "Duplicate (Ctrl+D)", () => duplicate());
   const deleteButton = button("delete", "Delete (Del)", () => removeSelection());
-  pill.append(pillLimits, pillId, duplicateButton, deleteButton);
+  const swatches = document.createElement("div");  // The colours of a selected wire (#121)
+  swatches.className = "ce-swatches";
+  swatches.setAttribute("role", "group");
+  swatches.setAttribute("aria-label", "Wire colour");
+  swatches.hidden = true;
+  pill.append(pillLimits, pillId, swatches, duplicateButton, deleteButton);
   const live = document.createElement("div");
   live.className = "visually-hidden";
   live.setAttribute("aria-live", "polite");
@@ -140,6 +161,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     pillId.textContent = entry ? id : `column ${board.circuit?.chip.column}`;
     deleteButton.disabled = id === chipId;
     duplicateButton.disabled = id === chipId;
+    showSwatches(entry);
     placePill();
   };
   /** The box around parts, in board units; null when none is drawn. */
@@ -186,10 +208,12 @@ window.SiliconForgeCircuitEditor = (api) => {
     return selection;
   };
   const setHelp = (text) => {
-    const next = text ?? (selection.includes(chipId) ? "Drag the chip, or use the arrows, to slide it · The chip cannot be deleted"
+    const next = text ?? (drawing ? (drawing.drag ? "Release on a free hole to place the wire · Esc to cancel" : "Click a free hole to end the wire · Esc to cancel")
+      : tool === "wire" ? "Click a hole to start a wire · Esc to cancel"
+      : selection.includes(chipId) ? "Drag the chip, or use the arrows, to slide it · The chip cannot be deleted"
       : selection.length > 1 ? "Drag a member to move the group · Ctrl+D to duplicate · Shift+R to rotate · Del to delete"
       : selection.length ? "Drag to move · Arrows move by one hole · Shift+R to rotate · Del to delete · Esc to deselect"
-      : "Click a part to select it · Drag it to move it · Drag on the board to select several");
+      : "Click a part to select it · Drag it to move it · Drag from a free hole to draw a wire, from elsewhere to select several");
     if (next === lastHint) return;
     lastHint = next;
     help.textContent = next;
@@ -304,7 +328,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (invalid) board.el("path", {d: `M ${x - 3} ${y - 3} L ${x + 3} ${y + 3} M ${x + 3} ${y - 3} L ${x - 3} ${y + 3}`, class: "ce-cross"}, layer);
     }
   };
-  const clearTargets = () => board?.overlay.querySelector(".ce-targets")?.remove();
+  const clearTargets = () => { board?.overlay.querySelector(".ce-targets")?.remove(); clearWiring(); };
   /** Row and column offsets that bring hole `from` nearest to the point `target`. */
   const offsetTo = (from, target) => {
     const near = board.nearestHole(target);
@@ -568,6 +592,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       entry.layer.classList.toggle("ce-invalid", !found.valid);
       showSelection();  // Before the targets: it clears the overlay they are drawn in
       lightHoles(found.valid ? [found.holes[terminal]] : [], found.valid ? [] : [found.holes[terminal]]);
+      if (entry.component.type === "wire") showWireEnd(entry, terminal, found.holes, found.valid);
       return;
     }
     const target = {x: point.x + gesture.offset.x, y: point.y + gesture.offset.y};
@@ -962,6 +987,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   let pastePending = 0;  // Ctrl+V waits for the paste event of the browser, which brings the text of the system clipboard
   const onKey = (event) => {
     if (!board?.svg.isConnected || typing(event)) return;
+    if (wiringKey(event)) return;
     const command = event.ctrlKey || event.metaKey;
     const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
     if (command && !event.altKey) {
@@ -1038,7 +1064,460 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!board) return;
     const layer = event.target.closest?.("[data-id], .bb-chip");
     for (const hovered of board.svg.querySelectorAll(".bb-hover")) if (hovered !== layer) hovered.classList.remove("bb-hover");
-    if (layer && !selection.length) layer.classList.add("bb-hover");
+    if (layer && !selection.length && tool === "select") layer.classList.add("bb-hover");
+  };
+
+  // Wire tool (#121) ------------------------------------------------------------------------------------------------
+  // A jumper wire is drawn from hole to hole: with the Wire tool (W), by a click on each end or with the arrows and
+  // Enter; with the Select tool, by a drag from a free hole or a leg of the chip. The strip under the pointer lights up
+  // with what it carries ("D13", "5 V", "GND"); with the Select tool, the whole net does after 300 ms of hovering.
+  let pending = null;      // A press on a free hole or a leg with the Select tool: a wire once the pointer moves
+  let cursor = "a1";       // The hole of the keyboard cursor of the Wire tool
+  let cursorShown = false; // The cursor ring shows once the keyboard is used
+  let lastColor = null;    // The colour of the last wire drawn or painted by hand, the first one offered next
+  let hovered = null;      // The hole under the pointer with the Select tool, its net lit after 300 ms
+  let hoverTimer = 0;
+  let suppressClick = false;
+  let wiringLayer = null;
+  let wireFrame = 0;
+  let wirePoint = null;
+  const sag = 0.12;  // The sag of a wire being drawn, as a fraction of its length
+  const sameHole = "Same hole as the other end";
+
+  /** A group of the drawings of the wire tool, under the handles of the selection; created again with the board. */
+  const wiringGroup = (name) => {
+    if (!wiringLayer || wiringLayer.ownerSVGElement !== board.svg) {
+      wiringLayer = board.el("g", {class: "ce-wiring", "aria-hidden": "true"});
+      for (const group of ["ce-halo", "ce-flashes", "ce-preview", "ce-cursor", "ce-tag"]) board.el("g", {class: group}, wiringLayer);
+      if (board.overlay.parentNode) board.overlay.before(wiringLayer); else board.svg.append(wiringLayer);
+    }
+    return wiringLayer.querySelector(`:scope > .${name}`);
+  };
+  const clearWiring = () => {
+    if (!wiringLayer || !board) return;
+    for (const name of ["ce-halo", "ce-preview", "ce-tag"]) wiringGroup(name).replaceChildren();
+  };
+
+  /** The hole within half a pitch of a point of the board, or null. */
+  const holeAt = (point) => {
+    if (!point) return null;
+    const near = board.nearestHole(point);
+    if (!board.exists(near)) return null;
+    const spec = board.format(near);
+    const {x, y} = board.hole(spec);
+    return Math.hypot(x - point.x, y - point.y) <= board.pitch / 2 ? spec : null;
+  };
+  /** For a leg of the chip (its hole e or f): the free hole of its strip nearest to the chip, or null when it is full. */
+  const besideLeg = (spec) => {
+    const {row, column} = board.parse(spec);
+    return [...(row === "f" ? "ghij" : "dcba")].map((name) => `${name}${column}`).find((hole) => !board.taken.has(hole)) ?? null;
+  };
+  /** The hole under the pointer, or the one of the leg of the chip it is on (its hole e or f), or null. */
+  const pointed = (point, target = null) => {
+    // The leg under the pointer: its target, or by its box when the board captured the pointer (a drag).
+    const leg = target?.closest?.(".bb-leg") ?? (point && [...board.chip.layer.querySelectorAll(".bb-leg")].find((element) => {
+      const [x, y, width, height] = ["x", "y", "width", "height"].map((name) => Number(element.getAttribute(name)));
+      return point.x >= x - 1 && point.x <= x + width + 1 && point.y >= y - 1 && point.y <= y + height + 1;
+    }));
+    return leg ? board.format({row: Number(leg.getAttribute("y")) < board.hole("f1").y ? "f" : "e",
+                               column: board.nearestHole({x: Number(leg.getAttribute("x")) + 4, y: 0}).column})
+      : holeAt(point);
+  };
+  /** The hole a gesture aims at: under the pointer, or beside the leg of the chip that it points at. */
+  const aimed = (point, target = null) => {
+    const spec = pointed(point, target);
+    return spec && board.taken.get(spec) === chipId ? besideLeg(spec) : spec;
+  };
+  const takenBy = (spec) => {
+    const owner = board.taken.get(spec);
+    return owner === chipId ? "Taken by the chip" : `Taken by ${owner}`;
+  };
+  /** "26", "24.2": a length in holes as the footprint gives it. */
+  const holesLong = (length) => (Math.abs(length - Math.round(length)) < 0.05 ? String(Math.round(length)) : length.toFixed(1));
+  /** Whether a wire may go from `from` to `to`, and why not ("Too long: 26 of 24 holes"); `own` is the wire moved. */
+  const checkEnd = (from, to, own = null) => {
+    if (to === from) return {valid: false, reason: sameHole};
+    if (board.taken.has(to) && board.taken.get(to) !== own) return {valid: false, reason: takenBy(to)};
+    const maximum = board.circuit?.types?.wire?.footprint?.maximum;
+    const length = board.distance(from, to);
+    if (maximum !== undefined && length > maximum + 1e-9) return {valid: false, reason: `Too long: ${holesLong(length)} of ${maximum} holes`};
+    return {valid: true, reason: ""};
+  };
+  const isRail = (spec) => /^[TB][+-]/.test(spec);
+  /**
+   * The colour offered for a new wire: red when an end is on a positive rail, black on a negative one; else the first
+   * colour of the palette, from the one of the last wire drawn by hand, that no wire arriving in a strip next to its
+   * ends carries.
+   */
+  const autoColor = (from, to = null) => {
+    const ends = [from, to].filter(Boolean);
+    if (ends.some((spec) => /^[TB]\+/.test(spec))) return "red";
+    if (ends.some((spec) => /^[TB]-/.test(spec))) return "black";
+    const near = new Set();
+    for (const spec of ends) {
+      const strip = board.stripOf(spec);
+      near.add(strip);
+      const match = /^(top|bottom)(\d+)$/.exec(strip);
+      if (match) for (const step of [-1, 1]) near.add(`${match[1]}${Number(match[2]) + step}`);
+    }
+    const used = new Set((board.circuit?.wires ?? []).filter((wire) => near.has(board.stripOf(wire.from)) || near.has(board.stripOf(wire.to)))
+      .map((wire) => wire.color ?? "red"));
+    const colours = Object.keys(board.wireColours);
+    const first = Math.max(0, colours.indexOf(lastColor));
+    for (let index = 0; index < colours.length; ++index) {
+      const colour = colours[(first + index) % colours.length];
+      if (!used.has(colour)) return colour;
+    }
+    return colours[first];
+  };
+
+  /** Lights strips of holes: a halo over each one, at 35 % of the selection colour. */
+  const lightStrips = (strips, group = wiringGroup("ce-halo"), className = "ce-strip") => {
+    if (group.classList.contains("ce-halo")) group.replaceChildren();
+    for (const strip of new Set(strips)) {
+      const holes = board.stripHoles(strip).map((spec) => board.hole(spec));
+      const xs = holes.map((point) => point.x), ys = holes.map((point) => point.y);
+      const x = Math.min(...xs) - 7, y = Math.min(...ys) - 7;
+      board.el("rect", {x, y, width: Math.max(...xs) - x + 7, height: Math.max(...ys) - y + 7, rx: 4, class: className}, group);
+    }
+  };
+  /** The tag above a hole: what its net carries, or why the hole is refused (with a cross on the hole). */
+  const showTag = (spec, text, invalid = false) => {
+    const group = wiringGroup("ce-tag");
+    group.replaceChildren();
+    if (!spec) return;
+    const {x, y} = board.hole(spec);
+    if (invalid) board.el("path", {d: `M ${x - 3} ${y - 3} L ${x + 3} ${y + 3} M ${x + 3} ${y - 3} L ${x - 3} ${y + 3}`, class: "ce-cross"}, group);
+    if (!text) return;
+    const width = text.length * (invalid ? 5.4 : 6.2) + 12;
+    const top = y - 28 < 2 ? y + 10 : y - 28;
+    const right = board.svg.viewBox.baseVal?.width || Infinity;
+    const left = Math.max(2, Math.min(x - width / 2, right - width - 2));
+    const tag = board.el("g", {class: `ce-net-label${invalid ? " invalid" : ""}`}, group);
+    board.el("rect", {x: left, y: top, width, height: 17, rx: 4}, tag);
+    board.el("text", {x: left + width / 2, y: top + 12, "text-anchor": "middle"}, tag, text);
+  };
+  /** The wire being drawn: from its first end to the hole it snaps to, or to the pointer, with a slight downward sag. */
+  const showPreview = (to, colour) => {
+    const group = wiringGroup("ce-preview");
+    group.replaceChildren();
+    const a = board.hole(drawing.from);
+    const length = Math.hypot(to.x - a.x, to.y - a.y);
+    // The control point of a quadratic Bézier lies twice as far from the chord as the curve does at its middle.
+    const d = `M ${a.x} ${a.y} Q ${(a.x + to.x) / 2} ${(a.y + to.y) / 2 + 2 * sag * length} ${to.x} ${to.y}`;
+    board.el("path", {d, class: "ce-preview-outline"}, group);
+    board.el("path", {d, class: "ce-preview-core", stroke: board.wireColours[colour] ?? colour}, group);
+    for (const end of [a, to]) board.el("circle", {cx: end.x, cy: end.y, r: 2.6, class: "bb-wire-end"}, group);
+  };
+  /** One image of the Wire tool at a point: the strip under it, and the wire being drawn when there is one. */
+  const showWiring = (point, target = null) => {
+    const spec = aimed(point, target);
+    if (!drawing) {
+      if (!spec) { clearWiring(); return; }
+      lightStrips([board.stripOf(spec)]);
+      if (board.taken.has(spec)) showTag(spec, takenBy(spec), true);
+      else showTag(spec, board.net(spec).label);
+      return;
+    }
+    const check = spec ? checkEnd(drawing.from, spec) : null;
+    showPreview(check?.valid ? board.hole(spec) : point, autoColor(drawing.from, check?.valid ? spec : null));
+    lightStrips([board.stripOf(drawing.from), ...(spec ? [board.stripOf(spec)] : [])]);
+    if (!spec) showTag(null);
+    else if (check.valid) showTag(spec, board.net(spec).label);
+    else if (check.reason === sameHole) showTag(spec, board.net(spec).label);
+    else showTag(spec, check.reason, true);
+  };
+  /** The end of a wire dragged by its handle lights its strip as a new wire does. */
+  const showWireEnd = (entry, terminal, holes, valid) => {
+    const spec = holes[terminal];
+    lightStrips([board.stripOf(spec)]);
+    if (valid) showTag(spec, board.net(spec).label);
+    else showTag(spec, checkEnd(holes[terminal === "from" ? "to" : "from"], spec, entry.component.id).reason, true);
+  };
+  const drawCursor = () => {
+    if (!board || (!wiringLayer && !cursorShown)) return;
+    const group = wiringGroup("ce-cursor");
+    group.replaceChildren();
+    if (!cursorShown || tool !== "wire") return;
+    const {x, y} = board.hole(cursor);
+    board.el("rect", {x: x - 6.5, y: y - 6.5, width: 13, height: 13, rx: 3, class: "ce-hole-cursor"}, group);
+  };
+  const flashStrips = (holes) => {
+    const group = wiringGroup("ce-flashes");
+    const before = group.childElementCount;
+    lightStrips(holes.map((spec) => board.stripOf(spec)), group, "ce-strip ce-strip-flash");
+    const added = [...group.children].slice(before);
+    setTimeout(() => { for (const rect of added) rect.remove(); }, 400);
+  };
+
+  const cancelDrawing = () => {
+    if (wireFrame) { cancelAnimationFrame(wireFrame); wireFrame = 0; }
+    drawing = null;
+    pending = null;
+    board?.svg.classList.remove("ce-drawing");
+    clearWiring();
+    setHelp();
+  };
+  const startWire = (from, {pointerId = null, screen = null, drag = false} = {}) => {
+    drawing = {from, pointerId, screen, drag};
+    cursor = from;
+    board.svg.classList.add("ce-drawing");
+    setHelp();
+  };
+  /** Sends the new wire; the two strips it joins light up a moment. */
+  const placeWire = async (from, to, at = null) => {
+    const color = autoColor(from, to);
+    cancelDrawing();
+    try {
+      const {created} = await edit({op: "addWire", from, to, color});
+      if (!isRail(from) && !isRail(to)) lastColor = color;
+      if (board) flashStrips([from, to]);
+      announce(`Wire ${created?.[0] ?? ""} placed from ${from} to ${to}`.replace("  ", " "));
+    } catch (error) {
+      const text = reason(error);
+      if (at) toast(text, {at});
+      announce(`Wire not placed: ${text}`);
+    }
+  };
+  const setTool = (name) => {
+    if (name !== "select" && name !== "wire") throw new Error(`Unknown tool: ${name}`);
+    cancelDrawing();
+    const changed = tool !== name;
+    tool = name;
+    for (const element of toolButtons) element.setAttribute("aria-pressed", String(element.dataset.tool === name));
+    board?.svg.classList.toggle("ce-tool-wire", name === "wire");
+    if (name === "wire") select([]);
+    else cursorShown = false;
+    clearWiring();
+    drawCursor();
+    setHelp();
+    if (changed) announce(name === "wire" ? "Wire tool" : "Select tool");
+    return tool;
+  };
+
+  const wiringDown = (event) => {
+    suppressClick = false;  // A click that did not come after a drag is not swallowed later
+    if (event.button !== 0 || !board?.circuit || gesture || ghost) return;  // An armed ghost takes the press
+    const point = board.pointIn(event);
+    if (tool === "wire") {
+      // The Wire tool takes every press on the board: no part moves, no button is pressed.
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (cursorShown) { cursorShown = false; drawCursor(); }
+      const spec = aimed(point, event.target);
+      if (!spec) return;
+      cursor = spec;
+      const screen = {x: event.clientX, y: event.clientY};
+      if (!drawing) {
+        if (board.taken.has(spec)) { announce(`Hole ${spec}: ${takenBy(spec).toLowerCase()}`); return; }
+        startWire(spec, {pointerId: event.pointerId, screen});
+        showWiring(point, event.target);
+        return;
+      }
+      const check = checkEnd(drawing.from, spec);
+      if (check.valid) placeWire(drawing.from, spec, screen);
+      else if (check.reason !== sameHole) announce(check.reason);
+      return;
+    }
+    // The Select tool: a drag from a free hole or a leg of the chip draws a wire; a click stays a click.
+    const leg = event.target.closest?.(".bb-leg");
+    if (!leg && event.target.closest?.(".bb-handle, [data-id], [data-plate], .bb-chip")) return;
+    const spec = aimed(point, event.target);
+    if (!spec || board.taken.has(spec)) return;
+    pending = {from: spec, pointerId: event.pointerId, screen: {x: event.clientX, y: event.clientY}};
+  };
+  const wiringMove = (event) => {
+    if (!board?.circuit) return;
+    if (pending && event.pointerId === pending.pointerId && !drawing) {
+      if (Math.hypot(event.clientX - pending.screen.x, event.clientY - pending.screen.y) < 4) return;
+      gesture = null;  // The press draws a wire: it neither selects nor moves anything
+      startWire(pending.from, {pointerId: pending.pointerId, screen: pending.screen, drag: true});
+      pending = null;
+      try { board.svg.setPointerCapture(event.pointerId); } catch { /* Synthetic pointer */ }
+    }
+    if (drawing || tool === "wire") {
+      if (cursorShown) { cursorShown = false; drawCursor(); }
+      wirePoint = {point: board.pointIn(event), target: event.target};
+      wireFrame ||= requestAnimationFrame(() => {
+        wireFrame = 0;
+        if (wirePoint?.point && board && (drawing || tool === "wire")) showWiring(wirePoint.point, wirePoint.target);
+      });
+      return;
+    }
+    if (!gesture) hoverNet(event);
+  };
+  const wiringUp = (event) => {
+    if (pending?.pointerId === event.pointerId) pending = null;
+    if (!drawing || drawing.pointerId !== event.pointerId) return;
+    const moved = drawing.screen && Math.hypot(event.clientX - drawing.screen.x, event.clientY - drawing.screen.y) >= 4;
+    if (!drawing.drag && !moved) { drawing.pointerId = null; return; }  // A click: the wire waits for its other end
+    const spec = aimed(board.pointIn(event));
+    const check = spec ? checkEnd(drawing.from, spec) : {valid: false, reason: ""};
+    const at = {x: event.clientX, y: event.clientY};
+    if (drawing.drag) suppressClick = true;  // Not a click on the leg the wire started from
+    if (check.valid) { placeWire(drawing.from, spec, at); return; }
+    if (!drawing.drag) { drawing.pointerId = null; return; }  // The Wire tool waits for a click on a free hole
+    cancelDrawing();
+    if (check.reason && check.reason !== sameHole) {
+      const text = `${check.reason}. Drop on a free hole.`;
+      toast(text, {at});
+      announce(`Wire not placed: ${text}`);
+    }
+  };
+  /** A click after a wire was dragged, or with the Wire tool, does not reach the board (a leg would change its pin). */
+  const wiringClick = (event) => {
+    if (tool !== "wire" && !suppressClick) return;
+    suppressClick = false;
+    event.stopPropagation();
+  };
+
+  /** With the Select tool, a hole, a leg or a terminal hovered for 300 ms lights its whole net. */
+  const hoverNet = (event) => {
+    const spec = tool === "select" ? pointed(board.pointIn(event), event.target) : null;
+    if (spec === hovered) return;
+    hovered = spec;
+    clearTimeout(hoverTimer);
+    clearWiring();
+    if (!spec) return;
+    hoverTimer = setTimeout(() => {
+      if (hovered !== spec || gesture || drawing || tool !== "select" || !board) return;
+      const net = board.net(spec);
+      lightStrips(net.strips);
+      showTag(spec, net.label);
+    }, 300);
+  };
+  const leaveBoard = () => {
+    pending = null;  // Not captured yet: its release outside the board would never come back
+    hovered = null;
+    clearTimeout(hoverTimer);
+    if (!drawing) clearWiring();
+  };
+
+  /** A double click on a wire selects every wire of its net. */
+  const onDoubleClick = (event) => {
+    if (tool !== "select" || !board) return;
+    const layer = event.target.closest?.('[data-type="wire"]');
+    const entry = layer && board.entry(layer.dataset.id);
+    if (!entry) return;
+    const net = board.net(entry.component.at.from);
+    const strips = new Set(net.strips);
+    const ids = board.entries().filter((other) => other.component.type === "wire" && strips.has(board.stripOf(other.component.at.from)))
+      .map((other) => other.component.id);
+    select(ids);
+    announce(`${ids.length} wire${ids.length === 1 ? "" : "s"} of the net${net.label ? ` ${net.label}` : ""} selected`);
+  };
+
+  /** The colours of a selected wire, in its pill: a click paints it (setProperty). */
+  const showSwatches = (entry) => {
+    const wire = entry?.component.type === "wire";
+    swatches.hidden = !wire;
+    if (!wire) return;
+    if (!swatches.childElementCount) {
+      for (const [name, value] of Object.entries(board.wireColours)) {
+        const swatch = document.createElement("button");
+        swatch.type = "button";
+        swatch.className = "ce-swatch";
+        swatch.dataset.color = name;
+        swatch.style.setProperty("--swatch", value);
+        const label = name.replace(/^./, (c) => c.toUpperCase());
+        swatch.title = label;
+        swatch.setAttribute("aria-label", label);
+        swatch.addEventListener("click", (event) => { event.stopPropagation(); paint(selection[0], name); });
+        swatches.append(swatch);
+      }
+    }
+    const colour = entry.component.properties?.color ?? "red";
+    for (const swatch of swatches.children) swatch.setAttribute("aria-pressed", String(swatch.dataset.color === colour));
+  };
+  const paint = async (id, color) => {
+    if (board?.entry(id)?.component.type !== "wire") return;
+    try {
+      await edit({op: "setProperty", id, name: "color", value: color});
+      lastColor = color;
+      announce(`${id} is now ${color}`);
+    } catch (error) {
+      announce(`${id} not painted: ${reason(error)}`);
+    }
+  };
+
+  /** Moves the keyboard cursor by rows and columns, over the gaps of the rails, and says what the hole carries. */
+  const moveCursor = (dr, dc) => {
+    if (!board?.circuit) return;
+    if (!board.parse(cursor) || !board.exists(board.parse(cursor))) cursor = "a1";
+    const where = board.parse(cursor);
+    let row = board.rows.indexOf(where.row) + dr, column = where.column + dc;
+    const inside = () => row >= 0 && row < board.rows.length && column >= 1 && column <= board.columns;
+    while ((dr || dc) && inside() && !board.exists({row: board.rows[row], column})) { row += Math.sign(dr); column += Math.sign(dc); }
+    if (inside() && board.exists({row: board.rows[row], column})) cursor = board.format({row: board.rows[row], column});
+    cursorShown = true;
+    drawCursor();
+    showWiring(board.hole(cursor));
+    const check = drawing ? checkEnd(drawing.from, cursor) : null;
+    const label = check && !check.valid && check.reason !== sameHole ? check.reason
+      : board.taken.has(cursor) ? takenBy(cursor).toLowerCase() : board.net(cursor).label;
+    announce(`Hole ${cursor}${label ? `, ${label}` : ""}`);
+  };
+  /** The keys of the tools: V and W, and with the Wire tool the arrows, Enter and Esc. True when the key was used. */
+  const wiringKey = (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || gesture?.dragging) return false;
+    const letter = event.key?.length === 1 ? event.key.toLowerCase() : "";
+    if (letter === "w" || letter === "v") {
+      event.preventDefault();
+      if (letter === "v" || tool !== "wire") setTool(letter === "w" ? "wire" : "select");
+      if (letter === "w") moveCursor(0, 0);
+      return true;
+    }
+    if (event.key === "Escape" && drawing) { cancelDrawing(); event.preventDefault(); announce("Wire cancelled"); return true; }
+    if (tool !== "wire") return false;
+    if (event.key === "Escape") { setTool("select"); event.preventDefault(); return true; }
+    // The arrows and Enter draw only from the board (or from nothing focused): elsewhere they belong to the control.
+    const here = event.target === document.body || event.target === document.documentElement
+      || (board.container.contains(event.target) && !event.target.closest?.("button, a, [role=tab], [role=toolbar]"));
+    if (!here) return false;
+    const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
+    if (step) {
+      event.preventDefault();
+      const times = event.shiftKey ? 5 : 1;
+      moveCursor(step[0] * times, step[1] * times);
+      return true;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      cursorShown = true;
+      drawCursor();
+      if (!drawing) {
+        if (board.taken.has(cursor)) { announce(`Hole ${cursor}: ${takenBy(cursor).toLowerCase()}`); return true; }
+        startWire(cursor);
+        showWiring(board.hole(cursor));
+        announce(`Wire from ${cursor}. Move to the other end and press Enter`);
+        return true;
+      }
+      const check = checkEnd(drawing.from, cursor);
+      if (check.valid) placeWire(drawing.from, cursor);
+      else announce(check.reason);
+      return true;
+    }
+    return false;
+  };
+
+  const attachWiring = () => {
+    drawing = null;
+    pending = null;
+    wiringLayer = null;
+    hovered = null;
+    if (!board.parse(cursor) || !board.exists(board.parse(cursor))) cursor = "a1";  // A smaller board may not have it
+    board.svg.classList.toggle("ce-tool-wire", tool === "wire");
+    board.svg.addEventListener("pointerdown", wiringDown, true);
+    board.svg.addEventListener("pointermove", wiringMove);
+    board.svg.addEventListener("pointerup", wiringUp);
+    board.svg.addEventListener("pointercancel", (event) => {
+      if (pending?.pointerId === event.pointerId) pending = null;
+      if (drawing?.drag && drawing.pointerId === event.pointerId) cancelDrawing();
+    });
+    board.svg.addEventListener("click", wiringClick, true);
+    board.svg.addEventListener("dblclick", onDoubleClick);
+    board.svg.addEventListener("pointerleave", leaveBoard);
+    drawCursor();
   };
 
   return {
@@ -1047,7 +1526,8 @@ window.SiliconForgeCircuitEditor = (api) => {
       board = next;
       drawn(revision);
       gesture = null;
-      for (const element of [tools, pill, live, help]) board.container.append(element);
+      for (const element of [toolbar, tools, pill, live, help]) board.container.append(element);
+      attachWiring();  // Before the gestures: a press on a free hole may become a wire
       board.svg.addEventListener("pointerdown", onPointerDown, true);
       board.svg.addEventListener("pointermove", onPointerMove);
       board.svg.addEventListener("pointerup", (event) => { if (gesture?.held && event.pointerId === gesture.pointerId) release(); }, true);
@@ -1091,6 +1571,16 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (selection.length === 1 && !pill.hidden && !gesture) placePill();
     },
     get selection() { return [...selection]; },
+    /** The active tool: "select" or "wire". */
+    get tool() { return tool; },
+    setTool: (name) => setTool(name),
+    /** The net of a hole: the holes joined to it by the strips and the wires, and what it carries ("D13", "5 V", "GND"). */
+    net: (hole) => {
+      const where = board && typeof hole === "string" ? board.parse(hole) : null;
+      if (!where || !board.exists(where)) return null;  // Not a hole, or one beyond the board or in a gap of a rail
+      const {holes, label} = board.net(hole);
+      return {holes, label};
+    },
     select: (ids) => select(ids),
     remove: (ids) => remove(ids ?? selection),
     /** Duplicates the selection to the first free place to its right, then below; the copy becomes the selection. */
