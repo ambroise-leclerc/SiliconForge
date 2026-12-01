@@ -607,6 +607,15 @@ const Scenario aBurstOfEditsIsUndoneAtOnce{"A burst of changes of one field is u
                 checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
             });
         });
+        when("a batch renames it and moves it", [&] {
+            (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"rename","id":"button-d2","to":"start"},
+                {"op":"move","id":"start","holes":{"a":"c5","b":"c3"}}]})");
+            then("it is still held, and after the undo of the batch too", [&] {
+                checkEqual(lastFrame().at("components").at("start").at("pressed"), true);
+                (void)web.circuitUndo();
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), true);
+            });
+        });
     });
 }};
 

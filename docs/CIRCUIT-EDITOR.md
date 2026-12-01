@@ -213,8 +213,8 @@ comme `validateCircuit` ; une opération mal formée, un identifiant ou un type 
   donc comme le reste) et garde ses codes : `siliconforge.invalidPlacement` pour un placement refusé.
 - Une opération est limitée en taille comme une description de circuit (`jsonLimit`, mode SaaS).
 - Une pièce renommée garde ce que l’utilisateur y a réglé (bouton tenu, potentiomètre, générateur), sous son nouvel
-  identifiant, comme à l’annulation du renommage : le pont reconnaît une pièce renommée à son rang, son type et ses
-  trous inchangés.
+  identifiant, comme à l’annulation du renommage : le pont reconnaît une pièce renommée à son rang et à son type
+  inchangés, son ancien identifiant disparu et le nouveau absent avant (un `batch` peut aussi la déplacer).
 - Côté page : `window.siliconForge.circuitEditor` (`edit`, `amend`, `undo`, `redo`, `canUndo`, `canRedo`), décrit dans
   [`tests/ui/README.md`](../tests/ui/README.md).
 
@@ -266,8 +266,9 @@ changement de sélection et à chaque circuit redessiné), chaque image (`update
   saisie : les anneaux de la résistance changent avec la valeur, la LED change de couleur), le nom du type, son
   identifiant et la description du type. L’identifiant se modifie au clic : le motif et l’unicité sont vérifiés à la
   frappe, et `Entrée` ou la perte du focus envoie `rename`. La sélection suit la pièce renommée.
-- **Bornes** : le trou de chaque borne et le nom de son net (« D13 », « GND », « 5 V ») ; survoler ou atteindre au
-  clavier une ligne éclaire les trous du net sur la plaque.
+- **Bornes** : le trou de chaque borne et le nom de son net, celui de la broche de la puce qu’il atteint par les
+  bandes et les fils (« D13 », « GND », « VCC ») ; un rail n’a pas de nom à lui. Survoler ou atteindre au clavier une
+  ligne éclaire les trous du net sur la plaque.
 - **Champs**, générés depuis `circuit.types[<type>].properties`, sans aucun nom de type dans le code :
 
   | Propriété | Champ |

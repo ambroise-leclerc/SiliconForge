@@ -102,32 +102,33 @@ window.SiliconForgeInspector = (api, editor) => {
 
   // History: a burst of changes of one field is one edit -----------------------------------------------------------
   let burst = null;    // {key, revision, timer}: the edit later changes of this key join
-  let queued = null;   // The last change not sent yet: only the last one of a fast burst is sent
+  const queued = new Map();  // Key -> the last change of that field not sent yet: a fast burst sends only its last one
   let sending = false;
   let inFlight = null;  // The key of the change being sent
   let closing = null;  // A key whose burst closes once its change in flight is applied
   const closeBurst = () => { clearTimeout(burst?.timer); burst = null; };
   /** The field of `key` lost the focus, or a gesture ended: its next change is a new entry of the history. */
   const endBurst = (key) => {
-    if (queued?.key === key || inFlight === key) closing = key;
+    if (queued.has(key) || inFlight === key) closing = key;
     if (burst?.key === key) closeBurst();
   };
   const send = (key, operation, {accepted = () => {}, refused = () => {}} = {}) => {
-    queued = {key, operation, accepted, refused};
+    queued.delete(key);  // In the order of the last changes
+    queued.set(key, {key, operation, accepted, refused});
     if (!sending) pump();
   };
   const pump = async () => {
     sending = true;
-    while (queued) {
-      const change = queued;
-      queued = null;
+    while (queued.size) {
+      const change = queued.values().next().value;
+      queued.delete(change.key);
       inFlight = change.key;
       try {
         const joins = burst?.key === change.key;
         const result = joins ? await api.circuitEditor.amend(change.operation, burst.revision) : await api.circuitEditor.edit(change.operation);
         clearTimeout(burst?.timer);
         burst = {key: change.key, revision: result.revision, timer: setTimeout(closeBurst, 500)};
-        if (closing === change.key && !queued) { closeBurst(); closing = null; }
+        if (closing === change.key && !queued.has(change.key)) { closeBurst(); closing = null; }
         change.accepted(result);
       } catch (error) {
         change.refused(reason(error));
@@ -604,12 +605,12 @@ window.SiliconForgeInspector = (api, editor) => {
     const section = make("section", {class: "ins-section ins-terminals", role: "group", "aria-label": "Terminals"}, card);
     for (const [terminal, spec] of Object.entries(part.at)) {
       const net = context.board.net(spec).label;
-      const row = make("div", {class: "ins-terminal", tabindex: "0", "data-terminal": terminal,
+      const row = make("div", {class: "ins-terminal", tabindex: "0", "data-terminal": terminal, "data-hole": spec,
                                "aria-label": `${terminal}: hole ${spec}${net ? `, net ${net}` : ", no named net"}`}, section);
       make("span", {class: "ins-terminal-name"}, row, terminal);
       make("span", {class: "ins-terminal-hole"}, row, spec);
       make("span", {class: "ins-terminal-net"}, row, net ?? "—");
-      for (const type of ["pointerenter", "focus"]) row.addEventListener(type, () => lightNet(spec));
+      for (const type of ["pointerenter", "focus"]) row.addEventListener(type, () => lightNet(row.dataset.hole));
       for (const type of ["pointerleave", "blur"]) row.addEventListener(type, () => lightNet(null));
     }
   };
@@ -663,6 +664,7 @@ window.SiliconForgeInspector = (api, editor) => {
       for (const row of card.querySelectorAll(".ins-terminal")) {
         const spec = model.parts[0].at[row.dataset.terminal];
         const net = context.board.net(spec).label;
+        row.dataset.hole = spec;
         row.querySelector(".ins-terminal-hole").textContent = spec;
         row.querySelector(".ins-terminal-net").textContent = net ?? "—";
         row.setAttribute("aria-label", `${row.dataset.terminal}: hole ${spec}${net ? `, net ${net}` : ", no named net"}`);

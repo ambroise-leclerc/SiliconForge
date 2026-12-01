@@ -505,22 +505,26 @@ private:
             (void)circuit->force(pin, volts);
     }
 
-    /// The new id of each component of `before` renamed in `after`: a rename keeps the rank, the type and the holes of a
-    /// part, and nothing else changes an id in place.
+    /// The new id of each component of `before` renamed in `after`: a rename keeps the rank and the type of a part (a
+    /// batch may move it too), its old id is gone and its new one was not there. Nothing else changes an id in place.
     static std::map<std::string, std::string> renamedParts(const nlohmann::json& before, const nlohmann::json& after) {
         std::map<std::string, std::string> renamed;
         if (!before.is_object() || !after.is_object() || !before.contains("components") || !after.contains("components"))
             return renamed;
         const auto& was = before.at("components");
         const auto& now = after.at("components");
-        std::set<std::string> ids;
+        if (was.size() != now.size())  // Parts added or removed: the ranks no longer say which is which.
+            return renamed;
+        std::set<std::string> wasIds, nowIds;
+        for (const auto& component : was)
+            wasIds.insert(component.value("id", std::string{}));
         for (const auto& component : now)
-            ids.insert(component.value("id", std::string{}));
-        for (std::size_t i = 0; i < std::min(was.size(), now.size()); ++i) {
+            nowIds.insert(component.value("id", std::string{}));
+        for (std::size_t i = 0; i < was.size(); ++i) {
             const auto from = was[i].value("id", std::string{});
             const auto to   = now[i].value("id", std::string{});
-            if (from != to && !ids.contains(from) && was[i].value("type", nlohmann::json{}) == now[i].value("type", nlohmann::json{})
-                && was[i].value("at", nlohmann::json{}) == now[i].value("at", nlohmann::json{}))
+            if (from != to && !nowIds.contains(from) && !wasIds.contains(to)
+                && was[i].value("type", nlohmann::json{}) == now[i].value("type", nlohmann::json{}))
                 renamed.emplace(from, to);
         }
         return renamed;

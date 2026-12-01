@@ -245,6 +245,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const names = pin.labels.filter(Boolean).map((label) => label.split(":")[0]);
     legStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, names.find((name) => /^[DA]\d+$/.test(name)) ?? names[0]);
   }
+  /** The supply pins of the chip by strip of holes ("bottom13": "GND"), for the names of the nets in the inspector. */
+  const supplyStrips = new Map();
+  for (const pin of chip.pins) {
+    if (pin.port || !pin.labels?.[0]) continue;
+    const bottom = pin.n <= half;
+    supplyStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, pin.labels[0].split(":")[0]);
+  }
   /** The name of the chip pin wired to the hole `spec` through the jumper wires ("D10"), null when none is. */
   const netLabel = (spec) => {
     const strip = (hole) => {
@@ -263,7 +270,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
   /**
    * The net of the hole `spec`, for the inspector (ui/inspector.js): the holes joined to it by the strips and the jumper
-   * wires, and its name ("D13" for a pin of the chip, "GND" or "5 V" for a rail; null when it reaches neither).
+   * wires, and its name: the pin of the chip it reaches ("D13", or "GND", "VCC" for a supply pin), null when none. A
+   * rail has no name of its own: it is named by the pin it is wired to.
    */
   const net = (spec) => {
     const strip = (hole) => {
@@ -277,15 +285,14 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
         for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
           if (strip(a) === here && !seen.has(strip(b))) { seen.add(strip(b)); queue.push(strip(b)); }
     }
-    const pin = [...seen].map((name) => legStrips.get(name)).find(Boolean);
-    const rail = [...seen].find((name) => /^[TB][+-]$/.test(name));
+    const pin = [...seen].map((name) => legStrips.get(name)).find(Boolean) ?? [...seen].map((name) => supplyStrips.get(name)).find(Boolean);
     const holes = [];
     for (const name of seen) {
       const match = /^(top|bottom)(\d+)$/.exec(name);
       if (match) for (const row of match[1] === "top" ? "jihgf" : "edcba") holes.push(`${row}${match[2]}`);
       else for (let column = 1; column <= columns; ++column) if ((column - 1) % 6 !== 5) holes.push(`${name}${column}`);
     }
-    return {label: pin ?? (rail ? (rail.endsWith("-") ? "GND" : "5 V") : null), holes};
+    return {label: pin ?? null, holes};
   };
   /** The colour of a jumper wire, as the wire component draws it. */
   const wireColours = {red: "#d8312b", black: "#2b2b2b", yellow: "#e8c51c", green: "#2fa84f", blue: "#2f6fd8", orange: "#ec7a1c", white: "#e8e8e8"};
