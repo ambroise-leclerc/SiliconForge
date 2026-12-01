@@ -860,3 +860,65 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 /* The handles keep the size they have at 100 %, and a hit area of 44 units for a finger (the page has no other size). */
 .bb-handle, .bb-handle-hit { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 / var(--bb-zoom, 1))); }
 .bb-handle-hit { fill: transparent; pointer-events: all; cursor: crosshair; }
+
+/* The palette of the catalog (ui/palette.js, #125): a dialog of 720 x 480 px at most, centred, 12 % from the top of the
+   canvas, over a veil of 30 %; under 720 px the preview goes under the list and the categories become a row of pills. */
+.pal-veil { position: absolute; inset: 0; z-index: 5; background: rgb(0 0 0 / .3); }
+.pal-veil[hidden] { display: none; }
+.pal-panel {
+  position: absolute; top: 12%; left: 50%; transform: translateX(-50%); width: min(720px, calc(100% - 24px)); max-height: min(480px, 84%);
+  display: flex; flex-direction: column; overflow: hidden; background: var(--panel); color: var(--text);
+  border: 1px solid var(--panel-edge); border-radius: var(--edit-radius); box-shadow: var(--edit-shadow); font: 13px var(--sans);
+}
+.pal-panel.pal-in { animation: pal-in 220ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes pal-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(.98); } to { opacity: 1; transform: translateX(-50%); } }
+.pal-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--panel-edge); }
+.pal-glass { color: var(--muted); font-size: 16px; }
+.pal-search { flex: 1; min-width: 0; background: transparent; border: 0; color: inherit; font: 15px var(--sans); outline: none; }
+.pal-search:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 4px; border-radius: 4px; }
+.pal-esc, .pal-foot kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--panel-edge); border-radius: 4px; color: var(--muted); }
+.pal-body { display: grid; grid-template-columns: 160px minmax(0, 1fr) 240px; min-height: 0; flex: 1; }
+.pal-categories { overflow-y: auto; padding: 6px; border-right: 1px solid var(--panel-edge); display: flex; flex-direction: column; gap: 1px; }
+.pal-category { display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pal-category.sub { padding-left: 20px; }
+.pal-category:hover { background: var(--panel-raised); }
+.pal-category.current { background: color-mix(in srgb, var(--edit-select) 22%, transparent); }
+.pal-category.empty { opacity: .45; }
+.pal-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pal-list { overflow-y: auto; position: relative; }
+.pal-heading { position: sticky; top: 0; z-index: 1; padding: 4px 12px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.pal-row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; cursor: pointer; }
+.pal-row[aria-selected="true"] { background: color-mix(in srgb, var(--edit-select) 20%, transparent); }
+.pal-thumb { flex: none; width: 32px; height: 32px; display: block; }
+.pal-text { display: flex; flex-direction: column; min-width: 0; }
+.pal-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-name mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+.pal-description { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-none { padding: 24px 16px; }
+.pal-none p { margin: 0 0 8px; }
+.pal-near-title { color: var(--muted); }
+.pal-near, .pal-preset, .pal-used-link { border: 1px solid var(--panel-edge); border-radius: 999px; background: transparent; color: inherit; font: inherit; padding: 2px 10px; margin: 0 6px 6px 0; cursor: pointer; }
+.pal-near:hover, .pal-preset:hover { background: var(--panel-raised); }
+.pal-used-link { border: 0; padding: 0; margin: 0; color: var(--edit-select); text-decoration: underline; }
+.pal-doc { display: inline-block; margin-top: 8px; color: var(--edit-select); }
+.pal-preview { overflow-y: auto; padding: 12px; border-left: 1px solid var(--panel-edge); display: flex; flex-direction: column; gap: 6px; }
+.pal-big { width: 100%; height: 160px; display: block; flex: none; }
+.pal-title { margin: 4px 0 0; font-size: 15px; }
+.pal-about, .pal-pins, .pal-used { margin: 0; color: var(--muted); font-size: 12px; }
+.pal-pins code { font: 12px var(--mono); color: var(--text); }
+.pal-properties { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 12px; }
+.pal-properties dt { color: var(--muted); }
+.pal-properties dd { margin: 0; font-family: var(--mono); }
+.pal-presets { display: flex; flex-wrap: wrap; }
+.pal-foot { display: flex; gap: 14px; padding: 8px 12px; border-top: 1px solid var(--panel-edge); color: var(--muted); font-size: 11px; }
+.pal-foot kbd { margin-right: 3px; }
+.pal-row:focus-visible, .pal-category:focus-visible, .pal-preset:focus-visible, .pal-near:focus-visible { outline: 2px solid var(--edit-select); outline-offset: -2px; }
+@media (max-width: 720px) {
+  .pal-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .pal-categories { flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--panel-edge); }
+  .pal-category { flex: none; border: 1px solid var(--panel-edge); border-radius: 999px; }
+  .pal-category.sub { padding-left: 8px; }
+  .pal-preview { border-left: 0; border-top: 1px solid var(--panel-edge); max-height: 40%; }
+  .pal-big { height: 96px; }
+}
+@media (prefers-reduced-motion: reduce) { .pal-panel.pal-in { animation: none; } }

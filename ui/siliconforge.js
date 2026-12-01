@@ -146,6 +146,8 @@
       get camera() { return circuitEditor?.camera; },
       /** The dock of the common parts (ui/catalog.js): `tiles`, `recents`, `armed`, `arm(type, properties)`, `element`, `ready`. */
       get dock() { return dock; },
+      /** The palette of the whole catalog (ui/palette.js): `open()`, `close()`, `search(text)`, `choose(type, properties)`. */
+      get palette() { return dock?.palette; },
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */

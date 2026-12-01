@@ -1,0 +1,201 @@
+// The palette of the catalog (#125, ADR 0013): A and Ctrl+K open it, a search finds a part in three keystrokes, the list
+// and the preview show it live, and the choice arms the part under the pointer as the dock does. The application starts
+// on arduino-demo with blink.hex.
+jasmine.getEnv().configure({random: false});
+
+describe("Circuit editor, palette", () => {
+  const sf = () => window.siliconForge;
+  const editor = () => sf().circuitEditor;
+  const palette = () => editor().palette;
+  const board = () => document.querySelector("#breadboard svg.breadboard");
+  const world = () => board().querySelector(".bb-world");
+  const dialog = () => document.querySelector('#breadboard [role="dialog"].pal-panel');
+  const field = () => dialog().querySelector(".pal-search");
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const key = (name, options = {}, target = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
+  const type = (text) => { field().value = text; field().dispatchEvent(new Event("input", {bubbles: true})); };
+  const screenOf = (spec) => {
+    const rowY = {j: 78, i: 96, h: 114, g: 132, f: 150, e: 186, d: 204, c: 222, b: 240, a: 258};
+    const [, row, column] = /^([a-j])(\d+)$/.exec(spec);
+    const point = new DOMPoint(36 + (Number(column) - 1) * 18, rowY[row]).matrixTransform(world().getScreenCTM());
+    return {clientX: point.x, clientY: point.y};
+  };
+  const pointer = (target, name, at) => target.dispatchEvent(new PointerEvent(name, {bubbles: true, cancelable: true, button: 0, pointerId: 5, ...at}));
+  const errors = [];
+  let catalog = null;
+
+  beforeAll(async () => {
+    await webFront.ready;
+    await sf().waitFor((state) => state.firmware === "blink.hex" && state.circuitRevision > 0, 20000);
+    await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board", 20000);
+    catalog = await sf().catalog();
+    const original = console.error;
+    console.error = (...args) => { errors.push(args.join(" ")); original.apply(console, args); };
+    window.addEventListener("error", (event) => errors.push(String(event.message)));
+  }, 40000);
+
+  it("searches without the DOM: abbreviations, accents, values, variants, and the order of the ranking", () => {
+    const {search} = window.SiliconForgePaletteSearch;
+    const top = (query, count = 1) => search(catalog, query).slice(0, count);
+    expect(top("ptm")[0].type).toBe("potentiometer");
+    expect(top("resistance")[0].type).toBe("resistor");
+    expect(top("résistance")[0].type).toBe("resistor");
+    expect(top("RESISTANCE")[0].type).toBe("resistor");
+    expect(top("hd44780", 2).map((result) => result.type).sort()).toEqual(["lcd1602", "lcd1602-i2c"]);
+    const value = top("4k7")[0];
+    expect(value.type).toBe("resistor");
+    expect(value.properties).toEqual({resistance: 4700});
+    expect(value.label).toBe("Resistor · 4.7 kΩ");
+    expect(top("220")[0].properties).toEqual({resistance: 220});
+    expect(top("10k")[0].properties).toEqual({resistance: 10000});
+    const red = top("red led")[0];
+    expect(red.type).toBe("led");
+    expect(red.properties).toEqual({color: "red"});
+    // The name before a keyword before the category before the description.
+    const rank = search(catalog, "led").map((result) => result.type);
+    expect(rank[0]).toBe("led");
+    expect(search(catalog, "xyzzy")).toEqual([]);
+    // The matching letters of the name are lit.
+    expect(top("ptm")[0].marks.length).toBe(3);
+    expect(top("pot")[0].marks).toEqual([0, 1, 2]);
+    // An empty query lists the whole catalog, and the counters of the categories add up.
+    expect(search(catalog, "").length).toBe(catalog.types.length);
+    const rows = window.SiliconForgePaletteSearch.countByCategory(catalog, search(catalog, ""));
+    expect(rows[0].count).toBe(catalog.types.length);
+    expect(rows.filter((row) => row.depth === 0 && row.id).reduce((sum, row) => sum + row.count, 0)).toBe(catalog.types.length);
+  });
+
+  it("opens with A, with the focus in the search field, and closes with Escape giving the focus back", async () => {
+    const button = document.querySelector("#breadboard .ce-dock-catalog");
+    expect(button.disabled).toBe(false);
+    button.focus();
+    key("a", {}, button);
+    await until(() => dialog() && !dialog().closest("[hidden]"), "the palette");
+    expect(dialog().getAttribute("role")).toBe("dialog");
+    expect(dialog().getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement).toBe(field());
+    key("Escape", {}, field());
+    await until(() => !palette().isOpen, "the palette closed");
+    expect(document.activeElement).toBe(button);
+    // Ctrl+K opens it too; Escape empties the search first, then closes.
+    key("k", {ctrlKey: true});
+    await until(() => palette().isOpen, "the palette");
+    type("led");
+    key("Escape", {}, field());
+    expect(field().value).toBe("");
+    expect(palette().isOpen).toBe(true);
+    key("Escape", {}, field());
+    expect(palette().isOpen).toBe(false);
+  });
+
+  it("types led, Enter, then a click on the board places an LED", async () => {
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    type("led");
+    expect(palette().rows[0]).toBe("led");
+    expect(dialog().querySelector(".pal-row mark")).not.toBeNull();
+    expect(field().getAttribute("aria-activedescendant")).toBe("pal-row-0");
+    key("Enter", {}, field());
+    await until(() => editor().armed, "the part armed");
+    expect(palette().isOpen).toBe(false);
+    const before = (await sf().circuit()).components.filter((part) => part.type === "led").length;
+    const target = screenOf("h4");
+    pointer(board(), "pointermove", target);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    pointer(board(), "pointerdown", target);
+    pointer(board(), "pointerup", target);
+    await until(async () => (await sf().circuit()).components.filter((part) => part.type === "led").length === before + 1, "the LED placed");
+    editor().disarm();
+    await editor().undo();
+    await editor().settled();
+  });
+
+  it("runs through the whole list with the arrows, and the counters are exact with and without a search", async () => {
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    const first = palette().active;
+    key("ArrowDown", {}, field());
+    expect(palette().active).not.toBe(first);
+    key("ArrowUp", {}, field());
+    expect(palette().active).toBe(first);
+    const count = (id) => Number(dialog().querySelector(`.pal-category[data-category="${CSS.escape(id)}"] .pal-count`).textContent);
+    expect(count("")).toBe(catalog.types.length);
+    const inCategory = (id) => catalog.types.filter((entry) => entry.catalog.category === id || entry.catalog.category.startsWith(`${id}/`)).length;
+    for (const category of catalog.categories) expect(count(category.id)).withContext(category.id).toBe(inCategory(category.id));
+    type("led");
+    const found = window.SiliconForgePaletteSearch.search(catalog, "led");
+    expect(count("")).toBe(found.length);
+    expect(count("opto/leds")).toBe(found.filter((result) => catalog.types.find((entry) => entry.type === result.type).catalog.category === "opto/leds").length);
+    // Tab passes from one category to the next.
+    key("Tab", {}, field());
+    expect(dialog().querySelector(".pal-category.current").dataset.category).not.toBe("");
+    key("Escape", {}, field());
+    key("Escape", {}, field());
+  });
+
+  it("draws the preview of every type without an error, and lists the circuit that uses the 7-segment display", async () => {
+    const count = errors.length;
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    for (const type of palette().rows) {
+      key("ArrowDown", {}, field());
+      await until(() => dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg") || palette().active === type, `the preview of ${type}`, 5000).catch(() => {});
+      expect(dialog().querySelector(".pal-title")).not.toBeNull();
+    }
+    expect(errors.slice(count)).toEqual([]);
+    type("7-segment");
+    await until(() => palette().active === "seven-segment", "the 7-segment display");
+    await until(() => dialog().querySelector(".pal-used"), "the circuits that use it");
+    expect(dialog().querySelector(".pal-used").textContent).toContain("seven-segment");
+    key("Escape", {}, field());
+    key("Escape", {}, field());
+  });
+
+  it("answers a search without a result with a message and three suggestions", async () => {
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    type("xyzzy");
+    expect(dialog().querySelector(".pal-none").textContent).toContain("No component matches “xyzzy”.");
+    expect(dialog().querySelectorAll(".pal-near").length).toBe(3);
+    expect(dialog().querySelector(".pal-doc").getAttribute("href")).toContain("docs/CIRCUITS.md#ajouter-un-type-de-composant");
+    key("Escape", {}, field());
+    key("Escape", {}, field());
+  });
+
+  it("opens and searches within the budget with a catalog of 500 types", async () => {
+    const original = await sf().catalog();
+    const big = {categories: original.categories, types: []};
+    for (let i = 0; i < 500; ++i) {
+      const base = original.types[i % original.types.length];
+      big.types.push({...structuredClone(base), type: `${base.type}-${i}`, name: `${base.name} ${i}`});
+    }
+    palette().useCatalog(big);
+    const opening = performance.now();
+    palette().open();
+    await until(() => palette().isOpen && dialog().querySelectorAll(".pal-row").length === 500, "500 rows");
+    const opened = performance.now() - opening;
+    const typing = performance.now();
+    type("res");
+    const typed = performance.now() - typing;
+    expect(opened).withContext("opening").toBeLessThan(400);
+    expect(typed).withContext("a keystroke").toBeLessThan(60);
+    expect(palette().rows.length).toBeGreaterThan(0);
+    palette().close();
+    palette().useCatalog(original);
+  });
+
+  it("exposes open, close, search and choose", async () => {
+    for (const name of ["open", "close", "search", "choose"]) expect(typeof palette()[name]).toBe("function");
+    const results = await palette().search("4k7");
+    expect(results[0].properties).toEqual({resistance: 4700});
+    await palette().choose("resistor", {resistance: 4700});
+    await until(() => editor().armed, "the resistor armed");
+    editor().disarm();
+  });
+});
