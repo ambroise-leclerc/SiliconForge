@@ -30,6 +30,9 @@
   let session = null;  // What the session of the service gave back (sf.session.restore): {origin, warnings, page}
   const waiters = new Set();
 
+  let latestRevision = 0;  // The newest circuit revision an edit, an undo or a redo returned
+  const known = (result) => { latestRevision = Math.max(latestRevision, result?.revision ?? 0); return result; };
+
   // Automation API ------------------------------------------------------------------------------------------------
   const api = {
     get state() { return state; },
@@ -87,11 +90,19 @@
      * to {revision} and do nothing on an empty history; `canUndo` and `canRedo` come from the last frame.
      */
     circuitEditor: {
-      edit: async (operation) => JSON.parse(await call("sf.circuit.edit", JSON.stringify(operation))),
-      undo: async () => JSON.parse(await call("sf.circuit.undo")),
-      redo: async () => JSON.parse(await call("sf.circuit.redo")),
+      edit: async (operation) => known(JSON.parse(await call("sf.circuit.edit", JSON.stringify(operation)))),
+      undo: async () => known(JSON.parse(await call("sf.circuit.undo"))),
+      redo: async () => known(JSON.parse(await call("sf.circuit.redo"))),
+      /** The latest circuit revision the bridge returned or pushed: the board catches up with it. */
+      get revision() { return Math.max(latestRevision, state?.circuitRevision ?? 0); },
       get canUndo() { return Boolean(state?.canUndo); },
       get canRedo() { return Boolean(state?.canRedo); },
+      /** The ids of the selected parts on the breadboard (":chip" for the chip, which no part id can be). */
+      get selection() { return circuitEditor?.selection ?? []; },
+      /** Selects parts by id (an id, an array, or [] to deselect); returns the selection. */
+      select: (ids) => circuitEditor?.select(ids) ?? [],
+      /** Removes parts (the selection when no id is given), as one edit that can be undone. */
+      remove: (ids) => circuitEditor?.remove(ids),
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -272,12 +283,12 @@
     channelName: () => (instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"),
     setComponent: (id, name, value) => api.setComponent(id, name, value).catch((error) => console.warn(error.message)),
     screen: (id) => api.screen(id),
-    moveComponent: (id, holes) => api.moveComponent(id, holes).then(() => showCircuitError(null), (error) => {
-      showCircuitError(new Error(`Cannot move ${id}: ${error.message}`));
-      throw error;
-    }),
+    setView: (id, view) => api.circuitEditor.edit({op: "setView", id, view}),
   };
   let views = null;
+  let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings
+  let breadboardView = null;
+  let rebuild = false;  // The next drawing builds the board again (the chip slid), even for the same chip
 
   let boardRevision = null;  // Chip and circuit revisions the views were built for
   let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
@@ -286,10 +297,32 @@
   let chipRetryAt = 0;
   function renderViews(s) {
     const revision = `${s.chipRevision}:${s.circuitRevision}`;
+    const sameChip = boardRevision && boardRevision.split(":")[0] === String(s.chipRevision);
+    // An edit of the circuit (same chip, same circuit epoch): only the parts that changed are drawn again (ADR 0013).
+    if (boardRevision !== revision && pendingRevision !== revision && sameChip && boardEpoch === s.circuitEpoch && breadboardView && circuit && !rebuild) {
+      pendingRevision = revision;
+      const request = ++chipRequest;
+      api.circuit().then((plugged) => {
+        if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
+        const changed = breadboardView.setCircuit(plugged);
+        // The board itself changed (the chip slid): built again on the next frame, for the same chip, so that the pins
+        // driven from this page stay driven (the C++ keeps them too).
+        if (!changed) { boardRevision = `${s.chipRevision}:stale`; rebuild = true; return; }
+        circuit = plugged;
+        boardRevision = revision;
+        circuitEditor?.refresh(changed, s.circuitRevision);
+        syncCircuitSelection(plugged);
+      }).catch((error) => {
+        if (request === chipRequest) showCircuitError(error);
+      }).finally(() => {
+        if (request === chipRequest) pendingRevision = null;
+      });
+    }
     if (boardRevision !== revision && pendingRevision !== revision && performance.now() >= chipRetryAt) {
       pendingRevision = revision;
       const request = ++chipRequest;
       const chipChanged = !boardRevision || boardRevision.split(":")[0] !== String(s.chipRevision);
+      rebuild = false;
       views = [];
       // The C++ keeps the probes through an edit of the circuit (and its undo), not through another circuit or chip.
       if (chipChanged || boardEpoch !== s.circuitEpoch) forced.clear();
@@ -300,7 +333,7 @@
       }
       for (const name of ["breadboard", "pinout"]) {
         const container = $(name);
-        container.querySelectorAll("svg").forEach((svg) => svg.remove());
+        container.querySelectorAll(":scope > svg").forEach((svg) => svg.remove());  // Not the icons of the editor
         container.querySelector(".hint").textContent = "Loading chip description…";
       }
       Promise.all([api.chip(), api.circuit()]).then(([chip, plugged]) => {
@@ -311,8 +344,12 @@
           : "A bare board: no circuit is plugged for this microcontroller. Click a chip pin to drive it.";
         $("pinout").querySelector(".hint").textContent = chip
           ? "Click a port to drive it: released → high → low → released." : `No package description for ${s.mcu}: see the Pins tab.`;
+        breadboardView = null;
         if (chip) {
-          views.push(window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged));
+          breadboardView = window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged);
+          views.push(breadboardView);
+          circuitEditor ??= window.SiliconForgeCircuitEditor(api);
+          circuitEditor.attach(breadboardView.board, s.circuitRevision);
           views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
         }
         syncCircuitSelection(plugged);
@@ -329,6 +366,7 @@
       });
     }
     for (const view of views || []) view.update(s);
+    circuitEditor?.update(s);
   }
 
   function syncCircuitSelection(plugged) {

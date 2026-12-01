@@ -509,6 +509,11 @@ private:
                 throw webfront::BridgeError{std::string{error_code::unknownComponent}, error.message};
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error.path + ": " + error.message};
         }
+        // A chip described by the user is not in the catalog that apply() knows: its legs are checked here, on its package.
+        if (edited->circuit.at("chip") != description.at("chip"))
+            if (const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false); package.is_object() && package.contains("pins"))
+                if (auto placed = circuit::checkChipPlacement(edited->circuit, package.at("pins").size()); !placed)
+                    throw webfront::BridgeError{std::string{error_code::invalidEdit}, placed.error().path + ": " + placed.error().message};
         auto previous = description;
         replug(mcu, std::move(edited->circuit));
         undoStack.push_back(std::move(previous));

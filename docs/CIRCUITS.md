@@ -298,20 +298,10 @@ travers fils et résistances. Un type sans `render.js` est simulé mais pas dess
 
 ## Déplacer les composants dans l'interface
 
-C'est l'état actuel de l'édition. Ce qui la remplace est décrit dans [CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md).
-
-Dans la vue Breadboard, un clic sur un dipôle (résistance, LED, quartz, bouton, fil) le détoure et place un petit carré
-sur chacune de ses extrémités ; ses limites sont affichées au-dessus (`Resistor · 7 holes (2–12)`).
-
-- Glisser le composant détouré le déplace en entier, de trou en trou : il prend la position valide la plus proche
-  du pointeur et s'arrête au bord de la plaque, devant un trou occupé ou une patte de la puce.
-- Glisser un carré ne déplace que cette extrémité, dans les limites du type : une résistance reste dans sa rangée et
-  ne dépasse pas 12 trous, un fil pas 24 pas.
-- Les flèches déplacent le composant détouré d'un trou ; Échap ou un clic ailleurs le relâchent.
-
-Au relâchement, la page appelle `sf.component.move(id, trous)` ; le C++ (`circuit::apply`) revalide le circuit,
-reconstruit le modèle électrique et garde ce que l'utilisateur avait réglé (bouton, potentiomètre). Un placement
-refusé (`siliconforge.invalidPlacement`, avec le chemin JSON de la règle enfreinte) remet le composant en place.
+La vue Breadboard est un éditeur : sélection, déplacement, suppression et annulation y sont décrits dans
+[CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md#sélectionner-déplacer-supprimer). Chaque geste devient une opération d'édition
+(`sf.circuit.edit`) que le C++ (`circuit::apply`) valide avant de reconstruire le modèle électrique, sans arrêter la puce
+et en gardant ce que l'utilisateur avait réglé (bouton, potentiomètre).
 
 ## En C++
 

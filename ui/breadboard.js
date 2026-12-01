@@ -175,8 +175,6 @@ window.SiliconForge.components = window.SiliconForge.components || (() => {
 window.SiliconForgeViews = window.SiliconForgeViews || {};
 
 window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
-  // What the breadboard keeps from one drawing to the next (a moved component redraws it): the outlined component.
-  const remembered = (window.SiliconForgeViews.breadboardMemory ??= {selected: null});
   const {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
   const half = chip.pins.length / 2;
   // Without a circuit the chip sits alone in the middle of a board long enough for it.
@@ -190,6 +188,18 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
                          "aria-label": `${chip.name} on a breadboard${circuit ? `: ${circuit.name}` : ""}`});
   const defs = el("defs", {}, svg);
   el("feGaussianBlur", {stdDeviation: 5}, el("filter", {id: glow, x: "-100%", y: "-100%", width: "300%", height: "300%"}, defs));
+  // The outline of a part selected in the circuit editor: a 1.5 px line 3 px around its silhouette, faint on hover.
+  for (const [id, opacity] of [["ce-outline", 1], ["ce-outline-hover", 0.4]]) {
+    const filter = el("filter", {id, x: "-20%", y: "-20%", width: "140%", height: "140%"}, defs);
+    el("feMorphology", {in: "SourceAlpha", operator: "dilate", radius: 4.5, result: "outer"}, filter);
+    el("feMorphology", {in: "SourceAlpha", operator: "dilate", radius: 3, result: "inner"}, filter);
+    el("feComposite", {in: "outer", in2: "inner", operator: "out", result: "ring"}, filter);
+    el("feFlood", {class: "ce-outline-colour", "flood-opacity": opacity, result: "colour"}, filter);
+    el("feComposite", {in: "colour", in2: "ring", operator: "in", result: "line"}, filter);
+    const merge = el("feMerge", {}, filter);
+    el("feMergeNode", {in: "line"}, merge);
+    el("feMergeNode", {in: "SourceGraphic"}, merge);
+  }
 
   // Board, rails and holes ----------------------------------------------------------------------------------------
   el("rect", {x: 2, y: 2, width: width - 4, height: height - 4, rx: 10, class: "bb-board"}, svg);
@@ -216,7 +226,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
 
   // Chip -----------------------------------------------------------------------------------------------------------
   const pinCount = chip.pins.length;
-  const chipLayer = el("g", {class: "bb-chip"}, svg);
+  const chipLayer = el("g", {class: "bb-chip", tabindex: "0", role: "img", "aria-label": `Chip ${chip.name}`}, svg);
   const chipLeft = columnX(first) - 10;
   const chipRight = columnX(first + half - 1) + 10;
   const chipTop = rowY.f - 6;
@@ -267,16 +277,27 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     } catch { /* Not rendered yet: the board keeps its size */ }
   };
   /**
-   * Makes `plate` (a group) draggable anywhere, over the board or off it, and remembers where the user left it, per
-   * component, in this browser. The view grows only as much as the plate sticks out of the board.
+   * Makes `plate` (a group) draggable anywhere, over the board or off it. Where the user leaves it is part of the circuit
+   * (`view.offset` of component `key`, set by an edit operation, ADR 0013), so that it is saved and undone with the rest.
+   * A position kept by an earlier version in the storage of this browser is read once and moved into the circuit.
    */
   const floating = (plate, key, moved) => {
     const storage = `siliconforge.plate.${key}`;
     let dx = 0, dy = 0;
-    try {
-      const saved = JSON.parse(localStorage.getItem(storage) ?? "null");
-      if (saved && Number.isFinite(saved.dx) && Number.isFinite(saved.dy)) ({dx, dy} = saved);
-    } catch { /* Storage may be unavailable */ }
+    const offset = placed.get(key)?.component.view?.offset;
+    if (Array.isArray(offset) && offset.length === 2 && offset.every(Number.isFinite)) {
+      [dx, dy] = offset;
+    } else {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storage) ?? "null");
+        if (saved && Number.isFinite(saved.dx) && Number.isFinite(saved.dy)) {
+          ({dx, dy} = saved);
+          Promise.resolve(ctx.setView?.(key, {offset: [dx, dy]})).then(() => {
+            try { localStorage.removeItem(storage); } catch { /* Storage may be unavailable */ }
+          }, () => {});
+        }
+      } catch { /* Storage may be unavailable */ }
+    }
     const apply = () => { plate.setAttribute("transform", `translate(${dx} ${dy})`); moved?.(dx, dy); };
     apply();
     plate.style.cursor = "grab";
@@ -300,7 +321,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
         plate.removeEventListener("pointercancel", stop);
         plate.style.cursor = "grab";
         growToFit();
-        try { localStorage.setItem(storage, JSON.stringify({dx, dy})); } catch { /* Storage may be unavailable */ }
+        if (dx !== origin.dx || dy !== origin.dy)
+          Promise.resolve(ctx.setView?.(key, {offset: [Math.round(dx), Math.round(dy)]})).catch(() => { dx = origin.dx; dy = origin.dy; apply(); });
       };
       plate.addEventListener("pointermove", move);
       plate.addEventListener("pointerup", stop);
@@ -348,6 +370,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const {component, renderer} = entry;
     const layer = el("g", {"data-id": component.id, "data-type": component.type});
     if (component.pin) layer.dataset.pin = component.pin;
+    const focused = Boolean(entry.layer?.contains(document.activeElement));  // Kept on the new drawing (keyboard users)
     if (entry.layer) entry.layer.replaceWith(layer); else entry.parent.append(layer);
     entry.layer = layer;
     if (!renderer) {
@@ -367,250 +390,148 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       netLabel,
       plate,
     }, {...component, at: holes}) || {};
-    if (isDipole(entry)) layer.classList.add("bb-movable");
+    layer.classList.add("bb-part");
+    if (!layer.hasAttribute("tabindex")) layer.setAttribute("tabindex", "0");
+    if (!layer.hasAttribute("role")) layer.setAttribute("role", "img");
+    layer.setAttribute("aria-label", describePart(entry, holes));
+    if (focused) layer.focus({preventScroll: true});
     growToFit();
     if (instance.update) {
       drawn.set(component.id, instance.update);
       if (lastState?.components?.[component.id]) instance.update(lastState.components[component.id]);
     }
   };
+  const pending = new Map();  // Id -> the component being loaded, so that a later edit wins over an earlier one
+  let onPlaced = null;  // Told of each component drawn (re)placed, for the circuit editor
   const place = async (component, parent) => {
+    placed.delete(component.id);
+    pending.set(component.id, component);
     const renderer = await window.SiliconForge.components.load(component.type);
     if (!svg.isConnected) return;  // The view was replaced meanwhile.
     const entry = {component, renderer, parent, layer: null, footprint: circuit?.types?.[component.type]?.footprint};
+    if (pending.get(component.id) !== component) return;  // Removed or replaced meanwhile
+    pending.delete(component.id);
     placed.set(component.id, entry);
     draw(entry, component.at);
-    if (remembered.selected === component.id) select(component.id);
+    onPlaced?.(component.id);
   };
 
-  // Moving the dipoles: a click outlines one and shows a square on each end; dragging the outlined body moves the
-  // whole component from hole to hole, dragging a square moves that end only. The footprint of the type sets the
-  // limits (same row and a span for a resistor, a maximum length for a wire), the C++ model checks them again.
+  // Geometry for the circuit editor (ui/circuit-editor.js): the holes, the footprints, what is free. The editor predicts
+  // with these whether a gesture is valid; the C++ model decides (ADR 0013, decision 2).
   const rows = ["T-", "T+", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a", "B+", "B-"];
   const rowPitch = {"T-": 0, "T+": 1, j: 3, i: 4, h: 5, g: 6, f: 7, e: 9, d: 10, c: 11, b: 12, a: 13, "B+": 15, "B-": 16};
-  const rowOf = {...rowY, ...railY};
   const parse = (spec) => {
     const match = /^([TB][+-]|[a-j])(\d+)$/.exec(spec);
-    return {row: match[1], column: Number(match[2])};
+    return match ? {row: match[1], column: Number(match[2])} : null;
   };
   const format = ({row, column}) => `${row}${column}`;
   const isRail = (row) => row.length === 2;
   /** Holes drawn on the board: the rails have a gap every six columns. */
-  const exists = ({row, column}) => column >= 1 && column <= columns && (!isRail(row) || (column - 1) % 6 !== 5);
+  const exists = ({row, column}) => rows.includes(row) && column >= 1 && column <= columns && (!isRail(row) || (column - 1) % 6 !== 5);
   const length = (a, b) => Math.hypot(a.column - b.column, rowPitch[a.row] - rowPitch[b.row]);
-  const taken = new Set();  // Holes of the leads and of the chip legs
-  if (circuit) {
-    for (const component of circuit.components) for (const spec of Object.values(component.at)) taken.add(spec);
-    for (const wire of circuit.wires) { taken.add(wire.from); taken.add(wire.to); }
-    for (let column = first; column < first + half; ++column) { taken.add(`e${column}`); taken.add(`f${column}`); }
-  }
-  /** Whether the footprint of `entry` accepts its terminals in `holes` (terminal -> spec). */
-  const accepts = (entry, holes) => {
-    const own = new Set(Object.values(entry.component.at));
+  /** Holes of the leads, the wires and the chip legs, with what takes each one (":chip" for a leg). */
+  let taken = new Map();
+  const occupy = () => {
+    taken = new Map();
+    if (!circuit) return;
+    for (const component of circuit.components) for (const spec of Object.values(component.at)) taken.set(spec, component.id);
+    for (const [index, wire] of circuit.wires.entries()) {
+      const id = wire.id ?? `wire-${index + 1}`;
+      taken.set(wire.from, id);
+      taken.set(wire.to, id);
+    }
+    for (let column = first; column < first + half; ++column) { taken.set(`e${column}`, ":chip"); taken.set(`f${column}`, ":chip"); }
+  };
+  occupy();
+  /**
+   * Whether the footprint of `entry` accepts its terminals in `holes` (terminal -> spec): holes on the board, free or its
+   * own, rails for a free footprint only, the span or the length of a dipole, the offsets of a fixed footprint. `own`
+   * lists more holes the gesture frees (the other members of a group).
+   */
+  const accepts = (entry, holes, own = new Set(Object.values(entry.component.at))) => {
     const specs = Object.values(holes);
     if (new Set(specs).size !== specs.length) return false;
-    for (const spec of specs) {
-      const where = parse(spec);
-      if (!exists(where) && !own.has(spec)) return false;
+    const where = specs.map(parse);
+    for (const [index, spec] of specs.entries()) {
+      if (!where[index] || (!exists(where[index]) && !own.has(spec))) return false;
       if (taken.has(spec) && !own.has(spec)) return false;
     }
-    const [a, b] = specs.map(parse);
     const footprint = entry.footprint ?? {kind: "free"};
-    if (footprint.kind === "free") return footprint.maximum === undefined || length(a, b) <= footprint.maximum + 1e-9;
-    if (isRail(a.row) || isRail(b.row)) return false;
+    if (footprint.kind === "free") return where.length !== 2 || footprint.maximum === undefined || length(where[0], where[1]) <= footprint.maximum + 1e-9;
+    if (where.some((hole) => isRail(hole.row))) return false;
     if (footprint.kind === "span") {
-      const span = Math.abs(a.column - b.column);
-      return a.row === b.row && span >= footprint.minimum && span <= footprint.maximum;
+      const span = Math.abs(where[0].column - where[1].column);
+      return where[0].row === where[1].row && span >= footprint.minimum && span <= footprint.maximum;
     }
-    const [first, second] = Object.keys(holes);  // Fixed: the offsets, as described or mirrored along the row
-    const dx = footprint.offsets[second][0] - footprint.offsets[first][0];
-    const dy = footprint.offsets[second][1] - footprint.offsets[first][1];
-    const placedA = parse(holes[first]);
-    const placedB = parse(holes[second]);
-    const columnStep = placedB.column - placedA.column;
-    return rows.indexOf(placedB.row) - rows.indexOf(placedA.row) === dy && (columnStep === dx || columnStep === -dx);
+    // Fixed: every terminal at its offset from the first one, as described or mirrored along the row.
+    const terminals = Object.keys(holes);
+    const origin = footprint.offsets[terminals[0]];
+    return [1, -1].some((direction) => terminals.every((terminal, index) => {
+      const offset = footprint.offsets[terminal];
+      return offset && where[index].column - where[0].column === (offset[0] - origin[0]) * direction
+        && rows.indexOf(where[index].row) - rows.indexOf(where[0].row) === offset[1] - origin[1];
+    }));
   };
-  const isDipole = (entry) => entry.renderer && entry.footprint && Object.keys(entry.component.at).length === 2;
-  const describe = (entry, holes) => {
-    const [a, b] = Object.values(holes).map(parse);
-    const name = circuit.types?.[entry.component.type]?.name ?? entry.component.type;
+  const typeName = (type) => circuit?.types?.[type]?.name ?? type;
+  /** "Resistor r-d13, 220 Ω, from h19 to h24": the accessible name of a part, and what the editor announces. */
+  const describePart = (entry, holes = entry.component.at) => {
+    const {component} = entry;
+    const type = circuit?.types?.[component.type];
+    const value = component.type === "wire" ? component.properties?.color
+      : Object.entries(type?.properties ?? {}).filter(([, property]) => property.unit && property.type === "number")
+        .map(([name, property]) => `${component.properties?.[name] ?? property.default} ${property.unit}`)[0];
+    const specs = Object.values(holes);
+    const where = specs.length === 2 ? `from ${specs[0]} to ${specs[1]}` : `on ${specs.join(", ")}`;
+    return `${typeName(component.type)} ${component.id}${value ? `, ${value}` : ""}, ${where}`;
+  };
+  /** The limits of a dipole as its footprint gives them: "Resistor · 7 holes (2–12)", "Wire · 4.0 of 24 holes". */
+  const limits = (entry, holes = entry.component.at) => {
+    const name = typeName(entry.component.type);
     const footprint = entry.footprint;
+    const where = Object.values(holes).map(parse);
+    if (!footprint || where.length !== 2) return name;
     if (footprint.kind === "span") {
-      const span = Math.abs(a.column - b.column);
+      const span = Math.abs(where[0].column - where[1].column);
       const range = footprint.minimum === footprint.maximum ? `${footprint.maximum}` : `${footprint.minimum}–${footprint.maximum}`;
       return `${name} · ${span} hole${span === 1 ? "" : "s"} (${range})`;
     }
-    if (footprint.kind === "free" && footprint.maximum !== undefined) return `${name} · ${length(a, b).toFixed(1)} of ${footprint.maximum} holes`;
+    if (footprint.kind === "free" && footprint.maximum !== undefined) return `${name} · ${length(where[0], where[1]).toFixed(1)} of ${footprint.maximum} holes`;
     return name;
   };
-
-  const overlay = el("g", {class: "bb-selection"});
-  let selected = null;  // {entry, holes}: the outlined component and where it is drawn now
-  const showSelection = () => {
-    overlay.replaceChildren();
-    if (!selected) return;
-    const {entry, holes} = selected;
-    entry.layer.classList.add("bb-selected");
-    for (const [terminal, spec] of Object.entries(holes)) {
-      const {x, y} = hole(spec);
-      const handle = el("rect", {x: x - 4.5, y: y - 4.5, width: 9, height: 9, rx: 1.5, class: "bb-handle", "data-terminal": terminal}, overlay);
-      el("title", {}, handle, `${entry.component.id} ${terminal}: ${spec}. Drag to move this end only.`);
-    }
-    let box = null;
-    try { box = entry.layer.getBBox(); } catch { /* Not rendered */ }
-    if (!box) return;
-    const above = box.y > 22;
-    el("text", {x: box.x + box.width / 2, y: above ? box.y - 7 : box.y + box.height + 15, class: "bb-limits", "text-anchor": "middle"},
-       overlay, describe(entry, holes));
-  };
-  const select = (id) => {
-    const entry = placed.get(id);
-    if (selected) selected.entry.layer.classList.remove("bb-selected");
-    selected = entry && isDipole(entry) ? {entry, holes: {...entry.component.at}} : null;
-    remembered.selected = selected ? id : null;
-    showSelection();
-  };
-  const moveTo = (holes) => {
-    if (!selected || Object.entries(holes).every(([terminal, spec]) => selected.holes[terminal] === spec)) return;
-    selected.holes = holes;
-    draw(selected.entry, holes);
-    showSelection();
-  };
-  /** Sends the new holes to the model; the board is redrawn from the new circuit, or put back if refused. */
-  const commit = () => {
-    const {entry, holes} = selected;
-    const changed = Object.fromEntries(Object.entries(holes).filter(([terminal, spec]) => entry.component.at[terminal] !== spec));
-    if (!Object.keys(changed).length) return;
-    Promise.resolve(ctx.moveComponent?.(entry.component.id, changed)).catch(() => {
-      if (!svg.isConnected || selected?.entry !== entry) return;
-      moveTo({...entry.component.at});
-    });
-  };
-  /** The valid placement whose `terminal` lands nearest to `point`, among the candidates. */
-  const nearest = (candidates, terminal, point) => {
-    let best = null;
-    let bestDistance = Infinity;
-    for (const holes of candidates) {
-      if (!accepts(selected.entry, holes)) continue;
-      const {x, y} = hole(holes[terminal]);
-      const distance = Math.hypot(x - point.x, y - point.y) - (holes === candidates.current ? 0.01 : 0);
-      if (distance < bestDistance) { best = holes; bestDistance = distance; }
-    }
-    return best;
-  };
-  /** Every placement of the whole component, translated by whole holes; or of one end, the other staying. */
-  function* translations(origin) {
-    const terminals = Object.entries(origin).map(([terminal, spec]) => [terminal, parse(spec)]);
-    for (let dr = -rows.length; dr <= rows.length; ++dr)
-      for (let dc = -columns; dc <= columns; ++dc) {
-        const holes = {};
-        let inside = true;
-        for (const [terminal, where] of terminals) {
-          const row = rows[rows.indexOf(where.row) + dr];
-          if (!row || where.column + dc < 1 || where.column + dc > columns) { inside = false; break; }
-          holes[terminal] = format({row, column: where.column + dc});
-        }
-        if (inside) yield holes;
-      }
-  }
-  function* ends(origin, terminal) {
-    for (const row of rows)
-      for (let column = 1; column <= columns; ++column) yield {...origin, [terminal]: format({row, column})};
-  }
   const pointIn = (event) => {
     const matrix = svg.getScreenCTM();
     if (!matrix) return null;
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   };
-
-  let gesture = null;  // {kind: "body" | "end", id, terminal, start, offset, dragging, pointerId}
-  svg.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !circuit) return;
-    const handle = event.target.closest?.(".bb-handle");
-    if (handle && selected) {
-      event.stopPropagation();
-      event.preventDefault();
-      capture(svg, event);
-      gesture = {kind: "end", terminal: handle.dataset.terminal, origin: {...selected.holes}, dragging: true, pointerId: event.pointerId};
-      svg.classList.add("bb-dragging");
-      return;
-    }
-    const layer = event.target.closest?.("[data-id]");
-    const entry = layer && placed.get(layer.dataset.id);
-    if (!entry || !isDipole(entry)) {
-      if (!event.target.closest?.(".bb-selection")) select(null);
-      return;
-    }
-    const point = pointIn(event);
-    gesture = {kind: "body", id: entry.component.id, screen: {x: event.clientX, y: event.clientY}, point, dragging: false, pointerId: event.pointerId};
-  }, true);
-  svg.addEventListener("pointermove", (event) => {
-    if (!gesture || event.pointerId !== gesture.pointerId) return;
-    const point = pointIn(event);
-    if (!point) return;
-    if (gesture.kind === "body" && !gesture.dragging) {
-      if (selected?.entry.component.id !== gesture.id || !gesture.point) return;
-      if (Math.hypot(event.clientX - gesture.screen.x, event.clientY - gesture.screen.y) < 4) return;
-      // The drag starts: the component lets go of the pointer (a push button is released).
-      gesture.dragging = true;
-      gesture.origin = {...selected.holes};
-      const grabbed = Object.entries(gesture.origin).map(([terminal, spec]) => [terminal, hole(spec)])
-        .sort(([, a], [, b]) => Math.hypot(a.x - gesture.point.x, a.y - gesture.point.y) - Math.hypot(b.x - gesture.point.x, b.y - gesture.point.y))[0];
-      gesture.terminal = grabbed[0];
-      gesture.offset = {x: grabbed[1].x - gesture.point.x, y: grabbed[1].y - gesture.point.y};
-      selected.entry.layer.dispatchEvent(new PointerEvent("pointercancel", {pointerId: event.pointerId}));
-      capture(svg, event);
-      svg.classList.add("bb-dragging");
-    }
-    if (!gesture.dragging) return;
-    const target = gesture.kind === "body" ? {x: point.x + gesture.offset.x, y: point.y + gesture.offset.y} : point;
-    const candidates = gesture.kind === "body" ? [...translations(gesture.origin)] : [...ends(gesture.origin, gesture.terminal)];
-    candidates.current = candidates.find((holes) => Object.entries(holes).every(([t, spec]) => selected.holes[t] === spec));
-    const best = nearest(candidates, gesture.terminal, target);
-    if (best) moveTo(best);
-  });
-  const finish = (event, cancelled) => {
-    if (!gesture || event.pointerId !== gesture.pointerId) return;
-    const done = gesture;
-    gesture = null;
-    svg.classList.remove("bb-dragging");
-    if (!done.dragging) {
-      if (done.kind === "body" && !cancelled) select(done.id);
-      return;
-    }
-    if (cancelled) moveTo(done.origin);
-    else commit();
+  /** The hole nearest to a point of the board, on the board or not ({row, column}). */
+  const nearestHole = (point) => {
+    const column = Math.round((point.x - left) / pitch) + 1;
+    let row = rows[0];
+    for (const name of rows) if (Math.abs((rowY[name] ?? railY[name]) - point.y) < Math.abs((rowY[row] ?? railY[row]) - point.y)) row = name;
+    return {row, column};
   };
-  svg.addEventListener("pointerup", (event) => finish(event, false));
-  svg.addEventListener("pointercancel", (event) => finish(event, true));
-  // Keyboard: Escape lets go of the component, the arrows move it by one hole.
-  const onKey = (event) => {
-    if (!svg.isConnected) { document.removeEventListener("keydown", onKey); return; }
-    if (!selected || gesture || event.target.closest?.("input, textarea, select")) return;
-    if (event.key === "Escape") { select(null); return; }
-    const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const holes = {};
-    for (const [terminal, spec] of Object.entries(selected.holes)) {
-      const where = parse(spec);
-      const row = rows[rows.indexOf(where.row) + step[0]];
-      if (!row || where.column + step[1] < 1 || where.column + step[1] > columns) return;
-      holes[terminal] = format({row, column: where.column + step[1]});
-    }
-    if (!accepts(selected.entry, holes)) return;
-    moveTo(holes);
-    commit();
-  };
-  document.addEventListener("keydown", onKey);
+  const overlay = el("g", {class: "bb-selection"});
 
+  /** The parts of a circuit by id: its components, and its wires drawn as components of the type "wire". */
+  const parts_ = (described) => {
+    const result = new Map();
+    described.wires.forEach((wire, index) => {
+      const id = wire.id ?? `wire-${index + 1}`;
+      result.set(id, {id, type: "wire", at: {from: wire.from, to: wire.to}, properties: {color: wire.color ?? "red"}, view: wire.view ?? {}, pin: ""});
+    });
+    for (const component of described.components) result.set(component.id, component);
+    return result;
+  };
+  /** What a part draws from: itself, and what its neighbours give it (the pin and the wire colour of each of its holes). */
+  const signature = (part) => JSON.stringify([part, Object.values(part.at).map((spec) => [netLabel(spec), wireColor(spec)])]);
+  const signatures = new Map();  // Id -> signature of the part as drawn
+  const layers = {};
   if (circuit) {
     const wires = el("g", {class: "bb-wires"}, svg);
     const parts = el("g", {class: "bb-parts"}, svg);
-    circuit.wires.forEach((wire, index) => place({
-      id: wire.id ?? `wire-${index + 1}`, type: "wire", at: {from: wire.from, to: wire.to}, properties: {color: wire.color ?? "red"}, view: wire.view ?? {}, pin: "",
-    }, wires));
-    for (const component of circuit.components) place(component, parts);
+    layers.wires = wires;
+    layers.parts = parts;
+    for (const [id, part] of parts_(circuit)) { signatures.set(id, signature(part)); place(part, part.type === "wire" ? wires : parts); }
     svg.append(chipLayer);  // Above the wires that end next to it
     svg.append(overlay);    // The handles above everything
   }
@@ -640,7 +561,65 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   svg.append(channelLayer);
   svg.append(plateLayer);
 
+  /** Removes the drawing of a part, its plate included. */
+  const erase = (id) => {
+    placed.get(id)?.layer?.remove();
+    plateLayer.querySelector(`[data-plate="${CSS.escape(id)}"]`)?.remove();
+    placed.delete(id);
+    pending.delete(id);
+    drawn.delete(id);
+    signatures.delete(id);
+  };
+  /**
+   * Draws the board for a new revision of the same circuit (an edit): only the parts added, removed or changed, and those
+   * whose neighbours changed what they draw (a pin, a wire colour). Returns the ids drawn again, or null when the board
+   * itself changed (columns, chip, MCU), which needs a new view.
+   */
+  const setCircuit = (next) => {
+    if (!circuit || !next || JSON.stringify(next.board) !== JSON.stringify(circuit.board) || JSON.stringify(next.chip) !== JSON.stringify(circuit.chip)) return null;
+    circuit = next;
+    occupy();
+    const parts = parts_(next);
+    const changed = [];
+    for (const id of [...signatures.keys()]) if (!parts.has(id)) { erase(id); changed.push(id); }
+    for (const [id, part] of parts) {
+      const now = signature(part);
+      if (signatures.get(id) === now) continue;
+      signatures.set(id, now);
+      changed.push(id);
+      const entry = placed.get(id);
+      if (entry && entry.component.type === part.type) {
+        entry.component = part;
+        entry.footprint = next.types?.[part.type]?.footprint;
+        drawn.delete(id);
+        plateLayer.querySelector(`[data-plate="${CSS.escape(id)}"]`)?.remove();
+        draw(entry, part.at);
+      } else {
+        const layer = entry?.layer;
+        erase(id);
+        signatures.set(id, now);
+        const parent = part.type === "wire" ? layers.wires : layers.parts;
+        place(part, parent).then(() => { if (layer?.isConnected) layer.remove(); });
+      }
+    }
+    growToFit();
+    return changed;
+  };
+
+  const board = {
+    svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
+    get circuit() { return circuit; },
+    get taken() { return taken; },
+    chip: {first, half, layer: chipLayer, legs},
+    entry: (id) => placed.get(id),
+    entries: () => [...placed.values()],
+    draw,
+    set onPlaced(callback) { onPlaced = callback; },
+  };
+
   return {
+    board,
+    setCircuit,
     update(state) {
       lastState = state;
       markChannels();

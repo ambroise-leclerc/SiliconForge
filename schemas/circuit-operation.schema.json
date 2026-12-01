@@ -9,13 +9,15 @@
       "description": "Any operation: \"op\" names it, and the definition of that name gives its fields.",
       "type": "object",
       "required": ["op"],
-      "properties": {"op": {"enum": ["add", "remove", "move", "setProperty", "addWire", "batch"]}},
+      "properties": {"op": {"enum": ["add", "remove", "move", "setProperty", "setView", "addWire", "setChip", "batch"]}},
       "allOf": [
         {"if": {"properties": {"op": {"const": "add"}}}, "then": {"$ref": "#/definitions/add"}},
         {"if": {"properties": {"op": {"const": "remove"}}}, "then": {"$ref": "#/definitions/remove"}},
         {"if": {"properties": {"op": {"const": "move"}}}, "then": {"$ref": "#/definitions/move"}},
         {"if": {"properties": {"op": {"const": "setProperty"}}}, "then": {"$ref": "#/definitions/setProperty"}},
+        {"if": {"properties": {"op": {"const": "setView"}}}, "then": {"$ref": "#/definitions/setView"}},
         {"if": {"properties": {"op": {"const": "addWire"}}}, "then": {"$ref": "#/definitions/addWire"}},
+        {"if": {"properties": {"op": {"const": "setChip"}}}, "then": {"$ref": "#/definitions/setChip"}},
         {"if": {"properties": {"op": {"const": "batch"}}}, "then": {"$ref": "#/definitions/batch"}}
       ]
     },
@@ -69,6 +71,17 @@
         "value": {"type": ["number", "string", "boolean"]}
       }
     },
+    "setView": {
+      "description": "Sets drawing hints of a component or a wire (\"offset\": where a display plate was dragged); null removes one.",
+      "type": "object",
+      "required": ["op", "id", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "setView"},
+        "id": {"$ref": "#/definitions/identifier"},
+        "view": {"type": "object", "minProperties": 1}
+      }
+    },
     "addWire": {
       "description": "Adds a wire. Without an id it gets wire-<n>, the smallest n not taken.",
       "type": "object",
@@ -81,6 +94,16 @@
         "to": {"$ref": "#/definitions/hole"},
         "color": {"type": "string", "minLength": 1},
         "view": {"type": "object"}
+      }
+    },
+    "setChip": {
+      "description": "Slides the chip along the board: its first leg goes to this column. The components stay.",
+      "type": "object",
+      "required": ["op", "column"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "setChip"},
+        "column": {"type": "integer", "minimum": 1, "maximum": 512}
       }
     },
     "batch": {
