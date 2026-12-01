@@ -279,6 +279,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!held) return;
     clearTimeout(held.timer);
     gesture.held = null;
+    gesture.handed = true;  // The part has the press: what follows (a hold, a drag on a potentiometer) is its own
     replaying = true;
     try { held.target.dispatchEvent(new PointerEvent("pointerdown", held.init)); } finally { replaying = false; }
   };
@@ -341,7 +342,7 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   let frame = 0;
   const onPointerMove = (event) => {
-    if (!gesture || event.pointerId !== gesture.pointerId || !board) return;
+    if (!gesture || event.pointerId !== gesture.pointerId || !board || gesture.handed) return;
     const point = board.pointIn(event);
     if (!point) return;
     if (!gesture.dragging) {
@@ -389,8 +390,8 @@ window.SiliconForgeCircuitEditor = (api) => {
       gesture.valid = found.valid;
       board.draw(entry, found.holes);
       entry.layer.classList.toggle("ce-invalid", !found.valid);
+      showSelection();  // Before the targets: it clears the overlay they are drawn in
       lightHoles([found.holes[terminal]], found.valid);
-      showSelection();
       return;
     }
     const target = {x: point.x + gesture.offset.x, y: point.y + gesture.offset.y};
@@ -434,6 +435,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     gesture = null;
     board?.svg.classList.remove("bb-dragging");
     clearTargets();
+    if (done.handed) return;  // A press the part had: it was not a gesture of the editor
     if (!done.dragging) {
       if (cancelled) return;
       if (done.kind === "empty") select([]);
