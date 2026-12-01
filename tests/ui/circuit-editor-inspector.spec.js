@@ -310,7 +310,7 @@ describe("Circuit editor inspector", () => {
         expect(inspector().thumbnail?.childElementCount).withContext(`${id}: its thumbnail`).toBeGreaterThan(0);
         if (!component) expect(card().querySelector(".ins-fact-value").textContent).withContext(id).toMatch(/^\d+\.\d holes$/);
       }
-      await inspect(["chip"]);
+      await inspect([":chip"]);
       expect(inspector().fields).toEqual(["column"]);
       expect([...card().querySelectorAll(".ins-fact-value")].map((value) => value.textContent)).toEqual(["ATmega328P", "PDIP28"]);
     }
