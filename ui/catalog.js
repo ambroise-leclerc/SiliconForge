@@ -16,6 +16,7 @@ window.SiliconForgeCatalog = (api, editor) => {
   let catalog = null;                        // siliconForge.catalog(), once loaded
   let recents = storage.get("recents", []);  // The types placed lately, the latest first
   let armedTile = null;                      // The tile whose part is armed
+  let arming = 0;                            // Counts the arms: only the last one marks its tile
   let board = null;
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -66,15 +67,19 @@ window.SiliconForgeCatalog = (api, editor) => {
     const entry = entryOf(type);
     if (!entry) return;
     hideTip();
+    const call = ++arming;
     if (type === "wire") {  // The wire of the dock is the Wire tool
       editor.disarm();
+      disarmTile();
       editor.setTool?.("wire");
       return;
     }
     if (!entry.catalog.placement) return;
     disarmTile();
+    editor.setTool?.("select");  // The ghost takes the keys and the clicks, not the Wire tool
     await editor.arm({siliconforge: "circuit-fragment", components: [{type, at: {...entry.catalog.placement}, properties: {...properties}}], wires: []},
                      {sticky: true, footprints: footprints(), onPlaced: () => note(type), onDisarm: disarmTile});
+    if (call !== arming || !editor.armed) return;  // Another tile, or the Wire tool, came meanwhile
     armedTile = tile ?? null;
     armedTile?.classList.add("armed");
     armedTile?.setAttribute("aria-pressed", "true");
