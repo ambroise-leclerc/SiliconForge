@@ -166,6 +166,11 @@ const Scenario anInputNothingDrivesFloats{"An input with something wired to it a
     require(dg::floatingInput(facts).size() == 1);
     checkEqual(dg::floatingInput(facts)[0].severity, "info");
 
+    section("a wire alone on the strip, no part, is still a floating input", [&] {
+        auto wired = facts;
+        wired.parts.clear();
+        require(dg::floatingInput(wired).size() == 1);
+    });
     section("a pull-up, a source, an output, or nothing wired to it do not trigger", [&] {
         auto pulled = facts;
         pulled.pins[0].pullUp = true;

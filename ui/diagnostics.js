@@ -153,12 +153,16 @@ window.SiliconForgeDiagnostics = ({api, editor, camera}) => {
   };
   const ignore = async (diagnostic) => {
     closeBubble();
-    for (const id of diagnostic.components) {
-      const part = board?.part(id);
-      const ignored = [...new Set([...(part?.view?.ignored ?? []), diagnostic.rule])];
-      try { await api.circuitEditor.edit({op: "setView", id, view: {ignored}}); } catch (error) { announce(error.message ?? String(error)); }
-    }
-    announce("Ignored for this component");
+    // One edit for every component the diagnostic names: one undo takes them all back.
+    const operations = diagnostic.components.filter((id) => board?.entry(id)).map((id) => {
+      const ignored = [...new Set([...(board.part(id)?.view?.ignored ?? []), diagnostic.rule])];
+      return {op: "setView", id, view: {ignored}};
+    });
+    if (!operations.length) return;
+    try {
+      await api.circuitEditor.edit(operations.length === 1 ? operations[0] : {op: "batch", operations});
+      announce("Ignored for this component");
+    } catch (error) { announce(error.message ?? String(error)); }
   };
   const open = (index, {focus = false} = {}) => {
     const diagnostic = list[index];
