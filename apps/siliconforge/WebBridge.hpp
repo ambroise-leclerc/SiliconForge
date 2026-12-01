@@ -86,7 +86,7 @@ inline constexpr Example examples[] = {
     {"pwm_setpoint", "PWM setpoint", "arduino-demo", "pwm_setpoint.hex", "D6 at 25 %, 75 % while the D2 button is held; D13 acknowledges"},
     {"blink", "Blink", "arduino-demo", "blink.hex", "The LED on D13 at 1 Hz"},
     {"rgb_fade", "RGB fade", "rgb-fade", "rgb_fade.hex", "Three PWM outputs fade an RGB LED round the colour wheel: red on D3, green on D5, blue on D6"},
-    {"buzzer_melody", "Buzzer melody", "buzzer-melody", "buzzer_melody.hex", "A passive buzzer on D9 plays A4, C5, E5 and A5 from a Timer1 square wave",
+    {"buzzer_melody", "Buzzer melody", "buzzer-melody", "buzzer_melody.hex", "A passive buzzer on D9 plays A4, C5, E5 and A5 from a Timer0 square wave",
      R"({"pins": ["D9"], "trigger": "D9", "rising": true, "span": 0.01})"},
     {"tft_spi", "SPI display ILI9341", "tft-spi-demo", "tft_spi.hex", "KMRTM28028 module (ILI9341, 240 x 320) on the hardware SPI: initialisation, then four colour quadrants painted in a window",
      R"({"pins": ["D8", "D9", "D10", "D11", "D13"], "trigger": "D9", "rising": true, "span": 0.000012})"},

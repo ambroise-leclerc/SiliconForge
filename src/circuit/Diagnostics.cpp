@@ -207,10 +207,12 @@ std::vector<Diagnostic> ledWithoutResistor(const Facts& facts) {
             const auto& lead = facts.nets[static_cast<std::size_t>(channel->net)];
             bool        series = false;
             for (const auto& other : facts.parts)
-                if (other.id != part.id && (other.type == "resistor" || other.type == "potentiometer"))
+                if (other.id != part.id && (other.type == "resistor" || other.type == "potentiometer" || other.type == "variable-load"))
                     for (const auto& terminal : other.terminals)
-                        series = series || (terminal.net == channel->net && !lead.rail);
-            const bool bare = !series && ((!lead.pins.empty() && (shared.ground || shared.supply)) || (!shared.pins.empty() && (lead.ground || lead.supply)));
+                        // On the channel, or on the common lead that protects the three: a rail says nothing of this LED.
+                        series = series || (terminal.net == channel->net && !lead.rail) || (terminal.net == common->net && !shared.rail);
+            const bool bare = !series && ((!lead.pins.empty() && (shared.ground || shared.supply)) || (!shared.pins.empty() && (lead.ground || lead.supply))
+                                          || (lead.supply && shared.ground) || (lead.ground && shared.supply));
             if (bare)
                 found.push_back({"led-without-resistor", "warning", {part.id}, {channel->hole},
                                  std::format("The {} channel of {} is wired straight between a pin and a rail, without a series resistor.", name, part.id), nullptr});
