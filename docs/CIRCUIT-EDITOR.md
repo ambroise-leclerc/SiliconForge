@@ -140,7 +140,7 @@ Résumé de l’[ADR 0013](adr/0013-editeur-de-circuit.md), qui fait foi et donn
 | Édition | Une opération JSON (`add`, `remove`, `move`, `rotate`, `setProperty`, `rename`, `addWire`, `setChip`, `setBoard`, `batch`) appliquée par `circuit::apply`, qui rend un circuit validé ou une erreur localisée. Un `batch` est atomique et validé sur son état final |
 | Rôle de la page | Elle prédit la validité pour guider le geste, envoie l’opération et redessine d’après le circuit rendu. Elle n’écrit jamais dans le circuit |
 | Historique | En C++, par session : 200 descriptions validées, partagées par la personne, l’agent et tous les navigateurs. Vidé quand un circuit est chargé, créé ou choisi |
-| Identifiants | `<type>-<n>` pour un composant ajouté ; un fil porte un `id` stable (`wire-<rang>` à la lecture d’un fichier qui n’en a pas) |
+| Identifiants | `<type>-<n>` pour un composant ajouté ; un fil porte un `id` stable (`wire-<rang>` à la lecture d’un fichier qui n’en a pas, ou le premier `wire-<n>` libre si ce nom est pris) |
 | Format | Version 1, par ajouts facultatifs. Un fichier existant se lit sans changement ; un fichier écrit par l’éditeur demande un binaire qui connaît les champs ajoutés |
 | Édition à chaud | Toute opération reconstruit le modèle sans arrêter l’émulation et garde les réglages de l’utilisateur. Seul un changement de microcontrôleur ou de support provoque un reset |
 | Supports | Une plaque d’essai facultative, et une puce enfichée (`chip.column`) ou portée par une carte (`chip.board`, décrite dans `boards/<id>/`). Un point de connexion d’une carte se note `@<nom>` (`@D13`) ; un trou garde sa notation (`e6`) |

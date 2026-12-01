@@ -100,7 +100,15 @@ rebranche, comme une édition.
 - Un fil gagne un `id` facultatif dans le schéma. À la lecture, un fil sans `id` reçoit `wire-<rang>` ; il le garde
   ensuite, même quand un autre fil est supprimé. `sf.component.move("wire-3", …)` continue donc de fonctionner sur un
   fichier existant.
-- Un identifiant est unique dans le circuit, composants et fils confondus.
+- Un identifiant est unique dans le circuit, composants et fils confondus. Un fichier existant peut pourtant porter
+  un composant nommé `wire-1`, et un fichier écrit par l’éditeur des fils avec et sans `id`. L’attribution à la
+  lecture est donc : les identifiants explicites (composants et fils) sont réservés d’abord ; puis chaque fil sans
+  `id`, dans l’ordre du tableau, reçoit `wire-<rang>` s’il est libre, sinon le plus petit `wire-<n>` libre avec `n`
+  supérieur au nombre de fils, pour ne pas décaler les fils suivants. Deux identifiants explicites égaux sont une
+  erreur de validation, localisée sur le second.
+- Dans ce cas de collision, `wire-1` désigne le composant, comme aujourd’hui : `circuit::move` cherche déjà un
+  composant de ce nom avant d’y lire un rang de fil. Le fil du premier rang n’est alors atteignable que par son
+  nouvel identifiant, donné par le circuit servi à la page.
 
 ### 5. Le format reste en version 1, par ajouts facultatifs
 
