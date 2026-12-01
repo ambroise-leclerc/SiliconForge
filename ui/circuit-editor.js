@@ -492,7 +492,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   let nudges = Promise.resolve();
   const nudge = (dr, dc) => { nudges = nudges.then(() => nudgeNow(dr, dc)).catch(() => {}); return nudges; };
   const nudgeNow = async (dr, dc) => {
-    await drawnAt(api.state?.circuitRevision ?? 0);
+    await drawnAt(api.circuitEditor.revision);
     if (selection.length !== 1 || !board?.circuit) return;
     const id = selection[0];
     if (id === chipId) {

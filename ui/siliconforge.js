@@ -29,6 +29,9 @@
   let session = null;  // What the session of the service gave back (sf.session.restore): {origin, warnings, page}
   const waiters = new Set();
 
+  let latestRevision = 0;  // The newest circuit revision an edit, an undo or a redo returned
+  const known = (result) => { latestRevision = Math.max(latestRevision, result?.revision ?? 0); return result; };
+
   // Automation API ------------------------------------------------------------------------------------------------
   const api = {
     get state() { return state; },
@@ -80,9 +83,11 @@
      * to {revision} and do nothing on an empty history; `canUndo` and `canRedo` come from the last frame.
      */
     circuitEditor: {
-      edit: async (operation) => JSON.parse(await call("sf.circuit.edit", JSON.stringify(operation))),
-      undo: async () => JSON.parse(await call("sf.circuit.undo")),
-      redo: async () => JSON.parse(await call("sf.circuit.redo")),
+      edit: async (operation) => known(JSON.parse(await call("sf.circuit.edit", JSON.stringify(operation)))),
+      undo: async () => known(JSON.parse(await call("sf.circuit.undo"))),
+      redo: async () => known(JSON.parse(await call("sf.circuit.redo"))),
+      /** The latest circuit revision the bridge returned or pushed: the board catches up with it. */
+      get revision() { return Math.max(latestRevision, state?.circuitRevision ?? 0); },
       get canUndo() { return Boolean(state?.canUndo); },
       get canRedo() { return Boolean(state?.canRedo); },
       /** The ids of the selected parts on the breadboard (":chip" for the chip, which no part id can be). */
