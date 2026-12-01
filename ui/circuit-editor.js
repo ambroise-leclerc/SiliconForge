@@ -365,7 +365,7 @@ window.SiliconForgeCircuitEditor = (api) => {
         const moved = translate({[terminal]: origin[terminal]}, dr, dc);
         return moved && {...origin, ...moved};
       }, Infinity);
-      if (!found.holes) return;
+      if (!found.holes) { gesture.valid = false; gesture.preview = null; return; }
       gesture.preview = found.holes;
       gesture.valid = found.valid;
       board.draw(entry, found.holes);
@@ -376,7 +376,13 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     const target = {x: point.x + gesture.offset.x, y: point.y + gesture.offset.y};
     const found = snap(entry, origin, terminal, target, (dr, dc) => translate(origin, dr, dc));
-    if (!found.holes) return;
+    if (!found.holes) {  // Off the board: no place, and the part shows it
+      gesture.valid = false;
+      gesture.preview = null;
+      entry.layer.classList.add("ce-invalid");
+      clearTargets();
+      return;
+    }
     gesture.preview = found.holes;
     gesture.valid = found.valid;
     const from = board.hole(origin[terminal]);
@@ -484,6 +490,10 @@ window.SiliconForgeCircuitEditor = (api) => {
       select(next, {focus: true});
       return;
     }
+    // The keys that change the selection act only while the focus is on the board or nowhere in particular: not while
+    // another panel of the page has it.
+    const focus = document.activeElement;
+    if (focus && focus !== document.body && !board.container.contains(focus)) return;
     if (!selection.length || gesture) return;
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); removeSelection(); return; }
     const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];

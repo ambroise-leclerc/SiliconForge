@@ -729,33 +729,17 @@ void setChip(Json& circuit, const Json& operation, const std::string&, EditConte
     context.chipMoved            = true;
 }
 
-/// After a setChip: the package fits on the board, and no lead or wire sits in a hole of one of its legs.
+/// After a setChip, for a chip of the catalog: see checkChipPlacement. A chip described by the user is checked by the bridge,
+/// which knows its package.
 void checkChipLegs(const Json& circuit) {
     std::size_t count = 0;
     try {
         count = mcu::builtinDescription(targetMcu(circuit)).at("package").at("pins").size();
     } catch (const std::exception&) {
-        return;  // A chip described by the user: the bridge checks it when it plugs it.
+        return;
     }
-    const auto first   = circuit.at("chip").at("column").get<unsigned>();
-    const auto last    = first + static_cast<unsigned>(count / 2) - 1;
-    const auto columns = circuit.at("board").at("columns").get<unsigned>();
-    if (last > columns)
-        refuse(EditError::Kind::Invalid, "/chip/column", std::format("A {}-pin package does not fit on the board from column {}", count, first));
-    const auto onLeg = [&](const Json& text) {
-        const auto hole = parseHole(text.get<std::string>());
-        return hole && (hole->row == 'e' || hole->row == 'f') && hole->column >= first && hole->column <= last;
-    };
-    for (const auto& component : circuit.at("components"))
-        for (const auto& [terminal, hole] : component.at("at").items())
-            if (onLeg(hole))
-                refuse(EditError::Kind::Invalid, "/chip/column",
-                       "A leg of the chip would go in " + hole.get<std::string>() + ", taken by " + component.at("id").get<std::string>());
-    for (const auto& wire : circuit.at("wires"))
-        for (const auto* end : {"from", "to"})
-            if (onLeg(wire.at(end)))
-                refuse(EditError::Kind::Invalid, "/chip/column",
-                       "A leg of the chip would go in " + wire.at(end).get<std::string>() + ", taken by " + wire.value("id", std::string{"a wire"}));
+    if (auto placed = checkChipPlacement(circuit, count); !placed)
+        refuse(EditError::Kind::Invalid, placed.error().path, placed.error().message);
 }
 
 void edit(Json& circuit, const Json& operation, const std::string& path, EditContext& context);
@@ -838,6 +822,27 @@ void checkOperation(const Json& operation, const std::string& path) {
             checkOperation(operation.at("operations")[i], at(path + "/operations", i));
 }
 }  // namespace
+
+std::expected<void, LoadError> checkChipPlacement(const Json& circuit, std::size_t pins) {
+    const auto first   = circuit.at("chip").at("column").get<unsigned>();
+    const auto last    = first + static_cast<unsigned>(pins / 2) - 1;
+    const auto columns = circuit.at("board").at("columns").get<unsigned>();
+    if (last > columns)
+        return std::unexpected(LoadError{"/chip/column", std::format("A {}-pin package does not fit on the board from column {}", pins, first)});
+    const auto onLeg = [&](const Json& text) {
+        const auto hole = parseHole(text.get<std::string>());
+        return hole && (hole->row == 'e' || hole->row == 'f') && hole->column >= first && hole->column <= last;
+    };
+    for (const auto& component : circuit.at("components"))
+        for (const auto& [terminal, hole] : component.at("at").items())
+            if (onLeg(hole))
+                return std::unexpected(LoadError{"/chip/column", "A leg of the chip would go in " + hole.get<std::string>() + ", taken by " + component.at("id").get<std::string>()});
+    for (const auto& wire : circuit.at("wires"))
+        for (const auto* end : {"from", "to"})
+            if (onLeg(wire.at(end)))
+                return std::unexpected(LoadError{"/chip/column", "A leg of the chip would go in " + wire.at(end).get<std::string>() + ", taken by " + wire.value("id", std::string{"a wire"})});
+    return {};
+}
 
 std::expected<Edited, EditError> apply(Json circuit, const Json& operation, const Library& library) {
     try {

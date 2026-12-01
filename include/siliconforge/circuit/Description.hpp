@@ -123,6 +123,10 @@ struct Edited {
 [[nodiscard]] std::expected<Edited, EditError>
 apply(nlohmann::json circuit, const nlohmann::json& operation, const Library& library = Library::builtin());
 
+/// Whether a chip of `pins` legs fits at chip.column: on the board, and no lead or wire in a hole of one of its legs. apply()
+/// checks it after a setChip for a chip of the catalog; the bridge for a chip described by the user.
+[[nodiscard]] std::expected<void, LoadError> checkChipPlacement(const nlohmann::json& circuit, std::size_t pins);
+
 /// A circuit embedded in the binary ("arduino-demo"): every `circuits/<name>.json` of the source tree. Throws
 /// std::invalid_argument for an unknown name.
 [[nodiscard]] nlohmann::json builtinDescription(std::string_view name);

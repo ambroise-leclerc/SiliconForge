@@ -163,8 +163,15 @@ describe("Circuit editor", () => {
   it("refuses a move onto taken holes: the circuit stays, the reason shows where the part was dropped and is announced", async () => {
     const before = await sf().circuit();
     click("r-d6");
-    // Far beyond the end of the board: no place within two holes.
-    expect(await changes(() => drag("r-d6", 60 * pitch(), 0))).toBe(false);
+    // Far beyond the end of the board, after a valid place on the way: no place within two holes.
+    const from = centre(layer("r-d6"));
+    pointer(layer("r-d6").firstElementChild, "pointerdown", from);
+    pointer(board(), "pointermove", {clientX: from.clientX + 5, clientY: from.clientY});
+    pointer(board(), "pointermove", {clientX: from.clientX + pitch(), clientY: from.clientY});
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    pointer(board(), "pointermove", {clientX: from.clientX + 60 * pitch(), clientY: from.clientY});
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(await changes(() => pointer(board(), "pointerup", {clientX: from.clientX + 60 * pitch(), clientY: from.clientY}))).toBe(false);
     expect(await sf().circuit()).toEqual(before);
     const message = [...document.querySelectorAll("#breadboard .ce-toast-at")].at(-1);
     expect(message).toBeDefined();
@@ -203,6 +210,12 @@ describe("Circuit editor", () => {
     pointer(button, "pointerup", centre(button));
     pointer(board(), "pointerup", centre(button));
     await sf().waitFor((state) => state.components?.["button-d2"]?.pressed === false, 3000);
+    // While another control of the page has the focus, Delete and the arrows leave the selection alone.
+    editor().select("r-d13");
+    document.getElementById("run").focus();
+    for (const name of ["Delete", "ArrowRight"])
+      expect(await changes(() => document.getElementById("run").dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true})))).toBe(false);
+    document.getElementById("run").blur();
     editor().select(":chip");
     expect(await changes(() => key("Delete"))).toBe(false);
     expect(document.querySelector("#breadboard .ce-help").textContent).toContain("cannot be deleted");
