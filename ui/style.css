@@ -1006,3 +1006,13 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-ldr-track { fill: none; stroke: #6d5710; stroke-width: 1; }
 .bb-thermistor-ntc-body { fill: #1f2530; stroke: #3b82f6; stroke-width: 1.6; }
 @media (prefers-reduced-motion: reduce) { .bb-dip-knob, .bb-keypad-cap { transition: none; } }
+
+/* The list of the shortcuts (ui/shortcuts.js, #135) reuses the dialog of the palette. */
+.sc-panel { max-height: min(520px, 88%); }
+.sc-body { overflow-y: auto; padding: 8px 14px 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; }
+.sc-group h3 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.sc-list { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; }
+.sc-list dt { white-space: nowrap; }
+.sc-list dd { margin: 0; }
+.sc-list kbd { font: 11px var(--mono); padding: 1px 5px; margin-right: 3px; border: 1px solid var(--panel-edge); border-radius: 4px; background: var(--panel-raised); }
+.sc-none { color: var(--muted); }

@@ -501,3 +501,28 @@ Le montage dit lui-même ce qui cloche, à l’endroit du problème, et propose 
 - **Dans la page** (`ui/diagnostics.js`) : une pastille de 14 px au coin de la pièce (croix dans un cercle, triangle, point d’information : jamais la couleur seule), un halo de la même couleur sur la pièce et les trous en cause ; au survol ou au focus, une bulle avec le message et la correction en bouton, dont le survol la montre en fantôme sur la plaque et dont le clic l’applique en une seule entrée d’historique ; **Ignore** note la règle dans `view.ignored` du composant (partagé et annulable). Un compteur « N issues » dans la barre du canevas (absent quand il n’y en a pas) ouvre la liste ; choisir une ligne cadre la vue sur le composant et ouvre sa bulle ; `F8` et `Maj+F8` passent au diagnostic suivant et précédent. Pendant un glisser les pastilles sont masquées, et reviennent 300 ms après le relâchement. Le bandeau `#shorts` (`role="alert"`) est alimenté par les diagnostics `short-circuit`.
 - **Limites** : `pin-overcurrent` additionne les courants des LED câblées à la broche (le modèle résistif ne calcule pas le courant de la broche elle-même : #137) ; `led-reversed` juge l’orientation, pas l’historique de la broche ; `floating-input` ne sait pas si le firmware lit la broche (la règle se limite aux entrées dont le net est sans source), et ignore les quartz.
 - **Automatisation** : `circuitEditor.diagnostics` : `diagnostics`, `badges`, `bubble`, `counter`, `open(i)`, `next()`.
+
+## Guide d’utilisation
+
+Le parcours le plus court vers une LED qui clignote : **New**, un clic sur la carte de départ **Blink** (un geste : la LED, sa résistance, ses deux fils et le firmware d’exemple sont posés en une édition, qu’un `Ctrl+Z` reprend). À la main : `A`, taper « led », `Entrée`, un clic ; la touche `2` (la résistance du dock), un glisser entre deux colonnes ; `W` et quatre clics pour les deux fils (D13 vers la résistance, la résistance vers la LED, la LED vers la masse) ; `Entrée` sur la résistance pour saisir `470` dans l’inspecteur ; **Load firmware…**. Les sections de ce document décrivent chaque geste : poser (le dock, la palette), câbler, régler (l’inspecteur), naviguer (la caméra), enregistrer (New, Save, Export, brouillons), les diagnostics en direct, les composants.
+
+**`?`** ouvre la liste des raccourcis de la charte, groupés par usage, avec une recherche (`ui/shortcuts.js`) ; `Échap` la ferme et rend le focus. `circuitEditor.shortcuts` : `open()`, `close()`, `isOpen`, `groups`.
+
+## Recette (#135)
+
+`tests/ui/circuit-editor-journey.spec.js` (`UI-CircuitEditorJourney`) joue le parcours **par les gestes** (événements de pointeur et de clavier ; l’édition par `circuitEditor.edit` n’y sert pas à construire) : un nouveau circuit sur l’ATmega328P montre ses cartes de départ ; la palette pose une LED ; la touche du dock pose la résistance par un glisser ; `W` tire les fils ; l’inspecteur saisit 470 ; le circuit n’a aucun diagnostic de gravité `warning` ou `error` ; l’annulation ramène à la plaque nue et le rétablissement au même circuit. Il vérifie aussi les contrôles automatisables d’accessibilité (un nom sur chaque contrôle de la plaque, aucun `tabindex` positif, le contraste du texte et du texte atténué sur le panneau, au moins 4,5 : 1) et la liste des raccourcis.
+
+**Pas faits dans cette étape** (la story est large, la PR le dit) : le même parcours au clavier seul et sur l’ATmega2560, le chargement de `blink.hex` et l’enregistrement dans le parcours, le compteur de gestes figé en spec, l’audit WCAG 2.1 AA complet (contrastes de chaque élément dans les deux thèmes, zoom du texte à 200 %, `forced-colors`), la vérification que chaque raccourci de la liste fonctionne, le circuit de 200 composants et ses seuils, la capture animée du README par la CI, la relecture d’ensemble des durées et des rayons, et les trois essais d’utilisabilité.
+
+### Essais d’utilisabilité : grille d’observation
+
+Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui développent pour l’embarqué et ne connaissent pas SiliconForge ; une issue par problème constaté.
+
+| Personne | Temps jusqu’à la LED qui clignote | Hésitations (où, combien de secondes) | Erreurs (geste, message vu) | Chemin pris (carte de départ, palette, dock) | Issue ouverte |
+| --- | --- | --- | --- | --- | --- |
+| 1 | | | | | |
+| 2 | | | | | |
+| 3 | | | | | |
+
+Cette étape demande des personnes : elle revient à la personne qui pilote le projet.
+

@@ -150,6 +150,8 @@
       get palette() { return dock?.palette; },
       /** The issues of the circuit (ui/diagnostics.js, #128): `diagnostics`, `badges`, `bubble`, `counter`, `open(i)`, `next()`. */
       get diagnostics() { return diagnostics; },
+      /** The list of the shortcuts (ui/shortcuts.js, #135): `open()`, `close()`, `isOpen`, `groups`. */
+      get shortcuts() { return shortcuts; },
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -336,6 +338,7 @@
   let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings
   let inspector = null;  // Properties of the selection (ui/inspector.js), driven by the circuit editor
   let dock = null;       // The common parts at the bottom of the breadboard (ui/catalog.js)
+  let shortcuts = null;  // The list of the shortcuts, opened by ? (ui/shortcuts.js, #135)
   let diagnostics = null;  // The issues of the circuit, badges and corrections (ui/diagnostics.js, #128)
   let breadboardView = null;
   let rebuild = false;  // The next drawing builds the board again (the chip slid), even for the same chip
@@ -405,6 +408,7 @@
             circuitEditor.inspector = inspector;
             dock = window.SiliconForgeCatalog(api, circuitEditor);
             diagnostics = window.SiliconForgeDiagnostics({api, editor: circuitEditor, camera: circuitEditor.camera});
+            shortcuts = window.SiliconForgeShortcuts({board: () => breadboardView?.board, typing: (event) => event.target.closest?.("input, textarea, select, [contenteditable], .terminal, .editor, .cm-editor, .xterm")});
           }
           circuitEditor.attach(breadboardView.board, s.circuitRevision);
           dock.attach(breadboardView.board);
