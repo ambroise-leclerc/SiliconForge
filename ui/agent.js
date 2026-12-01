@@ -29,6 +29,13 @@ window.SiliconForgeAgent = (root, host) => {
       render();
       host.onActivity?.(entry);
     },
+    /** The circuit moved: only the line of the last edit can still be undone from its button. */
+    revision(revision) {
+      for (const button of root.querySelectorAll(".agent-undo")) {
+        button.disabled = button.dataset.edit !== String(revision);
+        button.title = button.disabled ? "Another edit came after this one: undo it from the history (Ctrl+Z)" : "Take this edit back";
+      }
+    },
     /** The journal was looked at: the count of unseen calls goes. */
     seen() {
       unseen = 0;
@@ -74,6 +81,10 @@ window.SiliconForgeAgent = (root, host) => {
         undo.type = "button";
         undo.className = "agent-undo link";
         undo.textContent = "Undo";
+        // The history is shared: the line takes back its edit only while it is still the last one (the circuit has not moved since).
+        undo.dataset.edit = String(entry.edit ?? "");
+        undo.disabled = entry.edit === undefined || entry.edit !== host.revision?.();
+        undo.title = undo.disabled ? "Another edit came after this one: undo it from the history (Ctrl+Z)" : "Take this edit back";
         undo.addEventListener("click", () => host.undo?.());
         head.append(undo);
         item.dataset.created = entry.created.join(" ");
