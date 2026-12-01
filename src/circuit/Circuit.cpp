@@ -1187,7 +1187,7 @@ struct Circuit::Model {
         }
         states[static_cast<std::size_t>(element.stateIndex)].value    = frequency;
         states[static_cast<std::size_t>(element.soundingIndex)].value = sounding ? 1.0 : 0.0;
-        states[static_cast<std::size_t>(element.levelIndex)].value    = sounding ? std::clamp(std::abs(volts) / 5.0, 0.0, 1.0) : 0.0;
+        states[static_cast<std::size_t>(element.levelIndex)].value    = sounding ? std::clamp(std::abs(volts) / owner->supply, 0.0, 1.0) : 0.0;
     }
 
     /// A passive buzzer whose signal stopped goes quiet, though no solution says so (nothing changed any more).
@@ -1487,6 +1487,9 @@ Circuit::~Circuit() {
                 model->mcu->cancel(run.event);
         if (model->stepEvent)
             model->mcu->cancel(model->stepEvent);
+        for (auto& element : model->elements)
+            if (element.quiet_)
+                model->mcu->cancel(element.quiet_);
         if (model->memories)  // Only a circuit with memory set samplers: the others leave the pins alone.
             for (auto& entry : model->chip)
                 if (entry.pin)
@@ -1782,6 +1785,9 @@ void Circuit::detach() {
     model->chip.clear();
     model->stepAt = 0;
     model->drives.clear();
+    for (auto& element : model->elements)
+        if (element.quiet_)
+            model->mcu->cancel(std::exchange(element.quiet_, 0));  // The call that tells a buzzer its signal stopped belongs to this MCU
     model->mcu           = nullptr;
     model->topologyDirty = true;
     for (auto& component : model->components)
