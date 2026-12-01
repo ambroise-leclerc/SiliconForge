@@ -201,7 +201,7 @@ dans l'ordre : fil, résistance, LED, bouton poussoir, potentiomètre.
 
 | Catégorie | Sous-catégories | Types |
 | --- | --- | --- |
-| `passives` | `resistors`, `capacitors`, `others` | `resistor` ; `crystal` |
+| `passives` | `resistors`, `capacitors`, `others` | `resistor` ; `capacitor` ; `crystal`, `inductor` |
 | `opto` | `leds`, `displays` | `led` ; `seven-segment`, `lcd1602`, `lcd1602-i2c`, `tft-kmrtm28028`, `tft-mcufriend` |
 | `inputs` | `buttons`, `knobs`, `sensors` | `push-button` ; `potentiometer` |
 | `outputs` | `sound`, `motion`, `power` | — |

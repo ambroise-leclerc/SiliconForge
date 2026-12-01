@@ -39,7 +39,8 @@ describe("Catalog", () => {
       .toEqual(["passives", "opto", "inputs", "outputs", "logic", "communication", "connections", "instruments"]);
     expect(catalog.categories[0].subcategories.map((category) => category.id)).toEqual(["resistors", "capacitors", "others"]);
     expect(catalog.categories.every((category) => category.label && category.description)).toBe(true);
-    expect(catalog.types.length).toBe(15);
+    expect(new Set(catalog.types.map((type) => type.type)).size).toBe(catalog.types.length);
+    expect(catalog.types.map((type) => type.type)).toEqual(jasmine.arrayContaining(["wire", "resistor", "led", "capacitor", "lcd1602", "multimeter"]));
     expect(catalog.types.filter((type) => type.catalog.category === "uncategorized")).toEqual([]);
     expect(catalog.types[0].type).toBe("resistor");
     const led = catalog.types.find((type) => type.type === "led");

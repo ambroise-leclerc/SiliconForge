@@ -151,7 +151,6 @@ const Scenario theBuiltInCatalogFilesEveryType{"The built-in catalog files every
         const auto catalog = circuit::Library::builtin().catalog();
         then("it lists every built-in type once, and none is uncategorized", [&] {
             auto types = typesOf(catalog);
-            checkEqual(types.size(), 15U);
             std::ranges::sort(types);
             checkEqual(types, circuit::Library::builtin().types());
             for (const auto& entry : catalog.at("types")) {
