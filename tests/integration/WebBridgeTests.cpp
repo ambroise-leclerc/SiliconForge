@@ -98,6 +98,7 @@ struct TestApp {
         using Result = std::invoke_result_t<const F&, decltype((void)I, std::string{})...>;
         if constexpr (std::is_void_v<Result> || std::is_convertible_v<Result, std::string>)
             calls.insert_or_assign(std::string{name}, [f](const std::vector<std::string>& arguments) -> std::string {
+                (void)arguments;  // Unused by a function without arguments
                 if constexpr (std::is_void_v<Result>) {
                     f(arguments.at(I)...);
                     return {};
