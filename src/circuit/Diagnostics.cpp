@@ -328,7 +328,8 @@ bool Monitor::update(std::vector<Diagnostic> found, double seconds) {
     pending = std::move(next);
     std::vector<Diagnostic> now;
     for (const auto& seen : pending)
-        if (seconds - seen.since >= holdSeconds)
+        // A short circuit is an alert and shows at once, however brief; the others must hold.
+        if (seen.diagnostic.rule == "short-circuit" || seconds - seen.since >= holdSeconds)
             now.push_back(seen.diagnostic);
     if (now == visible)
         return false;
