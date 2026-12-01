@@ -18,6 +18,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   // Whether the last copy reached the system clipboard (#153), and what that clipboard held when it did not (undefined
   // while unknown: it could not be read either). A paste of this page's fragment over other text depends on them.
   let clipboardSynced = false;
+  let clipboardPending = false;  // The write is not settled yet: a refusal is not known, nothing is pasted in its place
   let clipboardBefore;
   let arming = 0;         // Counts the calls of arm and disarm: a ghost still loading its modules is dropped by a later one
   let ghost = null;       // A fragment armed under the pointer (Ctrl+V, the dock): {fragment, layer, holes, valid, sticky}
@@ -824,13 +825,15 @@ window.SiliconForgeCircuitEditor = (api) => {
     const fragment = fragmentOf(ids);
     clipboard = fragment;
     clipboardSynced = false;
+    clipboardPending = true;
     clipboardBefore = undefined;
     // A copy refused by the system clipboard leaves this page's fragment as the one to paste, unless another copy
     // changes the text there: what it held at the time is kept to tell the two apart.
     const remember = () => navigator.clipboard?.readText?.().then((text) => { if (clipboard === fragment) clipboardBefore = text; }, () => {});
     const written = navigator.clipboard?.writeText?.(JSON.stringify(fragment));
-    if (written) written.then(() => { if (clipboard === fragment) clipboardSynced = true; }, remember);
-    else remember();
+    const settled = () => { if (clipboard === fragment) clipboardPending = false; };
+    if (written) written.then(() => { if (clipboard === fragment) clipboardSynced = true; settled(); }, () => { settled(); remember(); });
+    else { settled(); remember(); }
     announce(`${cut ? "Cut" : "Copied"} ${ids.length} part${ids.length === 1 ? "" : "s"}`);
     if (cut) remove(ids).catch(() => {});
   };
@@ -843,7 +846,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   const paste = (text) => {
     if (!board?.circuit) return;
     let fragment = text ? parseFragment(text) : clipboard;
-    if (!fragment && text && clipboard && !clipboardSynced && (clipboardBefore === undefined || text === clipboardBefore)) fragment = clipboard;
+    if (!fragment && text && clipboard && !clipboardSynced && !clipboardPending && (clipboardBefore === undefined || text === clipboardBefore)) fragment = clipboard;
     if (!fragment) return;
     if (hover) arm(fragment).catch(() => {});
     else {

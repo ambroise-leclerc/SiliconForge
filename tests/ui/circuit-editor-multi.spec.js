@@ -208,6 +208,14 @@ describe("Circuit editor, several parts", () => {
       pasteText("another text");
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(editor().armed).toBe(false);
+      // Refused, and the clipboard cannot be read either: what is there cannot be compared, the fragment of the page is pasted.
+      Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+        writeText: async () => { throw new DOMException("refused", "NotAllowedError"); }, readText: async () => { throw new DOMException("refused", "NotAllowedError"); }}});
+      key("c", {ctrlKey: true});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      pasteText("whatever was there");
+      await until(() => editor().armed, "the ghost of the fragment of the page, the clipboard being unreadable");
+      editor().disarm();
       // A copy that reached the system clipboard leaves other text alone, as before.
       Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async () => {}, readText: async () => ""}});
       key("c", {ctrlKey: true});
