@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "name": "ATtiny424: TCA0 toggles PA7",
-  "description": "On the ATtiny424, the TCA0 overflow interrupt toggles PA7 through PORT.OUTTGL every millisecond: a 500 Hz square wave on the LED of the circuit, and USART0 reports every hundred overflows.",
+  "description": "On the ATtiny424, the TCA0 overflow interrupt toggles PA7 through PORT.OUTTGL every millisecond: each transition of PA7 follows the previous one by a millisecond, a 500 Hz square wave on the LED of the circuit, and USART0 reports every hundred overflows.",
   "circuit": "../circuits/attiny424-demo.json",
   "firmware": "../firmware/prebuilt/attiny424_tca.hex",
   "steps": [
@@ -9,6 +9,21 @@
       "label": "USART0 greets",
       "waitFor": {"serial": "ATtiny424 ready\r\n"},
       "timeout": "10ms"
+    },
+    {
+      "label": "the TCA0 interrupt drives PA7 high",
+      "waitFor": {"pin": "PA7", "state": "high"},
+      "timeout": "2ms"
+    },
+    {
+      "label": "the next overflow, a millisecond later, toggles it low",
+      "waitFor": {"pin": "PA7", "state": "low"},
+      "timeout": "1.01ms"
+    },
+    {
+      "label": "and the one after toggles it high again",
+      "waitFor": {"pin": "PA7", "state": "high"},
+      "timeout": "1.01ms"
     },
     {
       "label": "PA7 toggles at each overflow",

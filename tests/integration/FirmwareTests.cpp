@@ -2,6 +2,7 @@
 // emulated ATmega328P and are checked through the test bench, as a developer would check them on a board.
 
 #include <siliconforge/arch/avr/Device.hpp>
+#include <siliconforge/mcu/Description.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
@@ -173,6 +174,57 @@ const Scenario attiny424TogglesAPinFromTca0AndReports{
         check(*bench.dutyCycle("PA7") == approx(0.5).epsilon(0.001));
         // The frames reach TXD (PB2), the default pin of USART0, as a logic analyser would see them.
         check(bench.transitions("PB2").size() > 100);
+    }};
+
+const Scenario attiny424ReachesItsTca0HandlerAndTogglesAtEachInterrupt{
+    "attiny424_tca: each TCA0 overflow enters its vector and its handler toggles PA7 once", {"firmware", "avrxt"}, [] {
+        auto        bench  = benchFor("attiny424", "attiny424_tca.hex");
+        auto&       device = static_cast<avr::Device&>(bench.mcu());
+        // One word per vector below 8 KiB of Flash.
+        const auto  vector = mcu::builtinDescription("attiny424").at("vectors").at("TCA0_OVF").get<Address>() * 2;
+        const auto& pa7    = bench.transitions("PA7");
+
+        device.debugger().addBreakpoint(vector);
+        for (int overflow = 1; overflow <= 5; ++overflow) {
+            require(bench.runFor(2ms).reason == StopReason::Breakpoint);
+            checkEqual(bench.mcu().programCounter(), vector);
+            const auto before = pa7.size();
+            // The vector jumps to the handler of the firmware, not to the one of unused vectors.
+            bench.mcu().step();
+            check(bench.mcu().programCounter() != vector);
+            // Before the next overflow, a millisecond later, the handler has toggled PA7 once and returned.
+            device.debugger().removeBreakpoint(vector);
+            bench.runFor(500us);
+            device.debugger().addBreakpoint(vector);
+            checkEqual(pa7.size(), before + 1);
+        }
+    }};
+
+const Scenario attiny424AcceptsItsLastFlashByteAndRefusesTheNext{
+    "ATtiny424 runs an image ending on the last byte of its Flash and refuses one byte more", {"firmware", "avrxt"}, [] {
+        const std::filesystem::path images{SILICONFORGE_SOURCE_DIR "/tests/data"};
+        given("an image whose last instruction, BREAK, ends at 0x0FFF", [&] {
+            testing::Bench bench{mcu::create("attiny424")};
+            bench.load(images / "attiny424-flash-last-byte.hex");
+            then("the jump from the reset vector reaches it", [&] {
+                checkEqual(bench.runFor(1ms).reason, StopReason::BreakInstruction);
+                checkEqual(static_cast<avr::Device&>(bench.mcu()).avrCore().r(16), 0x5a);
+                checkEqual(bench.mcu().readMemory(MemorySpace::Program, 0x0ffe, 2), std::vector<u8>{0x98, 0x95});
+            });
+        });
+        given("the same image with one more byte at 0x1000", [&] {
+            testing::Bench bench{mcu::create("attiny424")};
+            then("loading it fails and names the first address beyond the Flash", [&] {
+                std::string message;
+                try {
+                    bench.load(images / "attiny424-flash-overflow.hex");
+                } catch (const std::out_of_range& error) {
+                    message = error.what();
+                }
+                check(message.contains("0x1000"));
+                check(message.contains("ATtiny424"));
+            });
+        });
     }};
 
 const Scenario atmega2560ReturnsFromFarCodeAndUsesTwoUsarts{
