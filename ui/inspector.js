@@ -99,6 +99,7 @@ window.SiliconForgeInspector = (api, editor) => {
   let fields = new Map();  // Property name -> {set(values), focus(), element}
   let thumb = null;    // {svg, update(state), redraw(properties)}
   let refocus = null;  // After a rename: put the focus back in the id field
+  let reselect = null;  // A part renamed: selected again once the board has its new id
 
   // History: a burst of changes of one field is one edit -----------------------------------------------------------
   let burst = null;    // {key, revision, timer}: the edit later changes of this key join
@@ -112,9 +113,9 @@ window.SiliconForgeInspector = (api, editor) => {
     if (queued.has(key) || inFlight === key) closing = key;
     if (burst?.key === key) closeBurst();
   };
-  const send = (key, operation, {accepted = () => {}, refused = () => {}} = {}) => {
+  const send = (key, operation, {before = () => {}, accepted = () => {}, refused = () => {}} = {}) => {
     queued.delete(key);  // In the order of the last changes
-    queued.set(key, {key, operation, accepted, refused});
+    queued.set(key, {key, operation, before, accepted, refused});
     if (!sending) pump();
   };
   const pump = async () => {
@@ -124,6 +125,7 @@ window.SiliconForgeInspector = (api, editor) => {
       queued.delete(change.key);
       inFlight = change.key;
       try {
+        change.before();
         const joins = burst?.key === change.key;
         const result = joins ? await api.circuitEditor.amend(change.operation, burst.revision) : await api.circuitEditor.edit(change.operation);
         clearTimeout(burst?.timer);
@@ -291,11 +293,13 @@ window.SiliconForgeInspector = (api, editor) => {
         const to = check();
         if (renaming || !to || to === id) return;
         renaming = true;
-        editor.follow(id, to);
         refocus = document.activeElement === input;
-        // Through the queue of the fields: a change of a property still to be sent goes first, under the old id.
-        send(`rename/${id}`, {op: "rename", id, to}, {accepted: () => announce(`${id} renamed ${to}`), refused: (failure) => {
+        // Through the queue of the fields: a change of a property still to be sent goes first, under the old id. The
+        // selection follows the part when the rename is sent, and once more when the board has it, in case a drawing of
+        // the circuit before the rename came in between.
+        send(`rename/${id}`, {op: "rename", id, to}, {before: () => editor.follow(id, to), accepted: () => { reselect = to; announce(`${id} renamed ${to}`); }, refused: (failure) => {
           renaming = false;
+          reselect = null;
           editor.follow(to, id);
           refocus = null;
           error.textContent = failure;
@@ -709,6 +713,11 @@ window.SiliconForgeInspector = (api, editor) => {
     /** Shows the selection of the circuit editor: {board, selection (ids), layerOf(id)}. Hidden when nothing is. */
     show(next) {
       context = next;
+      if (reselect && next.board?.part(reselect)) {
+        const id = reselect;
+        reselect = null;
+        if (!next.selection.includes(id)) { editor.select([id]); return; }
+      }
       const model = describe();
       if (!model) {
         if (!card.hidden) { card.hidden = true; lightNet(null); }

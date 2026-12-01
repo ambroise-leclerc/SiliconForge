@@ -634,7 +634,7 @@ void addComponent(Json& circuit, const Json& operation, const std::string& path,
     context.created.push_back(std::move(id));
 }
 
-void removeParts(Json& circuit, const Json& operation, const std::string& path, EditContext&) {
+void removeParts(Json& circuit, const Json& operation, const std::string& path, EditContext& context) {
     std::set<std::string> ids;
     const auto&           listed = operation.at("ids");
     for (std::size_t k = 0; k < listed.size(); ++k) {
@@ -643,6 +643,8 @@ void removeParts(Json& circuit, const Json& operation, const std::string& path, 
             refuse(EditError::Kind::UnknownComponent, at(path + "/ids", k), "Unknown component: " + id);
         ids.insert(id);
     }
+    // A part renamed then removed is gone: a part added later under its id is another one.
+    std::erase_if(context.renamed, [&](const auto& pair) { return ids.contains(pair.second); });
     for (const auto* list : {"components", "wires"}) {
         auto& entries = circuit.at(list);
         Json  kept    = Json::array();
