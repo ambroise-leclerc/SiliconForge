@@ -99,6 +99,9 @@ foreach(target IN ITEMS "arduino-demo;uart_echo.hex;ready" "attiny424-demo;attin
     expect_contains("${stdout}" "${expected}" "the target of ${circuit}.json")
 endforeach()
 
+# A circuit saved by the editor of the window (#126) runs from the command line.
+run(0 --headless --circuit "${SOURCE}/tests/data/saved-blink.json" --duration 0.05 "${SOURCE}/firmware/prebuilt/blink.hex")
+
 # An unknown target is named, with where it comes from and the chips of the catalog.
 run(1 --headless --mcu attiny9999 --duration 0.01 "${firmware}")
 expect_contains("${stderr}" "Unknown microcontroller 'attiny9999' (available: atmega328p, attiny424, atmega2560)" "--mcu attiny9999")

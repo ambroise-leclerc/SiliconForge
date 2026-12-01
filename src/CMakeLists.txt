@@ -45,6 +45,18 @@ foreach(_circuit_file IN LISTS _circuit_files)
         "inline constexpr unsigned char circuit_${_circuit_id}[] = {\n${_circuit_bytes}\n};\n")
     string(APPEND SILICONFORGE_CIRCUIT_VIEWS "    {\"${_circuit_name}\", view(circuit_${_circuit_id})},\n")
 endforeach()
+# The starters of the empty state of the editor (#126), placed by the names of the pins they use.
+file(GLOB _starter_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/circuits/starters/*.json")
+list(SORT _starter_files)
+set(SILICONFORGE_STARTER_VIEWS "")
+foreach(_starter_file IN LISTS _starter_files)
+    get_filename_component(_starter_name "${_starter_file}" NAME_WE)
+    string(MAKE_C_IDENTIFIER "${_starter_name}" _starter_id)
+    siliconforge_embed_bytes("${_starter_file}" _starter_bytes)
+    string(APPEND SILICONFORGE_CIRCUIT_ARRAYS
+        "inline constexpr unsigned char starter_${_starter_id}[] = {\n${_starter_bytes}\n};\n")
+    string(APPEND SILICONFORGE_STARTER_VIEWS "    {\"${_starter_name}\", view(starter_${_starter_id})},\n")
+endforeach()
 file(GLOB _component_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/components/*/component.json")
 list(SORT _component_files)
 set(SILICONFORGE_COMPONENT_ARRAYS "")
@@ -71,7 +83,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/schemas/component.schema.json" "${PROJECT_SOURCE_DIR}/schemas/circuit.schema.json"
     "${PROJECT_SOURCE_DIR}/schemas/circuit-operation.schema.json"
     "${PROJECT_SOURCE_DIR}/components/catalog.json" "${PROJECT_SOURCE_DIR}/schemas/catalog.schema.json"
-    ${_circuit_files} ${_component_files} ${_renderer_files})
+    ${_circuit_files} ${_starter_files} ${_component_files} ${_renderer_files})
 configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedCircuits.hpp.in"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedCircuits.hpp" @ONLY)
 
@@ -111,6 +123,8 @@ target_include_directories(SiliconForge_mcu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}
 # Components and circuits described in JSON, checked against the component library.
 add_library(SiliconForge_circuit STATIC
     circuit/Description.cpp
+    circuit/Format.cpp
+    circuit/Starters.cpp
     circuit/Tft.cpp
     circuit/Hd44780.cpp
     circuit/Pcf8574.cpp

@@ -1,0 +1,16 @@
+{
+  "title": "Button + LED",
+  "description": "A push button on D2 and a LED on D9: hold the button to light the LED.",
+  "rank": 2,
+  "example": "buttons",
+  "components": [
+    {"id": "button-d2", "type": "push-button", "at": {"a": "D2:h:-5", "b": "D2:h:-7"}},
+    {"id": "r-d9", "type": "resistor", "at": {"a": "D9:h:0", "b": "D9:h:5"}, "properties": {"resistance": 220}},
+    {"id": "led-d9", "type": "led", "at": {"anode": "D9:f:5", "cathode": "D9:f:6"}, "properties": {"color": "yellow"}}
+  ],
+  "wires": [
+    {"from": "D2:i:0", "to": "D2:i:-5", "color": "yellow"},
+    {"from": "D2:j:-7", "to": "D2:T-:-7", "color": "black"},
+    {"from": "D9:j:6", "to": "D9:T-:6", "color": "black"}
+  ]
+}

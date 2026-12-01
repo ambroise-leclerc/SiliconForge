@@ -39,6 +39,7 @@
   <script src="agent.js" defer></script>
   <script src="terminal.js" defer></script>
   <script src="editor.js" defer></script>
+  <script src="circuit-files.js" defer></script>
   <script src="siliconforge.js" defer></script>
 </head>
 <body>
@@ -90,7 +91,17 @@
     <label class="button" title="Load an Intel HEX or ELF firmware">Load firmware…
       <input type="file" id="firmware-file" accept=".hex,.ihx,.elf" hidden>
     </label>
+    <button id="circuit-new" type="button" title="New circuit" aria-haspopup="dialog">New</button>
     <label class="field">Circuit <select id="circuit-select" aria-label="Circuit"></select></label>
+    <span class="circuit-document">
+      <span id="circuit-dirty" class="circuit-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes" hidden>●</span>
+      <button id="circuit-title" type="button" class="circuit-title" title="Rename the circuit"></button>
+      <input id="circuit-title-input" class="circuit-title-input" type="text" aria-label="Circuit name" maxlength="200" hidden>
+      <span id="circuit-saved" class="muted" role="status"></span>
+    </span>
+    <button id="circuit-save" type="button" title="Save (Ctrl+S)">Save</button>
+    <button id="circuit-save-as" type="button" title="Save under another name (Ctrl+Shift+S)">Save as…</button>
+    <button id="circuit-export" type="button" title="Download the circuit as JSON">Export</button>
     <label class="button" title="Load a JSON circuit description">Load circuit…
       <input type="file" id="circuit-file" accept=".json,application/json" hidden>
     </label>

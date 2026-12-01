@@ -69,6 +69,13 @@ La puce est à cheval sur le canal central : ses broches 1 à n/2 occupent la ra
   pas reçoit `wire-<rang>` (à partir de 1), ou, si ce nom est déjà pris, le plus petit `wire-<n>` libre avec `n`
   supérieur au nombre de fils ; il le garde ensuite, même quand un autre fil est supprimé (ADR 0013, décision 4).
 
+L'éditeur enregistre un circuit sous cette forme (`circuit::format`, #126) : deux espaces d'indentation, un membre du
+circuit par ligne, les clés dans l'ordre du schéma (les bornes de `at` dans l'ordre où le type les déclare, les autres
+clés par ordre alphabétique), un composant ou un fil par ligne quand il tient en 120 colonnes, sinon ses membres sur les
+lignes suivantes, autant par ligne qu'il en tient, et sans l'`id` qu'un fil retrouverait à la lecture (`wire-<rang>`).
+Réenregistrer un circuit sans le modifier ne change pas un octet. Les circuits écrits à la main avant l'éditeur
+(`arduino-demo.json`, `led-buttons.json`...) suivent déjà cette forme.
+
 Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur en cause :
 
 | Contrôle | Exemple de chemin |
@@ -340,7 +347,10 @@ auto autre = circuit::loadDescription("circuits/alarme.json", library);
 lire de fichier ; `circuit::apply(json, opération)` applique une opération d'édition (voir
 [CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md#opérations-dédition)) ; `circuit::move(json, "r-d13", {{"b", "h20"}})` rend le
 circuit validé avec des bornes déplacées (un fil se désigne par son `id`, `"wire-3"` pour le troisième fil d'un fichier
-qui n'en donne pas) ; `circuit::builtinDescription("arduino-demo")` rend le circuit de démonstration.
+qui n'en donne pas) ; `circuit::builtinDescription("arduino-demo")` rend le circuit de démonstration ;
+`circuit::empty("atmega328p", 30, "Mon montage")` rend un circuit valide sans composant, la puce centrée ;
+`circuit::format(json)` rend le texte que l'éditeur enregistre ; `circuit::placeStarter(départ, circuit, boîtier)` place
+une carte de départ (voir [CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md#partir-de-zéro-enregistrer-ne-rien-perdre)).
 Cible CMake : `SiliconForge::circuit`.
 
 ## Ajouter un type de composant

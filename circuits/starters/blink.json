@@ -1,0 +1,13 @@
+{
+  "title": "Blink",
+  "description": "A LED and its resistor on D13.",
+  "rank": 1,
+  "example": "blink",
+  "components": [
+    {"id": "r-d13", "type": "resistor", "at": {"a": "D13:h:0", "b": "D13:h:7"}, "properties": {"resistance": 220}},
+    {"id": "led-d13", "type": "led", "at": {"anode": "D13:f:7", "cathode": "D13:f:8"}, "properties": {"color": "red"}}
+  ],
+  "wires": [
+    {"from": "D13:j:8", "to": "D13:T-:8", "color": "black"}
+  ]
+}

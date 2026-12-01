@@ -505,6 +505,49 @@ public:
         return nlohmann::json{{"version", versionOf(bytes)}};
     }
 
+    /// Writes a new file `name` holding `content` ("\n" line ends), the folders on its way included. Refused with
+    /// code::fileChanged when something is there already, even when it comes in the meantime: a new file is linked in
+    /// place in one step, which never replaces anything: a file system without hard links (FAT) refuses it with
+    /// code::writeFailed rather than risk replacing a file that came meanwhile. It is readable by everyone and writable by its owner, as Git checks
+    /// files out. Returns `{version}`.
+    [[nodiscard]] std::expected<nlohmann::json, Failure> create(std::string_view name, std::string_view content) const {
+        const auto target = resolve(name);
+        if (!target)
+            return std::unexpected{target.error()};
+        const auto taken = [&] { return std::unexpected{Failure{std::string{code::fileChanged}, "A file is already there: " + std::string{name}}}; };
+        std::error_code error;
+        if (std::filesystem::exists(std::filesystem::symlink_status(*target, error)))
+            return taken();
+        if (content.size() > maxFileBytes)
+            return std::unexpected{Failure{std::string{code::tooLarge}, "The file would be larger than 1 MiB: " + std::string{name}}};
+        if (!isText(content))
+            return std::unexpected{Failure{std::string{code::notText}, "Not UTF-8 text: " + std::string{name}}};
+        std::unique_lock<std::mutex> published;
+        if (publication && quota.limited())
+            published = std::unique_lock{*publication};
+        if (const auto refused = overQuota(0, content.size(), name))
+            return std::unexpected{*refused};
+        std::filesystem::create_directories(target->parent_path(), error);
+        const auto again = resolve(name);  // A folder made a link in the meantime would lead elsewhere.
+        if (error || !again || *again != *target)
+            return std::unexpected{Failure{std::string{code::writeFailed}, "Cannot make the folder of " + std::string{name}}};
+        const auto created = detail::createTemporary(*target, content);
+        if (!created)
+            return std::unexpected{Failure{std::string{code::writeFailed}, "Cannot write " + std::string{name} + ": " + created.error().message()}};
+        const auto& temporary = *created;
+        using std::filesystem::perms;
+        std::filesystem::permissions(temporary, perms::owner_read | perms::owner_write | perms::group_read | perms::others_read, error);
+        std::error_code ignored;
+        std::filesystem::create_hard_link(temporary, *target, error);
+        std::filesystem::remove(temporary, ignored);
+        if (error) {
+            if (error == std::errc::file_exists || std::filesystem::exists(std::filesystem::symlink_status(*target, ignored)))
+                return taken();
+            return std::unexpected{Failure{std::string{code::writeFailed}, "Cannot write " + std::string{name} + ": " + error.message()}};
+        }
+        return nlohmann::json{{"version", versionOf(content)}};
+    }
+
     /// `{git, diff, truncated}`: the unified diff of the file against the last commit, empty when it has no change.
     [[nodiscard]] std::expected<nlohmann::json, Failure> diff(std::string_view name) const {
         const auto target = resolve(name);

@@ -779,3 +779,63 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ce-dock-presets { flex-direction: row; gap: 4px; padding: 4px; }
 .ce-dock-presets button { min-height: 28px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px; background: var(--panel-raised); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .ce-dock-tile, .ce-dock { transition: none; } .ce-dock-tile:hover { transform: none; } }
+
+/* Starting from nothing, saving (#126): the name of the circuit and its unsaved changes in the top bar, the cards of
+   New, of a file name and of a file changed on the disk, the message of a draft, and the starters of an empty board. */
+.circuit-document { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.circuit-dirty { color: var(--accent-ink); font-size: 12px; }
+.circuit-dirty[hidden] { display: none; }
+.circuit-title {
+  max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: transparent; background: transparent;
+  font-weight: 600; color: var(--text);
+}
+.circuit-title:hover { border-color: var(--panel-edge); }
+.circuit-title-input { width: 24ch; }
+.sf-card {
+  position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 10px; width: 300px; padding: 12px; font: 12.5px var(--sans);
+  animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.sf-card p { margin: 0; }
+.sf-card code, .sf-card-path { font-family: var(--mono); }
+.sf-card-field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.sf-card-field input, .sf-card-field select { color: var(--text); }
+.sf-card-path { display: flex; align-items: center; gap: 2px; color: var(--muted); }
+.sf-card-path input { flex: 1; min-width: 0; font-family: var(--mono); }
+.sf-card-lengths { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; border: 0; color: var(--muted); }
+.sf-card-lengths legend { padding: 0; margin-bottom: 4px; }
+.sf-card-lengths label { display: inline-flex; align-items: center; gap: 4px; color: var(--text); min-height: 28px; }
+.sf-card-lengths input[type="number"] { width: 6ch; margin-left: 4px; }
+.sf-card-error { color: var(--edit-invalid); }
+.sf-card-error:empty { display: none; }
+.sf-card-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.sf-card :focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.sf-toast {
+  position: fixed; z-index: 20; top: 96px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px; font: 12px var(--sans); animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.sf-toast button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.ce-starters { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 12px 8px; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
+.ce-starters[hidden] { display: none; }
+.ce-starter-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ce-starter {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 210px;
+  height: auto; min-height: 56px; padding: 8px 10px; text-align: left; line-height: 1.3; border: 1px solid var(--panel-edge);
+  border-radius: var(--edit-radius); background: var(--panel); background: var(--edit-surface); box-shadow: var(--edit-shadow); color: var(--text);
+  transition: transform 90ms ease-out, border-color 90ms ease-out;
+}
+.ce-starter:hover { transform: translateY(-2px); border-color: var(--edit-select); }
+.ce-starter:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.ce-starter-art { grid-row: 1 / span 2; display: block; min-width: 32px; min-height: 32px; pointer-events: none; }
+.ce-starter-title { font: 600 12.5px var(--sans); }
+.ce-starter-text { font: 11.5px var(--sans); color: var(--muted); }
+.ce-starter-help { margin: 0; font: 12px var(--sans); color: var(--muted); }
+.ce-starter-help kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--panel-edge); border-radius: 4px; color: var(--text); }
+/* A starter being built: its parts and wires are revealed one by one, 120 ms apart (ui/circuit-files.js). */
+.ce-building svg [data-id] { opacity: 0; }
+.ce-building svg [data-id].ce-revealed { opacity: 1; transition: opacity 140ms cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .sf-card, .sf-toast, .ce-starters { animation: ce-fade 90ms ease-out; }
+  .ce-starter { transition: none; }
+  .ce-starter:hover { transform: none; }
+  .ce-building svg [data-id].ce-revealed { transition: opacity 90ms ease-out; }
+}
