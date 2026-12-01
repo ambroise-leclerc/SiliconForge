@@ -204,6 +204,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       mcu.name = "mcu";
       mcu.append(...mcus.map((id) => new Option(id, id)));
       if (state?.mcuId) mcu.value = state.mcuId;
+      else if (state?.mcu) mcu.prepend(new Option(`${state.mcu} (loaded)`, "", true, true));  // A description loaded by the person
       const lengths = document.createElement("fieldset");
       lengths.className = "sf-card-lengths";
       const legend = document.createElement("legend");
@@ -236,7 +237,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         const columns = choice === "custom" ? Number(custom.value) : Number(choice);
         if (!Number.isInteger(columns) || columns < 10 || columns > 512) { error.textContent = "Between 10 and 512 columns."; custom.focus(); return; }
         try {
-          await create({name: name.value.trim() || "Untitled circuit", mcu: mcu.value, columns});
+          await create({name: name.value.trim() || "Untitled circuit", ...(mcu.value ? {mcu: mcu.value} : {}), columns});
           closeCard();
         } catch (failure) {
           error.textContent = failure.message ?? String(failure);
@@ -277,8 +278,10 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       refreshList();
       return saved;
     } catch (error) {
-      if (error.code !== "siliconforge.fileChanged") throw error;
-      conflict = {path, exists: !version};
+      // Gone from the disk since it was read: written again by Keep mine, nothing to use from the disk.
+      const deleted = Boolean(version) && error.code === "siliconforge.unknownFile";
+      if (error.code !== "siliconforge.fileChanged" && !deleted) throw error;
+      conflict = {path, exists: !version, deleted};
       showConflict();
       return null;
     }
@@ -321,18 +324,19 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       const text = document.createElement("p");
       const path = document.createElement("code");
       path.textContent = conflict.path;
-      text.append(path, conflict.exists ? " is already on the disk." : " changed on the disk since it was read.");
+      text.append(path, conflict.deleted ? " is no longer on the disk." : conflict.exists ? " is already on the disk." : " changed on the disk since it was read.");
       const error = errorLine();
-      form.append(text, error, actions(button("Keep mine", {primary: true, onClick: () => keepMine().catch((e) => { error.textContent = e.message; })}),
-                                       button("Use disk", {onClick: () => useDisk().catch((e) => { error.textContent = e.message; })})));
+      const choices = [button("Keep mine", {primary: true, onClick: () => keepMine().catch((e) => { error.textContent = e.message; })})];
+      if (!conflict.deleted) choices.push(button("Use disk", {onClick: () => useDisk().catch((e) => { error.textContent = e.message; })}));
+      form.append(text, error, actions(...choices));
     });
     announce(`${conflict.path} changed on the disk. Keep mine or use the disk version.`);
   };
   /** Writes this circuit over the version now on the disk. */
   const keepMine = async () => {
     if (!conflict) return null;
-    const {path} = conflict;
-    const now = JSON.parse(await call("sf.files.version", path)).version;
+    const {path, deleted} = conflict;
+    const now = deleted ? null : JSON.parse(await call("sf.files.version", path)).version;
     return write(path, now ?? "");
   };
   /** Opens the version on the disk; this circuit is kept as a draft, which the page offers to restore. */
