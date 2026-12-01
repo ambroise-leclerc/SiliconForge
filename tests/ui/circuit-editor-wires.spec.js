@@ -216,10 +216,12 @@ describe("Circuit editor wiring", () => {
     expect(document.querySelector("#breadboard .ce-hole-cursor")).toBeNull();
   });
 
-  it("draws the wires above the parts, and exposes the tool", () => {
+  it("draws the wires above the parts and below the chip, and exposes the tool", () => {
     const parts = document.querySelector("#breadboard .bb-parts");
     const drawn = document.querySelector("#breadboard .bb-wires");
     expect(parts.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Below the chip (appended after them), which they end next to.
+    expect(drawn.compareDocumentPosition(document.querySelector("#breadboard .bb-chip")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(editor().setTool("wire")).toBe("wire");
     expect(document.querySelector('#breadboard .ce-tools [data-tool="wire"]').getAttribute("aria-pressed")).toBe("true");
     expect(() => editor().setTool("hand")).toThrow();
