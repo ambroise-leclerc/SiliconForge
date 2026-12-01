@@ -277,6 +277,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const {component, renderer} = entry;
     const layer = el("g", {"data-id": component.id, "data-type": component.type});
     if (component.pin) layer.dataset.pin = component.pin;
+    const focused = Boolean(entry.layer?.contains(document.activeElement));  // Kept on the new drawing (keyboard users)
     if (entry.layer) entry.layer.replaceWith(layer); else entry.parent.append(layer);
     entry.layer = layer;
     if (!renderer) {
@@ -300,6 +301,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     if (!layer.hasAttribute("tabindex")) layer.setAttribute("tabindex", "0");
     if (!layer.hasAttribute("role")) layer.setAttribute("role", "img");
     layer.setAttribute("aria-label", describePart(entry, holes));
+    if (focused) layer.focus({preventScroll: true});
     growToFit();
     if (instance.update) {
       drawn.set(component.id, instance.update);

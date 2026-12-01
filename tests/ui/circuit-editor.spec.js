@@ -118,8 +118,10 @@ describe("Circuit editor", () => {
     await drawnFor("button-d2");
     const before = new Map([...document.querySelectorAll("#breadboard [data-id]")].map((element) => [element.dataset.id, element]));
     editor().select("button-d2");
+    layer("button-d2").focus();
     expect(await changes(() => key("ArrowLeft"))).toBe(true);
     await until(() => layer("button-d2") && layer("button-d2") !== before.get("button-d2"), "the button drawn again");
+    expect(document.activeElement).toBe(layer("button-d2"));  // The focus follows the part drawn again
     expect(layer("button-d2").getAttribute("aria-label")).toContain("from c3 to c1");
     for (const [id, element] of before) if (id !== "button-d2") expect(layer(id)).withContext(id).toBe(element);
     await changes(() => editor().undo());
