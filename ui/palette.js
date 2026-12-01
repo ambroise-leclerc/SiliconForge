@@ -184,6 +184,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     const all = Search.search(catalog, query, {recents});
     renderCategories(all);
     results = all.filter((result) => inCategory(result.type, category));
+    lazy?.disconnect();  // The rows about to go are not observed any more
     list.replaceChildren();
     if (!results.length) {
       const nothing = $make("div", "pal-none");
@@ -229,8 +230,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       list.append(frame);
       results = ordered;
       active = Math.min(Math.max(active, 0), results.length - 1);
-      if (!results.some((result, at) => at === active)) active = 0;
-      light(0, {scroll: false});
+      light(active, {scroll: false});
     }
     live.textContent = results.length ? `${results.length} component${results.length === 1 ? "" : "s"}` : "No component matches";
   };
@@ -317,7 +317,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     if (!entryOf(type)) return;
     chosen.type = type;
     close({restore: false});
-    arm(type, properties, {several});
+    arm(type, properties, {several});  // Enter places once, Shift+Enter keeps the part armed for several places
     onChoose(type, properties);
   };
 
