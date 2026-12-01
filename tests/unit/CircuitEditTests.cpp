@@ -542,6 +542,11 @@ const Scenario anEmptyCircuitHoldsTheChipAlone{"An empty circuit holds the chip 
     require(!short_);
     checkEqual(short_.error().path, "/board/columns");
     checkEqual(circuit::empty("no-such-mcu", 30).error().path, "/chip/mcu");
+    // A chip described by the user, with the package it has.
+    const auto byUser = circuit::empty("my-chip", 30, "Mine", 28);
+    require(byUser);
+    checkEqual(byUser->at("chip").at("mcu"), "my-chip");
+    checkEqual(byUser->at("chip").at("column"), 9);
     // A first edit starts from it.
     const auto edited = circuit::apply(*circuit::empty("atmega328p", 30, "Blink"), Json::parse(R"({"op":"add","type":"led","at":{"anode":"h26","cathode":"h27"}})"));
     require(edited);

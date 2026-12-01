@@ -161,20 +161,23 @@ window.SiliconForgeCatalog = (api, editor) => {
       const start = {x: event.clientX, y: event.clientY};
       let dragging = false;
       const long = setTimeout(() => { stop(); openPresets(tile, entry); }, 350);
+      let armed = null;  // The arming of the drag: the ghost loads its module before it can follow or be placed
       const move = (e) => {
         if (!dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 4) {
           dragging = true;
           clearTimeout(long);
-          arm(entry.type, tile).catch(() => {});
+          armed = arm(entry.type, tile).catch(() => {});
         }
-        if (dragging) fade(editor.hoverAt(e.clientX, e.clientY) && e.clientY > dock.getBoundingClientRect().top - 24);
+        if (dragging) armed.then(() => fade(editor.hoverAt(e.clientX, e.clientY) && e.clientY > dock.getBoundingClientRect().top - 24));
       };
       const up = (e) => {
         stop();
         if (dragging) {
-          fade(false);
-          if (editor.hoverAt(e.clientX, e.clientY)) editor.placeArmed(false).catch(() => {});
-          else editor.disarm();
+          armed.then(() => {
+            fade(false);
+            if (editor.hoverAt(e.clientX, e.clientY)) editor.placeArmed(false).catch(() => {});
+            else editor.disarm();
+          });
         } else if (!bubble.contains(e.target)) arm(entry.type, tile).catch(() => {});
       };
       const stop = () => {

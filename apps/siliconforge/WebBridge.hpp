@@ -543,7 +543,9 @@ private:
                 throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": The circuit is not made for this microcontroller"};
             const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
             const auto half    = package.is_object() && package.contains("pins") ? static_cast<unsigned>(package.at("pins").size() / 2) : 0U;
-            auto       empty   = circuit::empty(mcuId ? std::string_view{*mcuId} : mcu.name(), std::max(30U, half + 10));
+            // A chip of the catalog by its id; one described by the user by its name, with the package it has.
+            auto empty = mcuId ? circuit::empty(*mcuId, std::max(30U, half + 10))
+                               : circuit::empty(mcu.name(), std::max(30U, half + 10), "Untitled circuit", std::size_t{half} * 2);
             if (!empty)
                 throw webfront::BridgeError{std::string{error_code::invalidEdit}, empty.error().path + ": " + empty.error().message};
             base = std::move(*empty);

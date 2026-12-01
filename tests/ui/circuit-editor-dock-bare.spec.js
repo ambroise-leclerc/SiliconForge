@@ -45,6 +45,23 @@ describe("Circuit editor, dock on a bare board", () => {
     await until(async () => (await sf().circuit()) === null, "the bare board again");
   });
 
+  it("draws a wire as the first part of a bare board", async () => {
+    await editor().settled();
+    await until(() => board() !== null, "the bare board");
+    editor().setTool("wire");
+    for (const spec of ["h10", "h14"]) {
+      pointer("pointermove", screenOf(spec));
+      pointer("pointerdown", screenOf(spec));
+      pointer("pointerup", screenOf(spec));
+      board().dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, ...screenOf(spec)}));
+    }
+    await until(async () => (await sf().circuit())?.wires.length === 1, "the wire");
+    expect((await sf().circuit()).wires[0]).toEqual(jasmine.objectContaining({from: "h10", to: "h14"}));
+    editor().setTool("select");
+    await editor().undo();
+    await until(async () => (await sf().circuit()) === null, "the bare board again");
+  }, 20000);
+
   it("places a resistor from the hole pressed to the hole released", async () => {
     await editor().settled();
     await until(() => board() !== null, "the bare board drawn again");
