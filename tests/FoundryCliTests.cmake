@@ -20,26 +20,29 @@ function(run expected)
     set(stdout "${out}" PARENT_SCOPE)
 endfunction()
 
-# A change of the agent. The changed source must be newer than the previous build in whole seconds, as the file system
+# A change by the agent. The changed source must be newer than the previous build in whole seconds, as the file system
 # records them: the GNU make 3.81 of macOS compares whole seconds, and would otherwise keep the HEX built a moment
 # before. Only the date is moved (the build must still see the change by itself), and on the file system's own clock.
 function(apply_patch name)
-    run(0 git apply ${SOURCE}/tests/foundry/${name})
-    set(source ${PROJECT}/firmware/src/pwm_setpoint.c)
-    set(hex ${PROJECT}/firmware/build/pwm_setpoint.hex)
-    if(NOT EXISTS ${hex})
+    run(0 git apply "${SOURCE}/tests/foundry/${name}")
+    set(source "${PROJECT}/firmware/src/pwm_setpoint.c")
+    set(hex "${PROJECT}/firmware/build/pwm_setpoint.hex")
+    if(NOT EXISTS "${hex}")
         return()
     endif()
-    file(TIMESTAMP ${hex} built "%s" UTC)
-    foreach(attempt RANGE 50)  # At most 10 s.
-        file(TIMESTAMP ${source} changed "%s" UTC)
+    file(TIMESTAMP "${hex}" built "%s" UTC)
+    foreach(attempt RANGE 1 50)  # 50 waits of 0.2 s: at most 10 s.
+        file(TIMESTAMP "${source}" changed "%s" UTC)
         if(changed GREATER built)
             return()
         endif()
-        execute_process(COMMAND ${CMAKE_COMMAND} -E sleep 0.2)
-        file(TOUCH ${source})
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.2)
+        file(TOUCH "${source}")
     endforeach()
-    message(FATAL_ERROR "${source} stays no newer than ${hex} (${changed}, built ${built})")
+    file(TIMESTAMP "${source}" changed "%s" UTC)
+    if(NOT changed GREATER built)
+        message(FATAL_ERROR "${source} stays no newer than ${hex} (${changed}, built ${built})")
+    endif()
 endfunction()
 
 # What the agent does after each change: build with the chain of the project (the HEX the scenario loads), then run.
