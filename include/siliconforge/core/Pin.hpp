@@ -66,13 +66,47 @@ public:
         notifyIfChanged(before, voltageBefore != externalVoltage);
     }
 
-    /// Outside world side: apply an analog voltage. Digital inputs see it as high above half the supply voltage.
+    /// Outside world side: apply an analog voltage. A digital input sees it high above `high` times the supply voltage
+    /// and low below `low` times it; in between it keeps the level it had (the hysteresis of its Schmitt trigger). With
+    /// the default thresholds, both half the supply, it is high above half the supply voltage.
     void setVoltage(double volts, double supply) {
         const auto before        = state();
         const auto voltageBefore = externalVoltage;
-        externalLevel            = volts > supply / 2;
-        externalVoltage          = volts;
+        if (lowThreshold == highThreshold)
+            externalLevel = volts > supply * highThreshold;
+        else if (before == PinState::High)
+            externalLevel = volts >= supply * lowThreshold;
+        else
+            externalLevel = volts > supply * highThreshold;
+        externalVoltage = volts;
         notifyIfChanged(before, voltageBefore != externalVoltage);
+    }
+
+    /// The input thresholds of the datasheet, as fractions of the supply voltage: VIL (`low`) and VIH (`high`).
+    void setThresholds(double low, double high) noexcept {
+        lowThreshold  = low;
+        highThreshold = high;
+    }
+    [[nodiscard]] double lowInputThreshold() const noexcept { return lowThreshold; }
+    [[nodiscard]] double highInputThreshold() const noexcept { return highThreshold; }
+
+    /// Outside world side: called by an analog input (ADC, comparator) just before it reads voltage(), so that what
+    /// drives the pin brings it to the present instant first (a circuit that integrates in time). One sampler per pin:
+    /// the last `owner` to set one has it, until it releases it.
+    void onSample(const void* owner, std::function<void()> sampler) {
+        sampleOwner = owner;
+        sampleHook  = std::move(sampler);
+    }
+    void releaseSample(const void* owner) {
+        if (sampleOwner == owner) {
+            sampleOwner = nullptr;
+            sampleHook  = {};
+        }
+    }
+    /// MCU side: an analog input is about to read voltage().
+    void sample() const {
+        if (sampleHook)
+            sampleHook();
     }
 
     /// Voltage seen by an analog input (ADC, comparator).
@@ -116,6 +150,10 @@ private:
     std::optional<bool> externalLevel;
     std::optional<double> externalVoltage;
     Cycles              changedAt{0};
+    double              lowThreshold{0.5};
+    double              highThreshold{0.5};
+    const void*         sampleOwner{nullptr};
+    std::function<void()> sampleHook;
     std::vector<Observer> observers;
     std::vector<Observer> driveObservers;
     std::vector<Observer> signalObservers;

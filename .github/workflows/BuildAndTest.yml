@@ -42,6 +42,9 @@ jobs:
         run: cmake --build build
       - name: Test
         run: cd build && ctest --output-on-failure -LE ui
+      - name: Speed of the electrical model
+        # The figures of docs/benchmarks/circuit-transient.json on this machine (#136): a PWM through an RC keeps real time.
+        run: build/tests/siliconforge_circuit_bench --seconds 1 --rounds 3 --require-realtime rc-pwm
       - name: Test native UI
         if: success() || failure()
         # WebFront opens WebKitGTK in development mode, without its sandbox (docs/WEBFRONT-1.0.md): the runner's kernel
