@@ -31,6 +31,82 @@ constexpr double        generatorVolts    = 20.0;    // Output compliance of a g
 constexpr double        minimumPeriod     = 1e-4;
 constexpr double        maximumPeriod     = 10.0;
 constexpr double        maximumFrequency  = 100'000.0;
+// Elements with memory (#136): capacitors, inductors and first-order elements, integrated by implicit Euler.
+// A step is a fortieth of the shortest time constant: implicit Euler is then within 1.2 % of the exponential after one
+// time constant (a twentieth leaves 2.4 %). It is never longer than 1 ms of simulated time, nor shorter than the 16 cycles
+// of a generator: a time constant below 20 such steps (320 cycles) is solved in steady state.
+constexpr double      stepsPerTimeConstant = 40;
+constexpr double      maximumStepSeconds   = 1e-3;
+constexpr double      instantCycles        = minimumStepCycles * 20;
+constexpr double      restVolts            = 1e-3;    // At rest: less than 1 mV (capacitor, first-order element)...
+constexpr double      restAmperes          = 1e-6;    // ...or 1 uA (inductor) left to move.
+constexpr std::size_t maxFactorizations    = 256;
+
+/// A dense matrix factorized as P·A = L·U (partial pivoting): solving again with another right-hand side costs n².
+struct Factorization {
+    std::vector<double>      lu;     ///< U on and above the diagonal, the multipliers of L below.
+    std::vector<std::size_t> pivot;  ///< Row swapped with each row, in order.
+};
+
+Factorization factorize(std::vector<double> a, std::size_t n) {
+    Factorization result{std::move(a), std::vector<std::size_t>(n)};
+    const auto    at = [&](std::size_t row, std::size_t column) -> double& { return result.lu[row * n + column]; };
+    for (std::size_t column = 0; column < n; ++column) {
+        auto pivot = column;
+        for (auto row = column + 1; row < n; ++row)
+            if (std::abs(at(row, column)) > std::abs(at(pivot, column)))
+                pivot = row;
+        result.pivot[column] = pivot;
+        if (pivot != column)
+            for (std::size_t k = 0; k < n; ++k)
+                std::swap(at(column, k), at(pivot, k));
+        const auto diagonal = at(column, column);
+        if (diagonal == 0.0)
+            continue;  // Cannot happen: every row has a leak to ground.
+        for (auto row = column + 1; row < n; ++row) {
+            const auto factor = at(row, column) / diagonal;
+            at(row, column)   = factor;
+            if (factor == 0.0)
+                continue;
+            for (auto k = column + 1; k < n; ++k)
+                at(row, k) -= factor * at(column, k);
+        }
+    }
+    return result;
+}
+
+/// Solves L·U·x = P·b in place: x replaces b.
+void substitute(const Factorization& factors, std::vector<double>& b) {
+    const auto n  = b.size();
+    const auto at = [&](std::size_t row, std::size_t column) { return factors.lu[row * n + column]; };
+    for (std::size_t row = 0; row < n; ++row)
+        if (factors.pivot[row] != row)
+            std::swap(b[row], b[factors.pivot[row]]);
+    for (std::size_t row = 1; row < n; ++row)
+        for (std::size_t k = 0; k < row; ++k)
+            b[row] -= at(row, k) * b[k];
+    for (auto row = n; row-- > 0;) {
+        auto sum = b[row];
+        for (auto k = row + 1; k < n; ++k)
+            sum -= at(row, k) * b[k];
+        const auto diagonal = at(row, row);
+        b[row]              = diagonal == 0.0 ? 0.0 : sum / diagonal;
+    }
+}
+
+/// A duration for a person: "1.2 µs", "350 ns", "2.5 ms".
+std::string duration(double seconds) {
+    if (seconds >= 1.0)
+        return std::format("{:.3g} s", seconds);
+    if (seconds >= 1e-3)
+        return std::format("{:.3g} ms", seconds * 1e3);
+    if (seconds >= 1e-6)
+        return std::format("{:.3g} µs", seconds * 1e6);
+    return std::format("{:.3g} ns", seconds * 1e9);
+}
+
+/// The drive of a pin as Model::key() writes it.
+bool drivesOutput(char drive) { return drive == 'H' || drive == 'L'; }
 
 /// Disjoint sets of small integers.
 struct Sets {
@@ -99,7 +175,7 @@ struct Circuit::Model {
         std::vector<int>        terminals;  ///< Nodes, in the order of the type's terminals.
         std::string             pin;        ///< MCU pin the component is wired to, when there is one.
     };
-    enum class Kind { Wire, Resistor, Led, Switch, Potentiometer, Supply, Load, Meter, Display };
+    enum class Kind { Wire, Resistor, Led, Switch, Potentiometer, Supply, Load, Meter, Display, Capacitor, Inductor, FirstOrder };
     struct Element {
         Kind        kind;
         int         nodes[3]{-1, -1, -1};
@@ -114,10 +190,20 @@ struct Circuit::Model {
         int         waveformIndex{-1}, frequencyIndex{-1}, amplitudeIndex{-1}, offsetIndex{-1}, dutyIndex{-1}, periodIndex{-1}, countIndex{-1};
         int         run{-1};           ///< Generator: index in Model::runs.
         int         screen{-1};        ///< Display: index in Model::screens.
-        double      resistance{0};
+        double      resistance{0};      ///< Also the ESR of a capacitor and the winding of an inductor.
         double      forwardVoltage{0};
         double      nominalCurrent{1};
         bool        conducting{false};
+        // An element with memory: what it carries from one instant to the next, integrated in time.
+        int         chargeIndex{-1};  ///< Capacitor: charge.
+        int         targetIndex{-1};  ///< First-order element: the value it moves towards.
+        double      storage{0};       ///< Capacitance (F), inductance (H) or time constant (s).
+        double      memory{0};        ///< Capacitor voltage, inductor current or first-order value.
+        double      initial{0};       ///< The memory when the MCU starts.
+        double      timeConstant{0};  ///< How fast it moves in this circuit, estimated at the last solve (s).
+        bool        instant{false};   ///< Faster than the clock can step: in steady state at every solve.
+        bool        inert{false};     ///< A capacitor across two rails: they hold it, it changes nothing.
+        [[nodiscard]] bool remembers() const noexcept { return kind == Kind::Capacitor || kind == Kind::Inductor || kind == Kind::FirstOrder; }
     };
     struct ChipPin {
         unsigned              number;
@@ -128,6 +214,7 @@ struct Circuit::Model {
         std::optional<double> force;
         int                   applied{0};  ///< 0: nothing yet, 1: released, 2: a voltage.
         double                appliedVolts{0};
+        double                slope{0};  ///< V/s over the last step, when the sources did not change: to date a crossing.
     };
     struct Solution {
         std::vector<double>      voltage;  ///< Per net.
@@ -140,6 +227,11 @@ struct Circuit::Model {
         std::vector<char>        fought;  ///< Per element: a supply in CV whose positive terminal another source holds below its setpoint.
         std::vector<std::string> fight;   ///< Per element: the conflict that made it so.
         std::vector<std::string> shorts;
+        // Elements with memory only (empty without any).
+        std::vector<double> memory;   ///< Per element: what it carries at the end of the step.
+        std::vector<double> tau;      ///< Per element: its time constant in this circuit, in seconds.
+        std::vector<char>   instant;  ///< Per element: too fast to step, solved in steady state.
+        std::vector<char>   pinned;   ///< Per element: both terminals held by sources, nothing to integrate.
     };
 
     /// A TFT module: the nets of its terminals and the controller that decodes the wires (#64). It draws no current and
@@ -190,6 +282,23 @@ struct Circuit::Model {
     std::vector<double>                       voltage;
     std::unordered_map<std::string, Solution> remembered;
     bool                                      solving{false};
+    // Time (#136): the elements with memory are integrated between the events, and between them on steps of their own.
+    std::size_t                                          memories{0};       ///< Elements with memory.
+    bool                                                 transient{false};  ///< Some of them is not inert: the time path.
+    Cycles                                               stepAt{0};         ///< The instant the memory is at.
+    std::string                                          drives;            ///< The pin drives it was integrated under.
+    Scheduler::EventId                                   stepEvent{0};
+    Cycles                                               stepCycles{0};  ///< Length of a regular step; 0 when nothing is to step.
+    bool                                                 resting{false};
+    bool                                                 quiet{false};  ///< The last step left less than the rest tolerance to move.
+    bool                                                 moved{false};  ///< The last step changed some memory.
+    bool                                                 steadyProbe{false};  ///< Solving the steady state (see advance()).
+    double                                               steadyStep{0};       ///< The step that reaches it, in seconds.
+    double                                               instantStep{0};      ///< The step of the elements too fast for the clock, in seconds.
+    std::uint64_t                                        stepsScheduled{0};
+    std::vector<std::string>                             warnings;
+    std::unordered_map<std::string, Factorization>       factorizations;  ///< By matrix: topology, step and states.
+    std::unordered_map<std::string, std::vector<double>> timeConstants;   ///< By static matrix: per element, in seconds.
     Cycles                                    lastAt{0};
     Cycles                                    frameStart{0};
 
@@ -226,6 +335,21 @@ struct Circuit::Model {
         }
         topologyDirty = false;
         remembered.clear();
+        // A capacitor across two rails (decoupling) is held by ideal sources: it costs nothing, the memory of the
+        // solutions keeps serving. The time path is only for the elements with memory that something can move.
+        transient = false;
+        for (auto& element : elements) {
+            if (!element.remembers())
+                continue;
+            const auto onRail = [&](int nodeIndex) {
+                for (int rail = 0; rail < 4; ++rail)
+                    if (net(nodeIndex) == net(2 * static_cast<int>(columns) + rail))
+                        return true;
+                return false;
+            };
+            element.inert = element.kind == Kind::Capacitor && onRail(element.nodes[0]) && onRail(element.nodes[1]);
+            transient     = transient || !element.inert;
+        }
     }
 
     ChipPin* chipPin(std::string_view nameOrLabel) {
@@ -325,7 +449,10 @@ struct Circuit::Model {
     /// Solves the circuit with the supplies in the modes they take as the load asks for current: a supply starts in
     /// constant voltage, goes to constant current when it would deliver more than its limit, and returns to constant
     /// voltage when the voltage it can hold in constant current exceeds its setpoint.
-    Solution solve(double supplyVolts) {
+    ///
+    /// `pins` are the drives of the MCU pins, as key() writes them. The elements with memory are integrated over `step`
+    /// seconds from what they hold; with a step of zero the solution is the one of the present instant.
+    Solution solve(double supplyVolts, const std::string& pins, double step) {
         std::vector<char> mode(elements.size(), 0);
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (elements[i].kind == Kind::Supply && entryOf(elements[i], elements[i].enabledIndex)->value != 0.0)
@@ -341,7 +468,7 @@ struct Circuit::Model {
         const int free = 4 * supplies + 8;
         Solution  result;
         for (int round = 0; round < free + supplies + 1; ++round) {
-            result           = solveOnce(supplyVolts, mode);
+            result           = solveOnce(supplyVolts, mode, pins, step);
             bool changed     = false;
             const bool oneWay = round >= free;
             for (std::size_t i = 0; i < elements.size(); ++i) {
@@ -395,7 +522,8 @@ struct Circuit::Model {
     }
 
     /// The current that leaves a net through the components that touch it, for the voltages of a solution.
-    [[nodiscard]] double currentOut(std::size_t target, const Solution& solution, const std::vector<char>& conducting, double supplyVolts) const {
+    [[nodiscard]] double currentOut(std::size_t target, const Solution& solution, const std::vector<char>& conducting, double supplyVolts,
+                                    const std::string& pins) const {
         double total = 0;
         const auto flow = [&](int from, int to, double g) {
             if (net(from) == target && net(to) != target)
@@ -424,16 +552,162 @@ struct Circuit::Model {
                             total -= through;
                     }
                     break;
+                case Kind::Capacitor:
+                case Kind::Inductor: {  // Their current is known by now: from the first terminal to the second.
+                    const auto through = solution.extra[i];
+                    if (net(element.nodes[0]) == target && net(element.nodes[1]) != target)
+                        total += through;
+                    else if (net(element.nodes[1]) == target && net(element.nodes[0]) != target)
+                        total -= through;
+                    break;
+                }
                 default: break;
             }
         }
-        for (const auto& entry : chip)
-            if (entry.pin && !entry.pin->isOutput() && entry.pin->hasPullUp() && net(entry.node) == target)
+        for (std::size_t k = 0; k < chip.size(); ++k)
+            if (pins[k] == 'u' && net(chip[k].node) == target)
                 total += (solution.voltage[target] - supplyVolts) / pullUpResistance;
         return total;
     }
 
-    Solution solveOnce(double supplyVolts, const std::vector<char>& supplyMode) {
+    /// The time constant of every element with memory in the circuit that `matrix` describes (the conductances between
+    /// the unknown nets, without the elements with memory), and which ones are too fast to step at this clock. A
+    /// capacitor sees its ESR plus the resistance between its terminals, an inductor its winding plus that resistance,
+    /// both read from the factorized matrix. The other capacitors are short circuits there (through their ESR) and the
+    /// other inductors open, so that the estimate is that of the fastest mode an element takes part in: two capacitors in
+    /// series are not left to the leak of the net between them. Capacitors in parallel count as one. Remembered by matrix.
+    void classify(const std::vector<double>& matrix, std::size_t unknowns, const std::vector<int>& row, std::vector<double>& tau,
+                  std::vector<char>& instant, std::vector<char>& pinned) {
+        instant.assign(elements.size(), 0);
+        pinned.assign(elements.size(), 0);
+        const auto rowOf = [&](int nodeIndex) { return row[net(nodeIndex)]; };
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (elements[i].remembers() && elements[i].kind != Kind::FirstOrder)
+                pinned[i] = elements[i].inert || (rowOf(elements[i].nodes[0]) < 0 && rowOf(elements[i].nodes[1]) < 0);
+        // The key: the matrix, and where the terminals of each element are in it.
+        std::string key(reinterpret_cast<const char*>(matrix.data()), matrix.size() * sizeof(double));
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (elements[i].remembers() && !elements[i].inert) {
+                const int rows[2] = {rowOf(elements[i].nodes[0]), rowOf(elements[i].nodes[1])};
+                key.append(reinterpret_cast<const char*>(rows), sizeof(rows));
+            }
+        if (timeConstants.size() >= maxFactorizations)
+            timeConstants.clear();
+        const auto [found, inserted] = timeConstants.try_emplace(std::move(key));
+        if (inserted) {
+            auto& constants = found->second;
+            constants.assign(elements.size(), 0.0);
+            const auto across = [&](const Element& one, const Element& other) {
+                const auto a = net(one.nodes[0]), b = net(one.nodes[1]), c = net(other.nodes[0]), d = net(other.nodes[1]);
+                return (a == c && b == d) || (a == d && b == c);
+            };
+            for (std::size_t i = 0; i < elements.size(); ++i) {
+                const auto& element = elements[i];
+                if (!element.remembers() || element.inert)
+                    continue;
+                if (element.kind == Kind::FirstOrder) {
+                    constants[i] = element.storage;
+                    continue;
+                }
+                const auto a = rowOf(element.nodes[0]);
+                const auto b = rowOf(element.nodes[1]);
+                double     seen    = 0;  // The resistance between the terminals, the sources at zero.
+                double     storage = element.storage;
+                auto       shorted = matrix;
+                for (std::size_t j = 0; j < elements.size(); ++j) {
+                    const auto& other = elements[j];
+                    if (j == i || other.kind != Kind::Capacitor || other.inert)
+                        continue;
+                    if (element.kind == Kind::Capacitor && across(element, other)) {
+                        storage += other.storage;  // In parallel: one capacitor.
+                        continue;
+                    }
+                    const auto c = rowOf(other.nodes[0]);
+                    const auto d = rowOf(other.nodes[1]);
+                    const auto g = 1.0 / other.resistance;
+                    if (c >= 0)
+                        shorted[static_cast<std::size_t>(c) * unknowns + static_cast<std::size_t>(c)] += g;
+                    if (d >= 0)
+                        shorted[static_cast<std::size_t>(d) * unknowns + static_cast<std::size_t>(d)] += g;
+                    if (c >= 0 && d >= 0) {
+                        shorted[static_cast<std::size_t>(c) * unknowns + static_cast<std::size_t>(d)] -= g;
+                        shorted[static_cast<std::size_t>(d) * unknowns + static_cast<std::size_t>(c)] -= g;
+                    }
+                }
+                if (a >= 0 || b >= 0) {
+                    const auto factors = factorize(std::move(shorted), unknowns);
+                    std::vector<double> x(unknowns, 0.0);
+                    if (a >= 0)
+                        x[static_cast<std::size_t>(a)] += 1.0;
+                    if (b >= 0)
+                        x[static_cast<std::size_t>(b)] -= 1.0;
+                    substitute(factors, x);
+                    seen = (a >= 0 ? x[static_cast<std::size_t>(a)] : 0.0) - (b >= 0 ? x[static_cast<std::size_t>(b)] : 0.0);
+                }
+                constants[i] = element.kind == Kind::Capacitor ? storage * (element.resistance + seen) : storage / (element.resistance + seen);
+            }
+        }
+        tau = found->second;
+        const double clock = mcu ? static_cast<double>(mcu->clockHz()) : 0.0;
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (elements[i].remembers())
+                // Without a clock time does not pass: nothing is instantaneous, nothing moves.
+                instant[i] = elements[i].inert || (clock > 0 && tau[i] * clock < instantCycles);
+        instantStep = 0;
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (instant[i] && !elements[i].inert)
+                instantStep = std::max(instantStep, 1000.0 * tau[i]);
+    }
+
+    /// Solves a·x = b in place, with the factorization of `a` remembered: the steps of a transient reuse it.
+    void solveFactorized(const std::vector<double>& a, std::vector<double>& b) {
+        std::string key(reinterpret_cast<const char*>(a.data()), a.size() * sizeof(double));
+        if (factorizations.size() >= maxFactorizations)
+            factorizations.clear();
+        const auto [found, inserted] = factorizations.try_emplace(std::move(key));
+        if (inserted)
+            found->second = factorize(a, b.size());
+        substitute(found->second, b);
+    }
+
+    /// The step an element is integrated over: the elements too fast for the clock are integrated over a thousand times
+    /// the longest of their time constants at every solve, the present instant included, so that they are always settled
+    /// to 0.1 %. They share that step: two such capacitors in series still divide by their capacitances, which a steady
+    /// state with open capacitors would not.
+    [[nodiscard]] double stepOf(double step, bool fast) const { return steadyProbe ? steadyStep : fast ? std::max(step, instantStep) : step; }
+
+    /// What element `i` with memory carries at the end of a step of `step` seconds, from the voltages of the solution:
+    /// its memory, its voltage or value, its current.
+    void integrate(std::size_t i, Solution& result, double step, bool fast, bool open) {
+        const auto& element = elements[i];
+        if (element.kind == Kind::FirstOrder) {
+            const auto target = number(element, element.targetIndex);
+            // The exact exponential: unconditionally stable, and right whatever the step.
+            result.memory[i] = fast || steadyProbe ? target : target + (element.memory - target) * std::exp(-step / element.storage);
+            result.value[i]  = result.memory[i];
+            return;
+        }
+        const auto across = result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[1])];
+        result.value[i]   = across;
+        const auto h      = stepOf(step, fast);
+        if (element.kind == Kind::Capacitor) {
+            if (open || element.inert) {  // Open, in steady state: it holds what is across it.
+                result.memory[i] = across;
+                return;
+            }
+            const auto current = (across - element.memory) / (element.resistance + h / element.storage);
+            result.extra[i]    = current;
+            result.memory[i]   = element.memory + h / element.storage * current;
+            result.value[i]    = result.memory[i];
+        } else {
+            const auto current = steadyProbe ? across / element.resistance
+                                             : (h * across + element.memory * element.storage) / (element.storage + element.resistance * h);
+            result.extra[i]  = current;
+            result.memory[i] = current;
+        }
+    }
+
+    Solution solveOnce(double supplyVolts, const std::vector<char>& supplyMode, const std::string& pins, double step) {
         Solution result;
         result.fought.assign(elements.size(), 0);
         result.held.assign(elements.size(), 0);
@@ -453,9 +727,9 @@ struct Circuit::Model {
             const auto nodeIndex = 2 * static_cast<int>(columns) + rail;
             impose(net(nodeIndex), isSupplyRail(nodeIndex) ? supplyVolts : 0.0, isSupplyRail(nodeIndex) ? "the supply rail" : "the ground rail");
         }
-        for (const auto& entry : chip)
-            if (entry.pin && entry.pin->isOutput())
-                impose(net(entry.node), entry.pin->state() == PinState::High ? supplyVolts : 0.0, "output " + (entry.label.empty() ? entry.name : entry.label));
+        for (std::size_t k = 0; k < chip.size(); ++k)
+            if (drivesOutput(pins[k]))
+                impose(net(chip[k].node), pins[k] == 'H' ? supplyVolts : 0.0, "output " + (chip[k].label.empty() ? chip[k].name : chip[k].label));
         for (const auto& entry : chip)
             if (entry.force)
                 impose(net(entry.node), *entry.force, "the probe on " + (entry.label.empty() ? entry.name : entry.label));
@@ -517,7 +791,7 @@ struct Circuit::Model {
             for (std::size_t j = 0; j < elements.size(); ++j) {
                 const auto& other = elements[j];
                 const bool  links = other.kind == Kind::Resistor || other.kind == Kind::Load || other.kind == Kind::Led || other.kind == Kind::Potentiometer
-                                   || (other.kind == Kind::Supply && j != i && supplyMode[j] != 0);
+                                   || other.kind == Kind::Capacitor || other.kind == Kind::Inductor || (other.kind == Kind::Supply && j != i && supplyMode[j] != 0);
                 if (!links)
                     continue;
                 group.unite(static_cast<int>(net(other.nodes[0])), static_cast<int>(net(other.nodes[1])));
@@ -526,9 +800,8 @@ struct Circuit::Model {
             }
             bool referenced = false;
             // An input with its pull-up on is tied to the supply rail through 35 kohm: that is a reference too.
-            for (const auto& entry : chip)
-                if (entry.pin && !entry.pin->isOutput() && entry.pin->hasPullUp()
-                    && group.find(static_cast<int>(net(entry.node))) == group.find(static_cast<int>(net(elements[i].nodes[1]))))
+            for (std::size_t k = 0; k < chip.size(); ++k)
+                if (pins[k] == 'u' && group.find(static_cast<int>(net(chip[k].node))) == group.find(static_cast<int>(net(elements[i].nodes[1]))))
                     referenced = true;
             for (std::size_t n = 0; n < netCount && !referenced; ++n)
                 referenced = fixed[n] && group.find(static_cast<int>(n)) == group.find(static_cast<int>(net(elements[i].nodes[1])));
@@ -547,7 +820,8 @@ struct Circuit::Model {
                 row[target] = static_cast<int>(unknowns++);
         };
         for (const auto& element : elements) {
-            if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Supply || element.kind == Kind::Meter || element.kind == Kind::Display)
+            if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Supply || element.kind == Kind::Meter || element.kind == Kind::Display
+                || element.kind == Kind::FirstOrder || element.inert)
                 continue;
             touch(element.nodes[0]);
             touch(element.nodes[1]);
@@ -559,9 +833,9 @@ struct Circuit::Model {
                 touch(elements[i].nodes[0]);
                 touch(elements[i].nodes[1]);
             }
-        for (const auto& entry : chip)
-            if (entry.pin && !entry.pin->isOutput() && entry.pin->hasPullUp())
-                touch(entry.node);
+        for (std::size_t k = 0; k < chip.size(); ++k)
+            if (pins[k] == 'u')
+                touch(chip[k].node);
 
         result.voltage.assign(netCount, 0.0);
         for (std::size_t i = 0; i < netCount; ++i)
@@ -573,6 +847,10 @@ struct Circuit::Model {
             conducting[i] = elements[i].conducting;
         std::vector<double> matrix;
         std::vector<double> right;
+        std::vector<double> tau;
+        std::vector<char>   instant, pinned;
+        if (memories && unknowns == 0)  // Every net is held by a source: the elements with memory have nothing to move.
+            classify(matrix, unknowns, row, tau, instant, pinned);
         for (int iteration = 0; iteration < 24 && unknowns > 0; ++iteration) {
             matrix.assign(unknowns * unknowns, 0.0);
             right.assign(unknowns, 0.0);
@@ -637,13 +915,41 @@ struct Circuit::Model {
                     default: break;
                 }
             }
-            for (const auto& entry : chip)
-                if (entry.pin && !entry.pin->isOutput() && entry.pin->hasPullUp() && row[net(entry.node)] >= 0) {
-                    const auto r = static_cast<std::size_t>(row[net(entry.node)]);
+            for (std::size_t k = 0; k < chip.size(); ++k)
+                if (pins[k] == 'u' && row[net(chip[k].node)] >= 0) {
+                    const auto r = static_cast<std::size_t>(row[net(chip[k].node)]);
                     matrix[r * unknowns + r] += 1.0 / pullUpResistance;
                     right[r] += supplyVolts / pullUpResistance;
                 }
-            solveLinear(matrix, right);
+            if (memories) {
+                classify(matrix, unknowns, row, tau, instant, pinned);
+                for (std::size_t i = 0; i < elements.size(); ++i) {
+                    const auto& element = elements[i];
+                    const auto h = stepOf(step, instant[i] != 0);
+                    if (steadyProbe && element.kind == Kind::Inductor) {  // In steady state: its winding only.
+                        conductance(net(element.nodes[0]), net(element.nodes[1]), 1.0 / element.resistance);
+                    } else if ((steadyProbe && isolated(i, tau[i])) || element.inert || element.kind == Kind::FirstOrder) {
+                        continue;  // A capacitor in steady state is open; a first-order element touches no net.
+                    } else if (element.kind == Kind::Capacitor) {
+                        // Implicit Euler: its ESR in series with h/C, behind the voltage it held (a Norton pair).
+                        const auto g = 1.0 / (element.resistance + h / element.storage);
+                        conductance(net(element.nodes[0]), net(element.nodes[1]), g);
+                        inject(net(element.nodes[0]), g * element.memory);
+                        inject(net(element.nodes[1]), -g * element.memory);
+                    } else if (element.kind == Kind::Inductor) {
+                        // Implicit Euler, the dual: a conductance h/(L + R·h) and the current it carried, scaled.
+                        const auto g       = h / (element.storage + element.resistance * h);
+                        const auto carried = element.memory * element.storage / (element.storage + element.resistance * h);
+                        conductance(net(element.nodes[0]), net(element.nodes[1]), g);
+                        inject(net(element.nodes[0]), -carried);
+                        inject(net(element.nodes[1]), carried);
+                    }
+                }
+            }
+            if (transient)
+                solveFactorized(matrix, right);
+            else
+                solveLinear(matrix, right);
             for (std::size_t i = 0; i < netCount; ++i)
                 if (row[i] >= 0)
                     result.voltage[i] = right[static_cast<std::size_t>(row[i])];
@@ -666,8 +972,9 @@ struct Circuit::Model {
         // so that an input left to its pull-up stays "released" for the MCU.
         Sets reach{netCount};
         for (const auto& element : elements) {
-            if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Meter || element.kind == Kind::Display)
-                continue;  // A voltmeter or a display draws no current: it joins nothing.
+            if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Meter || element.kind == Kind::Display || element.kind == Kind::FirstOrder
+)
+                continue;  // A voltmeter or a display draws no current: it joins nothing. A first-order element is not electrical.
             if (element.kind == Kind::Supply && !active[static_cast<std::size_t>(&element - elements.data())])
                 continue;  // An output that is off is an open circuit.
             reach.unite(static_cast<int>(net(element.nodes[0])), static_cast<int>(net(element.nodes[1])));
@@ -685,6 +992,8 @@ struct Circuit::Model {
         result.conducting = conducting;
         result.value.assign(elements.size(), 0.0);
         result.extra.assign(elements.size(), 0.0);
+        if (memories)
+            result.memory.assign(elements.size(), 0.0);
         for (std::size_t i = 0; i < elements.size(); ++i) {
             const auto& element = elements[i];
             if (element.kind == Kind::Led && conducting[i]) {
@@ -701,7 +1010,14 @@ struct Circuit::Model {
             } else if (element.kind == Kind::Load) {
                 result.value[i] = result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[1])];
                 result.extra[i] = result.value[i] / entryOf(element, element.stateIndex)->value;
+            } else if (element.remembers()) {
+                integrate(i, result, step, instant[i] != 0, steadyProbe && isolated(i, tau[i]));
             }
+        }
+        if (memories) {
+            result.tau     = std::move(tau);
+            result.instant = std::move(instant);
+            result.pinned  = std::move(pinned);
         }
         // What a supply obtains and delivers. In constant current it is the limit; in constant voltage it is what the
         // components draw from its positive terminal, plus what the supplies stacked on it draw through their
@@ -722,7 +1038,7 @@ struct Circuit::Model {
                 const auto positive = net(elements[i].nodes[0]);
                 if (positive == net(elements[i].nodes[1]))
                     continue;  // Its terminals are together: whatever leaves one enters the other.
-                auto       current  = currentOut(positive, result, conducting, supplyVolts);
+                auto       current  = currentOut(positive, result, conducting, supplyVolts, pins);
                 for (std::size_t j = 0; j < elements.size(); ++j) {
                     if (j == i || elements[j].kind != Kind::Supply || !active[j])
                         continue;
@@ -798,8 +1114,128 @@ struct Circuit::Model {
                 states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
                 if (element.kind == Kind::Supply)
                     states[static_cast<std::size_t>(element.modeIndex)].value = solution.mode[i];
+            } else if (element.remembers()) {
+                element.memory       = solution.memory[i];
+                element.timeConstant = solution.tau[i];
+                element.instant      = solution.instant[i] != 0;
+                if (element.kind == Kind::Capacitor) {
+                    states[static_cast<std::size_t>(element.voltageIndex)].value = solution.value[i];
+                    states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
+                    states[static_cast<std::size_t>(element.chargeIndex)].value  = element.storage * solution.value[i];
+                } else if (element.kind == Kind::Inductor) {
+                    states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
+                    states[static_cast<std::size_t>(element.voltageIndex)].value = solution.value[i];
+                } else {
+                    states[static_cast<std::size_t>(element.stateIndex)].value = solution.value[i];
+                }
             }
         }
+        if (transient)  // Inert capacitors only: no step to pace, nothing to warn about.
+            pace(solution);
+    }
+
+    /// The length of the next regular step, from the time constants of the solution, and the warnings for the elements
+    /// too fast to step.
+    void pace(const Solution& solution) {
+        stepCycles = 0;
+        if (!mcu)
+            return;
+        const auto clock   = static_cast<double>(mcu->clockHz());
+        double     shortest = 0;
+        for (std::size_t i = 0; i < elements.size(); ++i) {
+            if (!elements[i].remembers())
+                continue;
+            if (solution.instant[i]) {
+                if (solution.pinned[i])
+                    continue;  // Held by its sources: nothing to warn about.
+                const auto text = std::format("/components/{}: time constant {} is below what this clock can step", elements[i].component,
+                                              duration(solution.tau[i]));
+                if (std::ranges::find(warnings, text) == warnings.end())
+                    warnings.push_back(text);
+            } else if (shortest == 0 || solution.tau[i] < shortest) {
+                shortest = solution.tau[i];
+            }
+        }
+        if (shortest > 0)
+            stepCycles = static_cast<Cycles>(std::clamp(std::llround(shortest / stepsPerTimeConstant * clock), static_cast<long long>(minimumStepCycles),
+                                                        std::max(static_cast<long long>(minimumStepCycles), std::llround(maximumStepSeconds * clock))));
+    }
+
+    /// Integrates the memory from stepAt to `now` under the drives it had: one implicit Euler step of that length. Notes
+    /// how the inputs moved (to date a crossing), whether some memory moved, and whether what is left to move is below
+    /// the rest tolerance.
+    Solution advance(double supplyVolts, Cycles now) {
+        const auto seconds  = static_cast<double>(now - stepAt) / static_cast<double>(mcu->clockHz());
+        auto       solution = solve(supplyVolts, drives, seconds);
+        for (auto& entry : chip) {
+            const auto target = net(entry.node);
+            entry.slope       = entry.pin && !entry.pin->isOutput() && solution.driven[target] && target < voltage.size()
+                                    ? (solution.voltage[target] - voltage[target]) / seconds
+                                    : 0.0;
+        }
+        quiet = true;
+        moved = false;
+        for (std::size_t i = 0; i < elements.size(); ++i) {
+            const auto& element = elements[i];
+            if (!element.remembers())
+                continue;
+            const auto change = std::abs(solution.memory[i] - element.memory);
+            moved             = moved || change > 0.0;
+            if (solution.instant[i])
+                continue;
+            // What is left to move: the change times the steps of this length in a time constant, at most the steps of
+            // a regular stepping (a time constant longer than that is the leak of a floating net, not a transient).
+            const auto steps = std::min(solution.tau[i] / seconds, stepsPerTimeConstant);
+            quiet            = quiet && change * steps < (element.kind == Kind::Inductor ? restAmperes : restVolts);
+        }
+        if (quiet) {
+            // Moving slowly is not resting: an LC passes its turning points slowly, a capacitor of a second behind 10 kohm
+            // barely moves in a step. At rest, the memory is where the sources hold it in steady state: one implicit Euler
+            // step a thousand times longer than the slowest time constant reaches it, capacitors in series sharing their
+            // charge as they would (inductors are then their winding). A capacitor that only the leak of the nets reaches
+            // (floating) has no steady state: it rests once it no longer moves.
+            steadyStep = seconds;
+            for (std::size_t i = 0; i < elements.size(); ++i)
+                if (elements[i].remembers() && !solution.instant[i] && !isolated(i, solution.tau[i]))
+                    steadyStep = std::max(steadyStep, 1000.0 * solution.tau[i]);
+            steadyProbe       = true;
+            const auto steady = solve(supplyVolts, drives, seconds);
+            steadyProbe       = false;
+            for (std::size_t i = 0; i < elements.size() && quiet; ++i) {
+                const auto& element = elements[i];
+                if (!element.remembers() || solution.instant[i])
+                    continue;
+                const auto tolerance = element.kind == Kind::Inductor ? restAmperes : restVolts;
+                quiet = isolated(i, solution.tau[i]) ? std::abs(solution.memory[i] - element.memory) < tolerance / 100
+                                                     : std::abs(solution.memory[i] - steady.memory[i]) < tolerance;
+            }
+        }
+        return solution;
+    }
+
+    /// A capacitor that sees more than a gigaohm: only the leak of the nets reaches it.
+    [[nodiscard]] bool isolated(std::size_t i, double timeConstant) const {
+        return elements[i].kind == Kind::Capacitor && timeConstant / elements[i].storage > 1e9;
+    }
+
+    /// The cycle where an input should cross its threshold if its voltage goes on as it did over the last step, when that
+    /// comes before the next regular step: a step there dates the edge to the cycle.
+    [[nodiscard]] std::optional<Cycles> crossing(double supplyVolts) const {
+        std::optional<Cycles> first;
+        const auto            clock = static_cast<double>(mcu->clockHz());
+        for (const auto& entry : chip) {
+            if (!entry.pin || entry.pin->isOutput() || entry.slope == 0.0)
+                continue;
+            const bool high      = entry.pin->state() == PinState::High;
+            const auto threshold = supplyVolts * (high ? entry.pin->lowInputThreshold() : entry.pin->highInputThreshold());
+            const auto seconds   = (threshold - voltage[net(entry.node)]) / entry.slope;
+            if ((high && entry.slope > 0) || (!high && entry.slope < 0) || !(seconds > 0) || seconds * clock >= static_cast<double>(stepCycles))
+                continue;
+            const auto at = stepAt + std::max<Cycles>(1, static_cast<Cycles>(std::ceil(seconds * clock)));
+            if (!first || at < *first)
+                first = at;
+        }
+        return first;
     }
 
     /// Feeds the controller of every display with the levels of its nets, at the present cycle of the MCU.
@@ -974,10 +1410,17 @@ struct Circuit::Model {
 };
 
 Circuit::~Circuit() {
-    if (model && model->mcu)
+    if (model && model->mcu) {
         for (auto& run : model->runs)
             if (run.event)
                 model->mcu->cancel(run.event);
+        if (model->stepEvent)
+            model->mcu->cancel(model->stepEvent);
+        if (model->memories)  // Only a circuit with memory set samplers: the others leave the pins alone.
+            for (auto& entry : model->chip)
+                if (entry.pin)
+                    entry.pin->releaseSample(this);
+    }
 }
 
 std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json description, const Library& library) {
@@ -1105,6 +1548,28 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "meter") {
                 element.kind         = Model::Kind::Meter;
                 element.voltageIndex = stateIndex(prefix + "voltage");
+            } else if (kind == "capacitor" || kind == "inductor" || kind == "first-order") {
+                element.kind = kind == "capacitor" ? Model::Kind::Capacitor : kind == "inductor" ? Model::Kind::Inductor : Model::Kind::FirstOrder;
+                if (element.kind == Model::Kind::Capacitor) {
+                    element.storage      = number("capacitance");
+                    element.resistance   = std::max(number("esr"), minimumResistance);
+                    element.voltageIndex = stateIndex(prefix + "voltage");
+                    element.extraIndex   = stateIndex(prefix + "current");
+                    element.chargeIndex  = stateIndex(prefix + "charge");
+                    element.stateIndex   = element.voltageIndex;
+                } else if (element.kind == Model::Kind::Inductor) {
+                    element.storage      = number("inductance");
+                    element.resistance   = std::max(number("resistance"), minimumResistance);
+                    element.extraIndex   = stateIndex(prefix + "current");
+                    element.voltageIndex = stateIndex(prefix + "voltage");
+                    element.stateIndex   = element.extraIndex;
+                } else {
+                    element.storage     = number("timeConstant");
+                    element.stateIndex  = stateIndex(prefix + "value");
+                    element.targetIndex = stateIndex(prefix + "target");
+                }
+                element.initial = element.memory = component.state[static_cast<std::size_t>(element.stateIndex)].value;
+                ++model.memories;
             } else if (kind == "supply" || kind == "generator") {
                 element.kind         = Model::Kind::Supply;
                 element.generator    = kind == "generator";
@@ -1171,6 +1636,14 @@ std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
     model->mcu = &mcu;
     model->resetAverages(mcu.cycles());
     model->topologyDirty = true;
+    // The memory starts from this instant; an analog input that samples brings it to its own instant first.
+    model->stepAt = mcu.cycles();
+    model->drives.clear();
+    model->warnings.clear();
+    if (model->memories)
+        for (auto& entry : model->chip)
+            if (entry.pin)
+                entry.pin->onSample(this, [this] { sample(); });
     reprogramAll();
     update();
 
@@ -1215,10 +1688,17 @@ void Circuit::detach() {
     for (auto& run : model->runs)
         if (run.event)
             model->mcu->cancel(std::exchange(run.event, 0));
+    if (model->stepEvent)
+        model->mcu->cancel(std::exchange(model->stepEvent, 0));
     for (auto& entry : model->chip)
-        if (entry.pin && entry.applied == 2 && !entry.pin->isOutput())
-            entry.pin->setExternal(std::nullopt);
+        if (entry.pin) {
+            entry.pin->releaseSample(this);
+            if (entry.applied == 2 && !entry.pin->isOutput())
+                entry.pin->setExternal(std::nullopt);
+        }
     model->chip.clear();
+    model->stepAt = 0;
+    model->drives.clear();
     model->mcu           = nullptr;
     model->topologyDirty = true;
     for (auto& component : model->components)
@@ -1233,11 +1713,20 @@ void Circuit::update() {
     model->accumulate();
     if (model->topologyDirty)
         model->rebuildTopology();
+    if (model->transient) {
+        settle();
+        model->solving = false;
+        return;
+    }
+    if (model->memories) {  // Only inert capacitors: they keep no time, but the time path may start from here.
+        model->stepAt = model->mcu ? model->mcu->cycles() : Cycles{0};
+        model->drives.clear();
+    }
     if (model->remembered.size() > maxRemembered)
         model->remembered.clear();
     const auto [found, inserted] = model->remembered.try_emplace(model->key());
     if (inserted)
-        found->second = model->solve(supply);
+        found->second = model->solve(supply, found->first, 0.0);
     else
         model->fixed.clear();  // Only valid right after a solve; drive() solves again when it needs it.
     const auto& solution = found->second;
@@ -1249,9 +1738,84 @@ void Circuit::update() {
     model->solving = false;
 }
 
+void Circuit::settle() {
+    auto&      m   = *model;
+    const auto now = m.mcu ? m.mcu->cycles() : Cycles{0};
+    if (now < m.stepAt) {  // The MCU clock restarted without restart(): it forgot the step it had.
+        m.stepAt    = now;
+        m.stepEvent = 0;
+        m.drives.clear();
+    }
+    // First the memory reaches this instant under the sources it had (a step of the length that elapsed), then the
+    // sources of now apply to it. A step of zero is the present instant: the memory does not move.
+    const auto              drives = m.key();
+    std::optional<Model::Solution> reached;
+    if (now > m.stepAt && m.drives.size() == m.chip.size())
+        reached = m.advance(supply, now);
+    m.moved            = reached && m.moved;
+    const bool changed = !reached || drives != m.drives;
+    if (changed) {
+        for (auto& entry : m.chip)
+            entry.slope = 0;  // What the inputs did is no guide to what they do under other sources.
+        if (reached)  // What the memory reached is where the new sources take it from.
+            for (std::size_t i = 0; i < m.elements.size(); ++i)
+                if (m.elements[i].remembers())
+                    m.elements[i].memory = reached->memory[i];
+    }
+    const auto solution = changed ? m.solve(supply, drives, 0.0) : std::move(*reached);
+    m.drives            = drives;
+    m.stepAt            = now;
+    m.resting           = !changed && m.quiet;
+    m.apply(solution);
+    m.observeScreens(solution);
+    m.observeLcds(solution);
+    shortCircuits = solution.shorts;
+    m.drivePins(solution, supply);
+    // The next step: a regular one, or where an input crosses its threshold. None at rest, until the next event.
+    if (!m.mcu)
+        return;
+    if (m.stepEvent)
+        m.mcu->cancel(std::exchange(m.stepEvent, 0));
+    if (m.resting || m.stepCycles == 0)
+        return;
+    auto next = m.stepAt + m.stepCycles;
+    if (const auto crossing = m.crossing(supply); crossing && *crossing < next)
+        next = *crossing;
+    m.stepEvent = m.mcu->schedule(std::max(next, now + 1), [this](Cycles) {
+        model->stepEvent = 0;
+        stepMemory();
+    });
+    ++m.stepsScheduled;
+}
+
+void Circuit::stepMemory() {
+    update();
+    if (model->moved && observed)
+        observed(model->mcu->cycles());
+}
+
+void Circuit::reach() {
+    if (model->transient && model->mcu && !model->solving && model->mcu->cycles() > model->stepAt)
+        update();
+}
+
+void Circuit::sample() {
+    if (model->transient && model->mcu && !model->solving && model->mcu->cycles() > model->stepAt)
+        stepMemory();
+}
+
 void Circuit::restart() {
     model->resetAverages(model->mcu ? model->mcu->cycles() : Cycles{0});
-    if (!model->runs.empty()) {  // The MCU forgot every scheduled call when it reset: the waves start again.
+    if (model->memories) {  // The capacitors are discharged, the inductors carry nothing: the bench starts again.
+        for (auto& element : model->elements)
+            element.memory = element.initial;
+        if (model->stepEvent && model->mcu)
+            model->mcu->cancel(model->stepEvent);
+        model->stepEvent = 0;
+        model->stepAt    = model->mcu ? model->mcu->cycles() : Cycles{0};
+        model->drives.clear();
+    }
+    if (!model->runs.empty() || model->memories) {  // The MCU forgot every scheduled call when it reset: the waves start again.
         reprogramAll();
         model->remembered.clear();
         update();
@@ -1294,6 +1858,7 @@ void Circuit::stepGenerator(std::size_t index, std::uint64_t step) {
     const auto& element = model->elements[index];
     auto&       run     = model->runs[static_cast<std::size_t>(element.run)];
     run.event           = 0;
+    reach();  // The memory reaches this instant under the previous setpoint.
     model->entryOf(element, element.stateIndex)->value = model->waveValue(element, run, step);
     model->remembered.clear();  // The setpoint is continuous: a remembered solution is for another instant.
     update();
@@ -1301,6 +1866,48 @@ void Circuit::stepGenerator(std::size_t index, std::uint64_t step) {
     if (observed)
         observed(now);
     scheduleStep(index, step, now);
+}
+
+const std::vector<std::string>& Circuit::warnings() const noexcept {
+    return model->warnings;
+}
+
+std::uint64_t Circuit::scheduledSteps() const noexcept {
+    return model->stepsScheduled;
+}
+
+Json Circuit::memory() const {
+    Json result = Json::object();
+    for (const auto& element : model->elements)
+        if (element.remembers()) {
+            const auto& component = model->components[element.component];
+            auto&       entry     = result[component.id];
+            entry["type"]         = component.type;
+            entry["memory"].push_back(element.memory);
+        }
+    return result;
+}
+
+void Circuit::remember(const Json& carried) {
+    bool restored = false;
+    for (std::size_t c = 0; c < model->components.size(); ++c) {
+        const auto& component = model->components[c];
+        if (!carried.contains(component.id) || carried.at(component.id).at("type") != component.type)
+            continue;
+        const auto& values = carried.at(component.id).at("memory");
+        std::size_t k      = 0;
+        for (auto& element : model->elements)
+            if (element.component == c && element.remembers() && k < values.size())
+                element.memory = values[k++].get<double>();
+        restored = true;
+    }
+    if (!restored)
+        return;
+    // From this instant, under the sources of now.
+    model->stepAt = model->mcu ? model->mcu->cycles() : Cycles{0};
+    model->drives.clear();
+    model->remembered.clear();
+    update();
 }
 
 std::vector<std::string> Circuit::componentIds() const {
@@ -1412,6 +2019,7 @@ std::expected<void, SetError> Circuit::set(std::string_view id, std::string_view
         return {};
     if (refusal(id, name, value))
         return std::unexpected(SetError::OutOfRange);
+    reach();  // The memory reaches this instant under the value that stood until now.
     model->accumulate();
     entry->value         = value;
     model->topologyDirty = true;  // A switch changes the nets; everything else only needs the memory cleared, which this does too.
@@ -1470,6 +2078,7 @@ std::optional<std::string> Circuit::program(std::string_view id, std::span<const
     if (auto problem = model->spacing(id, 3, 0, 0, period, samples.size()))
         return problem;
     const auto index = static_cast<std::size_t>(found - model->elements.begin());
+    reach();
     model->accumulate();
     model->runs[static_cast<std::size_t>(found->run)].samples.assign(samples.begin(), samples.end());
     component->state[static_cast<std::size_t>(found->periodIndex)].value   = period;
@@ -1530,6 +2139,7 @@ bool Circuit::force(std::string_view pin, std::optional<double> volts) {
     if (!entry)
         return false;
     if (entry->force != volts) {
+        reach();
         entry->force = volts;
         model->remembered.clear();
         update();
@@ -1604,6 +2214,8 @@ Json Circuit::view() const {
             result["components"].back()["limits"] = *described;
     }
     result["types"] = model->types;
+    if (!model->warnings.empty())
+        result["warnings"] = model->warnings;
     return result;
 }
 

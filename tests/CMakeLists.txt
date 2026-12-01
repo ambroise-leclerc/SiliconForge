@@ -30,6 +30,7 @@ add_executable(siliconforge_tests
     unit/CircuitDescriptionTests.cpp
     unit/CircuitEditTests.cpp
     unit/CircuitModelTests.cpp
+    unit/CircuitTransientTests.cpp
     unit/BenchSupplyTests.cpp
     unit/GeneratorTests.cpp
     unit/TftTests.cpp
@@ -107,6 +108,17 @@ endif()
 # Explicit opt-in target for profiling; not part of CTest or the default build.
 add_executable(siliconforge_mcu_bench EXCLUDE_FROM_ALL bench/McuBench.cpp)
 target_link_libraries(siliconforge_mcu_bench PRIVATE SiliconForge::mcu SiliconForge_options)
+
+# The speed of the electrical model (#136, docs/benchmarks/circuit-transient.json). A short run keeps it working; the
+# figures come from a Release build run by hand, with the default duration.
+add_executable(siliconforge_circuit_bench bench/CircuitBench.cpp)
+target_link_libraries(siliconforge_circuit_bench PRIVATE SiliconForge::mcu SiliconForge::circuit SiliconForge_options)
+target_compile_definitions(siliconforge_circuit_bench PRIVATE SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
+if(SILICONFORGE_FIRMWARE_FROM_SOURCE)
+    add_dependencies(siliconforge_circuit_bench firmware)
+endif()
+add_test(NAME CircuitBenchSmoke COMMAND siliconforge_circuit_bench --seconds 0.05 --rounds 1)
+set_tests_properties(CircuitBenchSmoke PROPERTIES TIMEOUT 60 LABELS fast)
 
 # The dispatch comparison of docs/MCU-DESCRIPTIONS.md (Linux: CPU affinity, perf). A short run with the same binary in
 # the three roles keeps it working; real measures use three Release builds and the documented options.
@@ -226,6 +238,9 @@ if(SILICONFORGE_BUILD_APP)
             ARGS --port 0 --saas --max-sessions 1 --grace 1 --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-targets-data)
         webfront_add_jasmine_test(NAME UI-Generator TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/generator.spec.js ARGS --port 0 --circuit generator-demo ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
+        # The transient model (#136): an RC charging on A0, seen by the oscilloscope as a curve.
+        webfront_add_jasmine_test(NAME UI-Transient TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/transient.spec.js ARGS --port 0 --circuit rc-demo ${SILICONFORGE_FIRMWARE_DIR}/demo.hex)
         webfront_add_jasmine_test(NAME UI-Circuits TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ${CMAKE_CURRENT_BINARY_DIR}/ui-fixtures.js ui/circuits.spec.js
             ARGS --port 0 --circuit seven-segment ${SILICONFORGE_FIRMWARE_DIR}/counter.hex)
@@ -286,7 +301,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent.spec.js ARGS --port 0)
         set_tests_properties(UI-Agent PROPERTIES WORKING_DIRECTORY ${_ui_agent_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:siliconforge>")
-        set_property(TEST UI-Uart UI-Blink UI-Led UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
+        set_property(TEST UI-Uart UI-Blink UI-Led UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
     elseif((CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WKWEBVIEW")
            OR (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WEBVIEW2"))
         # macOS and Windows (#55, #56): only the agent terminal and the editor are wired to the native frontend so far. The window needs the

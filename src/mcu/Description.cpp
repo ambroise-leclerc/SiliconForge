@@ -35,6 +35,8 @@ std::expected<void, LoadError> validate(const Json& d) {
         validator.validate(d, errors);
         if (errors.first)
             return std::unexpected(*errors.first);
+        if (d.contains("inputThresholds") && d.at("inputThresholds").at("low").get<double>() > d.at("inputThresholds").at("high").get<double>())
+            fail("/inputThresholds/low", "VIL cannot be above VIH");
         const auto& m = d.at("memories");
         for (const auto* n : {"flash", "eeprom"}) {
             const auto size = m.at(n).at("size").get<unsigned>();
