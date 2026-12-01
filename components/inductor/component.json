@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "type": "inductor",
+  "name": "Inductor",
+  "description": "An inductor with the resistance of its winding. Its current changes in time: the model integrates it between the events of the circuit (implicit Euler), from 0 A when the MCU starts. No saturation, no magnetic coupling.",
+  "terminals": [{"name": "a"}, {"name": "b"}],
+  "properties": {
+    "inductance": {"type": "number", "unit": "H", "default": 0.001, "minimum": 1e-9, "maximum": 100},
+    "resistance": {"type": "number", "unit": "Ω", "default": 0.5, "minimum": 0.001, "maximum": 10000, "description": "Resistance of the winding."}
+  },
+  "footprint": {"kind": "span", "minimum": 2, "maximum": 8, "description": "Axial leads bent at the body (two holes) or stretched to eight."},
+  "model": {"elements": [{"type": "inductor", "between": ["a", "b"]}]},
+  "state": {
+    "current": {"type": "number", "default": 0, "description": "Current from a to b, in amperes."},
+    "voltage": {"type": "number", "default": 0, "description": "Voltage of a relative to b, in volts."}
+  }
+}

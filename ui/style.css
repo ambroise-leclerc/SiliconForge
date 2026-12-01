@@ -328,6 +328,9 @@ select {
 .bb-wire-end { fill: #8b8f94; }
 .bb-resistor-body { fill: #d9b98b; stroke: #a8865a; stroke-width: .6; }
 .bb-crystal-body { fill: #c7cbd0; stroke: #8c9096; stroke-width: .8; }
+.bb-capacitor-body { fill: #d88a2e; stroke: #8f5413; stroke-width: .8; }
+.bb-inductor-body { fill: #3f7d4f; stroke: #24512f; stroke-width: .6; }
+.bb-inductor-band { fill: #c9a227; }
 .bb-led-lens { stroke: rgb(0 0 0 / .35); stroke-width: .8; }
 .bb-led-rim { stroke-width: 3; stroke-linecap: round; opacity: .8; }
 .bb-led-shine { fill: rgb(255 255 255 / .55); }

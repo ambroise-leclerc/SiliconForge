@@ -14,7 +14,7 @@ l'[ADR 0013](adr/0013-editeur-de-circuit.md) ; sa charte de design et son archit
 [CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md).
 
 Le circuit est calculé en C++ par un modèle électrique (`circuit::Circuit`) : l'interface et le banc de test
-voient le même. Cinq circuits sont fournis : `arduino-demo` (par défaut), `seven-segment`, `led-buttons`, `bench-demo` (alimentation, charge et multimètre) et `generator-demo` (générateur de signaux sur A0). `attiny424-demo` et `atmega2560-demo` portent une autre puce
+voient le même. Six circuits sont fournis : `arduino-demo` (par défaut), `seven-segment`, `led-buttons`, `bench-demo` (alimentation, charge et multimètre), `generator-demo` (générateur de signaux sur A0) et `rc-demo` (un condensateur qui se charge sur A0). `attiny424-demo` et `atmega2560-demo` portent une autre puce
 (`chip.mcu`) : choisir l'un de ces circuits change de microcontrôleur.
 
 ```sh
@@ -127,6 +127,8 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `variable-load` | `span` | 2 à 12 trous | Résistance que l’essai change en cours de route (#62) |
   | `multimeter` | `fixed` | bornes à 2 colonnes | Voltmètre continu, sans courant prélevé |
   | `signal-generator` | `fixed` | bornes à 2 colonnes | Une voie de générateur de signaux (#63) |
+  | `capacitor` | `span` | 1 à 3 trous | Condensateur à pattes radiales (#136) |
+  | `inductor` | `span` | 2 à 8 trous | Inductance axiale (#136) |
   | `tft-kmrtm28028` | `fixed` | 9 colonnes | Module TFT 2,8" 240 × 320, ILI9341, SPI (#64) |
   | `tft-mcufriend` | `fixed` | 15 colonnes | Shield TFT 3,5" 320 × 480, ILI9481, bus parallèle 8 bits (#64) |
 
@@ -140,6 +142,13 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `led` | anode, cathode | `forwardVoltage`, `nominalCurrent` | `brightness` (nombre) |
   | `switch` | 2 | — | `pressed` (booléen) |
   | `potentiometer` | extrémité, curseur, extrémité | `resistance` | `position` (nombre) |
+  | `capacitor` | 2 | `capacitance` (F), `esr` (Ω) | `voltage`, `current`, `charge` (nombres) |
+  | `inductor` | 2 | `inductance` (H), `resistance` (Ω, le bobinage) | `current`, `voltage` (nombres) |
+  | `first-order` | 2, sans effet électrique | `timeConstant` (s) | `value`, `target` (nombres) |
+
+  `capacitance`, `inductance` et `timeConstant` ont un minimum au-dessus de zéro. Un élément `first-order` ne relie pas
+  ses bornes : sa valeur rejoint `target` avec la constante de temps `timeConstant` (temps de réponse d’un capteur,
+  persistance d’un afficheur, inertie d’un moteur), sans que le composant écrive son intégration.
 
   Un élément `led` peut porter `swapWhen`, le nom d'une propriété booléenne qui inverse anode et cathode quand elle
   est vraie (afficheur à anode commune). Une LED peut aussi déclarer l'état `current` (ampères) et un potentiomètre
@@ -164,7 +173,32 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
 - Un afficheur LCD à caractères (éléments `hd44780` et `hd44780-i2c`) ne tire aucun courant ; il pilote D0-D7 (ou D4-D7) pendant un cycle de lecture seulement, ce que reçoivent les entrées du MCU reliées à ces nets (voir [Afficheur LCD à caractères](#afficheur-lcd-à-caractères)).
 - Deux sources de tensions différentes sur un même net sont un **court-circuit**, signalé dans un bandeau et par
   `circuit.shorts()`.
-- Le modèle est résistif et logique : pas de condensateur, pas de transitoire, pas de courant maximal de sortie.
+- **Régime transitoire** (#136, [ADR 0013](adr/0013-editeur-de-circuit.md#modèle-électrique)) : un condensateur se
+  charge, une inductance établit son courant, un élément du premier ordre rejoint sa consigne. Ils sont intégrés par
+  Euler implicite, pilotés par événements : à chaque changement d’une source, le modèle rejoint d’abord cet instant,
+  puis applique le changement ; entre deux, il fait ses propres pas sur l’horloge du microcontrôleur, un quarantième
+  de la plus petite constante de temps (16 cycles à 1 ms), et s’arrête quand plus rien ne bouge (moins de 1 mV ou de
+  1 µA à parcourir). Ce qu’ils portent part de zéro au démarrage et à chaque reset (`restart()`), et survit au
+  déplacement d’un composant.
+- Une constante de temps sous 320 cycles (20 µs à 16 MHz) est résolue en régime établi, avec un avertissement
+  localisé (`circuit.warnings()`, `warnings` de la vue) : « /components/3: time constant 1.2 µs is below what this
+  clock can step ». Un condensateur entre deux rails (découplage) est tenu par eux : il ne coûte rien.
+- L’ADC lit la tension du net à l’instant de son échantillon : le modèle y est amené d’abord. Une entrée numérique
+  applique les seuils de la fiche technique avec hystérésis (`inputThresholds` de la description, 0,3 et 0,6 Vcc pour
+  l’ATmega328P) : une rampe lente donne un seul front, daté au cycle près. L’oscilloscope reçoit un point par pas.
+- Ce qui n’est pas simulé : le couplage magnétique (transformateur), les lignes de transmission, le bruit, l’effet de
+  la température sur les composants, le courant maximal d’une sortie ; sans microcontrôleur, le temps ne passe pas.
+- Ordre de grandeur du coût : un circuit sans élément à mémoire, ou avec un condensateur de découplage, n’en paie
+  aucun (la mémoire des solutions sert toujours). Un filtre RC sur une PWM à 490 Hz ne s’arrête jamais : environ
+  2 500 pas par seconde simulée en plus des fronts, et l’émulation reste à une vingtaine de fois le temps réel
+  (`docs/benchmarks/circuit-transient.json`, cible `siliconforge_circuit_bench`).
+
+Le circuit `rc-demo` charge 10 µF sous 10 kΩ sur A0 dès que le microcontrôleur démarre ; l’oscilloscope en montre la
+courbe (thème sombre, puis clair) :
+
+![La charge d’un RC de 100 ms sur A0, vue par l’oscilloscope](images/transient-rc.png)
+
+![La même charge dans le thème clair](images/transient-rc-light.png)
 
 ## Rendu
 

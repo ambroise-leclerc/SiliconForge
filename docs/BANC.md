@@ -81,7 +81,9 @@ cycles, l’instruction se termine d’abord. Ce dépassement ne décale pas la 
   changement, et non par échantillonnage : un niveau atteint puis quitté en deux cycles la satisfait. Son instant de
   fin est le cycle où la condition a été remplie. Les niveaux des broches, les octets émis et les états de composant
   surveillés par une attente sont enregistrés à chaque changement : une condition déjà remplie au début de l’étape
-  l’est à son instant planifié, même quand le cœur l’a dépassé.
+  l’est à son instant planifié, même quand le cœur l’a dépassé. Un pas d’intégration d’un condensateur ou d’une
+  inductance (#136) est un changement du circuit : une attente sur la tension d’un condensateur (`voltage`) est évaluée
+  à chaque pas.
 
 | Étape | Effet |
 | --- | --- |
