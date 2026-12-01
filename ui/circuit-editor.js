@@ -514,7 +514,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     // The keys that change the selection act only while the focus is on the board or nowhere in particular: not while
     // another panel of the page has it.
     const focus = document.activeElement;
-    if (focus && focus !== document.body && !board.container.contains(focus)) return;
+    const control = "button, a[href], input, select, textarea, summary, [role=tab], [tabindex]:not([tabindex='-1'])";
+    if (focus && focus !== document.body && !board.container.contains(focus) && focus.matches?.(control)) return;
     if (!selection.length || gesture) return;
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); removeSelection(); return; }
     const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
