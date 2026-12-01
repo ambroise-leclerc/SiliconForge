@@ -363,6 +363,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
           if (stripOf(a) === strips[index] && !seen.has(stripOf(b))) { seen.add(stripOf(b)); strips.push(stripOf(b)); }
     return strips;
   };
+  /** The supply pins of the chip by strip of holes ("bottom13": "GND"), to name the nets they reach. */
+  const supplyStrips = new Map();
+  for (const pin of chip.pins) {
+    if (pin.port || !pin.labels?.[0]) continue;
+    const bottom = pin.n <= half;
+    supplyStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, pin.labels[0].split(":")[0]);
+  }
   /** The name of the chip pin wired to the hole `spec` through the jumper wires ("D10"), null when none is. */
   const netLabel = (spec) => joined(spec).map((key) => legStrips.get(key)).find(Boolean) ?? null;
   /**
@@ -372,7 +379,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const net = (spec) => {
     const strips = joined(spec);
     const rail = strips.find((key) => /^[TB][+-]$/.test(key));
-    const label = strips.map((key) => legStrips.get(key)).find(Boolean) ?? (rail ? (rail.endsWith("+") ? "5 V" : "GND") : null);
+    const label = strips.map((key) => legStrips.get(key)).find(Boolean) ?? strips.map((key) => supplyStrips.get(key)).find(Boolean)
+      ?? (rail ? (rail.endsWith("+") ? "5 V" : "GND") : null);
     return {holes: strips.flatMap(stripHoles), strips, label};
   };
   /** The colour of a jumper wire, as the wire component draws it. */
@@ -659,10 +667,17 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const board = {
     svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
     stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
+    /** The length of a wire between two holes, in holes ("a13", "B-13" -> 3). */
+    length: (from, to) => length(parse(from), parse(to)),
+    glow,
+    /** What the rendering modules draw with beyond `el`, for a part drawn elsewhere (the thumbnail of the inspector). */
+    drawing: {probe, instrumentTag, wireColor, netLabel},
     get circuit() { return circuit; },
     get taken() { return taken; },
-    chip: {first, half, layer: chipLayer, legs},
+    chip: {first, half, layer: chipLayer, legs, name: chip.name, package: chip.package ?? ""},
     entry: (id) => placed.get(id),
+    /** A part of the circuit as it is drawn: a component, or a wire as a component of the type "wire". */
+    part: (id) => (circuit ? parts_(circuit).get(id) : undefined),
     entries: () => [...placed.values()],
     draw,
     sketch,

@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -440,6 +441,86 @@ const Scenario rotateTurnsPartsByQuarterTurns{"rotate turns parts by quarter tur
                 require(edited);
                 // led-d13 f22-f23 and wire-5 j23-T-23: centre column 23, row h (rounded); half a turn swaps the sides.
                 checkEqual(find(edited->circuit, "led-d13").at("at"), Json{{"anode", "j24"}, {"cathode", "j23"}});
+            });
+        });
+    });
+}};
+
+const Scenario renameChangesTheIdOfAPart{"rename changes the id of a component or a wire, never to one that is taken", {"circuit", "edit"}, [] {
+    given("the demonstration circuit", [&] {
+        when("led-d13 is renamed status-led", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"rename","id":"led-d13","to":"status-led"})"));
+            require(edited);
+            then("the LED keeps its place, type and properties under its new id, and the old one is gone", [&] {
+                auto expected  = find(demo(), "led-d13");
+                expected["id"] = "status-led";
+                checkEqual(find(edited->circuit, "status-led"), expected);
+                checkEqual(find(edited->circuit, "led-d13"), Json(nullptr));
+                checkEqual(edited->circuit.at("components").size(), demo().at("components").size());
+                checkEqual(edited->created, std::vector<std::string>{});
+                checkEqual(edited->renamed, std::map<std::string, std::string>{{"led-d13", "status-led"}});
+            });
+        });
+        when("a batch renames a part twice, and another one there and back", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"rename","id":"r-d13","to":"r-1"}, {"op":"rename","id":"r-1","to":"r-led"},
+                {"op":"rename","id":"r-d6","to":"r-2"}, {"op":"rename","id":"r-2","to":"r-d6"}]})"));
+            require(edited);
+            then("only the first is renamed, from its first id to its last", [&] {
+                checkEqual(edited->renamed, std::map<std::string, std::string>{{"r-d13", "r-led"}});
+            });
+        });
+        when("a batch removes a part, adds another under its id and renames the new one", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["r-d13"]},
+                {"op":"add","id":"r-d13","type":"resistor","at":{"a":"h15","b":"h22"}}, {"op":"rename","id":"r-d13","to":"r-new"}]})"));
+            require(edited);
+            then("nothing is renamed: the new part is not the one removed", [&] {
+                checkEqual(edited->renamed, std::map<std::string, std::string>{});
+            });
+        });
+        when("a batch adds a part and renames it", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"add","type":"led","at":{"anode":"h26","cathode":"h27"}}, {"op":"rename","id":"led-1","to":"status-led"}]})"));
+            require(edited);
+            then("it is created under its last id, and renamed from nothing", [&] {
+                checkEqual(edited->created, std::vector<std::string>{"status-led"});
+                checkEqual(edited->renamed, std::map<std::string, std::string>{});
+            });
+        });
+        when("a batch renames a part, removes it, adds another under that id and renames the new one", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"rename","id":"r-d13","to":"r-1"}, {"op":"remove","ids":["r-1"]},
+                {"op":"add","id":"r-1","type":"resistor","at":{"a":"h15","b":"h22"}}, {"op":"rename","id":"r-1","to":"r-2"}]})"));
+            require(edited);
+            then("the new part is not taken for the one removed", [&] {
+                checkEqual(edited->renamed, std::map<std::string, std::string>{});
+            });
+        });
+        when("a wire is renamed, then set in the same batch under its new id", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"rename","id":"wire-2","to":"ground"},
+                {"op":"setProperty","id":"ground","name":"color","value":"blue"}]})"));
+            require(edited);
+            then("the wire carries both", [&] {
+                const auto wire = find(edited->circuit, "ground");
+                checkEqual(wire.at("from"), "a13");
+                checkEqual(wire.at("color"), "blue");
+            });
+        });
+        when("a part is renamed to its own id", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"rename","id":"r-d13","to":"r-d13"})"));
+            then("nothing changes", [&] {
+                require(edited);
+                checkEqual(edited->circuit, demo());
+            });
+        });
+        when("the new id is taken by a component or a wire, malformed, or the part unknown", [&] {
+            then("it is refused, located in the operation", [&] {
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13","to":"r-d13"})"), Kind::Invalid, "/to", "The id r-d13 is taken");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13","to":"wire-3"})"), Kind::Invalid, "/to", "taken");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13","to":"Status LED"})"), Kind::Invalid, "/to");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"led-d13"})"), Kind::Invalid, "/to");
+                expectRefusal(Json::parse(R"({"op":"rename","id":"flux","to":"capacitor"})"), Kind::UnknownComponent, "/id");
             });
         });
     });
