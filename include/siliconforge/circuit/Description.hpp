@@ -137,6 +137,12 @@ apply(nlohmann::json circuit, const nlohmann::json& operation, const Library& li
 /// checks it after a setChip for a chip of the catalog; the bridge for a chip described by the user.
 [[nodiscard]] std::expected<void, LoadError> checkChipPlacement(const nlohmann::json& circuit, std::size_t pins);
 
+/// A valid circuit with nothing on it: a breadboard of `columns` columns and the chip `mcu` (of the catalog) centred on it.
+/// Refused with a JSON Pointer when the board is too short for its package, or the MCU unknown.
+/// `pins` gives the package of a chip that is not in the catalog (described by the user), which is then not looked up.
+[[nodiscard]] std::expected<nlohmann::json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name = "Untitled circuit",
+                                                             std::optional<std::size_t> pins = std::nullopt);
+
 /// A circuit embedded in the binary ("arduino-demo"): every `circuits/<name>.json` of the source tree. Throws
 /// std::invalid_argument for an unknown name.
 [[nodiscard]] nlohmann::json builtinDescription(std::string_view name);

@@ -139,7 +139,7 @@ describe("Circuit editor, several parts", () => {
     await until(() => editor().armed && document.querySelector("#breadboard .ce-ghost [data-type='led']") !== null, "the ghost");
     pointer(board(), "pointermove", target);
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(await changes(() => pointer(board(), "pointerdown", target))).toBe(true);
+    expect(await changes(() => { pointer(board(), "pointerdown", target); pointer(board(), "pointerup", target); })).toBe(true);
     expect(editor().armed).toBe(false);
     await until(() => editor().selection.includes("led-1"), "the copy selected");
     const circuit = await sf().circuit();
@@ -244,7 +244,7 @@ describe("Circuit editor, several parts", () => {
     key("R", {shiftKey: true});
     pointer(board(), "pointermove", screenOf("h27"));
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(await changes(() => pointer(board(), "pointerdown", screenOf("h27")))).toBe(true);
+    expect(await changes(() => { pointer(board(), "pointerdown", screenOf("h27")); pointer(board(), "pointerup", screenOf("h27")); })).toBe(true);
     expect((await sf().circuit()).wires.at(-1)).toEqual(jasmine.objectContaining({from: "h27", to: "f27", color: "green"}));
     await changes(() => editor().undo());
     key("Escape");

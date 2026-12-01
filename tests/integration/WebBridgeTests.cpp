@@ -649,6 +649,28 @@ const Scenario aBurstOfEditsIsUndoneAtOnce{"A burst of changes of one field is u
     });
 }};
 
+const Scenario aFirstEditOnABareBoardMakesACircuit{"A first edit on a bare board makes a circuit, and its undo the bare board again", {"app", "bridge", "circuit", "edit"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp web;
+    app::WebBridge bridge{web, simulation, "", "atmega328p"};
+    checkEqual(web.circuit(), "null");
+    const auto added = nlohmann::json::parse(web.circuitEdit(R"({"op":"add","type":"led","at":{"anode":"h26","cathode":"h27"}})"));
+    checkEqual(added.at("created"), nlohmann::json{"led-1"});
+    const auto plugged = nlohmann::json::parse(web.circuit());
+    checkEqual(plugged.at("board").at("columns"), 30);
+    checkEqual(plugged.at("chip").at("column"), 9);
+    checkEqual(plugged.at("components").size(), 1);
+    (void)web.circuitUndo();
+    checkEqual(web.circuit(), "null");
+    // A first part on a leg of the chip is refused: the chip sits from column 9, its legs in e9 to e22 and f9 to f22.
+    const auto onLeg = rejection([&] { (void)web.circuitEdit(R"({"op":"add","type":"led","at":{"anode":"e10","cathode":"e11"}})"); });
+    checkEqual(onLeg.code(), app::error_code::invalidEdit);
+    check(std::string{onLeg.what()}.contains("e10"));
+    checkEqual(web.circuit(), "null");
+    (void)web.circuitRedo();
+    checkEqual(nlohmann::json::parse(web.circuit()).at("components").size(), 1);
+}};
+
 const Scenario anEditKeepsTheSettingsOfAGenerator{"An edit keeps the settings of a signal generator, whatever their order", {"app", "bridge", "circuit", "edit"}, [] {
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp web;

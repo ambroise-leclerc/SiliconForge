@@ -15,7 +15,6 @@ window.SiliconForgeCircuitEditor = (api) => {
   let lastHint = "";
   let undoToast = null;   // The message of the last deletion, whose Undo button takes it back
   let clipboard = null;   // The fragment copied in this page (Ctrl+C), kept from one circuit to the next
-  let systemHolds = true; // Whether the last copy reached the system clipboard
   let arming = 0;         // Counts the calls of arm and disarm: a ghost still loading its modules is dropped by a later one
   let ghost = null;       // A fragment armed under the pointer (Ctrl+V, the dock): {fragment, layer, holes, valid, sticky}
   let hover = null;       // Where the pointer is on the board ({x, y} in board units), null when it is elsewhere
@@ -32,9 +31,9 @@ window.SiliconForgeCircuitEditor = (api) => {
     drawnRevision = revision;
     for (const waiter of [...drawnWaiters]) if (waiter.revision <= revision) { drawnWaiters.delete(waiter); waiter.resolve(); }
   };
-  let inspector = null;   // Told of the selection and of each new circuit (ui/inspector.js)
   let tool = "select";    // The active tool: "select" or "wire" (#121)
   let drawing = null;     // The wire being drawn (#121): {from, pointerId, screen, drag}
+  let inspector = null;   // Told of the selection and of each new circuit (ui/inspector.js)
 
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const icons = {
@@ -128,7 +127,9 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   // Selection ------------------------------------------------------------------------------------------------------
   const layerOf = (id) => (id === chipId ? board?.chip.layer : board?.entry(id)?.layer);
-  const exists = (id) => id === chipId ? Boolean(board?.circuit) : Boolean(board?.entry(id));
+  // A part of the circuit counts before it is drawn: its module may still be loading (the first part of a bare board).
+  const exists = (id) => id === chipId ? Boolean(board?.circuit)
+    : Boolean(board?.entry(id)) || Boolean(board?.circuit?.components.some((part) => part.id === id) || board?.circuit?.wires.some((wire) => wire.id === id));
   const showSelection = () => {
     if (!board) return;
     for (const layer of board.svg.querySelectorAll(".bb-selected")) layer.classList.remove("bb-selected");
@@ -423,15 +424,18 @@ window.SiliconForgeCircuitEditor = (api) => {
     try { held.target.dispatchEvent(new PointerEvent("pointerdown", held.init)); } finally { replaying = false; }
   };
   const onPointerDown = (event) => {
-    if (replaying || event.button !== 0 || !board?.circuit) return;
+    if (replaying || event.button !== 0 || !board) return;
     if (ghost) {
+      // Placed on release: a press then a drag on the board stretches a dipole from the hole pressed (#124).
       event.stopPropagation();
       event.preventDefault();
       hover = board.pointIn(event);
       followGhost();
-      placeGhost(event.shiftKey).catch(() => {});
+      try { board.svg.setPointerCapture(event.pointerId); } catch { /* Synthetic pointer */ }
+      gesture = {kind: "ghost", pointerId: event.pointerId, screen: {x: event.clientX, y: event.clientY}, dragging: false, shift: event.shiftKey};
       return;
     }
+    if (!board.circuit) return;
     if (gesture) return;
     const handle = event.target.closest?.(".bb-handle");
     if (handle && selection.length === 1) {
@@ -497,8 +501,18 @@ window.SiliconForgeCircuitEditor = (api) => {
   const onPointerMove = (event) => {
     if (!board) return;
     hover = board.pointIn(event);
-    if (ghost && !gesture) {
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; followGhost(); });
+    if (ghost && (!gesture || (gesture.kind === "ghost" && !gesture.stretching))) {
+      if (gesture?.kind === "ghost" && event.pointerId === gesture.pointerId && stretchable()
+          && Math.hypot(event.clientX - gesture.screen.x, event.clientY - gesture.screen.y) >= 4 && ghost.valid) {
+        gesture.stretching = true;  // The first terminal stays where it was pressed, the second one follows
+        gesture.dragging = true;
+      } else {
+        if (!frame) frame = requestAnimationFrame(() => { frame = 0; followGhost(); });
+        return;
+      }
+    }
+    if (gesture?.kind === "ghost" && gesture.stretching) {
+      if (event.pointerId === gesture.pointerId) stretchGhost(hover);
       return;
     }
     if (!gesture || event.pointerId !== gesture.pointerId || gesture.handed) return;
@@ -640,6 +654,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     board?.svg.classList.remove("bb-dragging");
     clearTargets();
     if (done.handed) return;  // A press the part had: it was not a gesture of the editor
+    if (done.kind === "ghost") { if (!cancelled) placeGhost(done.shift).catch(() => {}); return; }
     if (done.kind === "lasso") { done.rect.remove(); if (cancelled) select(done.base); return; }
     if (!done.dragging) {
       if (cancelled) return;
@@ -776,6 +791,12 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!parts.length) return [];
     const {created} = await edit(additions(parts, placed));
     if (selectIt) select(created);
+    if (!reducedMotion()) for (const id of created) {  // The pose: 1.08 to 1 in 140 ms, once drawn
+      const layer = layerOf(id);
+      if (!layer) continue;
+      layer.classList.add("ce-dropped");
+      setTimeout(() => layer.classList.remove("ce-dropped"), 140);
+    }
     announce(`${what} ${created.join(", ")}`);
     return created;
   };
@@ -797,19 +818,16 @@ window.SiliconForgeCircuitEditor = (api) => {
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
     clipboard = fragmentOf(ids);
-    // Whether the system clipboard holds it too: when it does not, Ctrl+V pastes the fragment of the page anyway.
-    systemHolds = false;
-    const written = navigator.clipboard?.writeText?.(JSON.stringify(clipboard));
-    written?.then(() => { systemHolds = true; }, () => { systemHolds = false; });
+    navigator.clipboard?.writeText?.(JSON.stringify(clipboard)).catch(() => {});
     announce(`${cut ? "Cut" : "Copied"} ${ids.length} part${ids.length === 1 ? "" : "s"}`);
     if (cut) remove(ids).catch(() => {});
   };
   /** Pastes the text of the system clipboard when it is a fragment, the fragment of this page when there is no text. */
   const paste = (text) => {
     if (!board?.circuit) return;
-    // Any other text: nothing happens, and no error; unless the last copy could not reach the system clipboard, which
-    // then holds something older than the fragment of this page.
-    const fragment = text ? parseFragment(text) ?? (systemHolds ? null : clipboard) : clipboard;
+    // Any other text: nothing happens, and no error. The fragment of this page is pasted when the system clipboard gives
+    // no text (unavailable, refused, or empty: a copy that could not reach it).
+    const fragment = text ? parseFragment(text) : clipboard;
     if (!fragment) return;
     if (hover) arm(fragment).catch(() => {});
     else {
@@ -860,13 +878,13 @@ window.SiliconForgeCircuitEditor = (api) => {
    * lit. A click places it (one batch), Shift+click places it and keeps it armed when `sticky` allows, Shift+R turns
    * it, Escape disarms. `footprints` gives the footprints of types the circuit does not use yet (the dock).
    */
-  const arm = async (fragment, {sticky = false, footprints = {}, onPlaced = null} = {}) => {
+  const arm = async (fragment, {sticky = false, footprints = {}, onPlaced = null, onDisarm = null} = {}) => {
     disarm();
     const call = ++arming;
     const types = new Set([...fragment.components.map((part) => part.type), ...(fragment.wires.length ? ["wire"] : [])]);
     const renderers = new Map(await Promise.all([...types].map(async (type) => [type, await window.SiliconForge.components.load(type)])));
     if (call !== arming || !board) return;  // Disarmed, or armed with something else, meanwhile
-    ghost = {fragment, sticky, footprints, onPlaced, renderers, layer: null, parts: null, placed: null, valid: false};
+    ghost = {fragment, sticky, footprints, onPlaced, onDisarm, renderers, layer: null, parts: null, placed: null, valid: false, cursor: null};
     drawGhost();
     setHelp(`Click to place${sticky ? " · Shift+click to place several" : ""} · Shift+R to rotate · Esc to cancel`);
     followGhost();
@@ -880,12 +898,13 @@ window.SiliconForgeCircuitEditor = (api) => {
                                  ghost.renderers.get(part.component?.type ?? "wire"));
   };
   const followGhost = () => {
-    if (!ghost || !board) return;
-    if (!hover) { ghost.layer.setAttribute("visibility", "hidden"); clearTargets(); return; }
+    if (!ghost || !board || gesture?.stretching) return;  // A stretched dipole keeps its first hole
+    const point = hover ?? ghost.cursor;  // The pointer, or the cursor of the keyboard
+    if (!point) { ghost.layer.setAttribute("visibility", "hidden"); clearTargets(); return; }
     ghost.layer.removeAttribute("visibility");
     const anchor = ghost.parts[0];
     const [terminal] = Object.keys(anchor.origin);
-    const found = snapGroup(ghost.parts, anchor, terminal, hover, false);
+    const found = snapGroup(ghost.parts, anchor, terminal, point, false);
     if (!found) {  // Off the board: nothing to place
       ghost.placed = null;
       ghost.valid = false;
@@ -913,9 +932,11 @@ window.SiliconForgeCircuitEditor = (api) => {
       return;
     }
     const armed = ghost;
+    const placed = armed.placed;
     if (!(keep && armed.sticky)) disarm();
+    else { drawGhost(); followGhost(); }  // Armed again, in its first shape after a stretch
     try {
-      const created = await place(armed.parts, armed.placed);
+      const created = await place(armed.parts, placed);
       armed.onPlaced?.(created);
     } catch (error) {
       toast(reason(error));
@@ -925,10 +946,42 @@ window.SiliconForgeCircuitEditor = (api) => {
   const disarm = () => {
     ++arming;
     if (!ghost) return;
-    ghost.layer?.remove();
+    const gone = ghost;
+    gone.layer?.remove();
     ghost = null;
+    if (gesture?.kind === "ghost") gesture = null;
     clearTargets();
     setHelp();
+    gone.onDisarm?.();
+  };
+  /** A ghost of one dipole (span or free footprint) can be stretched: pressed on its first hole, released on its last. */
+  const stretchable = () => ghost?.parts.length === 1 && Object.keys(ghost.parts[0].origin).length === 2
+    && ["span", "free", undefined].includes(ghost.parts[0].entry.footprint?.kind);
+  /** The second terminal of a stretched dipole follows the pointer, within its footprint; the first stays. */
+  const stretchGhost = (point) => {
+    if (!point || !ghost?.placed) return;
+    const part = ghost.parts[0];
+    const holes = ghost.placed.get(part.id);
+    const [first, second] = Object.keys(holes);
+    const found = snap(part.entry, holes, second, point, (dr, dc) => {
+      const moved = translate({[second]: holes[second]}, dr, dc);
+      return moved && {...holes, ...moved};
+    }, Infinity);
+    if (!found.holes) return;
+    ghost.placed = new Map([[part.id, found.holes]]);
+    ghost.valid = found.valid && found.holes[first] === holes[first];
+    part.sketch.remove();
+    part.sketch = board.sketch(part.component ?? {type: "wire", properties: {color: part.wire.color ?? "red"}}, found.holes, ghost.layer,
+                               ghost.renderers.get(part.component?.type ?? "wire"));
+    ghost.layer.classList.toggle("ce-invalid", !ghost.valid);
+    lightHoles(ghost.valid ? Object.values(found.holes) : [], ghost.valid ? [] : Object.values(found.holes));
+  };
+  /** The arrows move the ghost from hole to hole, from the centre of the board when the pointer is not on it. */
+  const moveGhostCursor = (dr, dc) => {
+    const start = hover ?? ghost.cursor ?? {x: 36 + (board.columns - 1) * board.pitch / 2, y: 132};
+    ghost.cursor = {x: start.x + dc * board.pitch, y: start.y + dr * board.pitch};
+    hover = null;
+    followGhost();
   };
 
   /** Shift+R: the ghost turns, or the selection, by a quarter turn clockwise, as one edit. */
@@ -1019,6 +1072,11 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (gesture?.dragging) { finish(null, true); event.preventDefault(); return; }
       if (selection.length) { select([]); event.preventDefault(); }
       return;
+    }
+    if (ghost && !command) {
+      const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
+      if (step) { event.preventDefault(); const times = event.shiftKey ? 5 : 1; moveGhostCursor(step[0] * times, step[1] * times); return; }
+      if (event.key === "Enter") { event.preventDefault(); placeGhost(event.shiftKey).catch(() => {}); return; }
     }
     if (event.shiftKey && letter === "r") { if (onBoard() || ghost) { event.preventDefault(); rotate().catch(() => {}); } return; }
     // Tab on a part goes to the next part in reading order; after the last one (before the first with Shift), the focus
@@ -1300,7 +1358,8 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   const wiringDown = (event) => {
     suppressClick = false;  // A click that did not come after a drag is not swallowed later
-    if (event.button !== 0 || !board?.circuit || gesture || ghost) return;  // An armed ghost takes the press
+    // An armed ghost takes the press (#124). On a bare board only the Wire tool draws: its first wire makes the circuit.
+    if (event.button !== 0 || !board || gesture || ghost || (!board.circuit && tool !== "wire")) return;
     const point = board.pointIn(event);
     if (tool === "wire") {
       // The Wire tool takes every press on the board: no part moves, no button is pressed.
@@ -1538,6 +1597,8 @@ window.SiliconForgeCircuitEditor = (api) => {
       board.svg.addEventListener("pointercancel", (event) => finish(event, true));
       board.svg.addEventListener("focusin", onFocus);
       board.svg.addEventListener("pointerover", onHover);
+      // A right click disarms what is armed (#124).
+      board.svg.addEventListener("contextmenu", (event) => { if (ghost) { event.preventDefault(); disarm(); } });
       board.svg.addEventListener("pointerleave", () => {
         for (const hovered of board.svg.querySelectorAll(".bb-hover")) hovered.classList.remove("bb-hover");
         hover = null;
@@ -1603,6 +1664,19 @@ window.SiliconForgeCircuitEditor = (api) => {
     arm: (fragment, options) => arm(fragment, options),
     disarm: () => disarm(),
     get armed() { return Boolean(ghost); },
+    /** Places the armed ghost where it is held now (the dock, on a release over the board); `keep` as Shift+click. */
+    placeArmed: (keep = false) => placeGhost(keep),
+    /** Moves the armed ghost to a point of the screen, as the pointer does (a drag from the dock). */
+    hoverAt: (clientX, clientY) => {
+      if (!board) return false;
+      const box = board.svg.getBoundingClientRect();
+      const inside = clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+      hover = inside ? board.pointIn({clientX, clientY}) : null;
+      followGhost();
+      return inside;
+    },
+    /** Whether a part is being dragged on the board, or a ghost carried over it (the dock fades under the pointer). */
+    get dragging() { return Boolean(gesture?.dragging) || Boolean(ghost && hover); },
     undo,
     redo,
   };
