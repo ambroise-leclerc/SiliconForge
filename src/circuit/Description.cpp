@@ -12,6 +12,7 @@
 #include <iterator>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 namespace siliconforge::circuit {
 namespace {
@@ -340,6 +341,70 @@ void checkValues(const Json& description, const Json& component, const std::stri
     }
 }
 
+/// The category of the types without a catalog entry; not a category of components/catalog.json.
+constexpr std::string_view uncategorized = "uncategorized";
+
+/// components/catalog.json, validated by schemas/catalog.schema.json, and every category a component may name, in the
+/// order of the catalog: "passives", "passives/resistors"... An invalid embedded catalog is a build error.
+struct Categories {
+    Json                     document;
+    std::vector<std::string> paths;
+};
+
+const Categories& categories() {
+    static const Categories loaded = [] {
+        static const nlohmann::json_schema::json_validator validator{Json::parse(embedded::catalogSchema)};
+        Categories result{Json::parse(embedded::catalog), {}};
+        if (auto valid = checkSchema(validator, result.document); !valid)
+            throw std::logic_error("Invalid components/catalog.json at " + valid.error().path + ": " + valid.error().message);
+        for (const auto& category : result.document.at("categories")) {
+            const std::string id = category.at("id");
+            result.paths.push_back(id);
+            if (category.contains("subcategories"))
+                for (const auto& subcategory : category.at("subcategories"))
+                    result.paths.push_back(id + "/" + subcategory.at("id").get<std::string>());
+        }
+        for (auto path = result.paths.begin(); path != result.paths.end(); ++path)
+            if (*path == uncategorized || std::find(std::next(path), result.paths.end(), *path) != result.paths.end())
+                throw std::logic_error("Invalid components/catalog.json: category '" + *path + "' is reserved or listed twice");
+        return result;
+    }();
+    return loaded;
+}
+
+/// The catalog entry: a known category, a reference placement of every terminal within the footprint, and presets that
+/// only set declared properties to allowed values.
+void checkCatalog(const Json& component, const std::set<std::string>& terminals) {
+    if (!component.contains("catalog"))
+        return;
+    const auto&       catalog  = component.at("catalog");
+    const std::string category = catalog.at("category");
+    if (std::ranges::find(categories().paths, category) == categories().paths.end())
+        fail("/catalog/category", "Unknown category: " + category + " (see components/catalog.json)");
+    if (catalog.contains("placement")) {
+        std::map<std::string, Hole> holes;
+        std::set<Hole>              used;
+        for (const auto& [terminal, text] : catalog.at("placement").items()) {
+            const auto path = child("/catalog/placement", terminal);
+            if (!terminals.contains(terminal))
+                fail(path, "Unknown terminal: " + terminal);
+            const auto hole = parseHole(text.get<std::string>());
+            if (!hole)
+                fail(path, "Invalid hole: " + text.get<std::string>());
+            if (!used.insert(*hole).second)
+                fail(path, "Hole already used: " + text.get<std::string>());
+            holes.emplace(terminal, *hole);
+        }
+        for (const auto& terminal : terminals)
+            if (!holes.contains(terminal))
+                fail("/catalog/placement", "Missing terminal: " + terminal);
+        checkPlacement(component, holes, "/catalog/placement");
+    }
+    if (catalog.contains("presets"))
+        for (std::size_t i = 0; i < catalog.at("presets").size(); ++i)
+            checkValues(component, catalog.at("presets")[i], at("/catalog/presets", i));
+}
+
 std::expected<Json, LoadError> readFile(const std::filesystem::path& path, std::string_view what) {
     std::ifstream input{path};
     if (!input)
@@ -396,6 +461,7 @@ std::expected<void, LoadError> validateComponent(const Json& component) {
         checkFootprint(component, terminals);
         checkModel(component, terminals);
         checkState(component);
+        checkCatalog(component, terminals);
         return {};
     } catch (const LoadError& e) {
         return std::unexpected(e);
@@ -509,6 +575,44 @@ std::vector<std::string> Library::types() const {
     for (const auto& [type, description] : components)
         names.push_back(type);
     return names;
+}
+
+Json Library::catalog() const {
+    const auto& order = categories().paths;
+    struct Entry {
+        std::size_t rank;  // Of its category in the catalog, the size of the catalog when uncategorized
+        std::string name;
+        Json        description;
+    };
+    std::vector<Entry> entries;
+    for (const auto& [type, component] : components) {
+        auto catalogEntry = component.contains("catalog") ? component.at("catalog") : Json{{"category", uncategorized}};
+        const auto rank   = static_cast<std::size_t>(std::ranges::find(order, catalogEntry.at("category").get<std::string>()) - order.begin());
+        std::string name  = component.at("name");
+        entries.push_back({rank, name,
+                           Json{{"type", type},
+                                {"name", name},
+                                {"description", component.value("description", "")},
+                                {"catalog", std::move(catalogEntry)},
+                                {"terminals", component.at("terminals")},
+                                {"properties", component.at("properties")},
+                                {"footprint", component.at("footprint")}}});
+    }
+    std::ranges::sort(entries, [](const Entry& a, const Entry& b) { return std::tie(a.rank, a.name) < std::tie(b.rank, b.name); });
+    auto listed = categories().document.at("categories");
+    auto sorted = Json::array();
+    for (auto& entry : entries)
+        sorted.push_back(std::move(entry.description));
+    if (!entries.empty() && entries.back().rank == order.size())
+        listed.push_back({
+            {"id", uncategorized},
+            {"label", "Uncategorized"},
+            {"description", "Types whose component.json has no catalog entry."}
+        });
+    return {
+        {"categories", std::move(listed)},
+        {"types", std::move(sorted)}
+    };
 }
 
 std::string targetMcu(const Json& circuit) {

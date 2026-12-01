@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "categories": [
+    {
+      "id": "passives", "label": "Passives", "description": "Parts that neither amplify nor switch: resistors, capacitors, crystals.",
+      "subcategories": [
+        {"id": "resistors", "label": "Resistors", "description": "Fixed resistors, to limit a current or pull a line up or down."},
+        {"id": "capacitors", "label": "Capacitors", "description": "Ceramic and electrolytic capacitors, to decouple or filter."},
+        {"id": "others", "label": "Other passives", "description": "Crystals, inductors and the other passive parts."}
+      ]
+    },
+    {
+      "id": "opto", "label": "Optoelectronics", "description": "Parts that give or read light: LEDs and displays.",
+      "subcategories": [
+        {"id": "leds", "label": "LEDs", "description": "Single light-emitting diodes."},
+        {"id": "displays", "label": "Displays", "description": "Segment, character and graphic displays."}
+      ]
+    },
+    {
+      "id": "inputs", "label": "Inputs", "description": "What a person or the world does to the circuit.",
+      "subcategories": [
+        {"id": "buttons", "label": "Buttons", "description": "Push buttons and switches."},
+        {"id": "knobs", "label": "Knobs", "description": "Potentiometers and rotary encoders."},
+        {"id": "sensors", "label": "Sensors", "description": "Light, temperature, distance and other sensors."}
+      ]
+    },
+    {
+      "id": "outputs", "label": "Outputs", "description": "What the circuit does to the world, besides light.",
+      "subcategories": [
+        {"id": "sound", "label": "Sound", "description": "Buzzers and speakers."},
+        {"id": "motion", "label": "Motion", "description": "Motors, servos and relays."},
+        {"id": "power", "label": "Power", "description": "Transistors and drivers that switch a load."}
+      ]
+    },
+    {"id": "logic", "label": "Logic", "description": "Logic gates, shift registers and other digital chips."},
+    {"id": "communication", "label": "Communication", "description": "Modules that talk to another device: serial, radio, network."},
+    {
+      "id": "connections", "label": "Connections", "description": "What links the parts together.",
+      "subcategories": [
+        {"id": "wires", "label": "Wires", "description": "Jumper wires between two holes."}
+      ]
+    },
+    {"id": "instruments", "label": "Instruments", "description": "Bench instruments that power, load or measure the circuit."}
+  ]
+}
