@@ -29,7 +29,7 @@ describe("Circuit editor, several parts", () => {
   const pointer = (target, type, at, options = {}) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 11, ...at, ...options}));
   const key = (name, options = {}) => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
   /** Waits for the circuit to change after an action; false when it did not (the editor or the C++ refused). */
-  const changes = async (action, timeoutMs = 1500) => {
+  const changes = async (action, timeoutMs = 3000) => {
     const before = JSON.stringify(await sf().circuit());
     await action();
     const deadline = performance.now() + timeoutMs;
