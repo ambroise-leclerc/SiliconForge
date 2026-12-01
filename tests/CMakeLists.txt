@@ -81,6 +81,14 @@ add_test(NAME BenchCommandLine
             -P ${CMAKE_CURRENT_SOURCE_DIR}/BenchCliTests.cmake)
 set_tests_properties(BenchCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
 
+# The acceptance of the ATtiny424 and the ATmega2560 (#103, docs/QUALIFICATION.md): their acceptance firmware in the
+# integration tests, then their bench scenarios, whose observations it writes in TargetsAcceptance/observations.md.
+add_test(NAME TargetsAcceptance
+    COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:siliconforge> -DTESTS=$<TARGET_FILE:siliconforge_tests>
+            -DSOURCE=${PROJECT_SOURCE_DIR} -DFIRMWARE=${SILICONFORGE_FIRMWARE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/TargetsAcceptance
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/TargetsAcceptance.cmake)
+set_tests_properties(TargetsAcceptance PROPERTIES TIMEOUT 120 LABELS "fast;acceptance")
+
 # The PWM correction loop of docs/FOUNDRY.md (#61): the agent builds its change with the chain of the project, which
 # needs avr-gcc, and reviews it with Git.
 find_program(GIT_PROGRAM git)
