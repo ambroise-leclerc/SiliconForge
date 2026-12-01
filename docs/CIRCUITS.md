@@ -193,6 +193,13 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   2 500 pas par seconde simulée en plus des fronts, et l’émulation reste à une vingtaine de fois le temps réel
   (`docs/benchmarks/circuit-transient.json`, cible `siliconforge_circuit_bench`).
 
+Le circuit `rc-demo` charge 10 µF sous 10 kΩ sur A0 dès que le microcontrôleur démarre ; l’oscilloscope en montre la
+courbe (thème sombre, puis clair) :
+
+![La charge d’un RC de 100 ms sur A0, vue par l’oscilloscope](images/transient-rc.png)
+
+![La même charge dans le thème clair](images/transient-rc-light.png)
+
 ## Rendu
 
 `components/<type>/render.js` dessine le composant. Le module s'enregistre et reçoit l'état calculé en C++ :
