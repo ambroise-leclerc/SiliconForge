@@ -15,6 +15,10 @@ live emulated MCU. It drives the firmware through `window.siliconForge`, the aut
 | `circuitEditor.undo()`, `circuitEditor.redo()` | Undo and redo the edits of the session (200 kept, shared with the agent and every page), resolve to `{revision}`; nothing happens on an empty history |
 | `circuitEditor.canUndo`, `circuitEditor.canRedo` | Whether there is something to undo or redo, from the last frame |
 | `circuitEditor.selection`, `circuitEditor.select(ids)`, `circuitEditor.remove(ids)` | The ids of the parts selected on the breadboard (`":chip"` for the chip, which no part id can be); `select` takes an id, an array or `[]` and returns the selection (unknown ids are left out); `remove` deletes parts (the selection when no id is given) as one edit that can be undone |
+| `circuitEditor.duplicate()`, `circuitEditor.rotate()` | Duplicates the selection to the first free place on its right, then below (the copy becomes the selection); turns the selection, or the armed ghost, a quarter turn clockwise |
+| `circuitEditor.clipboard` | The fragment copied in the page (`Ctrl+C`): `{siliconforge: "circuit-fragment", components, wires}`, null before |
+| `circuitEditor.arm(fragment, {sticky, footprints})`, `disarm()`, `armed` | Arms a fragment as a ghost under the pointer, placed by a click (Shift+click keeps it armed when `sticky`); `footprints` gives those of types the circuit does not use yet |
+| `circuitEditor.settled()` | Resolves once the board shows the circuit of the last frame: an edit is drawn asynchronously |
 | `component(id)`, `setComponent(id, name, value)` | State of a component in the last frame (`{brightness}`, `{pressed}`...), and the user's interactions (`"pressed"`, 1) |
 | `examples()`, `loadExample(id)` | Built-in firmware with their circuits |
 | `instruments` | The capture and its measurements: `sync()`, `samples(pin)`, `measure(pin, from, to)`, `decodeUart(pin)`, `vcd()`; see [the guide](../../docs/INSTRUMENTS.md) |
