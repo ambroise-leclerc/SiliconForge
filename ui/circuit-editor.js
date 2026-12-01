@@ -998,6 +998,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (event.key === "Escape" && drawing) { cancelDrawing(); event.preventDefault(); announce("Wire cancelled"); return true; }
     if (tool !== "wire") return false;
     if (event.key === "Escape") { setTool("select"); event.preventDefault(); return true; }
+    // The arrows and Enter draw only from the board (or from nothing focused): elsewhere they belong to the control.
+    const here = event.target === document.body || event.target === document.documentElement
+      || (board.container.contains(event.target) && !event.target.closest?.("button, a, [role=tab], [role=toolbar]"));
+    if (!here) return false;
     const step = {ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0]}[event.key];
     if (step) {
       event.preventDefault();
@@ -1005,7 +1009,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       moveCursor(step[0] * times, step[1] * times);
       return true;
     }
-    if (event.key === "Enter" && !event.target.closest?.("button, a")) {
+    if (event.key === "Enter") {
       event.preventDefault();
       cursorShown = true;
       drawCursor();

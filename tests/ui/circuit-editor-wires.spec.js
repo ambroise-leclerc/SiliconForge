@@ -226,6 +226,11 @@ describe("Circuit editor wiring", () => {
     await until(() => document.querySelector('#breadboard [aria-live="polite"]').textContent.startsWith("Hole j5"), "the hole announced");
     expect(await changes(() => key("Enter"))).toBe(true);
     expect(await wireBetween("j3", "j5")).toBeDefined();
+    // An arrow on another control of the page is its own: the cursor stays.
+    const ring = () => document.querySelector("#breadboard .ce-hole-cursor").getAttribute("x");
+    const before = ring();
+    document.getElementById("run").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
+    expect(ring()).toBe(before);
     key("v");
     expect(editor().tool).toBe("select");
     expect(document.querySelector("#breadboard .ce-hole-cursor")).toBeNull();
