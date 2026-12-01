@@ -142,6 +142,8 @@
       net: (hole) => circuitEditor?.net(hole) ?? null,
       /** The inspector of the selection (ui/inspector.js): `visible`, `fields`, `field(name)`, `parse(text)`... */
       get inspector() { return inspector; },
+      /** The camera of the board (ui/camera.js, #127): `state`, `set`, `zoomAtScreen`, `fit`, `fitSelection`, `stepIn`, `stepOut`, `reset`, `panBy`. */
+      get camera() { return circuitEditor?.camera; },
       /** The dock of the common parts (ui/catalog.js): `tiles`, `recents`, `armed`, `arm(type, properties)`, `element`, `ready`. */
       get dock() { return dock; },
     },
