@@ -611,6 +611,7 @@ struct EditContext {
     const Library&           library;
     std::vector<std::string> created;           ///< The ids given to what was added, in order.
     std::map<std::string, std::string> renamed;  ///< Id before apply() -> id now, for the parts renamed.
+    std::set<std::string>              added;    ///< The ids now of the parts this apply() added: they were not before.
     bool                     chipMoved = false;  ///< A setChip: the legs are checked on the final circuit.
 };
 
@@ -631,6 +632,7 @@ void addComponent(Json& circuit, const Json& operation, const std::string& path,
         if (operation.contains(optional))
             component[optional] = operation.at(optional);
     circuit.at("components").push_back(std::move(component));
+    context.added.insert(id);
     context.created.push_back(std::move(id));
 }
 
@@ -645,6 +647,7 @@ void removeParts(Json& circuit, const Json& operation, const std::string& path, 
     }
     // A part renamed then removed is gone: a part added later under its id is another one.
     std::erase_if(context.renamed, [&](const auto& pair) { return ids.contains(pair.second); });
+    std::erase_if(context.added, [&](const auto& removed) { return ids.contains(removed); });
     for (const auto* list : {"components", "wires"}) {
         auto& entries = circuit.at(list);
         Json  kept    = Json::array();
@@ -705,6 +708,7 @@ void addWire(Json& circuit, const Json& operation, const std::string&, EditConte
         if (operation.contains(optional))
             wire[optional] = operation.at(optional);
     circuit.at("wires").push_back(std::move(wire));
+    context.added.insert(id);
     context.created.push_back(std::move(id));
 }
 
@@ -740,6 +744,10 @@ void renamePart(Json& circuit, const Json& operation, const std::string& path, E
     if (to != id && takenIds(circuit).contains(to))
         refuse(EditError::Kind::Invalid, path + "/to", "The id " + to + " is taken");
     (*entry)["id"] = to;
+    if (context.added.erase(id)) {  // A part added by this batch: it has no settings from before to keep
+        context.added.insert(to);
+        return;
+    }
     auto origin = std::ranges::find_if(context.renamed, [&](const auto& pair) { return pair.second == id; });
     const auto first = origin == context.renamed.end() ? id : origin->first;
     if (origin != context.renamed.end())
@@ -878,7 +886,7 @@ std::expected<Edited, EditError> apply(Json circuit, const Json& operation, cons
                 {"", "There is no circuit to edit"}
             });
         identifyWires(circuit);
-        EditContext context{library, {}, {}};
+        EditContext context{library, {}, {}, {}};
         edit(circuit, operation, "", context);
         if (auto valid = validateCircuit(circuit, library); !valid)
             return std::unexpected(EditError{EditError::Kind::Invalid, valid.error()});

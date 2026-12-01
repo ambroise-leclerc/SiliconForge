@@ -396,13 +396,21 @@ const Scenario renameChangesTheIdOfAPart{"rename changes the id of a component o
                 checkEqual(edited->renamed, std::map<std::string, std::string>{{"r-d13", "r-led"}});
             });
         });
+        when("a batch removes a part, adds another under its id and renames the new one", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["r-d13"]},
+                {"op":"add","id":"r-d13","type":"resistor","at":{"a":"h15","b":"h22"}}, {"op":"rename","id":"r-d13","to":"r-new"}]})"));
+            require(edited);
+            then("nothing is renamed: the new part is not the one removed", [&] {
+                checkEqual(edited->renamed, std::map<std::string, std::string>{});
+            });
+        });
         when("a batch renames a part, removes it, adds another under that id and renames the new one", [&] {
             const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
                 {"op":"rename","id":"r-d13","to":"r-1"}, {"op":"remove","ids":["r-1"]},
                 {"op":"add","id":"r-1","type":"resistor","at":{"a":"h15","b":"h22"}}, {"op":"rename","id":"r-1","to":"r-2"}]})"));
             require(edited);
             then("the new part is not taken for the one removed", [&] {
-                checkEqual(edited->renamed, std::map<std::string, std::string>{{"r-1", "r-2"}});
+                checkEqual(edited->renamed, std::map<std::string, std::string>{});
             });
         });
         when("a wire is renamed, then set in the same batch under its new id", [&] {

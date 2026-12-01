@@ -99,7 +99,7 @@ window.SiliconForgeInspector = (api, editor) => {
   let fields = new Map();  // Property name -> {set(values), focus(), element}
   let thumb = null;    // {svg, update(state), redraw(properties)}
   let refocus = null;  // After a rename: put the focus back in the id field
-  let reselect = null;  // A part renamed: selected again once the board has its new id
+  let reselect = null;  // A part renamed, {from, to}: selected again once the board has its new id
 
   // History: a burst of changes of one field is one edit -----------------------------------------------------------
   let burst = null;    // {key, revision, timer}: the edit later changes of this key join
@@ -297,7 +297,7 @@ window.SiliconForgeInspector = (api, editor) => {
         // Through the queue of the fields: a change of a property still to be sent goes first, under the old id. The
         // selection follows the part when the rename is sent, and once more when the board has it, in case a drawing of
         // the circuit before the rename came in between.
-        send(`rename/${id}`, {op: "rename", id, to}, {before: () => editor.follow(id, to), accepted: () => { reselect = to; announce(`${id} renamed ${to}`); }, refused: (failure) => {
+        send(`rename/${id}`, {op: "rename", id, to}, {before: () => editor.follow(id, to), accepted: () => { reselect = {from: id, to}; announce(`${id} renamed ${to}`); }, refused: (failure) => {
           renaming = false;
           reselect = null;
           editor.follow(to, id);
@@ -713,10 +713,12 @@ window.SiliconForgeInspector = (api, editor) => {
     /** Shows the selection of the circuit editor: {board, selection (ids), layerOf(id)}. Hidden when nothing is. */
     show(next) {
       context = next;
-      if (reselect && next.board?.part(reselect)) {
-        const id = reselect;
+      // A selection of other parts is the user's own: the renamed part is not selected over it.
+      if (reselect && next.selection.some((id) => id !== reselect.from && id !== reselect.to)) reselect = null;
+      if (reselect && next.board?.part(reselect.to)) {
+        const {to} = reselect;
         reselect = null;
-        if (!next.selection.includes(id)) { editor.select([id]); return; }
+        if (!next.selection.includes(to)) { editor.select([to]); return; }
       }
       const model = describe();
       if (!model) {
