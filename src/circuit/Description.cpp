@@ -4,6 +4,7 @@
 #include <siliconforge/mcu/Description.hpp>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -13,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 namespace siliconforge::circuit {
 namespace {
@@ -282,7 +284,14 @@ void checkLength(const Json& footprint, const Hole& first, const Hole& second, c
         fail(path, std::format("The ends are {:.1f} holes apart, longer than the {:g} holes of this component", length, maximum));
 }
 
-void checkPlacement(const Json& description, const std::map<std::string, Hole>& holes, const std::string& path) {
+/// (dx, dy) turned by `quarterTurns` quarter turns clockwise, rows counted downwards: east goes south.
+std::pair<int, int> turned(int dx, int dy, int quarterTurns) {
+    for (int turn = 0; turn < ((quarterTurns % 4) + 4) % 4; ++turn)
+        std::tie(dx, dy) = std::pair{-dy, dx};
+    return {dx, dy};
+}
+
+void checkPlacement(const Json& description, const std::map<std::string, Hole>& holes, const std::string& path, int rotation = 0) {
     const auto&       footprint = description.at("footprint");
     const std::string kind      = footprint.at("kind");
     if (kind == "free") {
@@ -303,15 +312,16 @@ void checkPlacement(const Json& description, const std::map<std::string, Hole>& 
             fail(path, "The terminals are " + std::to_string(span) + " holes apart, outside the footprint of this component");
         return;
     }
-    // Fixed: every terminal sits at its offset from the first one, as described or mirrored along the row.
+    // Fixed: every terminal sits at its offset from the first one, as described or mirrored along the row, then turned by
+    // the rotation of the part.
     const auto& offsets   = footprint.at("offsets");
     const auto  reference = offsets.begin();
     const auto& origin    = holes.at(reference.key());
     for (const int direction : {1, -1}) {
         const bool matches = std::ranges::all_of(holes, [&](const auto& placed) {
-            const auto& offset = offsets.at(placed.first);
-            const auto  dx     = (offset[0].template get<int>() - reference.value()[0].template get<int>()) * direction;
-            const auto  dy     = offset[1].template get<int>() - reference.value()[1].template get<int>();
+            const auto& offset   = offsets.at(placed.first);
+            const auto [dx, dy] = turned((offset[0].template get<int>() - reference.value()[0].template get<int>()) * direction,
+                                         offset[1].template get<int>() - reference.value()[1].template get<int>(), rotation / 90);
             return static_cast<int>(placed.second.column) - static_cast<int>(origin.column) == dx && rowIndex(placed.second.row) - rowIndex(origin.row) == dy;
         });
         if (matches)
@@ -440,7 +450,12 @@ std::expected<void, LoadError> validateCircuit(const Json& circuit, const Librar
             for (const auto& terminal : terminals)
                 if (!holes.contains(terminal))
                     fail(path + "/at", "Missing terminal: " + terminal);
-            checkPlacement(*description, holes, path + "/at");
+            const auto rotation = component.value("rotation", 0);
+            if (rotation != 0 && description->at("footprint").at("kind") != "fixed")
+                fail(path + "/rotation", "Only a part with a fixed footprint turns; a dipole is turned by its holes");
+            if (rotation != 0 && !description->at("footprint").value("rotatable", true))
+                fail(path + "/rotation", "A " + type + " does not turn: it stays in its row");
+            checkPlacement(*description, holes, path + "/at", rotation);
             for (const auto& [terminal, hole] : holes)
                 occupy(hole, component.at("at").at(terminal), child(path + "/at", terminal));
             checkValues(*description, component, path);
@@ -626,9 +641,11 @@ void addComponent(Json& circuit, const Json& operation, const std::string& path,
         {"type", type              },
         {"at",   operation.at("at")}
     };
-    for (const auto* optional : {"properties", "view"})
+    for (const auto* optional : {"properties", "view", "rotation"})
         if (operation.contains(optional))
             component[optional] = operation.at(optional);
+    if (component.value("rotation", 0) == 0)
+        component.erase("rotation");
     circuit.at("components").push_back(std::move(component));
     context.created.push_back(std::move(id));
 }
@@ -667,6 +684,91 @@ void moveTerminals(Json& circuit, const Json& operation, const std::string& path
         if (!known)
             refuse(EditError::Kind::Invalid, child(path + "/holes", terminal), "Unknown terminal: " + terminal);
         (*placed)[terminal] = hole;
+    }
+}
+
+/// The rows of the board from top to bottom, power rails included: a quarter turn counts rows as it counts columns.
+constexpr std::array<std::string_view, 14> boardRows{"T-", "T+", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a", "B+", "B-"};
+
+int rowPosition(const Hole& hole) {
+    const std::string name = hole.isRail() ? std::string{hole.row, hole.polarity} : std::string{hole.row};
+    return static_cast<int>(std::ranges::find(boardRows, name) - boardRows.begin());
+}
+
+void rotateParts(Json& circuit, const Json& operation, const std::string& path, EditContext& context) {
+    const auto quarterTurns = operation.at("quarterTurns").get<int>();
+    const auto& ids         = operation.at("ids");
+    // Each part, with its terminals in the order of its type (a dipole turns around its first one).
+    struct Part {
+        Json*                                   entry;
+        const Json*                             description;  // Null for a wire
+        std::vector<std::pair<std::string, Hole>> terminals;
+        std::string                             path;
+    };
+    std::vector<Part> parts;
+    for (std::size_t k = 0; k < ids.size(); ++k) {
+        const std::string id = ids[k];
+        Part              part{nullptr, nullptr, {}, at(path + "/ids", k)};
+        if ((part.entry = findIn(circuit.at("components"), id))) {
+            part.description = context.library.find(part.entry->at("type").get<std::string>());
+            for (const auto& terminal : part.description->at("terminals"))
+                if (const auto name = terminal.at("name").get<std::string>(); part.entry->at("at").contains(name))
+                    if (const auto hole = parseHole(part.entry->at("at").at(name).get<std::string>()))
+                        part.terminals.emplace_back(name, *hole);
+        } else if ((part.entry = findIn(circuit.at("wires"), id))) {
+            for (const auto* end : {"from", "to"})
+                if (const auto hole = parseHole(part.entry->at(end).get<std::string>()))
+                    part.terminals.emplace_back(end, *hole);
+        } else {
+            refuse(EditError::Kind::UnknownComponent, part.path, "Unknown component: " + id);
+        }
+        if (part.description) {
+            const auto&       footprint = part.description->at("footprint");
+            const std::string name      = part.description->at("name");
+            if (footprint.at("kind") == "span" && quarterTurns % 2 != 0)
+                refuse(EditError::Kind::Invalid, part.path, "A " + name + " stays in its row: it turns by half turns only");
+            if (footprint.at("kind") == "fixed" && !footprint.value("rotatable", true))
+                refuse(EditError::Kind::Invalid, part.path, "A " + name + " does not turn: it stays in its row");
+        }
+        parts.push_back(std::move(part));
+    }
+    // The pivot: the first terminal of a single part, the centre of a group rounded to a hole.
+    int pivotColumn = 0, pivotRow = 0;
+    if (parts.size() == 1 && !parts.front().terminals.empty()) {
+        pivotColumn = static_cast<int>(parts.front().terminals.front().second.column);
+        pivotRow    = rowPosition(parts.front().terminals.front().second);
+    } else {
+        double columns = 0, rows = 0, count = 0;
+        for (const auto& part : parts)
+            for (const auto& [name, hole] : part.terminals) {
+                columns += hole.column;
+                rows += rowPosition(hole);
+                ++count;
+            }
+        pivotColumn = static_cast<int>(std::lround(columns / std::max(count, 1.0)));
+        pivotRow    = static_cast<int>(std::lround(rows / std::max(count, 1.0)));
+    }
+    const auto boardColumns = static_cast<int>(circuit.at("board").at("columns").get<unsigned>());
+    for (auto& part : parts) {
+        for (const auto& [name, hole] : part.terminals) {
+            const auto [dx, dy] = turned(static_cast<int>(hole.column) - pivotColumn, rowPosition(hole) - pivotRow, quarterTurns);
+            const auto column   = pivotColumn + dx;
+            const auto row      = pivotRow + dy;
+            if (column < 1 || column > boardColumns || row < 0 || row >= static_cast<int>(boardRows.size()))
+                refuse(EditError::Kind::Invalid, part.path, "Turning " + part.entry->at("id").get<std::string>() + " would take " + name + " off the board");
+            const auto spec = std::string{boardRows[static_cast<std::size_t>(row)]} + std::to_string(column);
+            if (part.description)
+                part.entry->at("at")[name] = spec;
+            else
+                (*part.entry)[name] = spec;
+        }
+        if (part.description && part.description->at("footprint").at("kind") == "fixed") {
+            const auto rotation = ((part.entry->value("rotation", 0) + 90 * quarterTurns) % 360 + 360) % 360;
+            if (rotation == 0)
+                part.entry->erase("rotation");
+            else
+                (*part.entry)["rotation"] = rotation;
+        }
     }
 }
 
@@ -750,13 +852,14 @@ void applyBatch(Json& circuit, const Json& operation, const std::string& path, E
         edit(circuit, operations[i], at(path + "/operations", i), context);
 }
 
-/// The operations by name. rotate, rename and setBoard (ADR 0013) come with their stories: an entry here and a
+/// The operations by name. rename and setBoard (ADR 0013) come with their stories: an entry here and a
 /// definition in schemas/circuit-operation.schema.json.
 const std::map<std::string, Operation, std::less<>>& operations() {
     static const std::map<std::string, Operation, std::less<>> table{
         {"add",         addComponent },
         {"remove",      removeParts  },
         {"move",        moveTerminals},
+        {"rotate",      rotateParts  },
         {"setProperty", setProperty  },
         {"setView",     setView      },
         {"addWire",     addWire      },

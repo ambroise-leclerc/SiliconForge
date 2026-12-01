@@ -1604,6 +1604,8 @@ Json Circuit::view() const {
         });
         if (described)
             result["components"].back()["limits"] = *described;
+        if (placed.contains("rotation"))
+            result["components"].back()["rotation"] = placed.at("rotation");
     }
     result["types"] = model->types;
     return result;

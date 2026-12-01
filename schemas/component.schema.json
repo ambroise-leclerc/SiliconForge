@@ -63,6 +63,7 @@
           "properties": {
             "kind": {"const": "fixed"},
             "description": {"type": "string"},
+            "rotatable": {"description": "False for a part that must stay in its row (a display whose connector is a row of pins). Default true.", "type": "boolean"},
             "offsets": {
               "type": "object",
               "propertyNames": {"$ref": "#/definitions/identifier"},
