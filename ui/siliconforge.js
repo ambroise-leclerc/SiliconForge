@@ -80,6 +80,19 @@
      * The terminals not named stay. Rejects with siliconforge.invalidPlacement and the rule broken (length, hole taken...).
      */
     moveComponent: (id, holes) => call("sf.component.move", id, JSON.stringify(holes)),
+    /**
+     * Edits of the circuit, applied and validated in C++ (circuit::apply, ADR 0013), with the undo history of the
+     * session: `edit(operation)` resolves to {revision, created} (the ids given to what it added) or rejects with
+     * siliconforge.invalidEdit ("<JSON pointer>: <rule>") or siliconforge.unknownComponent; `undo()` and `redo()` resolve
+     * to {revision} and do nothing on an empty history; `canUndo` and `canRedo` come from the last frame.
+     */
+    circuitEditor: {
+      edit: async (operation) => JSON.parse(await call("sf.circuit.edit", JSON.stringify(operation))),
+      undo: async () => JSON.parse(await call("sf.circuit.undo")),
+      redo: async () => JSON.parse(await call("sf.circuit.redo")),
+      get canUndo() { return Boolean(state?.canUndo); },
+      get canRedo() { return Boolean(state?.canRedo); },
+    },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
     get devices() { return devices; },
@@ -267,6 +280,7 @@
   let views = null;
 
   let boardRevision = null;  // Chip and circuit revisions the views were built for
+  let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
   let chipRequest = 0;
   let pendingRevision = null;
   let chipRetryAt = 0;
@@ -277,7 +291,9 @@
       const request = ++chipRequest;
       const chipChanged = !boardRevision || boardRevision.split(":")[0] !== String(s.chipRevision);
       views = [];
-      forced.clear();
+      // The C++ keeps the probes through an edit of the circuit (and its undo), not through another circuit or chip.
+      if (chipChanged || boardEpoch !== s.circuitEpoch) forced.clear();
+      boardEpoch = s.circuitEpoch;
       if (chipChanged) {
         $("digital").replaceChildren();
         $("analog").replaceChildren();

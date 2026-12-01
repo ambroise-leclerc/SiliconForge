@@ -164,3 +164,49 @@ Les noms sont ceux que les stories emploient. `editor` désigne déjà l’édit
 | `circuit::diagnose` | Diagnostics en direct et corrections | #128 |
 | `boards/`, `schemas/board.schema.json` | Cartes microcontrôleur | #129, #130 |
 | `window.siliconForge.circuitEditor` | API d’automatisation des specs d’IHM | toutes |
+
+## Opérations d’édition
+
+Livrées par #118. Toute édition, d’où qu’elle vienne, est une opération JSON appliquée par `circuit::apply`
+(`include/siliconforge/circuit/Description.hpp`) et validée d’abord par
+[`schemas/circuit-operation.schema.json`](../schemas/circuit-operation.schema.json), puis par `validateCircuit` sur le
+circuit qui en résulte.
+
+| Opération | Exemple | Effet |
+| --- | --- | --- |
+| `add` | `{"op":"add","type":"led","at":{"anode":"f24","cathode":"f25"},"properties":{"color":"green"}}` | Ajoute un composant. `id` facultatif ; sinon `<type>-<n>` avec le plus petit `n` libre. Les propriétés absentes gardent la valeur par défaut du type |
+| `remove` | `{"op":"remove","ids":["led-1","wire-3"]}` | Supprime des composants et des fils |
+| `move` | `{"op":"move","id":"r-d13","holes":{"b":"h20"}}` | Déplace des bornes (`from`, `to` pour un fil) ; les autres restent |
+| `setProperty` | `{"op":"setProperty","id":"r-d13","name":"resistance","value":4700}` | Règle une propriété déclarée par le type ; `color` pour un fil |
+| `addWire` | `{"op":"addWire","from":"a13","to":"B-13","color":"black"}` | Ajoute un fil ; sans `id`, il reçoit le plus petit `wire-<n>` libre |
+| `batch` | `{"op":"batch","operations":[…]}` | Applique plusieurs opérations, tout ou rien, validées sur l’état final seulement |
+
+`apply` rend le circuit validé et les identifiants créés, dans l’ordre (`Edited::created`), ou une `EditError` :
+`UnknownComponent`, `UnknownType`, `UnknownOperation` ou `Invalid`, avec un pointeur JSON et la règle enfreinte. Une
+règle du circuit (trou occupé, valeur hors bornes) est signalée **dans le circuit résultant** (`/components/3/at/b`),
+comme `validateCircuit` ; une opération mal formée, un identifiant ou un type inconnu, **dans l’opération**
+(`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle
+(`rotate`, `rename`, `setChip`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
+`src/circuit/Description.cpp` et une définition du schéma.
+
+### Pont, historique et automatisation
+
+| Fonction | Rend |
+| --- | --- |
+| `sf.circuit.edit(opération)` | `{"revision": n, "created": ["led-1"]}` |
+| `sf.circuit.undo()`, `sf.circuit.redo()` | `{"revision": n}` ; sans effet et sans erreur quand la pile est vide |
+
+- `WebBridge::editCircuit` applique l’opération et rebranche la puce **sans arrêter l’émulation** : les états réglés
+  à la main (bouton tenu, potentiomètre, générateur) et les sondes posées sur une broche restée sur la plaque survivent.
+  Un refus laisse le circuit tel quel.
+- L’historique garde les **200** dernières descriptions. Il est partagé par la page, l’agent et tous les navigateurs
+  d’une session, et vidé quand un circuit est chargé ou choisi, ou que le microcontrôleur change. Une édition après
+  une annulation vide la pile de rétablissement. Il n’est pas enregistré avec la session ; le circuit, si.
+- L’état poussé à la page porte `canUndo` et `canRedo`, à côté de `circuitRevision`, et `circuitEpoch`, qui ne change
+  qu’au chargement ou au choix d’un circuit : la page garde ses sondes à travers une édition, comme le C++.
+- Codes d’erreur : `siliconforge.unknownComponent` pour un identifiant inconnu, `siliconforge.invalidEdit`
+  (« `<pointeur JSON>: <règle>` ») pour tout autre refus. `sf.component.move` passe par la même édition (il s’annule
+  donc comme le reste) et garde ses codes : `siliconforge.invalidPlacement` pour un placement refusé.
+- Une opération est limitée en taille comme une description de circuit (`jsonLimit`, mode SaaS).
+- Côté page : `window.siliconForge.circuitEditor` (`edit`, `undo`, `redo`, `canUndo`, `canRedo`), décrit dans
+  [`tests/ui/README.md`](../tests/ui/README.md).

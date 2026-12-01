@@ -102,6 +102,8 @@ public:
     /// `period / samples.size()` seconds, then repeated. Returns why it cannot (unknown component, not a generator, too
     /// many samples, a sample or a period out of range, steps closer than 16 cycles), or nullopt.
     std::optional<std::string> program(std::string_view id, std::span<const double> samples, double period);
+    /// The samples of the arbitrary wave programmed in a signal generator, empty when it has none (or `id` is not one).
+    [[nodiscard]] std::vector<double> programmed(std::string_view id) const;
 
     /// What a signal generator can do, as numbers: electrical bounds, frequency and period ranges, steps per period,
     /// the time resolution of one clock cycle, and, with an MCU attached, the highest frequency of each wave at its

@@ -28,6 +28,7 @@ add_executable(siliconforge_tests
     support/PublicHeaders.cpp
     unit/DescriptionTests.cpp
     unit/CircuitDescriptionTests.cpp
+    unit/CircuitEditTests.cpp
     unit/CatalogTests.cpp
     unit/CircuitModelTests.cpp
     unit/CircuitTransientTests.cpp

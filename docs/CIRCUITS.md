@@ -65,6 +65,9 @@ La puce est à cheval sur le canal central : ses broches 1 à n/2 occupent la ra
   des trous et des fils.
 - `properties` ne contient que les valeurs qui diffèrent des valeurs par défaut du type.
 - `view` regroupe des indications de dessin, sans effet sur le comportement.
+- Un fil peut porter un `id` (`wire-3`), unique parmi les composants et les fils. À la lecture, un fil qui n'en a
+  pas reçoit `wire-<rang>` (à partir de 1), ou, si ce nom est déjà pris, le plus petit `wire-<n>` libre avec `n`
+  supérieur au nombre de fils ; il le garde ensuite, même quand un autre fil est supprimé (ADR 0013, décision 4).
 
 Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur en cause :
 
@@ -306,7 +309,7 @@ sur chacune de ses extrémités ; ses limites sont affichées au-dessus (`Resist
   ne dépasse pas 12 trous, un fil pas 24 pas.
 - Les flèches déplacent le composant détouré d'un trou ; Échap ou un clic ailleurs le relâchent.
 
-Au relâchement, la page appelle `sf.component.move(id, trous)` ; le C++ (`circuit::move`) revalide le circuit,
+Au relâchement, la page appelle `sf.component.move(id, trous)` ; le C++ (`circuit::apply`) revalide le circuit,
 reconstruit le modèle électrique et garde ce que l'utilisateur avait réglé (bouton, potentiomètre). Un placement
 refusé (`siliconforge.invalidPlacement`, avec le chemin JSON de la règle enfreinte) remet le composant en place.
 
@@ -344,8 +347,10 @@ auto autre = circuit::loadDescription("circuits/alarme.json", library);
 ```
 
 `circuit::validateComponent(json)` et `circuit::validateCircuit(json, library)` valident sans
-lire de fichier ; `circuit::move(json, "r-d13", {{"b", "h20"}})` rend le circuit validé avec des bornes déplacées
-(`"wire-3"` désigne le troisième fil) ; `circuit::builtinDescription("arduino-demo")` rend le circuit de démonstration.
+lire de fichier ; `circuit::apply(json, opération)` applique une opération d'édition (voir
+[CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md#opérations-dédition)) ; `circuit::move(json, "r-d13", {{"b", "h20"}})` rend le
+circuit validé avec des bornes déplacées (un fil se désigne par son `id`, `"wire-3"` pour le troisième fil d'un fichier
+qui n'en donne pas) ; `circuit::builtinDescription("arduino-demo")` rend le circuit de démonstration.
 Cible CMake : `SiliconForge::circuit`.
 
 ## Ajouter un type de composant

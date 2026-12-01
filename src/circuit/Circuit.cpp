@@ -2090,6 +2090,13 @@ std::optional<std::string> Circuit::program(std::string_view id, std::span<const
     return std::nullopt;
 }
 
+std::vector<double> Circuit::programmed(std::string_view id) const {
+    for (const auto& element : model->elements)
+        if (element.generator && model->components[element.component].id == id)
+            return model->runs[static_cast<std::size_t>(element.run)].samples;
+    return {};
+}
+
 std::optional<Json> Circuit::limits(std::string_view id) const {
     const auto component = std::ranges::find(model->components, id, &Model::Component::id);
     if (component == model->components.end())

@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://siliconforge.dev/schemas/circuit-operation-v1.schema.json",
+  "title": "SiliconForge circuit edit operation v1",
+  "description": "One edit of a circuit, applied by circuit::apply (ADR 0013, decision 1).",
+  "$ref": "#/definitions/operation",
+  "definitions": {
+    "operation": {
+      "description": "Any operation: \"op\" names it, and the definition of that name gives its fields.",
+      "type": "object",
+      "required": ["op"],
+      "properties": {"op": {"enum": ["add", "remove", "move", "setProperty", "addWire", "batch"]}},
+      "allOf": [
+        {"if": {"properties": {"op": {"const": "add"}}}, "then": {"$ref": "#/definitions/add"}},
+        {"if": {"properties": {"op": {"const": "remove"}}}, "then": {"$ref": "#/definitions/remove"}},
+        {"if": {"properties": {"op": {"const": "move"}}}, "then": {"$ref": "#/definitions/move"}},
+        {"if": {"properties": {"op": {"const": "setProperty"}}}, "then": {"$ref": "#/definitions/setProperty"}},
+        {"if": {"properties": {"op": {"const": "addWire"}}}, "then": {"$ref": "#/definitions/addWire"}},
+        {"if": {"properties": {"op": {"const": "batch"}}}, "then": {"$ref": "#/definitions/batch"}}
+      ]
+    },
+    "identifier": {"type": "string", "pattern": "^[a-z][a-zA-Z0-9-]*$", "maxLength": 64},
+    "hole": {"type": "string", "pattern": "^([a-j]|[TB][+-])[1-9][0-9]{0,2}$"},
+    "holes": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/definitions/hole"}},
+    "add": {
+      "description": "Adds a component. Without an id it gets <type>-<n>, the smallest n not taken.",
+      "type": "object",
+      "required": ["op", "type", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "add"},
+        "id": {"$ref": "#/definitions/identifier"},
+        "type": {"$ref": "#/definitions/identifier"},
+        "at": {"$ref": "#/definitions/holes"},
+        "properties": {"type": "object", "additionalProperties": {"type": ["number", "string", "boolean"]}},
+        "view": {"type": "object"}
+      }
+    },
+    "remove": {
+      "description": "Removes components and wires.",
+      "type": "object",
+      "required": ["op", "ids"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "remove"},
+        "ids": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/identifier"}}
+      }
+    },
+    "move": {
+      "description": "Moves terminals of a component or the ends of a wire; the terminals not named stay where they are.",
+      "type": "object",
+      "required": ["op", "id", "holes"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "move"},
+        "id": {"$ref": "#/definitions/identifier"},
+        "holes": {"$ref": "#/definitions/holes"}
+      }
+    },
+    "setProperty": {
+      "description": "Sets a property of a component, or the color of a wire.",
+      "type": "object",
+      "required": ["op", "id", "name", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "setProperty"},
+        "id": {"$ref": "#/definitions/identifier"},
+        "name": {"type": "string", "minLength": 1},
+        "value": {"type": ["number", "string", "boolean"]}
+      }
+    },
+    "addWire": {
+      "description": "Adds a wire. Without an id it gets wire-<n>, the smallest n not taken.",
+      "type": "object",
+      "required": ["op", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "addWire"},
+        "id": {"$ref": "#/definitions/identifier"},
+        "from": {"$ref": "#/definitions/hole"},
+        "to": {"$ref": "#/definitions/hole"},
+        "color": {"type": "string", "minLength": 1},
+        "view": {"type": "object"}
+      }
+    },
+    "batch": {
+      "description": "Several operations, all or none, validated on the final circuit only.",
+      "type": "object",
+      "required": ["op", "operations"],
+      "additionalProperties": false,
+      "properties": {"op": {"const": "batch"}, "operations": {"type": "array", "items": {"$ref": "#/definitions/operation"}}}
+    }
+  }
+}

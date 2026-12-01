@@ -88,11 +88,45 @@ struct MoveError {
     LoadError error;  ///< For Invalid: the JSON Pointer and the rule broken, as validateCircuit reports them.
 };
 
-/// The circuit with some terminals of one component moved to other holes, validated. `id` is a component id, or
-/// "wire-<n>" for the n-th wire (from 1); `holes` maps terminal names ("a", "anode", "from") to holes ("e6", "T+3"),
-/// and the terminals it does not name stay where they are.
+/// The circuit with some terminals of one component moved to other holes, validated: apply() with a "move" operation.
+/// `id` is a component id or a wire id ("wire-<n>" is the n-th wire, from 1, of a file whose wires have no id; see
+/// identifyWires); `holes` maps terminal names ("a", "anode", "from") to holes ("e6", "T+3"), and the terminals it does
+/// not name stay where they are.
 [[nodiscard]] std::expected<nlohmann::json, MoveError>
 move(nlohmann::json circuit, std::string_view id, const nlohmann::json& holes, const Library& library = Library::builtin());
+
+/// Gives every wire without an `id` its identifier (ADR 0013, decision 4). The explicit identifiers of the components
+/// and the wires are reserved first; then each wire without one, in the order of `wires`, gets "wire-<rank>" (from 1)
+/// when it is free, otherwise the smallest free "wire-<n>" with n above the number of wires. The reading functions
+/// (parseDescription, loadDescription, builtinDescription) and apply() call it: an identifier never changes afterwards.
+void identifyWires(nlohmann::json& circuit);
+
+/// Why apply() refused an edit.
+struct EditError {
+    enum class Kind { UnknownComponent, UnknownType, UnknownOperation, Invalid } kind;
+    /// The JSON Pointer and the rule broken. For a rule of the circuit (a hole taken, a value out of bounds) the
+    /// pointer is in the resulting circuit, as validateCircuit reports it ("/components/3/at/b"); for a malformed
+    /// operation, an unknown id or type, it is in the operation ("/operations/2/id").
+    LoadError error;
+};
+
+/// A circuit edited by apply().
+struct Edited {
+    nlohmann::json           circuit;  ///< Validated.
+    std::vector<std::string> created;  ///< The ids given to what the operation added, in order.
+};
+
+/// Applies one edit operation, validated by `schemas/circuit-operation.schema.json` (ADR 0013, decision 1):
+/// - {"op":"add","type":"led","at":{"anode":"f24","cathode":"f25"},"properties":{"color":"green"}}: adds a component,
+///   named by an optional "id", else "<type>-<n>" with the smallest n free; absent properties keep the type's default;
+/// - {"op":"remove","ids":["led-1","wire-3"]}: removes components and wires;
+/// - {"op":"move","id":"r-d13","holes":{"b":"h20"}}: moves terminals, as move() does;
+/// - {"op":"setProperty","id":"r-d13","name":"resistance","value":4700}: sets a property, or the "color" of a wire;
+/// - {"op":"addWire","from":"a13","to":"B-13","color":"black"}: adds a wire, named "wire-<n>" when no "id" is given;
+/// - {"op":"batch","operations":[...]}: all or none, validated on the final circuit only.
+/// Never throws for a malformed operation.
+[[nodiscard]] std::expected<Edited, EditError>
+apply(nlohmann::json circuit, const nlohmann::json& operation, const Library& library = Library::builtin());
 
 /// A circuit embedded in the binary ("arduino-demo"): every `circuits/<name>.json` of the source tree. Throws
 /// std::invalid_argument for an unknown name.
