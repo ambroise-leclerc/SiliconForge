@@ -640,12 +640,16 @@ window.SiliconForgeCircuitEditor = (api) => {
     const {row, column} = board.parse(spec);
     return [...(row === "f" ? "ghij" : "dcba")].map((name) => `${name}${column}`).find((hole) => !board.taken.has(hole)) ?? null;
   };
+  /** The hole under the pointer, or the one of the leg of the chip it is on (its hole e or f), or null. */
+  const pointed = (point, target = null) => {
+    const leg = target?.closest?.(".bb-leg");
+    return leg ? board.format({row: Number(leg.getAttribute("y")) < board.hole("f1").y ? "f" : "e",
+                               column: board.nearestHole({x: Number(leg.getAttribute("x")) + 4, y: 0}).column})
+      : holeAt(point);
+  };
   /** The hole a gesture aims at: under the pointer, or beside the leg of the chip that it points at. */
   const aimed = (point, target = null) => {
-    const leg = target?.closest?.(".bb-leg");
-    const spec = leg ? board.format({row: Number(leg.getAttribute("y")) < board.hole("f1").y ? "f" : "e",
-                                     column: board.nearestHole({x: Number(leg.getAttribute("x")) + 4, y: 0}).column})
-      : holeAt(point);
+    const spec = pointed(point, target);
     return spec && board.taken.get(spec) === "chip" ? besideLeg(spec) : spec;
   };
   const takenBy = (spec) => {
@@ -893,7 +897,7 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   /** With the Select tool, a hole, a leg or a terminal hovered for 300 ms lights its whole net. */
   const hoverNet = (event) => {
-    const spec = tool === "select" ? holeAt(board.pointIn(event)) : null;
+    const spec = tool === "select" ? pointed(board.pointIn(event), event.target) : null;
     if (spec === hovered) return;
     hovered = spec;
     clearTimeout(hoverTimer);

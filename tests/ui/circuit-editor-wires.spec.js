@@ -189,6 +189,11 @@ describe("Circuit editor wiring", () => {
     moveTo("e27");
     await until(() => document.querySelectorAll("#breadboard .ce-halo rect").length === 4, "the net lit");
     expect(tag()).toBe("D13");
+    // So does a leg of the chip: the one of D13, at its edge away from its hole.
+    const leg = document.querySelector('#breadboard .bb-leg[data-pin="PB5"]');
+    const box = leg.getBoundingClientRect();
+    pointer(leg, "pointermove", {clientX: box.x + box.width / 2, clientY: box.y + 1});
+    await until(() => document.querySelectorAll("#breadboard .ce-halo rect").length === 4 && tag() === "D13", "the net of the leg lit");
     // A double click on a wire selects every wire of its net.
     layer(second).firstElementChild.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
     const dragged = (await wireBetween("j15", "j24")).id;
