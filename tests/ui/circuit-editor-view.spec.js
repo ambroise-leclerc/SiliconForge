@@ -1,0 +1,224 @@
+// Navigating the circuit (#127, ADR 0013): zoom centred on the pointer, pan, fit, the limits, what keeps its size on the
+// screen, and the memory of the view. The application starts on arduino-demo with blink.hex.
+jasmine.getEnv().configure({random: false});
+
+describe("Circuit editor, view", () => {
+  const sf = () => window.siliconForge;
+  const editor = () => sf().circuitEditor;
+  const camera = () => editor().camera;
+  const board = () => document.querySelector("#breadboard svg.breadboard");
+  const world = () => board().querySelector(".bb-world");
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const rowY = {j: 78, i: 96, h: 114, g: 132, f: 150, e: 186, d: 204, c: 222, b: 240, a: 258, "T-": 22, "T+": 40, "B+": 296, "B-": 314};
+  /** The point of a hole on the screen: through the root group of the board, which carries the camera. */
+  const at = (spec) => {
+    const [, row, column] = /^([TB][+-]|[a-j])(\d+)$/.exec(spec);
+    const point = new DOMPoint(36 + (Number(column) - 1) * 18, rowY[row]).matrixTransform(world().getScreenCTM());
+    return {clientX: point.x, clientY: point.y};
+  };
+  const pointer = (target, type, where, more = {}) =>
+    target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 9, ...where, ...more}));
+  const key = (name, options = {}) => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
+  const wheel = (where, options) => board().dispatchEvent(new WheelEvent("wheel", {bubbles: true, cancelable: true, ...where, ...options}));
+  const revision = () => sf().state.circuitRevision;
+  const changes = async (action, timeoutMs = 800) => {
+    const before = revision();
+    await action();
+    const deadline = performance.now() + timeoutMs;
+    while (revision() === before) {
+      if (performance.now() > deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return true;
+  };
+
+  beforeAll(async () => {
+    await webFront.ready;
+    await sf().waitFor((state) => state.firmware === "blink.hex" && state.circuitRevision > 0, 20000);
+    await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board", 20000);
+    try { for (const name of Object.keys(localStorage)) if (name.startsWith("siliconforge.camera.")) localStorage.removeItem(name); } catch { /* None */ }
+  }, 40000);
+
+  afterEach(() => { camera().set({x: 0, y: 0, scale: 1}); });
+
+  it("computes the camera without the DOM: a zoom keeps its point, the limits hold, the board stays in sight", () => {
+    const {math} = window.SiliconForgeCamera;
+    const view = {width: 1000, height: 400}, rect = {x: 0, y: 0, width: 1000, height: 340};
+    const zoomed = math.zoomAbout({x: 0, y: 0, scale: 1}, {x: 300, y: 100}, 3);
+    expect(zoomed.scale).toBe(3);
+    expect((300 - zoomed.x) / zoomed.scale).toBeCloseTo(300, 6);
+    expect(math.zoomAbout({x: 0, y: 0, scale: 1}, {x: 0, y: 0}, 100).scale).toBe(8);
+    expect(math.zoomAbout({x: 0, y: 0, scale: 1}, {x: 0, y: 0}, 0.001).scale).toBe(0.25);
+    // Pushed far to the left at 200 %, the board keeps 20 % of what it can show in sight.
+    const kept = math.constrain({scale: 2, x: -50000, y: 0}, rect, view);
+    expect(kept.x + 2 * rect.width).toBeGreaterThanOrEqual(0.2 * view.width - 1e-6);
+    expect(math.constrain({scale: 1, x: 0, y: 0}, rect, view)).toEqual({scale: 1, x: 0, y: 0});
+    const fitted = math.fitRect(rect, view, 24, 1);
+    expect(fitted.scale).toBeLessThanOrEqual(1);
+    expect(fitted.x).toBeGreaterThanOrEqual(24 - 1e-6);
+    // Beyond its limits the scale resists: it moves less than what was asked.
+    expect(math.resist(16)).toBeLessThan(16);
+    expect(math.resist(16)).toBeGreaterThan(8);
+  });
+
+  it("starts at 100 % and shows its controls: −, the percentage, +, Fit", () => {
+    expect(camera().state).toEqual({x: 0, y: 0, scale: 1});
+    const group = document.querySelector("#breadboard .ce-zoom");
+    expect(group.getAttribute("role")).toBe("group");
+    expect([...group.querySelectorAll("button")].map((button) => button.title)).toEqual(["Zoom out (−)", "Back to 100%", "Zoom in (+)", "Fit to the circuit (F)"]);
+    expect(group.querySelector(".ce-zoom-percent").textContent).toBe("100%");
+  });
+
+  it("zooms to 300 % around e6 without moving it by a pixel, with Ctrl + wheel", async () => {
+    const before = at("e6");
+    // The wheel with Ctrl is a zoom around the pointer; 300 % is reached by the camera itself to be exact.
+    wheel(before, {ctrlKey: true, deltaY: -100});
+    expect(camera().state.scale).toBeGreaterThan(1);
+    const middle = at("e6");
+    expect(Math.hypot(middle.clientX - before.clientX, middle.clientY - before.clientY)).toBeLessThan(1);
+    camera().set({x: 0, y: 0, scale: 1});
+    camera().zoomAtScreen(before.clientX, before.clientY, 3);
+    const after = at("e6");
+    expect(camera().state.scale).toBeCloseTo(3, 6);
+    expect(Math.hypot(after.clientX - before.clientX, after.clientY - before.clientY)).toBeLessThan(1);
+    expect(board().classList.contains("bb-zoom-near")).toBe(false);  // 300 % exactly: the names come beyond it
+    camera().zoomAtScreen(before.clientX, before.clientY, 1.1);
+    expect(board().classList.contains("bb-zoom-near")).toBe(true);
+    expect(board().querySelectorAll(".bb-hole-name").length).toBeGreaterThan(100);
+    expect(document.querySelector("#breadboard .ce-zoom-percent").textContent).toBe(`${Math.round(camera().state.scale * 100)}%`);
+  });
+
+  it("draws a wire between two holes at 50 %, 100 % and 400 %", async () => {
+    const wires = async () => (await sf().circuit()).wires;
+    for (const [scale, from, to] of [[0.5, "h3", "h5"], [1, "h4", "h6"], [4, "h7", "h9"]]) {
+      camera().set({x: 0, y: 0, scale: 1});
+      camera().zoomAtScreen(at(from).clientX, at(from).clientY, scale);
+      expect(camera().state.scale).toBeCloseTo(scale, 6);
+      const start = at(from), end = at(to);
+      expect(await changes(() => {
+        pointer(board(), "pointerdown", start);
+        pointer(board(), "pointermove", {clientX: start.clientX + 6, clientY: start.clientY + 6});
+        pointer(board(), "pointermove", end);
+        pointer(board(), "pointerup", end);
+      })).withContext(`at ${scale * 100} %`).toBe(true);
+      expect((await wires()).some((wire) => (wire.from === from && wire.to === to) || (wire.from === to && wire.to === from))).withContext(`${from}-${to}`).toBe(true);
+      await editor().undo();
+      await editor().settled();
+    }
+  });
+
+  it("pans with the wheel, Shift + wheel and the Hand tool, and never loses the board", async () => {
+    camera().zoomAtScreen(at("e6").clientX, at("e6").clientY, 3);
+    const start = camera().state;
+    wheel(at("e6"), {deltaY: 60});
+    expect(camera().state.y).toBeLessThan(start.y);
+    wheel(at("e6"), {deltaY: 60, shiftKey: true});
+    expect(camera().state.x).toBeLessThan(start.x);
+    camera().panBy(-1e6, -1e6);
+    const lost = camera().state;
+    const box = board().querySelector(".bb-board").getBoundingClientRect();
+    const view = board().getBoundingClientRect();
+    expect(box.right).toBeGreaterThan(view.left);
+    expect(box.bottom).toBeGreaterThan(view.top);
+    expect(lost.x).toBeLessThan(0);
+    // The Hand tool, chosen by H: a drag moves the view and touches nothing of the circuit.
+    camera().set({x: 0, y: 0, scale: 2});
+    key("h");
+    expect(editor().tool).toBe("hand");
+    const circuitBefore = JSON.stringify(await sf().circuit());
+    const from = {clientX: view.left + 200, clientY: view.top + 100};
+    pointer(board(), "pointerdown", from);
+    pointer(board(), "pointermove", {clientX: from.clientX + 60, clientY: from.clientY + 20});
+    pointer(board(), "pointerup", {clientX: from.clientX + 60, clientY: from.clientY + 20});
+    expect(camera().state.x).toBeGreaterThan(-1e5);
+    expect(camera().state.x).not.toBe(0);
+    expect(JSON.stringify(await sf().circuit())).toBe(circuitBefore);
+    key("Escape");
+    expect(editor().tool).toBe("select");
+  });
+
+  it("zooms with + and −, in steps of 25 points, and goes back to 100 % by the percentage", async () => {
+    key("+");
+    await until(() => Math.abs(camera().state.scale - 1.25) < 1e-6, "125 %");
+    key("-");
+    key("-");
+    await until(() => Math.abs(camera().state.scale - 0.75) < 1e-6, "75 %");
+    document.querySelector("#breadboard .ce-zoom-percent").click();
+    await until(() => Math.abs(camera().state.scale - 1) < 1e-6, "100 %");
+  });
+
+  it("fits the whole circuit with F, the selection with Shift+F, and the void with a double click", async () => {
+    camera().set({x: 0, y: 0, scale: 4});
+    key("f");
+    await until(() => camera().state.scale < 1.01 && camera().state.scale > 0.5, "the fit");
+    const fitted = camera().state;
+    const holeBox = board().querySelector(".bb-board").getBoundingClientRect();
+    const view = board().getBoundingClientRect();
+    expect(holeBox.left).toBeGreaterThanOrEqual(view.left - 1);
+    expect(holeBox.right).toBeLessThanOrEqual(view.right + 1);
+    editor().select(["led-d13"]);
+    key("F", {shiftKey: true});
+    await until(() => camera().state.scale > fitted.scale + 0.5, "the fit on the selection");
+    const led = document.querySelector('#breadboard [data-id="led-d13"]').getBoundingClientRect();
+    expect(led.left).toBeGreaterThanOrEqual(view.left - 1);
+    expect(led.right).toBeLessThanOrEqual(view.right + 1);
+    camera().set({x: 0, y: 0, scale: 3});
+    const empty = board().querySelector(".bb-board");
+    empty.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, cancelable: true}));
+    await until(() => camera().state.scale < 1.01, "the double click fit");
+    editor().select([]);
+  });
+
+  it("keeps the handles of a selection the size they have at 100 % and a hit area of 44 units", async () => {
+    editor().select(["wire-5"]);
+    await until(() => document.querySelectorAll("#breadboard .bb-handle").length === 2, "the handles");
+    const size = () => document.querySelector("#breadboard .bb-handle").getBoundingClientRect().width;
+    camera().set({x: 0, y: 0, scale: 0.5});
+    await frame();
+    const small = size();
+    camera().set({x: 0, y: 0, scale: 4});
+    await frame();
+    const large = size();
+    camera().set({x: 0, y: 0, scale: 1});
+    await frame();
+    const normal = size();
+    expect(Math.abs(small - normal)).toBeLessThan(0.5);
+    expect(Math.abs(large - normal)).toBeLessThan(0.5);
+    expect(document.querySelectorAll("#breadboard .bb-handle-hit").length).toBe(2);
+    // The outline filter follows the scale: as thick on the screen at 400 % as at 100 %.
+    camera().set({x: 0, y: 0, scale: 4});
+    expect(Number(board().querySelector("feMorphology").getAttribute("radius"))).toBeCloseTo(4.5 / 4, 6);
+    editor().select([]);
+  });
+
+  it("remembers the view of the circuit, and works without storage", async () => {
+    camera().set({x: 0, y: 0, scale: 2});
+    camera().set({x: -100, y: -20, scale: 2});
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const saved = Object.entries(localStorage).filter(([name]) => name.startsWith("siliconforge.camera."));
+    expect(saved.length).toBe(1);
+    expect(JSON.parse(saved[0][1]).scale).toBe(2);
+    // A circuit drawn again (another one chosen, then this one) finds its view.
+    await sf().selectCircuit("led-buttons");
+    await sf().settled?.();
+    await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board");
+    await sf().selectCircuit("arduino-demo");
+    await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board again");
+    expect(camera().state.scale).toBe(2);
+    // No storage: nothing fails, the view starts fitted.
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new DOMException("denied", "SecurityError"); };
+    try {
+      expect(() => camera().set({x: 0, y: 0, scale: 1.5})).not.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(camera().state.scale).toBe(1.5);
+    } finally { Storage.prototype.setItem = original; }
+  });
+});

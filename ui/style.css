@@ -839,3 +839,24 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   .ce-starter:hover { transform: none; }
   .ce-building svg [data-id].ce-revealed { transition: opacity 90ms ease-out; }
 }
+
+/* The camera of the breadboard (ui/camera.js, #127): the zoom controls bottom right, the Hand tool, the labels that
+   appear and fade with the scale, and what keeps its size on the screen whatever the scale. */
+.ce-zoom { right: 8px; bottom: 8px; display: flex; align-items: center; gap: 2px; padding: 3px; font: 12px var(--sans); }
+.ce-zoom-button {
+  min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text);
+  font: inherit; cursor: pointer;
+}
+.ce-zoom-button:hover { background: var(--panel-raised); }
+.ce-zoom-button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.ce-zoom-percent { min-width: 48px; font-variant-numeric: tabular-nums; }
+.breadboard { touch-action: none; }
+.breadboard.ce-tool-hand, .breadboard.ce-tool-hand * { cursor: grab !important; }
+.breadboard.ce-panning, .breadboard.ce-panning * { cursor: grabbing !important; }
+.bb-hole-names { pointer-events: none; display: none; }
+.bb-zoom-near .bb-hole-names { display: block; }
+.bb-hole-name { font: 3.6px var(--mono); fill: var(--bb-label); }
+.bb-zoom-far .bb-label { opacity: 0; }
+/* The handles keep the size they have at 100 %, and a hit area of 44 units for a finger (the page has no other size). */
+.bb-handle, .bb-handle-hit { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 / var(--bb-zoom, 1))); }
+.bb-handle-hit { fill: transparent; pointer-events: all; cursor: crosshair; }
