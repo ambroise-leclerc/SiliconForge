@@ -288,6 +288,12 @@ private:
         std::string    version;           ///< The version of that file then (project::versionOf).
         nlohmann::json clean;             ///< The circuit as it was read or saved; null when it never was.
     };
+    /// The circuit a load or a creation replaced, and whether it had unsaved changes.
+    struct Replaced {
+        nlohmann::json description;
+        Document       document;
+        bool           unsaved{false};
+    };
     /// Drafts kept at most in the folder of the drafts: the oldest go first.
     static constexpr std::size_t maxDrafts = 10;
     /// High time of one pin over the current frame.
@@ -419,12 +425,14 @@ private:
     /// comes from. `text` is the description of an MCU that is not of the catalog, kept for the state of the session.
     void replace(std::unique_ptr<Mcu> next, std::optional<std::string> id = std::nullopt,
                  std::optional<std::pair<nlohmann::json, std::string>> nextCircuit = std::nullopt, std::string text = {},
-                 std::optional<Document> nextDocument = std::nullopt) {
+                 std::optional<Document> nextDocument = std::nullopt, Replaced* replaced = nullptr) {
         simulation.replace(std::move(next), [&](Mcu& mcu) {
             // Always acquire the simulation lock before clientsMutex, as pushState does.
             std::scoped_lock lock{clientsMutex};
             mcuId.swap(id);
             mcuText = mcuId ? std::string{} : std::move(text);
+            if (replaced)
+                *replaced = {description, document, modified};
             if (nextCircuit) {
                 description = std::move(nextCircuit->first);
                 circuitName = std::move(nextCircuit->second);
@@ -447,12 +455,13 @@ private:
         const auto fail = [](const DescriptionError& error) -> webfront::BridgeError {
             return {std::string{error_code::invalidCircuit}, error.path + ": " + error.message};
         };
-        auto [previous, previousDocument, unsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
-        // Drafted once the new circuit is in use: a circuit refused keeps the one in use as it is.
-        const auto draft = [&, previous = std::move(previous), previousDocument = std::move(previousDocument), unsaved = unsaved] {
-            if (!unsaved || !previous.is_object())
+        // The circuit replaced, taken under the lock of the replacement (an edit of another page just before counts), and
+        // drafted once the new circuit is in use: a circuit refused keeps the one in use as it is.
+        Replaced   replaced;
+        const auto draft = [&] {
+            if (!replaced.unsaved || !replaced.description.is_object())
                 return;
-            if (auto notice = keepDraft(previous, previousDocument, false))
+            if (auto notice = keepDraft(replaced.description, replaced.document, false))
                 simulation.access([&](Mcu&) { draftNotice = std::move(*notice); });
         };
         auto trial = circuit::Circuit::create(next);
@@ -467,16 +476,18 @@ private:
             if (auto fits = (*trial)->attach(*device); !fits)
                 throw fail(fits.error());
             trial->reset();  // It refers to the pins of `device`, which the bridge is about to own.
-            replace(std::move(device), catalogId(wanted), std::pair{std::move(next), std::move(name)}, {}, std::move(from));
+            replace(std::move(device), catalogId(wanted), std::pair{std::move(next), std::move(name)}, {}, std::move(from), &replaced);
             draft();
             return;
         }
         simulation.access([&](Mcu& mcu) {
             if (circuit)
                 circuit->detach();
+            replaced = {description, document, modified};
             std::swap(description, next);
             std::swap(circuitName, name);
             if (const auto error = plug(mcu)) {
+                replaced = {};
                 std::swap(description, next);
                 std::swap(circuitName, name);
                 plug(mcu);
