@@ -812,16 +812,19 @@ private:
     nlohmann::json saveCircuit(const std::string& path, const std::string& version) {
         if (!path.ends_with(".json"))
             throw webfront::BridgeError{std::string{project::code::unknownFile}, "A circuit is saved in a .json file: " + path};
-        const auto [text, saved] = simulation.access([this](Mcu&) {
+        const auto [text, saved, epoch] = simulation.access([this](Mcu&) {
             if (!description.is_object())
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": There is no circuit to save"};
-            return std::pair{circuit::format(description), description};
+            return std::tuple{circuit::format(description), description, circuitEpoch};
         });
         const auto written = version.empty() ? sources.create(path, text) : sources.write(path, text, version);
         if (!written)
             throw webfront::BridgeError{written.error().code, written.error().message};
         const auto now = written->value("version", std::string{});
         simulation.access([&](Mcu&) {
+            // Another circuit loaded or created in the meantime (another page, the agent) is not the one written.
+            if (circuitEpoch != epoch)
+                return;
             // The file holds what was saved; an edit made in the meantime stays unsaved.
             document    = Document{"file", path, now, saved};
             modified    = description != document.clean;
