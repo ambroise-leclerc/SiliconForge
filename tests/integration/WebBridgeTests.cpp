@@ -1207,3 +1207,171 @@ const Scenario aDraftThatCannotBeWrittenRefusesTheReplacement{"A circuit whose d
     checkEqual(rejection([&] { web.call("sf.circuit.create", {"{}"}); }).code(), "siliconforge.writeFailed");
     checkEqual(nlohmann::json::parse(web.circuit()).at("name"), "Mine");
 }};
+
+// The tools of the agent that build the circuit (#134): the circuit read, the catalog searched, a place found, an edit
+// refused with the rank, the diagnostics returned with their correction, the history, and a scenario run on the result.
+namespace {
+using Json = nlohmann::json;
+
+/// One call of a tool of the agent, as an MCP client makes it: the result of tools/call.
+Json tool(app::WebBridge<TestApp>& bridge, std::string name, Json arguments = Json::object()) {
+    const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", std::move(name)}, {"arguments", std::move(arguments)}}}};
+    return bridge.agentTools().handle(request)->at("result");
+}
+/// What a tool returned, as data; fails with the message of a refusal.
+Json data(const Json& result) {
+    if (result.at("isError").get<bool>())
+        fail(result.at("content")[0].at("text").get<std::string>());
+    return result.at("structuredContent");
+}
+std::string refusalOf(const Json& result) {
+    require(result.at("isError").get<bool>());
+    return result.at("content")[0].at("text").get<std::string>();
+}
+}  // namespace
+
+const Scenario anAgentBuildsACircuitWithTheToolsAlone{"An agent builds a circuit with the tools alone, and a blinking scenario passes on it", {"app", "bridge", "mcp"}, [] {
+    const std::filesystem::path firmware = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex";
+    if (!std::filesystem::exists(firmware))
+        skip(firmware.string(), " is missing: build the firmware (see firmware/README.md)");
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+
+    given("an empty circuit made by circuit_new", [&] {
+        data(tool(bridge, "circuit_new", {{"name", "Blink by the agent"}, {"board", 30}}));
+        const auto seen = data(tool(bridge, "circuit_get"));
+        checkEqual(seen.at("name"), "Blink by the agent");
+        check(seen.at("components").empty());
+        std::string leg;  // The hole of the leg of D13, read from the net labels
+        for (const auto& [hole, label] : seen.at("nets").items())
+            if (label == "D13")
+                leg = hole;
+        require(!leg.empty());
+
+        then("the catalog finds a LED by its name and a resistor by its French keyword, and lists its categories without a query", [&] {
+            const auto led = data(tool(bridge, "catalog_search", {{"query", "led"}}));
+            require(!led.at("types").empty());
+            checkEqual(led.at("types")[0].at("type"), "led");
+            check(led.at("types")[0].at("properties").contains("color"));
+            check(led.at("types")[0].at("referencePlacement").contains("anode"));
+            checkEqual(data(tool(bridge, "catalog_search", {{"query", "résistance"}, {"limit", 3}})).at("types")[0].at("type"), "resistor");
+            check(!data(tool(bridge, "catalog_search")).at("categories").empty());
+            check(tool(bridge, "circuit_find_place", {{"type", "no-such-type"}}).at("isError").get<bool>());
+        });
+        then("a place found near D13 is accepted by circuit_edit, and so is every place offered", [&] {
+            const auto offered = data(tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", "D13"}}));
+            require(!offered.at("places").empty());
+            for (const auto& place : offered.at("places")) {
+                const auto edited = tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "add"}, {"type", "led"}, {"at", place.at("at")}}})}});
+                check(!edited.at("isError").get<bool>());
+                data(tool(bridge, "circuit_undo"));
+            }
+        });
+        then("a LED, its resistor and two wires make the circuit, saved in the project, and the scenario of blinking passes on it", [&] {
+            const auto column = std::stoul(leg.substr(1));
+            const bool top    = leg.substr(0, 1) == "j";
+            const auto rail   = top ? std::string{"T-"} : std::string{"B-"};
+            const auto at     = [&](std::string_view row, unsigned offset) { return std::format("{}{}", row, column + offset); };
+            const auto edit   = data(tool(bridge, "circuit_edit", {{"operations", Json::array({
+                Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", at(top ? "h" : "c", 0)}, {"b", at(top ? "h" : "c", 7)}}}, {"properties", {{"resistance", 220}}}},
+                Json{{"op", "add"}, {"type", "led"}, {"at", {{"anode", at(top ? "f" : "e", 7)}, {"cathode", at(top ? "f" : "e", 8)}}}},
+                Json{{"op", "addWire"}, {"from", at(top ? "j" : "a", 8)}, {"to", std::format("{}{}", rail, column + 8)}}})}}));
+            checkEqual(edit.at("created").size(), 3U);
+            check(edit.at("summary").get<std::string>().contains("1 wire"));
+            check(std::ranges::none_of(edit.at("diagnostics"), [](const Json& issue) { return issue.at("severity") != "info"; }));
+            data(tool(bridge, "circuit_save", {{"path", "circuits/agent.json"}}));
+            std::filesystem::create_directories(directory.path / "firmware");
+            std::filesystem::create_directories(directory.path / "scenarios");
+            std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex", std::filesystem::copy_options::overwrite_existing);
+            std::ofstream{directory.path / "scenarios" / "agent-blink.json"} << R"({
+  "formatVersion": 1, "name": "The LED of D13 blinks", "circuit": "../circuits/agent.json", "firmware": "../firmware/blink.hex",
+  "steps": [
+    {"label": "D13 goes high", "waitFor": {"pin": "D13", "state": "high"}, "timeout": "2s"},
+    {"label": "D13 goes low", "waitFor": {"pin": "D13", "state": "low"}, "timeout": "2s"}
+  ]
+})";
+            const auto run = data(tool(bridge, "bench_run", {{"scenario", "agent-blink.json"}}));
+            checkEqual(run.at("verdict"), "pass");
+        });
+    });
+}};
+
+const Scenario aRefusedEditNamesTheOperationAndChangesNothing{"An edit of four operations whose third is invalid changes nothing and names rank 3, the rule and the hole", {"app", "bridge", "mcp"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    data(tool(bridge, "circuit_new", {{"name", "Refusals"}}));
+    const auto before = data(tool(bridge, "circuit_get"));
+    const auto result = tool(bridge, "circuit_edit", {{"operations", Json::array({
+        Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h20"}, {"b", "h24"}}}},
+        Json{{"op", "add"}, {"type", "led"}, {"at", {{"anode", "f25"}, {"cathode", "f26"}}}},
+        Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h20"}, {"b", "h26"}}}},
+        Json{{"op", "addWire"}, {"from", "j28"}, {"to", "T-28"}}})}});
+    const auto text = refusalOf(result);
+    check(text.contains("Operation 3"));
+    check(text.contains("already used"));
+    check(text.contains("h20"));
+    check(text.contains("circuit_find_place"));
+    checkEqual(data(tool(bridge, "circuit_get")), before);  // Nothing was applied
+}};
+
+const Scenario theDiagnosticsComeBackWithTheirCorrection{"circuit_edit of a LED without a resistor returns the diagnostic and its correction, which removes it", {"app", "bridge", "mcp"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    data(tool(bridge, "circuit_new", {{"name", "Bare LED"}}));
+    const auto seen = data(tool(bridge, "circuit_get"));
+    // The leg of D13 of this chip on this board: the net labels name it.
+    std::string leg;
+    for (const auto& [hole, label] : seen.at("nets").items())
+        if (label == "D13")
+            leg = hole;
+    require(!leg.empty());
+    const auto column = std::stoul(leg.substr(1));
+    const bool top    = leg.substr(0, 1) == "j";
+    const auto anode  = std::format("{}{}", top ? "f" : "e", column + 4), cathode = std::format("{}{}", top ? "f" : "e", column + 5);
+    const auto wired  = [&](unsigned offset) { return std::format("{}{}", top ? "j" : "a", column + offset); };
+    const auto edited = data(tool(bridge, "circuit_edit", {{"operations", Json::array({
+        Json{{"op", "add"}, {"type", "led"}, {"at", {{"anode", anode}, {"cathode", cathode}}}},
+        Json{{"op", "addWire"}, {"from", leg}, {"to", wired(4)}},
+        Json{{"op", "addWire"}, {"from", wired(5)}, {"to", top ? std::format("T-{}", column + 5) : std::format("B-{}", column + 5)}}})}}));
+    const auto& issues = edited.at("diagnostics");
+    const auto  bare   = std::ranges::find_if(issues, [](const Json& issue) { return issue.at("rule") == "led-without-resistor"; });
+    require(bare != issues.end());
+    require(!bare->at("fix").is_null());
+    // Applying the correction is one more edit, and the diagnostic is gone.
+    const auto fixed = data(tool(bridge, "circuit_edit", {{"operations", Json::array({bare->at("fix").at("operation")})}}));
+    check(std::ranges::none_of(fixed.at("diagnostics"), [](const Json& issue) { return issue.at("rule") == "led-without-resistor"; }));
+    // Undo takes the correction back as one entry; redo does it again.
+    data(tool(bridge, "circuit_undo"));
+    check(std::ranges::any_of(data(tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "setName"}, {"name", "Bare LED"}}})}})).at("diagnostics"),
+                              [](const Json& issue) { return issue.at("rule") == "led-without-resistor"; }));
+}};
+
+const Scenario theAgentToolsRespectTheSwitchAndTheProject{"circuit_edit is refused when the person took the controls back, and circuit_save stays in the project", {"app", "bridge", "mcp"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    data(tool(bridge, "circuit_new", {{"name", "Switch"}}));
+    const auto before = data(tool(bridge, "circuit_get"));
+    bridge.letAgentDrive(false);
+    for (const auto* name : {"circuit_edit", "circuit_undo", "circuit_new", "circuit_save"}) {
+        const auto text = refusalOf(tool(bridge, name, std::string_view{name} == "circuit_edit" ? Json{{"operations", Json::array({Json{{"op", "setName"}, {"name", "x"}}})}}
+                                                          : std::string_view{name} == "circuit_save" ? Json{{"path", "circuits/x.json"}} : Json::object()));
+        check(text.contains("controls"));
+    }
+    checkEqual(data(tool(bridge, "circuit_get")), before);  // Unchanged
+    check(data(tool(bridge, "circuit_find_place", {{"type", "led"}})).contains("places"));  // The reads still answer
+    bridge.letAgentDrive(true);
+    checkEqual(data(tool(bridge, "circuit_save", {{"path", "circuits/mine.json"}})).at("path"), "circuits/mine.json");
+    check(std::filesystem::exists(directory.path / "circuits" / "mine.json"));
+    check(refusalOf(tool(bridge, "circuit_save", {{"path", "../outside.json"}})).size() > 0);
+    check(!std::filesystem::exists(directory.path.parent_path() / "outside.json"));
+    // Saved again, the file is replaced.
+    checkEqual(data(tool(bridge, "circuit_save", {{"path", "circuits/mine.json"}})).at("path"), "circuits/mine.json");
+}};

@@ -428,6 +428,8 @@ window.SiliconForgeCamera = (() => {
         pan = null;
         board.svg.classList.remove("ce-panning");
       },
+      /** Whether the person is handling the view now (a pan, a pinch, an animation): the agent's edits do not move it then. */
+      get touched() { return Boolean(pan || pinch || edge); },
       /** The key of the camera: true when it was used. */
       key(event) {
         if (!board || event.altKey) return false;

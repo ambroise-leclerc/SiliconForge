@@ -962,3 +962,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ce-diag-row:hover { background: var(--panel-raised); }
 .ce-diag-preview { opacity: .55; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ce-diag { animation: none; } .ce-diags { transition: none; } }
+
+/* What the agent makes (#134): it appears as what the person makes does, with a halo of the accent that fades in 1.2 s. */
+.ce-agent-pending { opacity: 0; }
+.ce-agent-new { animation: ce-agent-halo 1200ms ease-out; }
+@keyframes ce-agent-halo { 0% { filter: drop-shadow(0 0 7px var(--accent)); } 100% { filter: drop-shadow(0 0 0 transparent); } }
+.ce-agent-lit { filter: drop-shadow(0 0 6px var(--accent)); }
+.agent-undo { margin-left: auto; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .ce-agent-new { animation: none; } }

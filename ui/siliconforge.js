@@ -907,7 +907,12 @@
       else delete $("bench-tab").dataset.unseen;
     },
     // A run of the agent opens in the Bench panel, as a run of the person would.
-    onActivity: (entry) => { if (entry.run) bench.open(entry.run).catch(() => {}); },
+    onActivity: (entry) => {
+      if (entry.run) bench.open(entry.run).catch(() => {});
+      if (entry.created?.length) circuitEditor?.showAgentEdit(entry.created);
+    },
+    undo: () => api.circuitEditor.undo(),
+    highlight: (ids, on) => circuitEditor?.highlight(ids, on),
   });
   terminal = window.SiliconForgeTerminal($("terminal"), {
     call, ready: sessionReady, available: modeReady.then((session) => session.terminal),
