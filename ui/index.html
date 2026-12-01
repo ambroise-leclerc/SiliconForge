@@ -4,6 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
+  <script>
+    // The root page of the service (siliconforge --saas, ADR 0012) is outside any session: it only asks for one. /new/ answers
+    // 303 there, and nowhere else (a window, a workstation: 404, which leaves the page as it is). The page leaves before it
+    // loads the interface it would never use: a page replaced while its scripts load is what the harness of the UI tests,
+    // and any browser that follows a redirect too soon, trips on (#152).
+    if (location.pathname === "/" && !location.search)
+      fetch("/new/", {redirect: "manual", cache: "no-store"}).then((reply) => {
+        if (reply.type === "opaqueredirect" || reply.status === 303) location.replace("/new/");
+      }, () => {});
+  </script>
   <title>SiliconForge</title>
   <link rel="stylesheet" href="vendor/xterm/xterm.css">
   <link rel="stylesheet" href="style.css">

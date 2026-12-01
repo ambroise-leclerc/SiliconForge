@@ -876,10 +876,19 @@
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
   });
-  bench = window.SiliconForgeBench($("bench"), {call, ready: webFront.ready});
+  const modeReady = webFront.ready.then(async () => {
+    applyMode(JSON.parse(await call("sf.mode")));
+    return mode;
+  });
+  // The root page of the service (mode "lobby") only asks for a session and leaves for it (#152): what the modules start once
+  // the link is up (the lists of the bench, of the agent, of the terminal...) is not started there. Those calls were in flight
+  // while the page was replaced, and the harness of the tests, or a browser that follows the redirect too soon, waited for a page
+  // that never finished loading. `sessionReady` never settles in the lobby.
+  const sessionReady = modeReady.then((session) => (session.mode === "lobby" ? new Promise(() => {}) : undefined));
+  bench = window.SiliconForgeBench($("bench"), {call, ready: sessionReady});
   side = sideTabs();
   agent = window.SiliconForgeAgent($("agent"), {
-    call, ready: webFront.ready,
+    call, ready: sessionReady,
     visible: () => side.selected === "bench",
     badge: (count) => {
       if (count > 0) $("bench-tab").dataset.unseen = String(count);
@@ -888,20 +897,21 @@
     // A run of the agent opens in the Bench panel, as a run of the person would.
     onActivity: (entry) => { if (entry.run) bench.open(entry.run).catch(() => {}); },
   });
-  const modeReady = webFront.ready.then(async () => {
-    applyMode(JSON.parse(await call("sf.mode")));
-    return mode;
-  });
   terminal = window.SiliconForgeTerminal($("terminal"), {
-    call, ready: webFront.ready, available: modeReady.then((session) => session.terminal),
+    call, ready: sessionReady, available: modeReady.then((session) => session.terminal),
     select: (visible) => side.select(visible ? "terminal" : "bench"),
   });
   circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
-  editor = window.SiliconForgeEditor($("editor"), {call, ready: webFront.ready, select: (visible) => side.select(visible ? "editor" : "bench")});
+  editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();
   bindControls();
   webFront.ready.then(() => {
     $("status").textContent = "connected";
+  }, (error) => {
+    $("status").textContent = `disconnected: ${error.message ?? error}`;
+    $("status").dataset.state = "stopped";
+  });
+  sessionReady.then(() => {
     circuitFiles.refreshList();
     api.examples().then((examples) => {
       const placeholder = new Option("Open an example…", "");
@@ -916,8 +926,5 @@
       $("mcu-select").replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));
       if (state) syncMcuSelection(state);
     }).catch(showMcuError);
-  }, (error) => {
-    $("status").textContent = `disconnected: ${error.message ?? error}`;
-    $("status").dataset.state = "stopped";
-  });
+  }, () => { /* The status above says it */ });
 })();
