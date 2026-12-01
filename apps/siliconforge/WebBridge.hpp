@@ -222,12 +222,14 @@ public:
             state.circuit = session::SavedCircuit{description, circuitName};
             state.speed   = simulation.speedFactor();
             state.running = simulation.isRunning();
-            if (circuit)
-                for (const auto& component : circuit->view().at("components"))
+            if (circuit) {
+                const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
+                for (const auto& component : view.at("components"))
                     for (const auto& [name, entry] : component.at("state").items())
                         if (entry.at("interactive").get<bool>())
                             if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
                                 state.components[component.at("id").get<std::string>()][name] = *value;
+            }
             std::scoped_lock lock{clientsMutex};
             state.firmware = session::SavedFirmware{firmwareName, firmwareBytes};
         });
@@ -452,7 +454,8 @@ private:
         }
         // What the user set by hand survives the new model; the probes go, as the page forgets them with the board.
         std::vector<std::tuple<std::string, std::string, double>> kept;
-        for (const auto& component : circuit->view().at("components"))
+        const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
+        for (const auto& component : view.at("components"))
             for (const auto& [name, entry] : component.at("state").items())
                 if (entry.at("interactive").get<bool>())
                     if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
@@ -581,8 +584,9 @@ private:
     nlohmann::json agentStatus() {
         return simulation.access([&](Mcu& mcu) {
             auto components = nlohmann::json::array();
-            if (circuit)
-                for (const auto& component : circuit->view().at("components")) {
+            if (circuit) {
+                const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
+                for (const auto& component : view.at("components")) {
                     auto states = nlohmann::json::object();
                     for (const auto& [name, entry] : component.at("state").items())
                         states[name] = {{"value", circuit->state(component.at("id").get<std::string>(), name).value_or(0.0)},
@@ -590,6 +594,7 @@ private:
                     if (!states.empty())  // The components without state (resistors, wires) say nothing to act on or read.
                         components.push_back({{"id", component.at("id")}, {"type", component.value("type", "")}, {"states", std::move(states)}});
                 }
+            }
             std::scoped_lock lock{clientsMutex};
             return nlohmann::json{{"mcu", mcu.name()},
                                   {"clockHz", mcu.clockHz()},
@@ -650,7 +655,7 @@ private:
             scenario::Measurement measured{.id = {}, .label = {}, .pin = pinName, .quantity = quantity, .unit = {}, .value = std::nullopt,
                                            .from = to - span, .to = to, .risingEdges = 0, .minimum = std::nullopt, .maximum = std::nullopt,
                                            .passed = true, .detail = {}};
-            std::vector<scenario::PinChange> changes;
+            std::vector<scenario::PinChange> pinChanges;
             std::optional<PinState>          initial;
             bool                             known = false;  // The level just before the window is held by the capture.
             recorder.read(recorder.first(), recorder.capacity(), [&](const instruments::Sample& sample) {
@@ -664,13 +669,13 @@ private:
                         initial = sample.state;  // The first point of the capture: the window starts no earlier.
                         known   = sample.at <= measured.from;
                     }
-                    changes.push_back({sample.at, sample.state});
+                    pinChanges.push_back({sample.at, sample.state});
                 }
             });
             if (!initial || !known)
                 throw mcp::ToolError{"The capture does not hold the whole window (it restarted with a reset or a new firmware, or the "
                                      "window is older than what it keeps): measure over a shorter window"};
-            scenario::measurePin(measured, changes, *initial, clockHz);
+            scenario::measurePin(measured, pinChanges, *initial, clockHz);
             auto result = nlohmann::json{{"pin", pinName},
                                          {"quantity", quantity},
                                          {"unit", measured.unit},
@@ -707,7 +712,7 @@ private:
         const auto firmware     = sources.readBytes(firmwarePath, 8u << 20);
         if (!circuitText || !firmware)
             return "the circuit or the firmware of " + file + " cannot be read from the project: nothing was loaded";
-        auto circuitDescription = circuit::parseDescription(circuitText->at("content").get<std::string>());
+        auto circuitDescription = circuit::parseDescription(circuitText->at("content").template get<std::string>());
         if (!circuitDescription)
             return "the circuit of " + file + " is not valid here: nothing was loaded";
         try {

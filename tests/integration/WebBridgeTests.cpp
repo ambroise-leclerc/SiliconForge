@@ -356,7 +356,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
     check(state.at("shorts").empty());
     const auto revision = state.at("circuitRevision").get<unsigned>();
 
-    section("an interaction goes through the electrical model", [&] {
+    webfront::bdd::section("an interaction goes through the electrical model", [&] {
         web.setComponent("button-d2", "pressed", 1);
         checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
         web.setComponent("pot-a0", "position", 0.5);
@@ -369,7 +369,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         checkEqual(bounds.code(), app::error_code::invalidValue);
         check(std::string{bounds.what()}.contains("out of bounds"));
     });
-    section("a component moved by the user rebuilds the circuit and keeps what the user set", [&] {
+    webfront::bdd::section("a component moved by the user rebuilds the circuit and keeps what the user set", [&] {
         web.setComponent("pot-a0", "position", 0.5);
         web.moveComponent("r-d13", R"({"a": "i15", "b": "i22"})");
         web.moveComponent("wire-7", R"({"from": "b10"})");
@@ -390,7 +390,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         checkEqual(rejection([&] { web.moveComponent("r-d13", "{"); }).code(), app::error_code::invalidPlacement);
         checkEqual(nlohmann::json::parse(web.circuit()).at("components")[1].at("at").at("b"), "i22");
     });
-    section("another circuit is selected, or loaded from its text", [&] {
+    webfront::bdd::section("another circuit is selected, or loaded from its text", [&] {
         web.selectCircuit("led-buttons");
         checkEqual(nlohmann::json::parse(web.circuit()).at("id"), "led-buttons");
         auto mine    = circuit::builtinDescription("led-buttons");
@@ -402,7 +402,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         check(state.at("circuitRevision").get<unsigned>() > revision);
         check(state.at("components").contains("led-d9"));
     });
-    section("an invalid circuit is refused with its JSON path and the current one stays", [&] {
+    webfront::bdd::section("an invalid circuit is refused with its JSON path and the current one stays", [&] {
         auto broken = circuit::builtinDescription("led-buttons");
         broken["components"][1]["properties"]["resistance"] = -5;
         const auto invalid = rejection([&] { web.loadCircuit("broken.json", broken.dump()); });
@@ -416,7 +416,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         check(std::string{unknownMcu.what()}.starts_with("/chip/mcu: "));
         checkEqual(nlohmann::json::parse(web.circuit()).at("id"), "arduino-demo");
     });
-    section("a chip the circuit was not made for gets a bare board", [&] {
+    webfront::bdd::section("a chip the circuit was not made for gets a bare board", [&] {
         auto other    = mcu::builtinDescription("atmega328p");
         other["name"] = "Another chip";
         web.loadMcu(other.dump());
@@ -459,11 +459,11 @@ const Scenario anExampleLoadsItsCircuitAndIts{"An example loads its circuit and 
         if (channel[i] == d13)
             checkEqual(volts[i], (state[i] == 1 ? 5.0f : 0.0f));
 
-    section("a reader that is up to date gets nothing, and a stale epoch starts again", [&] {
+    webfront::bdd::section("a reader that is up to date gets nothing, and a stale epoch starts again", [&] {
         check(std::get<4>(web.signals(epoch, next)).empty());
         checkEqual(std::get<4>(web.signals(epoch - 1, next)).size(), at.size());
     });
-    section("a reset restarts the capture", [&] {
+    webfront::bdd::section("a reset restarts the capture", [&] {
         web.reset();
         const auto restarted = web.signals(epoch, next);
         checkEqual(std::get<0>(restarted), epoch + 1);
