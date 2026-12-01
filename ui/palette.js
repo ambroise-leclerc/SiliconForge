@@ -24,7 +24,6 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   let previewToken = 0;
   let opened = false;
   const thumbnails = new Map();   // Key -> the <svg> markup drawn, kept
-  const chosen = {type: null};
 
   // The structure ----------------------------------------------------------------------------------------------------------
   const veil = $make("div", "pal-veil");
@@ -65,7 +64,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   veil.append(panel);
 
   // Drawing a type in a shadow root with the style sheet of the page: the parts it draws are not parts of the board.
-  const thumbnail = async (host, type, properties, {state = {}, size = 32} = {}) => {
+  const thumbnail = async (host, type, properties, {state = {}} = {}) => {
     const key = `${type}:${JSON.stringify(properties)}:${JSON.stringify(state)}`;
     let markup = thumbnails.get(key);
     if (!markup) {
@@ -89,7 +88,6 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     }
     for (const old of root.querySelectorAll("svg")) old.remove();
     if (markup) root.insertAdjacentHTML("beforeend", markup);
-    host.style.setProperty("--size", `${size}px`);
   };
   const lazy = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -303,7 +301,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     const draw = (phase) => {
       const value = cycle ? (cycle.boolean ? phase >= 0.5 : cycle.low + (cycle.high - cycle.low) * (0.5 - 0.5 * Math.cos(phase * 2 * Math.PI))) : null;
       const state = cycle ? {[cycle.name]: cycle.boolean ? Number(value) : value} : {};
-      if (token === previewToken) thumbnail(big, result.type, result.properties, {state, size: 160}).catch(() => {});
+      if (token === previewToken) thumbnail(big, result.type, result.properties, {state}).catch(() => {});
     };
     draw(0);
     if (cycle && !reduced()) {
@@ -315,7 +313,6 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   // Choosing ---------------------------------------------------------------------------------------------------------------
   const choose = (type, properties = {}, {several = false} = {}) => {
     if (!entryOf(type)) return;
-    chosen.type = type;
     close({restore: false});
     arm(type, properties, {several});  // Enter places once, Shift+Enter keeps the part armed for several places
     onChoose(type, properties);
