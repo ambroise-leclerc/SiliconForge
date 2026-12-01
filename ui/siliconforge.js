@@ -84,6 +84,11 @@
      */
     circuitEditor: {
       edit: async (operation) => known(JSON.parse(await call("sf.circuit.edit", JSON.stringify(operation)))),
+      /**
+       * Like edit, but joins the edit that returned `revision` in the history while the circuit is still at that revision
+       * (one undo takes both back): a burst of changes of one field of the inspector is one entry of the history.
+       */
+      amend: async (operation, revision) => known(JSON.parse(await call("sf.circuit.amend", JSON.stringify(operation), Number(revision)))),
       undo: async () => known(JSON.parse(await call("sf.circuit.undo"))),
       redo: async () => known(JSON.parse(await call("sf.circuit.redo"))),
       /** The latest circuit revision the bridge returned or pushed: the board catches up with it. */
@@ -96,6 +101,8 @@
       select: (ids) => circuitEditor?.select(ids) ?? [],
       /** Removes parts (the selection when no id is given), as one edit that can be undone. */
       remove: (ids) => circuitEditor?.remove(ids),
+      /** The inspector of the selection (ui/inspector.js): `visible`, `fields`, `field(name)`, `parse(text)`... */
+      get inspector() { return inspector; },
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -280,6 +287,7 @@
   };
   let views = null;
   let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings
+  let inspector = null;  // Properties of the selection (ui/inspector.js), driven by the circuit editor
   let breadboardView = null;
   let rebuild = false;  // The next drawing builds the board again (the chip slid), even for the same chip
 
@@ -341,7 +349,11 @@
         if (chip) {
           breadboardView = window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged);
           views.push(breadboardView);
-          circuitEditor ??= window.SiliconForgeCircuitEditor(api);
+          if (!circuitEditor) {
+            circuitEditor = window.SiliconForgeCircuitEditor(api);
+            inspector = window.SiliconForgeInspector(api, circuitEditor);
+            circuitEditor.inspector = inspector;
+          }
           circuitEditor.attach(breadboardView.board, s.circuitRevision);
           views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
         }

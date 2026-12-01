@@ -186,6 +186,9 @@ if(SILICONFORGE_BUILD_APP)
         # The circuit editor (#119, ADR 0013): select, move, delete and undo every part of two circuits.
         webfront_add_jasmine_test(NAME UI-CircuitEditor TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        # The inspector of the circuit editor (#122): the properties of the selection, set while the chip runs.
+        webfront_add_jasmine_test(NAME UI-CircuitEditorInspector TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-inspector.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         webfront_add_jasmine_test(NAME UI-LedRealtime TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/led-realtime.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex)
         # Files chosen in the window: the spec reads its firmware and MCU description from a generated script. The
@@ -289,7 +292,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent.spec.js ARGS --port 0)
         set_tests_properties(UI-Agent PROPERTIES WORKING_DIRECTORY ${_ui_agent_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:siliconforge>")
-        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
+        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorInspector UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
     elseif((CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WKWEBVIEW")
            OR (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WEBVIEW2"))
         # macOS and Windows (#55, #56): only the agent terminal and the editor are wired to the native frontend so far. The window needs the

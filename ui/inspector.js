@@ -1,0 +1,746 @@
+// Inspector: the properties of the selection on the breadboard (#122, ADR 0013, docs/CIRCUIT-EDITOR.md).
+//
+// A floating card at the right edge of the board, shown while something is selected. Its form is generated from the
+// description of the type served with the circuit (circuit.types[type].properties): this file knows no component type.
+// Every valid change is sent at once as an edit operation (setProperty, rename, setChip), so that the electrical model
+// and the drawing follow the typing; the C++ validates it and its verdict prevails. A burst of changes of one field is
+// one entry of the undo history: each change after the first joins it (circuitEditor.amend) until 500 ms have passed
+// without a change, or the field loses the focus.
+"use strict";
+
+window.SiliconForgeInspector = (api, editor) => {
+  // Values --------------------------------------------------------------------------------------------------------
+  const prefixes = {p: -12, n: -9, u: -6, "µ": -6, "μ": -6, m: -3, k: 3, M: 6, G: 9};
+  /**
+   * A value as a person types it: "4700", "4.7k", "4k7", "100n", "16M", "2,2k" (prefixes p, n, u or µ, m, k, M, G), the
+   * unit allowed after it ("4.7 kΩ"). NaN for anything else ("abc", "4k7k", "").
+   */
+  const parse = (text, unit = "") => {
+    let source = String(text ?? "").trim().replace(",", ".");
+    if (unit && source.endsWith(unit)) source = source.slice(0, -unit.length).trimEnd();
+    const match = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:[eE]([+-]?\d+))?\s*(?:([pnuµμmkMG])(\d*))?$/.exec(source);
+    if (!match) return NaN;
+    const [, sign, mantissa, exponent, prefix, fraction] = match;
+    if (fraction && (mantissa.includes(".") || exponent !== undefined)) return NaN;  // "4.7k7", "1e3k7"
+    const power = Number(exponent ?? 0) + (prefix ? prefixes[prefix] : 0);
+    return Number(`${sign}${fraction ? `${mantissa}.${fraction}` : mantissa}e${power}`);
+  };
+  const symbols = {"-12": "p", "-9": "n", "-6": "µ", "-3": "m", 3: "k", 6: "M", 9: "G"};
+  /** A value written back normalised: 4700 -> "4.7 k", 1e-7 -> "100 n", 1.8 -> "1.8" (no prefix from 0.1 to 999). */
+  const format = (value) => {
+    if (!Number.isFinite(value)) return "";
+    const magnitude = Math.abs(value);
+    if (value === 0 || (magnitude >= 0.1 && magnitude < 1000)) return String(Number(value.toPrecision(6)));
+    let power = Math.floor(Math.log10(magnitude) / 3) * 3;
+    if (magnitude / 10 ** power >= 1000) power += 3;
+    if (magnitude / 10 ** power < 1) power -= 3;
+    power = Math.max(-12, Math.min(9, power));
+    return `${Number((value / 10 ** power).toPrecision(6))} ${symbols[power]}`;
+  };
+  /** "4.7 kΩ", "0.5 V". */
+  const withUnit = (value, unit) => {
+    const text = format(value);
+    return unit ? (/[a-zµ]$/i.test(text) ? `${text}${unit}` : `${text} ${unit}`) : text;
+  };
+  /** The normalised series of the passive components: one step of the arrows is a neighbour in E12, E24 with Shift. */
+  const series = {
+    12: [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2],
+    24: [1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.8, 2, 2.2, 2.4, 2.7, 3, 3.3, 3.6, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.5, 8.2, 9.1],
+  };
+  const seriesUnits = new Set(["Ω", "F", "H"]);
+  /** The values of the series in the decades around `value`, ascending. */
+  const around = (value, of = 12) => {
+    const decade = Math.floor(Math.log10(value));
+    const values = [];
+    for (let d = decade - 1; d <= decade + 1; ++d) for (const mantissa of series[of]) values.push(Number((mantissa * 10 ** d).toPrecision(3)));
+    return values;
+  };
+  /** The value of the series next to `value`, upwards (direction 1) or downwards (-1); null at zero or below. */
+  const neighbour = (value, direction, of = 12) => {
+    if (!(value > 0)) return null;
+    const values = around(value, of);
+    return (direction > 0 ? values.find((v) => v > value * (1 + 1e-9)) : values.findLast((v) => v < value * (1 - 1e-9))) ?? null;
+  };
+  /** The value of the E12 series nearest to `value`. */
+  const nearestInSeries = (value) => {
+    if (!(value > 0)) return value;
+    return around(value).reduce((best, v) => (Math.abs(Math.log(v / value)) < Math.abs(Math.log(best / value)) ? v : best));
+  };
+  /** "forwardVoltage" -> "Forward voltage". */
+  const labelOf = (name) => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const sentence = (text) => (text.endsWith(".") ? text : `${text}.`);
+  /** Says why the C++ refused an edit, without the JSON Pointer. */
+  const reason = (error) => sentence(String(error?.message ?? error).replace(/^[^:]*: /, ""));
+  const identifier = /^[a-z][a-zA-Z0-9-]*$/;
+
+  // The card --------------------------------------------------------------------------------------------------------
+  const icons = {
+    reset: '<path d="M3 8a5 5 0 1 0 1.5-3.5"/><path d="M3 2.5V5h2.5"/>',
+    chip: '<rect x="4.5" y="4.5" width="7" height="7" rx="1"/><path d="M6.5 2v2.5M9.5 2v2.5M6.5 11.5V14M9.5 11.5V14M2 6.5h2.5M2 9.5h2.5M11.5 6.5H14M11.5 9.5H14"/>',
+    parts: '<rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/><path d="M8.5 5h2.5a2 2 0 0 1 2 2v1.5M7.5 11H5a2 2 0 0 1-2-2V7.5"/>',
+  };
+  const icon = (name) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" class="ins-icon">${icons[name]}</svg>`;
+  const make = (tag, attributes = {}, parent = null, text = null) => {
+    const element = document.createElement(tag);
+    for (const [key, value] of Object.entries(attributes)) if (value !== undefined && value !== null && value !== false) element.setAttribute(key, value === true ? "" : value);
+    if (text !== null) element.textContent = text;
+    if (parent) parent.append(element);
+    return element;
+  };
+
+  const card = make("form", {class: "ce-inspector ce-floating", "aria-label": "Inspector", novalidate: true});
+  card.hidden = true;
+  card.addEventListener("submit", (event) => event.preventDefault());
+  const live = make("div", {class: "visually-hidden", role: "status"});  // Polite, as the status role is
+  const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
+
+  let context = null;  // {board, selection, layerOf}, from the circuit editor
+  let shown = null;    // What the card shows: {key, kind, ids, parts, type, description, fields}
+  let fields = new Map();  // Property name -> {set(values), focus(), element}
+  let thumb = null;    // {svg, update(state), redraw(properties)}
+  let refocus = null;  // After a rename: put the focus back in the id field
+
+  // History: a burst of changes of one field is one edit -----------------------------------------------------------
+  let burst = null;    // {key, revision, timer}: the edit later changes of this key join
+  let queued = null;   // The last change not sent yet: only the last one of a fast burst is sent
+  let sending = false;
+  let inFlight = null;  // The key of the change being sent
+  let closing = null;  // A key whose burst closes once its change in flight is applied
+  const closeBurst = () => { clearTimeout(burst?.timer); burst = null; };
+  /** The field of `key` lost the focus, or a gesture ended: its next change is a new entry of the history. */
+  const endBurst = (key) => {
+    if (queued?.key === key || inFlight === key) closing = key;
+    if (burst?.key === key) closeBurst();
+  };
+  const send = (key, operation, {accepted = () => {}, refused = () => {}} = {}) => {
+    queued = {key, operation, accepted, refused};
+    if (!sending) pump();
+  };
+  const pump = async () => {
+    sending = true;
+    while (queued) {
+      const change = queued;
+      queued = null;
+      inFlight = change.key;
+      try {
+        const joins = burst?.key === change.key;
+        const result = joins ? await api.circuitEditor.amend(change.operation, burst.revision) : await api.circuitEditor.edit(change.operation);
+        clearTimeout(burst?.timer);
+        burst = {key: change.key, revision: result.revision, timer: setTimeout(closeBurst, 500)};
+        if (closing === change.key && !queued) { closeBurst(); closing = null; }
+        change.accepted(result);
+      } catch (error) {
+        change.refused(reason(error));
+      }
+    }
+    inFlight = null;
+    sending = false;
+  };
+
+  // What the selection is ----------------------------------------------------------------------------------------------
+  const isChip = (id) => !context.board.part(id) && context.layerOf(id) === context.board.chip.layer;
+  const describe = () => {
+    const board = context?.board;
+    if (!board?.circuit || !context.selection.length) return null;
+    const ids = context.selection.filter((id) => board.part(id) || isChip(id));
+    if (!ids.length) return null;
+    if (ids.length === 1 && isChip(ids[0])) return {key: `chip:${ids[0]}`, kind: "chip", ids, parts: []};
+    const parts = ids.map((id) => board.part(id));
+    const types = [...new Set(parts.map((part) => part?.type ?? null))];
+    if (types.length === 1 && types[0] !== null) {
+      const type = types[0];
+      return {key: `parts:${type}:${ids.join()}`, kind: "parts", ids, parts, type, description: board.circuit.types?.[type] ?? {}};
+    }
+    return {key: `mixed:${ids.join()}`, kind: "mixed", ids, parts};
+  };
+  const typeName = (type) => context.board.circuit.types?.[type]?.name ?? type;
+  const isWire = (id) => context.board.circuit.wires.some((wire) => wire.id === id);
+
+  // The header: thumbnail, type, id ----------------------------------------------------------------------------------
+  /**
+   * The part drawn by the rendering module of its type, with `properties` over its own. The catalogue of #123 adds
+   * SiliconForge.components.preview for the same purpose; until both are merged this draws with the module directly.
+   */
+  const thumbnail = (host, shownPart) => {
+    let part = shownPart;
+    const board = context.board;
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    host.replaceChildren(svg);
+    let instance = null;
+    let lastState = null;
+    let drawn = null;
+    const redraw = (properties = {}) => {
+      const renderer = window.SiliconForge.components.get(part.type);
+      if (!renderer) {
+        window.SiliconForge.components.load(part.type).then((loaded) => { if (loaded && svg.isConnected) redraw(properties); });
+        return;
+      }
+      svg.replaceChildren();
+      const layer = board.el("g", {class: "ins-thumb-part"}, svg);
+      const plates = board.el("g", {}, svg);
+      const component = {...part, properties: {...part.properties, ...properties}, view: part.view ?? {}};
+      const at = Object.fromEntries(Object.entries(part.at).map(([terminal, spec]) => [terminal, board.hole(spec)]));
+      const drawing = board.drawing;
+      try {
+        instance = renderer.create({
+          el: board.el, layer, at, hole: board.hole, pitch: board.pitch, glow: board.glow, capture: () => {},
+          probe: (point, tag, options) => drawing.probe(layer, point, tag, options),
+          instrumentTag: (centre, text) => drawing.instrumentTag(layer, centre, text),
+          set: () => Promise.resolve(),
+          screen: () => api.screen(part.id),
+          floating: (plate, key, moved) => {
+            const offset = component.view?.offset;
+            const [dx, dy] = Array.isArray(offset) && offset.length === 2 && offset.every(Number.isFinite) ? offset : [0, 0];
+            plate.setAttribute("transform", `translate(${dx} ${dy})`);
+            moved?.(dx, dy);
+          },
+          refit: () => {},
+          wireColor: drawing.wireColor,
+          netLabel: drawing.netLabel,
+          plate: () => board.el("g", {}, plates),
+        }, {...component, at: part.at}) || {};
+      } catch (error) {
+        console.warn(`inspector: the thumbnail of ${part.id}: ${error.message ?? error}`);
+        instance = null;
+      }
+      if (lastState) instance?.update?.(lastState);
+      drawn = JSON.stringify(component.properties);
+      fit();
+    };
+    const fit = () => {
+      try {
+        const box = svg.getBBox();
+        if (!box.width && !box.height) return;
+        const margin = Math.max(box.width, box.height) * 0.08 + 2;
+        svg.setAttribute("viewBox", `${box.x - margin} ${box.y - margin} ${box.width + 2 * margin} ${box.height + 2 * margin}`);
+      } catch { /* Not rendered */ }
+    };
+    redraw();
+    return {
+      svg,
+      redraw: (properties) => { if (JSON.stringify({...part.properties, ...properties}) !== drawn) redraw(properties); },
+      /** The part as the circuit has it now. */
+      setPart(next) {
+        const moved = JSON.stringify([next.at, next.view]) !== JSON.stringify([part.at, part.view]);
+        part = next;
+        if (moved || JSON.stringify(part.properties) !== drawn) redraw();
+      },
+      update(state) {
+        lastState = state;
+        instance?.update?.(state);
+      },
+    };
+  };
+
+  const header = (model) => {
+    const section = make("section", {class: "ins-section ins-header", role: "group", "aria-labelledby": "ins-type"}, card);
+    const picture = make("div", {class: "ins-thumb"}, section);
+    const names = make("div", {class: "ins-names"}, section);
+    const title = make("h3", {class: "ins-type", id: "ins-type"}, names);
+    thumb = null;
+    if (model.kind === "chip") {
+      const chip = context.board.chip;
+      picture.innerHTML = icon("chip");
+      picture.classList.add("ins-glyph");
+      title.textContent = chip.name;
+      make("span", {class: "ins-id-text"}, section, "chip");
+      make("p", {class: "ins-description"}, section, `Microcontroller${chip.package ? ` in a ${chip.package} package` : ""}, on the board from column ${context.board.circuit.chip.column}.`);
+      card.setAttribute("aria-label", `Inspector: chip ${chip.name}`);
+      return;
+    }
+    if (model.kind === "mixed") {
+      picture.innerHTML = icon("parts");
+      picture.classList.add("ins-glyph");
+      title.textContent = `${model.ids.length} parts`;
+      const counts = new Map();
+      for (const part of model.parts) {
+        const name = part ? typeName(part.type) : context.board.chip.name;
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+      make("p", {class: "ins-description ins-counts"}, section, [...counts].map(([name, count]) => `${count} ${name}`).join(" · "));
+      card.setAttribute("aria-label", `Inspector: ${model.ids.length} parts`);
+      return;
+    }
+    title.textContent = model.description.name ?? model.type;
+    if (model.ids.length === 1) {
+      thumb = thumbnail(picture, model.parts[0]);
+      const id = model.ids[0];
+      const label = make("label", {for: "ins-id", class: "visually-hidden"}, section, "Id");
+      const input = make("input", {id: "ins-id", class: "ins-id", type: "text", value: id, spellcheck: "false", autocomplete: "off",
+                                   "aria-describedby": "ins-id-error", title: "Click to rename"}, section);
+      const error = make("p", {class: "ins-error ins-id-error", id: "ins-id-error", hidden: true}, section);
+      const check = () => {
+        const to = input.value.trim();
+        const taken = to !== id && (context.board.circuit.components.some((part) => part.id === to) || context.board.circuit.wires.some((wire) => wire.id === to));
+        const problem = !to ? "Type an id."
+          : !identifier.test(to) || to.length > 64 ? "Start with a lowercase letter, then letters, digits or dashes."
+          : taken ? `${to} is taken. Choose another id.` : "";
+        error.textContent = problem;
+        error.hidden = !problem;
+        input.toggleAttribute("aria-invalid", Boolean(problem));
+        section.classList.toggle("ins-invalid", Boolean(problem));
+        return problem ? null : to;
+      };
+      input.addEventListener("input", check);
+      const commit = () => {
+        const to = check();
+        if (!to || to === id) return;
+        editor.follow(id, to);
+        refocus = document.activeElement === input;
+        api.circuitEditor.edit({op: "rename", id, to}).then(() => {
+          announce(`${id} renamed ${to}`);
+        }, (failure) => {
+          editor.follow(to, id);
+          refocus = null;
+          error.textContent = reason(failure);
+          error.hidden = false;
+          section.classList.add("ins-invalid");
+        });
+      };
+      input.addEventListener("change", commit);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") { event.preventDefault(); commit(); }
+        if (event.key === "Escape" && input.value !== id) { event.preventDefault(); event.stopPropagation(); input.value = id; check(); }
+      });
+      card.setAttribute("aria-label", `Inspector: ${title.textContent} ${id}`);
+    } else {
+      picture.innerHTML = icon("parts");
+      picture.classList.add("ins-glyph");
+      make("span", {class: "ins-id-text", title: model.ids.join(", ")}, section, `${model.ids.length} selected`);
+      card.setAttribute("aria-label", `Inspector: ${model.ids.length} ${title.textContent}`);
+    }
+    if (model.description.description) make("p", {class: "ins-description"}, section, model.description.description);
+  };
+
+  // Fields --------------------------------------------------------------------------------------------------------
+  let fieldCount = 0;
+  /**
+   * One row of the form: a label, a control, an error below it, the description of the property for assistive
+   * technologies. `commit(value)` sends a value that is valid for the description; `values` are those of the parts.
+   */
+  const field = (section, name, descriptor, values, commit, key) => {
+    const n = ++fieldCount;
+    const id = `ins-field-${n}`;
+    const row = make("div", {class: "ins-field", "data-name": name}, section);
+    const labelText = labelOf(name);
+    const describedBy = [`ins-error-${n}`];
+    let label;
+    const kind = descriptor.type === "number" ? (descriptor.unit ? "unit" : "number")
+      : descriptor.type === "boolean" ? "switch"
+      : Array.isArray(descriptor.enum) ? (descriptor.enum.length <= 5 ? "segments" : "list") : "text";
+    if (kind === "segments") label = make("span", {class: "ins-label", id: `ins-label-${n}`}, row, labelText);
+    else label = make("label", {for: id, class: "ins-label"}, row, labelText);
+    if (descriptor.description) {
+      label.title = descriptor.description;
+      make("span", {id: `ins-description-${n}`, class: "visually-hidden"}, row, descriptor.description);
+      describedBy.unshift(`ins-description-${n}`);
+    }
+    const control = make("div", {class: "ins-control"}, row);
+    const error = make("p", {class: "ins-error", id: `ins-error-${n}`, hidden: true}, row);
+    const resetButton = make("button", {type: "button", class: "ins-reset", title: `Reset to ${descriptor.type === "number" ? withUnit(descriptor.default, descriptor.unit) : String(descriptor.default)}`,
+                                        "aria-label": `Reset ${labelText.toLowerCase()} to its default`}, control);
+    resetButton.innerHTML = icon("reset");
+    resetButton.hidden = true;
+    const setError = (text) => {
+      error.textContent = text ?? "";
+      error.hidden = !text;
+      row.classList.toggle("ins-invalid", Boolean(text));
+      for (const input of row.querySelectorAll("input, select")) input.toggleAttribute("aria-invalid", Boolean(text));
+    };
+    const outcome = {accepted: () => setError(null), refused: (text) => setError(text)};
+    const mixedOf = (list) => list.some((value) => value !== list[0]);
+    let current = values;
+    const showReset = () => { resetButton.hidden = current.every((value) => value === descriptor.default); };
+    const result = {element: row, kind, focus: () => row.querySelector("input:not([type=radio]), input[type=radio]:checked, input[type=radio], select")?.focus()};
+
+    if (kind === "unit" || kind === "number") {
+      const unit = descriptor.unit ?? "";
+      const input = make("input", unit ? {id, type: "text", class: "ins-value", inputmode: "decimal", autocomplete: "off", spellcheck: "false"}
+        : {id, type: "number", class: "ins-value", min: descriptor.minimum, max: descriptor.maximum}, control);
+      input.setAttribute("aria-describedby", describedBy.join(" "));
+      control.prepend(input);
+      if (unit) make("span", {class: "ins-unit", "aria-hidden": "true"}, control, unit);
+      if (unit) input.setAttribute("aria-label", `${labelText}, in ${unit}`);
+      control.append(resetButton);
+      const integer = [descriptor.default, descriptor.minimum, descriptor.maximum].every((value) => value === undefined || Number.isInteger(value));
+      const range = Number.isFinite(descriptor.minimum) && Number.isFinite(descriptor.maximum) ? descriptor.maximum - descriptor.minimum : null;
+      const linearStep = !unit && integer ? 1 : range ? range / 100 : 1;
+      const inSeries = seriesUnits.has(unit);
+      const neighbours = inSeries ? make("div", {class: "ins-neighbours", role: "group", "aria-label": `Nearby ${labelText.toLowerCase()} values`}, row) : null;
+      if (neighbours) row.insertBefore(neighbours, error);
+      if (!unit) input.step = String(linearStep);
+      let value = current[0];
+      const show = (number, mixed = false) => {
+        input.value = mixed ? "" : unit ? format(number) : String(Number(number.toPrecision(12)));
+        input.placeholder = mixed ? "Mixed" : "";
+      };
+      const within = (number) => (descriptor.minimum === undefined || number >= descriptor.minimum) && (descriptor.maximum === undefined || number <= descriptor.maximum);
+      const clamp = (number) => Math.min(descriptor.maximum ?? Infinity, Math.max(descriptor.minimum ?? -Infinity, number));
+      const limits = () => descriptor.minimum !== undefined && descriptor.maximum !== undefined
+        ? `Between ${withUnit(descriptor.minimum, unit)} and ${withUnit(descriptor.maximum, unit)}.`
+        : descriptor.minimum !== undefined ? `At least ${withUnit(descriptor.minimum, unit)}.` : `At most ${withUnit(descriptor.maximum, unit)}.`;
+      const fillNeighbours = (number) => {
+        if (!neighbours) return;
+        neighbours.replaceChildren();
+        if (!Number.isFinite(number)) return;
+        const centre = nearestInSeries(number);
+        const near = [neighbour(centre, -1), centre, neighbour(centre, 1)].filter((v) => Number.isFinite(v) && within(v));
+        make("span", {"aria-hidden": "true"}, neighbours, "‹");
+        for (const v of near) {
+          const button = make("button", {type: "button", class: "ins-neighbour", "aria-label": `Set ${withUnit(v, unit)}`}, neighbours, format(v));
+          if (Math.abs(v - number) <= Math.abs(number) * 1e-9) button.setAttribute("aria-current", "true");
+          button.addEventListener("click", () => { change(v); endBurst(key); });
+        }
+        make("span", {"aria-hidden": "true"}, neighbours, "›");
+      };
+      /** A new valid value: shown, drawn in the thumbnail, sent. */
+      const change = (number, {write = true} = {}) => {
+        if (!within(number)) { setError(limits()); return false; }
+        setError(null);
+        value = number;
+        current = current.map(() => number);
+        if (write) show(number);
+        showReset();
+        fillNeighbours(number);
+        thumb?.redraw({[name]: number});
+        commit(number, outcome);
+        return true;
+      };
+      const step = (direction, large) => {
+        const from = Number.isFinite(value) ? value : descriptor.default;
+        if (inSeries) return clamp(neighbour(from, direction, large ? 24 : 12) ?? from);
+        const size = linearStep * (large ? 10 : 1);
+        return clamp(Number((Math.round(from / size) * size + direction * size).toPrecision(12)));
+      };
+      input.addEventListener("input", () => {
+        if (!input.value.trim() && mixedOf(current)) { setError(null); return; }
+        const number = parse(input.value, unit);
+        if (Number.isNaN(number)) { setError(unit ? `Type a value such as ${format(descriptor.default)}${unit}.` : "Type a number."); return; }
+        change(number, {write: false});
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+          if (event.key === "Enter") { event.preventDefault(); if (!row.classList.contains("ins-invalid") && !mixedOf(current)) show(value); endBurst(key); }
+          return;
+        }
+        event.preventDefault();
+        change(step(event.key === "ArrowUp" ? 1 : -1, event.shiftKey));
+      });
+      input.addEventListener("blur", () => {
+        endBurst(key);
+        if (!row.classList.contains("ins-invalid") && !mixedOf(current)) show(value);
+      });
+      // Scrub: dragging the label sideways changes the value, by one step every 6 pixels, ten with Shift.
+      label.classList.add("ins-scrub");
+      label.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        const origin = {x: event.clientX, value: Number.isFinite(value) ? value : descriptor.default, steps: 0};
+        let moved = false;
+        try { label.setPointerCapture(event.pointerId); } catch { /* A synthetic pointer */ }
+        const move = (e) => {
+          const steps = Math.trunc((e.clientX - origin.x) / 6);
+          if (steps === origin.steps) return;
+          moved = true;
+          origin.steps = steps;
+          let next = origin.value;
+          if (inSeries) for (let k = 0; k < Math.abs(steps) * (e.shiftKey ? 10 : 1); ++k) next = neighbour(next, Math.sign(steps)) ?? next;
+          else next = origin.value + steps * linearStep * (e.shiftKey ? 10 : 1);
+          change(clamp(Number(next.toPrecision(12))));
+        };
+        const stop = () => {
+          label.removeEventListener("pointermove", move);
+          label.removeEventListener("pointerup", stop);
+          label.removeEventListener("pointercancel", stop);
+          if (moved) { show(value); setTimeout(() => { if (document.activeElement !== input) endBurst(key); }, 500); }
+        };
+        label.addEventListener("pointermove", move);
+        label.addEventListener("pointerup", stop);
+        label.addEventListener("pointercancel", stop);
+        label.addEventListener("click", (e) => { if (moved) e.preventDefault(); }, {once: true});
+      });
+      resetButton.addEventListener("click", () => { change(descriptor.default); endBurst(key); });
+      result.set = (list) => {
+        current = list;
+        value = list[0];
+        if (document.activeElement !== input) { show(value, mixedOf(list)); setError(null); }
+        showReset();
+        fillNeighbours(mixedOf(list) ? NaN : value);
+      };
+      result.set(values);
+      return result;
+    }
+
+    if (kind === "switch") {
+      const input = make("input", {id, type: "checkbox", role: "switch", class: "ins-switch", "aria-describedby": describedBy.join(" ")}, control);
+      control.prepend(input);
+      input.addEventListener("change", () => {
+        current = current.map(() => input.checked);
+        input.indeterminate = false;
+        showReset();
+        thumb?.redraw({[name]: input.checked});
+        commit(input.checked, outcome);
+      });
+      resetButton.addEventListener("click", () => { input.checked = descriptor.default; input.dispatchEvent(new Event("change")); });
+      result.set = (list) => {
+        current = list;
+        input.checked = Boolean(list[0]);
+        input.indeterminate = mixedOf(list);
+        showReset();
+      };
+    } else if (kind === "segments") {
+      const group = make("div", {class: `ins-segments${name === "color" ? " ins-swatches" : ""}`, role: "radiogroup", "aria-labelledby": `ins-label-${n}`,
+                                 "aria-describedby": describedBy.join(" ")}, control);
+      control.prepend(group);
+      const mixedNote = make("span", {class: "ins-mixed", hidden: true}, control, "Mixed");
+      control.insertBefore(mixedNote, resetButton);
+      const radios = descriptor.enum.map((option, index) => {
+        const choice = make("label", {class: "ins-segment", title: String(option)}, group);
+        const radio = make("input", {type: "radio", name: id, value: String(option), id: index ? undefined : id}, choice);
+        if (name === "color" && CSS.supports("color", String(option))) {
+          make("span", {class: "ins-dot", style: `background: ${option}`, "aria-hidden": "true"}, choice);
+          make("span", {class: "visually-hidden"}, choice, labelOf(String(option)));
+        } else {
+          make("span", {class: "ins-segment-text"}, choice, labelOf(String(option)));
+        }
+        radio.addEventListener("change", () => {
+          if (!radio.checked) return;
+          current = current.map(() => option);
+          mixedNote.hidden = true;
+          showReset();
+          thumb?.redraw({[name]: option});
+          commit(option, outcome);
+        });
+        return radio;
+      });
+      resetButton.addEventListener("click", () => {
+        const radio = radios[descriptor.enum.indexOf(descriptor.default)];
+        if (radio) { radio.checked = true; radio.dispatchEvent(new Event("change")); }
+      });
+      result.set = (list) => {
+        current = list;
+        const mixed = mixedOf(list);
+        for (const [index, radio] of radios.entries()) radio.checked = !mixed && descriptor.enum[index] === list[0];
+        mixedNote.hidden = !mixed;
+        showReset();
+      };
+    } else if (kind === "list") {
+      const select = make("select", {id, "aria-describedby": describedBy.join(" ")}, control);
+      control.prepend(select);
+      const mixedOption = make("option", {value: "", disabled: true}, select, "Mixed");
+      for (const option of descriptor.enum) make("option", {value: String(option)}, select, String(option));
+      select.addEventListener("change", () => {
+        const option = descriptor.enum.find((value) => String(value) === select.value);
+        current = current.map(() => option);
+        mixedOption.hidden = true;
+        showReset();
+        thumb?.redraw({[name]: option});
+        commit(option, outcome);
+      });
+      resetButton.addEventListener("click", () => { select.value = String(descriptor.default); select.dispatchEvent(new Event("change")); });
+      result.set = (list) => {
+        current = list;
+        const mixed = mixedOf(list);
+        mixedOption.hidden = !mixed;
+        select.value = mixed ? "" : String(list[0]);
+        showReset();
+      };
+    } else {
+      const input = make("input", {id, type: "text", autocomplete: "off", spellcheck: "false", "aria-describedby": describedBy.join(" ")}, control);
+      control.prepend(input);
+      const send = () => {
+        if (!input.value.trim()) {
+          if (mixedOf(current)) { setError(null); return; }
+          setError("Type a value.");
+          return;
+        }
+        setError(null);
+        current = current.map(() => input.value);
+        showReset();
+        thumb?.redraw({[name]: input.value});
+        commit(input.value, outcome);
+      };
+      input.addEventListener("change", send);
+      input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); send(); } });
+      resetButton.addEventListener("click", () => { input.value = String(descriptor.default); send(); });
+      result.set = (list) => {
+        current = list;
+        if (document.activeElement !== input) {
+          input.value = mixedOf(list) ? "" : String(list[0] ?? "");
+          input.placeholder = mixedOf(list) ? "Mixed" : "";
+          setError(null);
+        }
+        showReset();
+      };
+    }
+    result.set(values);
+    return result;
+  };
+
+  /** A row that is only read: the microcontroller of the chip, the length of a wire. */
+  const fact = (section, label, value) => {
+    const row = make("div", {class: "ins-field ins-fact"}, section);
+    make("span", {class: "ins-label"}, row, label);
+    make("output", {class: "ins-fact-value"}, row, value);
+    return row;
+  };
+
+  // Terminals: the hole of each one and the name of its net; hovering a row lights the net on the board ---------------
+  const lightNet = (spec) => {
+    const board = context.board;
+    board.overlay.querySelector(".ins-net")?.remove();
+    if (!spec) return;
+    const layer = board.el("g", {class: "ins-net"}, board.overlay);
+    for (const hole of board.net(spec).holes) {
+      const where = board.parse(hole);
+      if (!where || !board.exists(where)) continue;
+      const {x, y} = board.hole(hole);
+      board.el("rect", {x: x - 4.5, y: y - 4.5, width: 9, height: 9, rx: 2, class: "ins-net-hole"}, layer);
+    }
+  };
+  const terminals = (part) => {
+    const section = make("section", {class: "ins-section ins-terminals", role: "group", "aria-label": "Terminals"}, card);
+    for (const [terminal, spec] of Object.entries(part.at)) {
+      const net = context.board.net(spec).label;
+      const row = make("div", {class: "ins-terminal", tabindex: "0", "data-terminal": terminal,
+                               "aria-label": `${terminal}: hole ${spec}${net ? `, net ${net}` : ", no named net"}`}, section);
+      make("span", {class: "ins-terminal-name"}, row, terminal);
+      make("span", {class: "ins-terminal-hole"}, row, spec);
+      make("span", {class: "ins-terminal-net"}, row, net ?? "—");
+      for (const type of ["pointerenter", "focus"]) row.addEventListener(type, () => lightNet(spec));
+      for (const type of ["pointerleave", "blur"]) row.addEventListener(type, () => lightNet(null));
+    }
+  };
+
+  // Building and updating the card ----------------------------------------------------------------------------------
+  const valuesOf = (model, name, descriptor) => model.parts.map((part) => part.properties?.[name] ?? descriptor.default);
+  const build = (model) => {
+    const focused = card.contains(document.activeElement) ? document.activeElement : null;
+    card.replaceChildren();
+    fields = new Map();
+    lightNet(null);
+    header(model);
+    if (model.kind === "chip") {
+      const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Chip"}, card);
+      const chip = context.board.chip;
+      fact(section, "Microcontroller", chip.name);
+      if (chip.package) fact(section, "Package", chip.package);
+      const last = context.board.columns - chip.half + 1;
+      fields.set("column", field(section, "column", {type: "number", default: context.board.circuit.chip.column, minimum: 1, maximum: last,
+                                                     description: "The board column of the first leg of the chip."},
+                                 [context.board.circuit.chip.column], (column, outcome) => send("chip/column", {op: "setChip", column}, outcome), "chip/column"));
+      fields.get("column").element.querySelector(".ins-reset")?.remove();
+    } else if (model.kind === "parts") {
+      const properties = Object.entries(model.description.properties ?? {});
+      if (properties.length || model.ids.every(isWire)) {
+        const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Properties"}, card);
+        const key = model.ids.join();
+        for (const [name, descriptor] of properties) {
+          const operation = (value) => (model.ids.length === 1 ? {op: "setProperty", id: model.ids[0], name, value}
+            : {op: "batch", operations: model.ids.map((id) => ({op: "setProperty", id, name, value}))});
+          fields.set(name, field(section, name, descriptor, valuesOf(model, name, descriptor),
+                                 (value, outcome) => send(`${key}/${name}`, operation(value), outcome), `${key}/${name}`));
+        }
+        if (model.ids.length === 1 && isWire(model.ids[0])) {
+          const {from, to} = model.parts[0].at;
+          fact(section, "Length", `${context.board.length(from, to).toFixed(1)} holes`);
+        }
+      }
+      if (model.ids.length === 1) terminals(model.parts[0]);
+    }
+    card.append(live);
+    if (refocus) { card.querySelector("#ins-id")?.focus(); refocus = null; }
+    else if (focused && !card.contains(focused)) focused.blur?.();
+  };
+  const sync = (model) => {
+    if (model.kind === "chip") { fields.get("column")?.set([context.board.circuit.chip.column]); return; }
+    if (model.kind !== "parts") return;
+    for (const [name, descriptor] of Object.entries(model.description.properties ?? {})) fields.get(name)?.set(valuesOf(model, name, descriptor));
+    if (model.ids.length === 1) {
+      thumb?.setPart(model.parts[0]);
+      for (const row of card.querySelectorAll(".ins-terminal")) {
+        const spec = model.parts[0].at[row.dataset.terminal];
+        const net = context.board.net(spec).label;
+        row.querySelector(".ins-terminal-hole").textContent = spec;
+        row.querySelector(".ins-terminal-net").textContent = net ?? "—";
+        row.setAttribute("aria-label", `${row.dataset.terminal}: hole ${spec}${net ? `, net ${net}` : ", no named net"}`);
+      }
+    }
+  };
+
+  /** Never over the selection: the card goes to the left edge when the selection is under it. */
+  const place = () => {
+    if (card.hidden || !context?.board) return;
+    card.classList.remove("ins-left");
+    if (window.matchMedia?.("(max-width: 720px)").matches) return;
+    const box = card.getBoundingClientRect();
+    const overlaps = context.selection.some((id) => {
+      try {
+        const part = context.layerOf(id)?.getBoundingClientRect();
+        return part && part.right > box.left && part.left < box.right && part.bottom > box.top && part.top < box.bottom;
+      } catch { return false; }
+    });
+    card.classList.toggle("ins-left", overlaps);
+  };
+  window.addEventListener("resize", place);
+
+  card.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    event.stopPropagation();  // The keys of the board (Delete, arrows, Escape...) do not apply to the selection from here
+    if (event.key === "Escape") {
+      event.preventDefault();
+      const target = context?.selection.length ? context.layerOf(context.selection[0]) : null;
+      (target ?? context?.board.svg)?.focus?.({preventScroll: true});
+    }
+  });
+
+  return {
+    /** Shows the selection of the circuit editor: {board, selection (ids), layerOf(id)}. Hidden when nothing is. */
+    show(next) {
+      context = next;
+      const model = describe();
+      if (!model) {
+        if (!card.hidden) { card.hidden = true; lightNet(null); }
+        shown = null;
+        return;
+      }
+      if (card.parentElement !== context.board.container) context.board.container.append(card);
+      if (model.key !== shown?.key) build(model);
+      else sync(model);
+      shown = model;
+      shown.fields = fields;
+      if (card.hidden) card.hidden = false;
+      place();
+    },
+    /** Each frame: the thumbnail shows the state of the part (a lit LED). */
+    update(state) {
+      if (thumb && shown?.ids.length === 1) {
+        const componentState = state?.components?.[shown.ids[0]];
+        if (componentState) thumb.update(componentState);
+      }
+    },
+    /** Puts the focus in the first field; false when the card is hidden. */
+    focus() {
+      if (card.hidden) return false;
+      const first = fields.values().next().value;
+      if (first) first.focus();
+      else card.querySelector("#ins-id, input, select, button, [tabindex]")?.focus();
+      return card.contains(document.activeElement);
+    },
+    get visible() { return !card.hidden; },
+    get element() { return card; },
+    /** The names of the fields shown, in order. */
+    get fields() { return [...fields.keys()]; },
+    /** The row of a field (`.ins-field`), null when it is not shown. */
+    field: (name) => fields.get(name)?.element ?? null,
+    /** The thumbnail of the part, an <svg>; null for the chip or several parts. */
+    get thumbnail() { return thumb?.svg ?? null; },
+    /** Closes the burst of changes now, as the 500 ms of quiet or a blur do. */
+    settle() { closeBurst(); },
+    parse,
+    format,
+    neighbour,
+  };
+};

@@ -261,6 +261,32 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     }
     return null;
   };
+  /**
+   * The net of the hole `spec`, for the inspector (ui/inspector.js): the holes joined to it by the strips and the jumper
+   * wires, and its name ("D13" for a pin of the chip, "GND" or "5 V" for a rail; null when it reaches neither).
+   */
+  const net = (spec) => {
+    const strip = (hole) => {
+      const match = /^([a-j])(\d+)$/.exec(hole);
+      return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : hole.replace(/\d+$/, "");
+    };
+    const seen = new Set([strip(spec)]);
+    for (const queue = [...seen]; queue.length;) {
+      const here = queue.pop();
+      for (const wire of circuit?.wires ?? [])
+        for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
+          if (strip(a) === here && !seen.has(strip(b))) { seen.add(strip(b)); queue.push(strip(b)); }
+    }
+    const pin = [...seen].map((name) => legStrips.get(name)).find(Boolean);
+    const rail = [...seen].find((name) => /^[TB][+-]$/.test(name));
+    const holes = [];
+    for (const name of seen) {
+      const match = /^(top|bottom)(\d+)$/.exec(name);
+      if (match) for (const row of match[1] === "top" ? "jihgf" : "edcba") holes.push(`${row}${match[2]}`);
+      else for (let column = 1; column <= columns; ++column) if ((column - 1) % 6 !== 5) holes.push(`${name}${column}`);
+    }
+    return {label: pin ?? (rail ? (rail.endsWith("-") ? "GND" : "5 V") : null), holes};
+  };
   /** The colour of a jumper wire, as the wire component draws it. */
   const wireColours = {red: "#d8312b", black: "#2b2b2b", yellow: "#e8c51c", green: "#2fa84f", blue: "#2f6fd8", orange: "#ec7a1c", white: "#e8e8e8"};
   /** The colour of the wire plugged in the same strip of holes as `spec` ("j21" and "h21" share one), null when there is none. */
@@ -514,11 +540,18 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
 
   const board = {
-    svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
+    svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole, net,
+    /** The length of a wire between two holes, in holes ("a13", "B-13" -> 3). */
+    length: (from, to) => length(parse(from), parse(to)),
+    glow,
+    /** What the rendering modules draw with beyond `el`, for a part drawn elsewhere (the thumbnail of the inspector). */
+    drawing: {probe, instrumentTag, wireColor, netLabel},
     get circuit() { return circuit; },
     get taken() { return taken; },
-    chip: {first, half, layer: chipLayer, legs},
+    chip: {first, half, layer: chipLayer, legs, name: chip.name, package: chip.package ?? ""},
     entry: (id) => placed.get(id),
+    /** A part of the circuit as it is drawn: a component, or a wire as a component of the type "wire". */
+    part: (id) => (circuit ? parts_(circuit).get(id) : undefined),
     entries: () => [...placed.values()],
     draw,
     set onPlaced(callback) { onPlaced = callback; },
