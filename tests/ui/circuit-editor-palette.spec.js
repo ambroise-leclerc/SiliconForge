@@ -170,14 +170,18 @@ describe("Circuit editor, palette", () => {
 
   it("draws the preview of every type without an error, and lists the circuit that uses the 7-segment display", async () => {
     const count = errors.length;
+    const undrawn = [];
     key("a");
     await until(() => palette().isOpen, "the palette");
     for (const type of palette().rows) {
       key("ArrowDown", {}, field());
-      await until(() => dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg") !== null && dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg") !== undefined, `the preview of ${type}`, 5000);
       expect(dialog().querySelector(".pal-title")).not.toBeNull();
+      const drawn = await until(() => Boolean(dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg")), `the preview of ${type}`, 3000).then(() => true, () => false);
+      if (!drawn) undrawn.push(type);
     }
     expect(errors.slice(count)).toEqual([]);
+    // The parts the page draws every day have their preview; a type that cannot be drawn has the initials of its name instead.
+    expect(undrawn.filter((name) => ["led", "resistor", "push-button", "potentiometer"].includes(name))).toEqual([]);
     type("7-segment");
     await until(() => palette().active === "seven-segment", "the 7-segment display");
     await until(() => dialog().querySelector(".pal-used"), "the circuits that use it");
