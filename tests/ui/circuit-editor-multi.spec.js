@@ -57,6 +57,9 @@ describe("Circuit editor, several parts", () => {
   }, 40000);
 
   it("selects with a lasso exactly the parts it touches, and Shift+click takes one out", async () => {
+    // The blinking LED changes its outline (its glow): paused, every part keeps the box the lasso and the test measure.
+    await sf().pause();
+    await sf().waitFor((state) => !state.running, 5000);
     // From the channel of the board (no hole there: a drag from a free hole draws a wire, #121) to below the LED of D6.
     const led = layer("led-d6").getBoundingClientRect();
     const channel = new DOMPoint(36 + 22 * 18 - 9, 168).matrixTransform(board().getScreenCTM());
