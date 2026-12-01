@@ -166,8 +166,15 @@ std::vector<Diagnostic> shortCircuit(const Facts& facts) {
             continue;
         rails = true;
         Diagnostic diagnostic{"short-circuit", "error", {}, {}, "The supply rail and the ground rail are joined", nullptr};
+        // The wires to blame: those that run from a positive rail to a negative one; when none does (a chain of wires), all of the net.
+        const auto polarity = [](const std::string& hole) {
+            const auto parsed = parseHole(hole);
+            return parsed && parsed->isRail() ? parsed->polarity : '\0';
+        };
+        const auto direct = [&](const Wire& wire) { return (polarity(wire.from) == '+' && polarity(wire.to) == '-') || (polarity(wire.from) == '-' && polarity(wire.to) == '+'); };
+        const bool anyDirect = std::ranges::any_of(facts.wires, [&](const Wire& wire) { return wire.net == static_cast<int>(net) && direct(wire); });
         for (const auto& wire : facts.wires)
-            if (wire.net == static_cast<int>(net)) {
+            if (wire.net == static_cast<int>(net) && (!anyDirect || direct(wire))) {
                 diagnostic.components.push_back(wire.id);
                 diagnostic.holes.push_back(wire.from);
                 diagnostic.holes.push_back(wire.to);
