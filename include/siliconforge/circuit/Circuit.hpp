@@ -33,7 +33,7 @@ enum class SetError { UnknownComponent, UnknownState, NotInteractive, OutOfRange
 /// Capacitors, inductors and first-order elements (#136) carry a memory from one instant to the next: the voltage of a
 /// capacitor, the current of an inductor, a value that follows its target with a time constant. They are integrated by
 /// implicit Euler, driven by events: when a source changes, the memory first reaches that instant under the sources it
-/// had, then the change applies; between the events the model schedules steps of its own on the MCU clock, a twentieth
+/// had, then the change applies; between the events the model schedules steps of its own on the MCU clock, a fortieth
 /// of the shortest time constant (16 cycles to 1 ms), and stops when nothing is left to move (rest) until the next event.
 /// An element faster than the clock can step is solved in steady state, and a capacitor between two rails costs nothing.
 /// It is a model of a breadboard, not a SPICE simulation: no coupling, no noise, no temperature.
