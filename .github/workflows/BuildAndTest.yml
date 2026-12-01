@@ -58,8 +58,15 @@ jobs:
           [ "$(stat -c %s build/siliconforge.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
       - name: Qualification matrix
         # Consolidates what the tests above measured (ADR 0006): opcode coverage, cycles, programs, simavr differential.
+        # The ATmega328P must be qualified; the other targets are published at their level.
         if: always()
-        run: build/tests/qualification/siliconforge_qualification matrix --results build/qualification --out build/qualification/matrix
+        run: |
+          status=0
+          build/tests/qualification/siliconforge_qualification matrix --results build/qualification --out build/qualification/matrix || status=1
+          for chip in atmega2560 attiny424; do
+            build/tests/qualification/siliconforge_qualification matrix --mcu "$chip" --require none --results build/qualification --out build/qualification/matrix || status=1
+          done
+          exit "$status"
       - name: Upload the qualification matrix
         if: always()
         uses: actions/upload-artifact@v4

@@ -23,8 +23,15 @@ référence un registre de contrôle. L’ATtiny424 exclut ces trois instruction
 Le profil ATmega2560 déclare `cpu.rampz` et le timing `elpm`, utilisés au démarrage
 par la copie des données initialisées de la Flash vers la SRAM. Le profil ATtiny424 retient
 les noms des vecteurs et registres TCA0 du mode normal aux adresses partagées.
+Sur l’ATtiny424, PORTA et PORTB (`avr.port`), TCA0 (`avr.tca`), USART0 et USART1
+(`avr.usartxt`) sont émulés. L’horloge reste celle du reset, 20 MHz / 6 = 3,33 MHz (`clockHz`). CLKCTRL n’est pas
+émulé : un firmware qui change le prescaler doit modifier `clockHz` en conséquence.
+Les flags d’interruption de ces périphériques ne s’effacent pas à l’entrée du vecteur : le firmware écrit un 1 dans
+INTFLAGS ou STATUS, comme sur la puce. CPUINT n’est pas émulé : il n’y a pas de niveau 1 ni de priorité tournante.
+Sa règle de niveau 0 s’applique : I n’est pas effacé à l’entrée et une seule interruption est servie jusqu’au RETI.
 `avr.unmodeled` répertorie les périphériques dont les registres sont disponibles
-en stockage simple. L’alias Flash de l’ATtiny424 à `mappedStart` est accessible en lecture dans
+en stockage simple. La [matrice de chaque cible](qualification/README.md) publie l’état de chaque périphérique et
+les limites de son émulation. L’alias Flash de l’ATtiny424 à `mappedStart` est accessible en lecture dans
 l’espace de données. Le profil documente aussi l’adresse de l’alias EEPROM. Le profil utilise des timings provisoires
 issus du modèle AVR existant. [Packs Microchip](https://packs.download.microchip.com/)
 
@@ -151,6 +158,9 @@ Les fabriques AVR enregistrées sont :
 | `avr.spi` | registres SPCR/SPSR/SPDR, vecteur de fin de transfert, GPIO MOSI/MISO/SCK et SS (facultatif : une broche SS en entrée à l’état bas fait perdre le mode maître, MSTR s’efface et SPIF se lève) ; maître seulement (#64) |
 | `avr.twi` | registres TWBR/TWSR/TWAR/TWDR/TWCR, vecteur TWI, GPIO SDA et SCL ; maître seulement : START, START répété, STOP, émission et réception avec les codes d’état de la fiche technique, lignes à drain ouvert, perte d’arbitrage, TWWC |
 | `avr.eeprom` | registres, vecteur, `writeTimeNs`, `readCycles` |
+| `avr.port` | AVRxt : VPORT (`dir`, `out`, `in`) et le bloc PORT qui le reflète (`portDir`, `portOut`, `portIn`, registres SET/CLR/TGL), `pinControls` (PINnCTRL, tirage par PULLUPEN), broches et `implementedMask` facultatif. Écrire un 1 dans IN bascule OUT. Les interruptions de broche et INVEN ne sont pas émulés |
+| `avr.tca` | AVRxt : TCA en mode 16 bits, registres de contrôle, INTCTRL/INTFLAGS, TEMP, CNT, PER, CMPn et leurs tampons (octets `L` puis `H` consécutifs), quatre vecteurs, trois sorties WO0 à WO2. Modes NORMAL, FRQ, SINGLESLOPE et doubles pentes, sens DIR, commandes UPDATE, RESTART et RESET. Le mode partagé et les événements ne sont pas émulés |
+| `avr.usartxt` | AVRxt : RXDATA, TXDATA, STATUS, CTRLA à C, BAUD (fractionnaire : un bit dure S × BAUD / 64 cycles), trois vecteurs, GPIO RX/TX, profondeur FIFO. Asynchrone seulement ; l’émetteur impose le niveau de TXD, pas sa direction |
 
 Un type inconnu est refusé explicitement. Les registres des fonctions qui ne sont pas
 encore émulées restent des registres de stockage et ne sont pas déclarés comme instances

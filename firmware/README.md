@@ -1,7 +1,8 @@
 # Test firmware
 
 Small avr-gcc programs for the ATmega328P (Arduino Uno, 16 MHz) used by the integration tests
-(`tests/integration/FirmwareTests.cpp`) and as demonstrations.
+(`tests/integration/FirmwareTests.cpp`) and as demonstrations. The acceptance firmware of the other targets (#98) sets
+its own `MCU` (and `F_CPU`) in the Makefile.
 
 | Firmware | Exercises |
 | --- | --- |
@@ -16,6 +17,8 @@ Small avr-gcc programs for the ATmega328P (Arduino Uno, 16 MHz) used by the inte
 | `tft_parallel` | The `tft-parallel-demo` circuit: a MCUFRIEND 3.5" shield (ILI9481) on its 8-bit parallel bus, same picture; checked by `scenarios/tft-parallel.json` |
 | `lcd1602` | The `lcd1602-demo` circuit: an LCD1602 (HD44780) on a 4-bit bus with R/W wired, initialised by instruction, then driven by polling its busy flag: `Hello, world!` and a heart from CGRAM, then the seconds on the second row; D12 goes high once the first screen is written; checked by `tests/unit/Hd44780Tests.cpp` and `scenarios/lcd1602.json` |
 | `lcd1602_i2c` | The `lcd1602-i2c-demo` circuit: an LCD1602 behind a PCF8574 backpack at 0x27, driven by the hardware TWI at 100 kHz (every bus status checked; D13 on an unexpected one), the busy flag read back through the expander after a repeated START: `Hello over I2C!`, then the seconds; D12 goes high once the first screen is written; checked by `tests/unit/Hd44780Tests.cpp` and `scenarios/lcd1602-i2c.json` |
+| `attiny424_tca` | ATtiny424 at its reset clock (3.33 MHz), `attiny424-demo` circuit: the TCA0 overflow interrupt toggles PA7 every millisecond through `PORTA.OUTTGL` and clears its flag; USART0 (TXD on PB2, 115200 bauds) prints `ATtiny424 ready`, then `TCA0 <n>` every 100 overflows; checked by `FirmwareTests.cpp` and `scenarios/attiny424-tca.json` |
+| `atmega2560_far` | ATmega2560, `atmega2560-demo` circuit: `farChecksum()` is linked at 0x30000 (`--section-start=.fartext=0x30000`), beyond 128 KiB, called with a three-byte return address and interrupted by the Timer0 overflow, which toggles PE4; USART0 reports the call and USART1 the interrupts, at 115200 bauds; checked by `FirmwareTests.cpp` and `scenarios/atmega2560-far.json` |
 | `pwm_setpoint` | The demonstration circuit: Timer0 Fast PWM on D6 at 25 %, 75 % while the D2 button is held, acknowledged on D13; checked by the bench scenario `scenarios/pwm-setpoint.json` |
 
 The binaries of `prebuilt/` are also embedded in the application, which offers them with their circuit in its

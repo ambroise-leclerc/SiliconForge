@@ -10,7 +10,8 @@ installation ne dépend pas du répertoire source. La décision est décrite dan
 l'[ADR 0005](adr/0005-composants-et-circuits.md).
 
 Le circuit est calculé en C++ par un modèle électrique (`circuit::Circuit`) : l'interface et le banc de test
-voient le même. Cinq circuits sont fournis : `arduino-demo` (par défaut), `seven-segment`, `led-buttons`, `bench-demo` (alimentation, charge et multimètre) et `generator-demo` (générateur de signaux sur A0).
+voient le même. Cinq circuits sont fournis : `arduino-demo` (par défaut), `seven-segment`, `led-buttons`, `bench-demo` (alimentation, charge et multimètre) et `generator-demo` (générateur de signaux sur A0). `attiny424-demo` et `atmega2560-demo` portent une autre puce
+(`chip.mcu`) : choisir l'un de ces circuits change de microcontrôleur.
 
 ```sh
 siliconforge --circuit seven-segment firmware/prebuilt/counter.hex   # un circuit embarqué, par son nom

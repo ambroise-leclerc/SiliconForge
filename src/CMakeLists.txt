@@ -77,7 +77,7 @@ target_include_directories(SiliconForge_core PUBLIC $<BUILD_INTERFACE:${PROJECT_
 siliconforge_require_cxx26(SiliconForge_core PUBLIC)
 target_link_libraries(SiliconForge_core PRIVATE SiliconForge_options)
 
-# AVR family: core and peripherals shared by the megaAVR devices.
+# AVR family: core and peripherals of the megaAVR devices and of the AVRxt ones (tinyAVR 0/1/2, megaAVR 0).
 add_library(SiliconForge_avr STATIC
     arch/avr/Device.cpp
     arch/avr/AvrCore.cpp
@@ -85,9 +85,11 @@ add_library(SiliconForge_avr STATIC
     arch/avr/Opcodes.cpp
     arch/avr/peripherals/Gpio.cpp
     arch/avr/peripherals/Timer8.cpp
+    arch/avr/peripherals/TimerA.cpp
     arch/avr/peripherals/Spi.cpp
     arch/avr/peripherals/Twi.cpp
-    arch/avr/peripherals/Usart.cpp)
+    arch/avr/peripherals/Usart.cpp
+    arch/avr/peripherals/UsartXt.cpp)
 add_library(SiliconForge::avr ALIAS SiliconForge_avr)
 target_link_libraries(SiliconForge_avr PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options)
 

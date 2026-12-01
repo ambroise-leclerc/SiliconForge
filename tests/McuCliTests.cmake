@@ -71,3 +71,10 @@ run(1 --mcu-file "${chip}")
 expect_contains("${stderr}" "/peripherals/${adc}/vector" "the diagnostic of an invalid description")
 
 file(REMOVE_RECURSE "${WORK}")
+
+# The target chosen at launch (#98): by name, or by the circuit that carries it.
+run(0 --headless --mcu attiny424 --duration 0.25 "${SOURCE}/firmware/prebuilt/attiny424_tca.hex")
+expect_contains("${stdout}" "ATtiny424 ready" "the ATtiny424 chosen with --mcu")
+expect_contains("${stdout}" "TCA0 200" "the TCA0 interrupts of the ATtiny424")
+run(0 --headless --circuit atmega2560-demo --duration 0.05 "${SOURCE}/firmware/prebuilt/atmega2560_far.hex")
+expect_contains("${stdout}" "USART0: far call at 0x30000 returned" "the ATmega2560 chosen by its circuit")

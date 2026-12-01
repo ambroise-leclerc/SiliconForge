@@ -11,6 +11,11 @@ l’[ADR 0010](adr/0010-banc-programmable.md) ; ce document couvre le premier in
 [`pwm_setpoint.c`](../firmware/src/pwm_setpoint.c) sur le circuit de démonstration : la PWM de D6 suit la consigne
 choisie par le bouton D2 (25 % relâché, 75 % enfoncé) et la LED D13 acquitte la consigne haute.
 
+Le circuit du scénario choisit la puce (`chip.mcu`, ATmega328P par défaut). Sur l'ATtiny424,
+[`scenarios/attiny424-tca.json`](../scenarios/attiny424-tca.json) mesure le signal que l'interruption de TCA0 produit sur
+PA7. Sur l'ATmega2560, [`scenarios/atmega2560-far.json`](../scenarios/atmega2560-far.json) attend les messages distincts
+de deux USART (`"port"`) et mesure PE4.
+
 ```json
 {
   "formatVersion": 1,

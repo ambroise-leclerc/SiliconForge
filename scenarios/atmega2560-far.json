@@ -1,0 +1,33 @@
+{
+  "formatVersion": 1,
+  "name": "ATmega2560: far code and two USARTs",
+  "description": "On the ATmega2560, a routine linked at 0x30000, beyond 128 KiB of Flash, is called and interrupted by Timer0, and returns; USART0 and USART1 each send their own messages, and the Timer0 interrupt blinks the LED on PE4.",
+  "circuit": "../circuits/atmega2560-demo.json",
+  "firmware": "../firmware/prebuilt/atmega2560_far.hex",
+  "steps": [
+    {
+      "label": "USART0 greets",
+      "waitFor": {"serial": "USART0: ATmega2560 ready\r\n", "port": 0},
+      "timeout": "10ms"
+    },
+    {
+      "label": "USART1 greets on its own",
+      "waitFor": {"serial": "ATmega2560 ready\r\n", "port": 1},
+      "timeout": "10ms"
+    },
+    {
+      "label": "USART0 reports the far call",
+      "waitFor": {"serial": "far call at 0x30000 returned\r\n", "port": 0},
+      "timeout": "50ms"
+    },
+    {
+      "label": "USART1 reports the interrupts of the far code",
+      "waitFor": {"serial": "far code interrupted 0x", "port": 1},
+      "timeout": "50ms"
+    },
+    {
+      "label": "PE4 toggles at each Timer0 overflow",
+      "measure": {"id": "frequency", "pin": "PE4", "quantity": "frequency", "window": "20ms", "expect": {"value": 488.28, "tolerance": 1}}
+    }
+  ]
+}

@@ -333,4 +333,21 @@ describe("Circuits", () => {
     await until(() => document.querySelector("#breadboard .bb-tft-panel")?.getAttribute("transform")?.startsWith("translate("), "the remembered position");
     try { localStorage.removeItem("siliconforge.plate.tft"); } catch { /* Storage may be unavailable */ }
   }, 40000);
+
+  it("switches to the chip of the ATtiny424 and ATmega2560 examples, with their pinouts and signals", async () => {
+    for (const target of [{example: "attiny424_tca", mcu: "ATtiny424", legs: 14, pin: "PA7", led: "led-pa7"},
+                          {example: "atmega2560_far", mcu: "ATmega2560", legs: 100, pin: "PE4", led: "led-pe4"}]) {
+      await sf().loadExample(target.example);
+      await sf().waitFor((state) => state.mcu === target.mcu && state.firmware === `${target.example}.hex`, 10000);
+      await until(() => document.querySelector("#breadboard .bb-chip-name")?.textContent === target.mcu.toLowerCase(), `the ${target.mcu} on the breadboard`);
+      expect(document.querySelectorAll("#breadboard .bb-leg").length).toBe(target.legs);
+      expect(document.querySelectorAll("#pinout .po-leg").length).toBe(target.legs);
+      expect(document.querySelector(`#pinout .po-io[data-pin="${target.pin}"]`)).not.toBeNull();
+      // The timer interrupt of the firmware toggles the pin, and the LED of the circuit wired to it glows.
+      await sf().waitFor((state) => (state.pins.find((pin) => pin.name === target.pin)?.edges ?? 0) >= 2, 10000);
+      await sf().waitFor((state) => (state.components?.[target.led]?.brightness ?? 0) > 0.2, 10000);
+    }
+    await sf().selectMcu("atmega328p");
+    await sf().waitFor((state) => state.mcu === "ATmega328P", 5000);
+  }, 60000);
 });

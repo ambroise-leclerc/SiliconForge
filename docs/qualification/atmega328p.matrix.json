@@ -3,6 +3,53 @@
   "instructions": 85,
   "level": "qualifié, avec exceptions documentées",
   "mcu": "ATmega328P",
+  "peripherals": [
+    {
+      "emulated": true,
+      "name": "PORTB",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTC",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "PORTD",
+      "type": "avr.gpio"
+    },
+    {
+      "emulated": true,
+      "name": "TIMER0",
+      "type": "avr.timer8"
+    },
+    {
+      "emulated": true,
+      "name": "USART0",
+      "type": "avr.usart"
+    },
+    {
+      "emulated": true,
+      "name": "SPI",
+      "type": "avr.spi"
+    },
+    {
+      "emulated": true,
+      "name": "TWI",
+      "type": "avr.twi"
+    },
+    {
+      "emulated": true,
+      "name": "EEPROM",
+      "type": "avr.eeprom"
+    },
+    {
+      "emulated": true,
+      "name": "ADC",
+      "type": "avr.adc"
+    }
+  ],
   "programs": 18,
   "programsPassed": 18,
   "qualified": 85,
@@ -15,7 +62,7 @@
       "mnemonic": "adc",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 11
+      "testedOpcodes": 14
     },
     {
       "cycles": "pass",
@@ -25,7 +72,7 @@
       "mnemonic": "add",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 7
+      "testedOpcodes": 9
     },
     {
       "cycles": "pass",
@@ -35,7 +82,7 @@
       "mnemonic": "adiw",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 2
+      "testedOpcodes": 3
     },
     {
       "cycles": "pass",
@@ -55,7 +102,7 @@
       "mnemonic": "andi",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 8
+      "testedOpcodes": 15
     },
     {
       "cycles": "pass",
@@ -95,7 +142,7 @@
       "mnemonic": "brbc",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 11
+      "testedOpcodes": 20
     },
     {
       "cycles": "pass",
@@ -105,7 +152,7 @@
       "mnemonic": "brbs",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 9
+      "testedOpcodes": 12
     },
     {
       "cycles": "pass",
@@ -155,7 +202,7 @@
       "mnemonic": "cbi",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 3
+      "testedOpcodes": 11
     },
     {
       "cycles": "pass",
@@ -165,7 +212,7 @@
       "mnemonic": "com",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 2
+      "testedOpcodes": 3
     },
     {
       "cycles": "pass",
@@ -175,7 +222,7 @@
       "mnemonic": "cp",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 8
+      "testedOpcodes": 13
     },
     {
       "cycles": "pass",
@@ -185,7 +232,7 @@
       "mnemonic": "cpc",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 11
+      "testedOpcodes": 17
     },
     {
       "cycles": "pass",
@@ -195,7 +242,7 @@
       "mnemonic": "cpi",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 10
+      "testedOpcodes": 24
     },
     {
       "cycles": "pass",
@@ -205,7 +252,7 @@
       "mnemonic": "cpse",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 5
+      "testedOpcodes": 7
     },
     {
       "cycles": "pass",
@@ -215,7 +262,7 @@
       "mnemonic": "dec",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 3
+      "testedOpcodes": 8
     },
     {
       "cycles": "pass",
@@ -225,7 +272,7 @@
       "mnemonic": "eor",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 7
+      "testedOpcodes": 10
     },
     {
       "cycles": "pass",
@@ -285,7 +332,7 @@
       "mnemonic": "in",
       "opcodes": 2048,
       "semantics": "pass",
-      "testedOpcodes": 16
+      "testedOpcodes": 18
     },
     {
       "cycles": "pass",
@@ -295,7 +342,7 @@
       "mnemonic": "inc",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 5
+      "testedOpcodes": 6
     },
     {
       "cycles": "pass",
@@ -365,7 +412,7 @@
       "mnemonic": "ld y+",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 0
+      "testedOpcodes": 1
     },
     {
       "cycles": "pass",
@@ -395,7 +442,7 @@
       "mnemonic": "ldd z",
       "opcodes": 2048,
       "semantics": "pass",
-      "testedOpcodes": 0
+      "testedOpcodes": 1
     },
     {
       "cycles": "pass",
@@ -405,7 +452,7 @@
       "mnemonic": "ldi",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 112
+      "testedOpcodes": 200
     },
     {
       "cycles": "pass",
@@ -425,7 +472,7 @@
       "mnemonic": "lpm",
       "opcodes": 33,
       "semantics": "pass",
-      "testedOpcodes": 2
+      "testedOpcodes": 0
     },
     {
       "cycles": "pass",
@@ -455,7 +502,7 @@
       "mnemonic": "mov",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 10
+      "testedOpcodes": 32
     },
     {
       "cycles": "pass",
@@ -465,7 +512,7 @@
       "mnemonic": "movw",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 14
+      "testedOpcodes": 20
     },
     {
       "cycles": "pass",
@@ -525,7 +572,7 @@
       "mnemonic": "or",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 3
+      "testedOpcodes": 5
     },
     {
       "cycles": "pass",
@@ -535,7 +582,7 @@
       "mnemonic": "ori",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 5
+      "testedOpcodes": 8
     },
     {
       "cycles": "pass",
@@ -545,7 +592,7 @@
       "mnemonic": "out",
       "opcodes": 2048,
       "semantics": "pass",
-      "testedOpcodes": 25
+      "testedOpcodes": 32
     },
     {
       "cycles": "pass",
@@ -555,7 +602,7 @@
       "mnemonic": "pop",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 6
+      "testedOpcodes": 10
     },
     {
       "cycles": "pass",
@@ -565,7 +612,7 @@
       "mnemonic": "push",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 6
+      "testedOpcodes": 10
     },
     {
       "cycles": "pass",
@@ -575,7 +622,7 @@
       "mnemonic": "rcall",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 1
+      "testedOpcodes": 2
     },
     {
       "cycles": "pass",
@@ -605,7 +652,7 @@
       "mnemonic": "rjmp",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 15
+      "testedOpcodes": 36
     },
     {
       "cycles": "pass",
@@ -625,7 +672,7 @@
       "mnemonic": "sbc",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 3
+      "testedOpcodes": 6
     },
     {
       "cycles": "pass",
@@ -635,7 +682,7 @@
       "mnemonic": "sbci",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 7
+      "testedOpcodes": 8
     },
     {
       "cycles": "pass",
@@ -645,7 +692,7 @@
       "mnemonic": "sbi",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 8
+      "testedOpcodes": 16
     },
     {
       "cycles": "pass",
@@ -675,7 +722,7 @@
       "mnemonic": "sbiw",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 5
+      "testedOpcodes": 6
     },
     {
       "cycles": "pass",
@@ -685,7 +732,7 @@
       "mnemonic": "sbrc",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 1
+      "testedOpcodes": 4
     },
     {
       "cycles": "pass",
@@ -695,7 +742,7 @@
       "mnemonic": "sbrs",
       "opcodes": 256,
       "semantics": "pass",
-      "testedOpcodes": 3
+      "testedOpcodes": 5
     },
     {
       "cycles": "pass",
@@ -795,7 +842,7 @@
       "mnemonic": "std y",
       "opcodes": 2048,
       "semantics": "pass",
-      "testedOpcodes": 0
+      "testedOpcodes": 5
     },
     {
       "cycles": "pass",
@@ -815,7 +862,7 @@
       "mnemonic": "sts",
       "opcodes": 32,
       "semantics": "pass",
-      "testedOpcodes": 6
+      "testedOpcodes": 8
     },
     {
       "cycles": "pass",
@@ -825,7 +872,7 @@
       "mnemonic": "sub",
       "opcodes": 1024,
       "semantics": "pass",
-      "testedOpcodes": 4
+      "testedOpcodes": 9
     },
     {
       "cycles": "pass",
@@ -835,7 +882,7 @@
       "mnemonic": "subi",
       "opcodes": 4096,
       "semantics": "pass",
-      "testedOpcodes": 15
+      "testedOpcodes": 21
     },
     {
       "cycles": "pass",

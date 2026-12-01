@@ -24,7 +24,9 @@ std::expected<void, LoadError> validate(const Json& d) {
                 if (!p.is_object() || !p.contains("type") || !p.at("type").is_string())
                     continue;
                 const std::string type = p.at("type");
-                if (type != "avr.gpio" && type != "avr.timer8" && type != "avr.usart" && type != "avr.spi" && type != "avr.twi" && type != "avr.adc" && type != "avr.eeprom" && type != "avr.unmodeled")
+                static const std::set<std::string> known{"avr.gpio", "avr.port",   "avr.timer8", "avr.tca",    "avr.usart",
+                                                         "avr.usartxt", "avr.spi", "avr.twi",    "avr.adc", "avr.eeprom", "avr.unmodeled"};
+                if (!known.contains(type))
                     fail("/peripherals/" + std::to_string(i) + "/type", "Unknown peripheral type: " + type);
             }
         // The same embedded Draft-07 schema is used by the runtime and the CTest validation test.
@@ -119,7 +121,7 @@ std::expected<void, LoadError> validate(const Json& d) {
             const std::string name = p.at("name");
             if (!peripheralNames.insert(name).second)
                 fail(path + "/name", "Duplicate peripheral name");
-            if (p.at("type") == "avr.gpio")
+            if (p.at("type") == "avr.gpio" || p.at("type") == "avr.port")
                 gpios.insert(name);
             if (p.contains("pins")) {
                 for (const auto& n : p.at("pins"))
@@ -172,6 +174,26 @@ std::expected<void, LoadError> validate(const Json& d) {
             if (p.contains("vectors"))
                 for (const auto& [key, value] : p.at("vectors").items())
                     vectorRef(value, path + "/vectors/" + key);
+            if (p.contains("pinControls")) {
+                const auto& controls = p.at("pinControls");
+                if (controls.size() < p.at("pins").size())
+                    fail(path + "/pinControls", "Every pin of the port needs its PINnCTRL register");
+                for (std::size_t k = 0; k < controls.size(); ++k) {
+                    const auto at = path + "/pinControls/" + std::to_string(k);
+                    registerRef(controls[k], at);
+                    if (!assignedRegisters.insert(controls[k].get<std::string>()).second)
+                        fail(at, "Register mapped by multiple peripherals");
+                }
+            }
+            if (p.at("type") == "avr.tca")
+                // A 16-bit register is given by its two bytes; the high byte follows the low one.
+                for (const auto& [key, value] : p.at("registers").items())
+                    if (key.ends_with('H')) {
+                        const auto low = p.at("registers").at(key.substr(0, key.size() - 1) + "L").get<std::string>();
+                        if (d.at("registers").at(value.get<std::string>()).at("address").get<unsigned>() !=
+                            d.at("registers").at(low).at("address").get<unsigned>() + 1)
+                            fail(path + "/registers/" + key, "The high byte of a 16-bit register must follow its low byte");
+                    }
             if (p.contains("mcucr")) {
                 registerRef(p.at("mcucr"), path + "/mcucr");
                 if (cpuRegisters.contains(p.at("mcucr").get<std::string>()))

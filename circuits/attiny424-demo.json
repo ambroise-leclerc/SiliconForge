@@ -1,0 +1,19 @@
+{
+  "formatVersion": 1,
+  "name": "ATtiny424 demo",
+  "description": "An ATtiny424 (SOIC14 on an adapter) with a yellow LED on PA7. With attiny424_tca.hex the TCA0 interrupt blinks it at 500 Hz through PORT.OUTTGL and USART0 reports on PB2 (TXD).",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "attiny424", "column": 8},
+  "components": [
+    {"id": "r-pa7", "type": "resistor", "at": {"a": "c12", "b": "c19"}, "properties": {"resistance": 220}},
+    {
+      "id": "led-pa7", "type": "led", "at": {"anode": "e19", "cathode": "e20"},
+      "properties": {"color": "yellow", "forwardVoltage": 2.0}, "view": {"offset": [16, -24]}
+    }
+  ],
+  "wires": [
+    {"from": "a8", "to": "B+8", "color": "red"},
+    {"from": "j8", "to": "T-8", "color": "black"},
+    {"from": "a20", "to": "B-20", "color": "black"}
+  ]
+}
