@@ -110,6 +110,15 @@
       /** Resolves once the board shows the circuit of the last frame (an edit is drawn asynchronously). */
       settled: (timeoutMs = 5000) => api.waitFor((s) => boardRevision === `${s.chipRevision}:${s.circuitRevision}` && pendingRevision === null
                                                          && s.circuitRevision >= latestRevision, timeoutMs),
+      /** The active tool of the breadboard: "select" (the default) or "wire". */
+      get tool() { return circuitEditor?.tool ?? "select"; },
+      /** Chooses the tool ("select" or "wire"), as V and W do; returns it. */
+      setTool: (name) => circuitEditor?.setTool(name),
+      /**
+       * The net of a hole ("j24"): {holes, label}, every hole joined to it by the strips and the wires, and what it carries
+       * ("D13", "5 V", "GND", or null); null for a hole that is not one.
+       */
+      net: (hole) => circuitEditor?.net(hole) ?? null,
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */

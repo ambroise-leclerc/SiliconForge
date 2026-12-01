@@ -19,6 +19,8 @@ live emulated MCU. It drives the firmware through `window.siliconForge`, the aut
 | `circuitEditor.clipboard` | The fragment copied in the page (`Ctrl+C`): `{siliconforge: "circuit-fragment", components, wires}`, null before |
 | `circuitEditor.arm(fragment, {sticky, footprints})`, `disarm()`, `armed` | Arms a fragment as a ghost under the pointer, placed by a click (Shift+click keeps it armed when `sticky`); `footprints` gives those of types the circuit does not use yet |
 | `circuitEditor.settled()` | Resolves once the board shows the circuit of the last frame: an edit is drawn asynchronously |
+| `circuitEditor.tool`, `circuitEditor.setTool(name)` | The active tool of the breadboard, `"select"` (the default) or `"wire"`; `setTool` chooses it as `V` and `W` do (and drops a wire being drawn), returns it, and throws for another name |
+| `circuitEditor.net(hole)` | The net of a hole (`"j24"`, `"T-5"`) as the page computes it from the circuit drawn: `{holes, label}`, every hole joined to it by its strip and the wires, and what it carries (the chip pin `"D13"`, else `"5 V"` or `"GND"` for a rail, else `null`); `null` for a string that is not a hole of the board (beyond its columns, in a gap of a rail) |
 | `component(id)`, `setComponent(id, name, value)` | State of a component in the last frame (`{brightness}`, `{pressed}`...), and the user's interactions (`"pressed"`, 1) |
 | `examples()`, `loadExample(id)` | Built-in firmware with their circuits |
 | `instruments` | The capture and its measurements: `sync()`, `samples(pin)`, `measure(pin, from, to)`, `decodeUart(pin)`, `vcd()`; see [the guide](../../docs/INSTRUMENTS.md) |
