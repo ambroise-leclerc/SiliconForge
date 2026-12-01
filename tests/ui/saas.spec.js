@@ -81,4 +81,29 @@ describe("The interface of the service", () => {
     await sf().loadExample("blink");
     await sf().waitFor((state) => state.running && state.firmware === "blink.hex");
   });
+  it("saves the circuit with the session: no file is touched, Ctrl+S and Export download the JSON (#126)", async () => {
+    const files = sf().circuitEditor.files;
+    const called = [];
+    const original = webFront.cppFunction;
+    webFront.cppFunction = (name) => { called.push(name); return original.call(webFront, name); };
+    try {
+      await sf().waitFor((state) => state.circuitModified !== undefined, 5000);
+      await sf().circuitEditor.edit({op: "setName", name: "Saved with the session"});
+      await sf().waitFor((state) => state.circuitModified, 5000);
+      expect($("circuit-dirty").hidden).toBe(true);
+      expect($("circuit-saved").textContent).toBe("Saved");
+      expect($("circuit-save-as").hidden).toBe(true);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", {bubbles: true, cancelable: true, key: "s", code: "KeyS", ctrlKey: true}));
+      while (files.lastDownload?.name !== "saved-with-the-session.json") await new Promise((resolve) => setTimeout(resolve, 20));
+      const text = await webFront.cppFunction("sf.circuit.text")();
+      expect(files.lastDownload.text).toBe(text);
+      expect(JSON.parse(text).name).toBe("Saved with the session");
+      $("circuit-export").click();
+      expect(files.card).toBeNull();
+      expect(called.filter((name) => name.startsWith("sf.files.") || name === "sf.circuit.save" || name === "sf.circuit.open")).toEqual([]);
+      expect((await rejection(original.call(webFront, "sf.circuit.save")("circuits/x.json", ""))).code).toBe("webfront.notFound");
+    } finally {
+      webFront.cppFunction = original;
+    }
+  }, 20000);
 });

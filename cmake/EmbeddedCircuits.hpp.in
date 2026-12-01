@@ -33,6 +33,9 @@ inline const std::string_view catalogSchema = view(catalogSchemaBytes);
 /// Every circuits/<name>.json of the source tree, by name.
 inline const std::vector<std::pair<std::string_view, std::string_view>> circuits = {
 @SILICONFORGE_CIRCUIT_VIEWS@};
+/// Every circuits/starters/<id>.json of the source tree, by id.
+inline const std::vector<std::pair<std::string_view, std::string_view>> starters = {
+@SILICONFORGE_STARTER_VIEWS@};
 /// Every components/<type>/render.js of the source tree, by type.
 inline const std::vector<std::pair<std::string_view, std::string_view>> renderers = {
 @SILICONFORGE_RENDERER_VIEWS@};

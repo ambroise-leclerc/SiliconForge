@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "name": "Blink",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "atmega328p", "column": 9},
+  "components": [
+    {"id": "r-d13", "type": "resistor", "at": {"a": "h18", "b": "h25"}, "properties": {"resistance": 220}},
+    {"id": "led-d13", "type": "led", "at": {"anode": "f25", "cathode": "f26"}, "properties": {"color": "red"}}
+  ],
+  "wires": [
+    {"from": "j26", "to": "T-26", "color": "black"}
+  ]
+}

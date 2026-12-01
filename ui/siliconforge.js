@@ -23,6 +23,7 @@
   let bench = null;
   let terminal = null;
   let editor = null;
+  let circuitFiles = null;  // New, save, export, drafts and the starters of an empty board (ui/circuit-files.js)
   let side = null;
   let agent = null;
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
@@ -129,6 +130,8 @@
       settled: (timeoutMs = 5000) => api.waitFor((s) => boardRevision === `${s.chipRevision}:${s.circuitRevision}` && pendingRevision === null
                                                          && s.circuitRevision >= latestRevision, timeoutMs),
       /** The active tool of the breadboard: "select" (the default) or "wire". */
+      /** New, save, export, drafts and starters (#126): see tests/ui/README.md. */
+      get files() { return circuitFiles; },
       get tool() { return circuitEditor?.tool ?? "select"; },
       /** Chooses the tool ("select" or "wire"), as V and W do; returns it. */
       setTool: (name) => circuitEditor?.setTool(name),
@@ -396,6 +399,7 @@
           }
           circuitEditor.attach(breadboardView.board, s.circuitRevision);
           dock.attach(breadboardView.board);
+          circuitFiles.attach(breadboardView.board, plugged);
           views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
         }
         syncCircuitSelection(plugged);
@@ -416,16 +420,8 @@
   }
 
   function syncCircuitSelection(plugged) {
-    const select = $("circuit-select");
-    select.querySelector("option[data-loaded]")?.remove();
-    const id = plugged?.id ?? "";
     $("circuit-name").textContent = plugged?.name ?? "";
-    if (![...select.options].some((option) => option.value === id)) {
-      const loaded = new Option(plugged ? `${plugged.name} (loaded)` : "bare board", id);
-      loaded.dataset.loaded = "true";
-      select.add(loaded);
-    }
-    select.value = id;
+    circuitFiles.sync(plugged);
   }
 
   function showShorts(shorts) {
@@ -557,6 +553,7 @@
     showShorts(s.shorts);
     instruments?.update();
     devices?.update();
+    circuitFiles.update(s);
   }
 
   // Controls ------------------------------------------------------------------------------------------------------
@@ -597,10 +594,6 @@
     $("circuit-file").addEventListener("change", async (event) => {
       if (event.target.files[0]) await loadCircuitFile(event.target.files[0]);
       event.target.value = "";
-    });
-    $("circuit-select").addEventListener("change", async (event) => {
-      try { await api.selectCircuit(event.target.value); showCircuitError(null); }
-      catch (error) { showCircuitError(error); syncCircuitSelection(circuit); }
     });
     $("example-select").addEventListener("change", async (event) => {
       const id = event.target.value;
@@ -903,15 +896,13 @@
     call, ready: webFront.ready, available: modeReady.then((session) => session.terminal),
     select: (visible) => side.select(visible ? "terminal" : "bench"),
   });
+  circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
   editor = window.SiliconForgeEditor($("editor"), {call, ready: webFront.ready, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();
   bindControls();
   webFront.ready.then(() => {
     $("status").textContent = "connected";
-    api.circuits().then((names) => {
-      $("circuit-select").replaceChildren(...names.map((name) => new Option(name, name)));
-      if (boardRevision) syncCircuitSelection(circuit);
-    }).catch(showCircuitError);
+    circuitFiles.refreshList();
     api.examples().then((examples) => {
       const placeholder = new Option("Open an example…", "");
       $("example-select").replaceChildren(placeholder, ...examples.map((example) => {

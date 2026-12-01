@@ -979,6 +979,11 @@ void setChip(Json& circuit, const Json& operation, const std::string&, EditConte
     context.chipMoved            = true;
 }
 
+/// Changes the name of the circuit (#126): what the interface shows, and the name a saved file is given first.
+void setName(Json& circuit, const Json& operation, const std::string&, EditContext&) {
+    circuit["name"] = operation.at("name");
+}
+
 /// After a setChip, for a chip of the catalog: see checkChipPlacement. A chip described by the user is checked by the bridge,
 /// which knows its package.
 void checkChipLegs(const Json& circuit) {
@@ -1013,6 +1018,7 @@ const std::map<std::string, Operation, std::less<>>& operations() {
         {"rename",      renamePart   },
         {"addWire",     addWire      },
         {"setChip",     setChip      },
+        {"setName",     setName      },
         {"batch",       applyBatch   }
     };
     return table;

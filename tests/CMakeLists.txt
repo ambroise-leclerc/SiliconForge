@@ -29,6 +29,7 @@ add_executable(siliconforge_tests
     unit/DescriptionTests.cpp
     unit/CircuitDescriptionTests.cpp
     unit/CircuitEditTests.cpp
+    unit/CircuitFileTests.cpp
     unit/CatalogTests.cpp
     unit/CircuitModelTests.cpp
     unit/CircuitTransientTests.cpp
@@ -213,6 +214,14 @@ if(SILICONFORGE_BUILD_APP)
         # The inspector of the circuit editor (#122): the properties of the selection, set while the chip runs.
         webfront_add_jasmine_test(NAME UI-CircuitEditorInspector TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-inspector.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        # Starting from nothing and saving (#126): New, the starters, Ctrl+S in a project directory remade before each run.
+        set(_ui_circuit_files_project ${CMAKE_CURRENT_BINARY_DIR}/ui-circuit-files-project)
+        add_test(NAME UI-CircuitEditorFiles-Project COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DPROJECT=${_ui_circuit_files_project}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/CircuitFilesProject.cmake)
+        set_tests_properties(UI-CircuitEditorFiles-Project PROPERTIES FIXTURES_SETUP ui-circuit-files-project LABELS ui)
+        webfront_add_jasmine_test(NAME UI-CircuitEditorFiles TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-files.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        set_tests_properties(UI-CircuitEditorFiles PROPERTIES WORKING_DIRECTORY ${_ui_circuit_files_project} FIXTURES_REQUIRED ui-circuit-files-project)
         webfront_add_jasmine_test(NAME UI-LedRealtime TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/led-realtime.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex)
         # Files chosen in the window: the spec reads its firmware and MCU description from a generated script. The
@@ -322,7 +331,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent.spec.js ARGS --port 0)
         set_tests_properties(UI-Agent PROPERTIES WORKING_DIRECTORY ${_ui_agent_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:siliconforge>")
-        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorDock UI-CircuitEditorDockBare UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
+        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
     elseif((CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WKWEBVIEW")
            OR (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WEBVIEW2"))
         # macOS and Windows (#55, #56): only the agent terminal and the editor are wired to the native frontend so far. The window needs the

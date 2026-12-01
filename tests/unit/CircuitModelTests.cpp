@@ -56,6 +56,8 @@ int shownDigit(testing::Bench& bench, std::string_view id) {
 const Scenario everyCommittedCircuitIsValidBuiltIn{"Every committed circuit is valid, built in and solvable", {"circuit", "model"}, [] {
     std::vector<std::string> names;
     for (const auto& entry : std::filesystem::directory_iterator{sourceDir / "circuits"}) {
+        if (!entry.is_regular_file())
+            continue;  // circuits/starters/ holds the starters of the editor (#126), which are not circuits
         const auto note1 = info(entry.path().string());
         const auto loaded = circuit::loadDescription(entry.path());
         if (!loaded)

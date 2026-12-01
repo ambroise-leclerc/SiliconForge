@@ -141,6 +141,30 @@ apply(nlohmann::json circuit, const nlohmann::json& operation, const Library& li
 /// Refused with a JSON Pointer when the board is too short for its package, or the MCU unknown.
 [[nodiscard]] std::expected<nlohmann::json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name = "Untitled circuit");
 
+/// The text of a circuit as the editor saves it (#126), the same bytes for the same circuit:
+/// - two spaces of indentation, a member of the circuit per line, the keys in the order of `schemas/circuit.schema.json`
+///   (the terminals of `at` in the order their type declares them, the other keys alphabetically);
+/// - a component or a wire per line when it fits in 120 columns, otherwise its members on the lines below it, as many on
+///   each as fit;
+/// - a wire without the id that reading the file gives it again (`wire-<rank>`, see identifyWires);
+/// - a newline at the end.
+/// The demonstration circuits of `circuits/` (arduino-demo, led-buttons...) were written by hand in this style.
+[[nodiscard]] std::string format(const nlohmann::json& circuit, const Library& library = Library::builtin());
+
+/// The starters of the empty state (#126), `circuits/starters/<id>.json` embedded in the binary, by id, in the order of
+/// their `rank`. A starter has a `title`, a `description`, the `example` whose firmware it runs (sf.examples), and the
+/// `components` and `wires` of a fragment whose holes are written "<pin>:<row>:<offset>" ("D13:h:7"): `offset` columns
+/// to the right of the leg of the pin named (a port "PB5" or a label "D13"), in a row seen from a leg above the channel
+/// (f to j, rails T+ and T-), mirrored for a leg below it (e to a, rails B+ and B-).
+[[nodiscard]] std::vector<std::pair<std::string, nlohmann::json>> builtinStarters();
+
+/// The batch operation that builds `starter` on `circuit`, an empty circuit, for a chip whose package is `package`
+/// ({"pins": [{"n", "port", "label", "labels"}]}, Mcu::chipJson). Refused with a JSON Pointer in the starter when a pin
+/// it names is not on the chip or a hole beyond the board, or with that of validateCircuit when the circuit it would make
+/// is not valid (a leg of the chip in the way, a board too short).
+[[nodiscard]] std::expected<nlohmann::json, LoadError> placeStarter(const nlohmann::json& starter, const nlohmann::json& circuit,
+                                                                    const nlohmann::json& package, const Library& library = Library::builtin());
+
 /// A circuit embedded in the binary ("arduino-demo"): every `circuits/<name>.json` of the source tree. Throws
 /// std::invalid_argument for an unknown name.
 [[nodiscard]] nlohmann::json builtinDescription(std::string_view name);

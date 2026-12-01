@@ -17,7 +17,10 @@
 #include <memory>
 #include <optional>
 #include <thread>
+#include <map>
+#include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 using namespace webfront::bdd;
 
@@ -82,9 +85,35 @@ struct TestApp {
     std::function<void(std::string)> sessionSave;
     std::function<std::string()> sessionRestore;
     std::vector<std::string> registered;  ///< Every function name, in the order of registration.
+    /// Every function of string arguments whose result is nothing or a string, by name: call("sf.circuit.save", {...}).
+    std::map<std::string, std::function<std::string(const std::vector<std::string>&)>, std::less<>> calls;
+    std::string call(std::string_view name, const std::vector<std::string>& arguments = {}) const {
+        const auto found = calls.find(name);
+        if (found == calls.end())
+            throw std::invalid_argument("Not registered: " + std::string{name});
+        return found->second(arguments);
+    }
+    template <typename F, std::size_t... I>
+    void remember(std::string_view name, const F& f, std::index_sequence<I...>) {
+        using Result = std::invoke_result_t<const F&, decltype((void)I, std::string{})...>;
+        if constexpr (std::is_void_v<Result> || std::is_convertible_v<Result, std::string>)
+            calls.insert_or_assign(std::string{name}, [f](const std::vector<std::string>& arguments) -> std::string {
+                if constexpr (std::is_void_v<Result>) {
+                    f(arguments.at(I)...);
+                    return {};
+                } else
+                    return f(arguments.at(I)...);
+            });
+    }
     template <typename F>
     void cppFunction(std::string_view name, F f) {
         registered.emplace_back(name);
+        if constexpr (std::is_invocable_v<const F&>)
+            remember(name, f, std::index_sequence<>{});
+        else if constexpr (std::is_invocable_v<const F&, std::string>)
+            remember(name, f, std::make_index_sequence<1>{});
+        else if constexpr (std::is_invocable_v<const F&, std::string, std::string>)
+            remember(name, f, std::make_index_sequence<2>{});
         if constexpr (std::is_invocable_v<F, std::string>) {
             if (name == "sf.selectMcu")
                 select = std::move(f);
@@ -975,4 +1004,189 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
     const auto said = nlohmann::json::parse(web.sessionRestore());
     requireEqual(said.at("warnings").size(), 1);
     check(said.at("warnings").at(0).get<std::string>().contains("no-such-part.position"));
+}};
+
+// Starting from nothing, saving, drafts (#126) ------------------------------------------------------------------------
+
+namespace {
+/// The state of the next frames pushed to a page.
+nlohmann::json nextState(Frames& frames) {
+    const auto count = frames.waitFor(0).size();
+    return nlohmann::json::parse(frames.waitFor(count + 2).back());
+}
+
+std::string fileText(const std::filesystem::path& path) {
+    std::ifstream in{path, std::ios::binary};
+    return {std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+}
+}  // namespace
+
+const Scenario aNewCircuitIsStartedSavedAndOpenedAgain{"A new circuit is started from a starter, saved in the project, saved again without a change and opened again",
+                                                       {"app", "bridge", "circuit", "file"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+    auto            frames = std::make_shared<Frames>();
+    web.started(TestUI{frames});
+    given("a new circuit of 30 columns", [&] {
+        web.call("sf.circuit.create", {R"({"columns": 30, "name": "Night light"})"});
+        const auto made = nlohmann::json::parse(web.circuit());
+        checkEqual(made.at("name"), "Night light");
+        checkEqual(made.at("components").size(), 0U);
+        auto state = nextState(*frames);
+        checkEqual(state.at("circuitOrigin"), "new");
+        checkEqual(state.at("circuitModified"), false);
+        checkEqual(state.at("canUndo"), false);
+        when("the Blink starter is built", [&] {
+            const auto starters = nlohmann::json::parse(web.call("sf.circuit.starters"));
+            requireEqual(starters.size(), 3U);
+            checkEqual(starters[0].at("id"), "blink");
+            checkEqual(starters[0].at("example"), "blink");
+            checkEqual(starters[2].at("example"), nullptr);
+            const auto started = nlohmann::json::parse(web.call("sf.circuit.start", {"blink"}));
+            checkEqual(started.at("created"), nlohmann::json{"r-d13", "led-d13", "wire-1"});
+            then("its firmware runs, the circuit has unsaved changes, and one undo takes the whole starter back", [&] {
+                state = nextState(*frames);
+                checkEqual(state.at("firmware"), "blink.hex");
+                checkEqual(state.at("running"), true);
+                checkEqual(state.at("circuitModified"), true);
+                checkEqual(nlohmann::json::parse(web.call("sf.circuit.starters")).size(), 0U);  // Not on a circuit with parts
+                (void)web.circuitUndo();
+                checkEqual(nlohmann::json::parse(web.circuit()).at("components").size(), 0U);
+                checkEqual(nextState(*frames).at("circuitModified"), false);
+                (void)web.circuitRedo();
+            });
+        });
+        when("it is built from the Blink starter and saved as a new file of the project", [&] {
+            (void)web.call("sf.circuit.start", {"blink"});
+            const auto saved = nlohmann::json::parse(web.call("sf.circuit.save", {"circuits/night-light.json", ""}));
+            const auto file  = directory.path / "circuits" / "night-light.json";
+            const auto text  = fileText(file);
+            then("the file holds the circuit as circuit::format writes it, and the circuit has no unsaved change", [&] {
+                checkEqual(text, web.call("sf.circuit.text"));
+                checkEqual(*circuit::loadDescription(file), *circuit::parseDescription(web.call("sf.circuit.text")));
+                state = nextState(*frames);
+                checkEqual(state.at("circuitModified"), false);
+                checkEqual(state.at("circuitFile"), "circuits/night-light.json");
+                checkEqual(state.at("circuitOrigin"), "file");
+            });
+            then("saving it again changes no byte, and keeps its version", [&] {
+                const auto again = nlohmann::json::parse(web.call("sf.circuit.save", {"circuits/night-light.json", saved.at("version").get<std::string>()}));
+                checkEqual(again.at("version"), saved.at("version"));
+                checkEqual(fileText(file), text);
+            });
+            then("a new file never replaces one that is there", [&] {
+                checkEqual(rejection([&] { web.call("sf.circuit.save", {"circuits/night-light.json", ""}); }).code(), "siliconforge.fileChanged");
+            });
+            then("a file changed on the disk since it was read is not replaced", [&] {
+                std::ofstream{file, std::ios::binary} << text << "\n";
+                checkEqual(rejection([&] { web.call("sf.circuit.save", {"circuits/night-light.json", saved.at("version").get<std::string>()}); }).code(),
+                           "siliconforge.fileChanged");
+                checkEqual(fileText(file), text + "\n");
+            });
+            then("it is in the list of the circuits of the project, and opens again", [&] {
+                const auto list = nlohmann::json::parse(web.call("sf.circuit.list"));
+                checkEqual(list.at("project"), nlohmann::json::parse(R"([{"path": "circuits/night-light.json", "name": "Night light"}])"));
+                check(std::ranges::count(list.at("builtin"), nlohmann::json("arduino-demo")) == 1);
+                web.call("sf.circuit.open", {"circuits/night-light.json"});
+                checkEqual(nlohmann::json::parse(web.circuit()).at("components").size(), 2U);
+                checkEqual(nextState(*frames).at("circuitFile"), "circuits/night-light.json");
+            });
+        });
+    });
+}};
+
+const Scenario aCircuitReplacedWithUnsavedChangesIsKeptAsADraft{"A circuit replaced with unsaved changes is kept as a draft, and restored exactly",
+                                                                {"app", "bridge", "circuit", "file"}, [] {
+    Workspace directory;
+    given("the demonstration circuit, embedded in the binary, edited", [&] {
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+        auto            frames = std::make_shared<Frames>();
+        web.started(TestUI{frames});
+        checkEqual(nextState(*frames).at("circuitOrigin"), "builtin");
+        (void)web.circuitEdit(R"({"op":"setProperty","id":"r-d13","name":"resistance","value":330})");
+        const auto edited = nlohmann::json::parse(web.circuit());
+        then("it becomes a copy, \"Arduino demo (edited)\", which an undo makes the embedded circuit again", [&] {
+            checkEqual(edited.at("name"), "Arduino demo (edited)");
+            checkEqual(nextState(*frames).at("circuitModified"), true);
+            (void)web.circuitUndo();
+            checkEqual(nlohmann::json::parse(web.circuit()).at("name"), "Arduino demo");
+            checkEqual(nextState(*frames).at("circuitModified"), false);
+            (void)web.circuitRedo();
+        });
+        when("a new circuit replaces it", [&] {
+            web.call("sf.circuit.create", {"{}"});
+            const auto notice = nextState(*frames).at("draft");
+            then("it is kept as a draft, which the page offers to restore and lists", [&] {
+                checkEqual(notice.at("name"), "Arduino demo (edited)");
+                checkEqual(notice.at("closed"), false);
+                const auto drafts = nlohmann::json::parse(web.call("sf.circuit.list")).at("drafts");
+                requireEqual(drafts.size(), 1U);
+                checkEqual(drafts[0].at("id"), notice.at("id"));
+                check(std::filesystem::exists(directory.path / ".siliconforge" / "drafts" / (notice.at("id").get<std::string>() + ".json")));
+            });
+            then("restoring it gives the circuit exactly, with its unsaved changes, and removes the draft", [&] {
+                web.call("sf.circuit.restore", {notice.at("id").get<std::string>()});
+                checkEqual(nlohmann::json::parse(web.circuit()).at("components"), edited.at("components"));
+                checkEqual(nlohmann::json::parse(web.circuit()).at("name"), "Arduino demo (edited)");
+                const auto state = nextState(*frames);
+                checkEqual(state.at("circuitModified"), true);
+                checkEqual(state.at("circuitOrigin"), "draft");
+                // The empty circuit it replaced had no change: no draft of it.
+                checkEqual(nlohmann::json::parse(web.call("sf.circuit.list")).at("drafts").size(), 0U);
+                checkEqual(rejection([&] { web.call("sf.circuit.restore", {"../session"}); }).code(), "siliconforge.unknownCircuit");
+            });
+        });
+    });
+    then("closing the window keeps the unsaved changes as a draft, announced once when it opens again", [&] {
+        {
+            app::Simulation simulation{mcu::create("atmega328p")};
+            TestApp         web;
+            app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+            (void)web.circuitEdit(R"({"op":"setName","name":"Closed with changes"})");
+        }
+        for (const bool announced : {true, false}) {
+            app::Simulation simulation{mcu::create("atmega328p")};
+            TestApp         web;
+            app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+            auto            frames = std::make_shared<Frames>();
+            web.started(TestUI{frames});
+            const auto notice = nextState(*frames).at("draft");
+            if (announced) {
+                checkEqual(notice.at("name"), "Closed with changes");
+                checkEqual(notice.at("closed"), true);
+            } else
+                checkEqual(notice, nullptr);
+        }
+    });
+}};
+
+const Scenario theStartersAreThoseOfTheChip{"The starters offered are those whose pins the chip has", {"app", "bridge", "circuit", "file"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("attiny424")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "attiny424", nullptr, {}, "127.0.0.1", directory.path};
+    checkEqual(web.call("sf.circuit.starters"), "[]");
+    checkEqual(rejection([&] { web.call("sf.circuit.start", {"blink"}); }).code(), "siliconforge.invalidEdit");
+}};
+
+const Scenario aSessionOfTheServiceSavesNoCircuitFile{"A session of the service writes no circuit file, exports its circuit and keeps its drafts with its state",
+                                                      {"app", "bridge", "saas", "file"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path,
+                          app::Capabilities::saas()};
+    check(!registered(web, "sf.circuit.save"));
+    check(!registered(web, "sf.circuit.open"));
+    checkEqual(nlohmann::json::parse(web.call("sf.circuit.list")).at("project"), nlohmann::json::array());
+    checkEqual(web.call("sf.circuit.text"), circuit::format(circuit::builtinDescription("arduino-demo")));
+    (void)web.circuitEdit(R"({"op":"setName","name":"Mine"})");
+    web.call("sf.circuit.create", {"{}"});
+    const auto drafts = nlohmann::json::parse(web.call("sf.circuit.list")).at("drafts");
+    requireEqual(drafts.size(), 1U);
+    check(std::filesystem::exists(directory.path / ".session" / "drafts" / (drafts[0].at("id").get<std::string>() + ".json")));
 }};

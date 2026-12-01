@@ -183,6 +183,7 @@ circuit qui en résulte.
 | `rename` | `{"op":"rename","id":"led-1","to":"status-led"}` | Change l’identifiant d’un composant ou d’un fil. Refusé sur `/to` si un autre composant ou fil le porte (« The id r-d13 is taken »), ou s’il ne suit pas le motif `^[a-z][a-zA-Z0-9-]*$`. Rien d’autre dans le fichier ne désigne un identifiant (les bornes désignent des trous) : rien d’autre ne change. Les scénarios de banc et l’agent, qui désignent les composants par leur identifiant, doivent employer le nouveau (#122) |
 | `addWire` | `{"op":"addWire","from":"a13","to":"B-13","color":"black"}` | Ajoute un fil ; sans `id`, il reçoit le plus petit `wire-<n>` libre |
 | `setChip` | `{"op":"setChip","column":8}` | Fait glisser la puce ; les composants ne suivent pas. Refusé si une patte tombe dans un trou occupé ou hors de la plaque, sur `/chip/column` (#119) |
+| `setName` | `{"op":"setName","name":"Night light"}` | Change le nom du circuit, celui que montre la barre du haut (#126) |
 | `batch` | `{"op":"batch","operations":[…]}` | Applique plusieurs opérations, tout ou rien, validées sur l’état final seulement |
 
 `apply` rend le circuit validé et les identifiants créés, dans l’ordre (`Edited::created`), ou une `EditError` :
@@ -400,3 +401,64 @@ de rôle `toolbar`.
   dessine) ; son annulation rend la plaque nue.
 - Automatisation : `siliconForge.circuitEditor.dock` (`tiles`, `recents`, `armed`, `arm(type, properties)`,
   `element`, `ready`), `circuitEditor.dragging` ; specs `UI-CircuitEditorDock` et `UI-CircuitEditorDockBare`.
+
+## Partir de zéro, enregistrer, ne rien perdre
+
+Livré par #126, dans `ui/circuit-files.js` (la page) et `WebBridge` (le C++, qui fait le travail).
+
+- **Nouveau circuit** : le bouton **New** de la barre du haut, ou « New circuit… » en tête de la liste **Circuit**,
+  ouvre une carte ancrée au bouton (pas une fenêtre modale : `Échap` ou un clic ailleurs la ferme) : le nom (« Untitled
+  circuit »), le microcontrôleur (le courant présélectionné) et la longueur de la plaque (30, 60 ou une valeur de 10 à
+  512 colonnes). **Create** appelle `sf.circuit.create({mcu, columns, name})`, qui charge `circuit::empty` et vide
+  l'historique ; le microcontrôleur repart d'un reset et garde son firmware s'il reste le même (un autre
+  microcontrôleur n'a pas de firmware chargé). Une plaque trop courte pour le boîtier est refusée dans la carte, avec
+  la règle du C++.
+- **L'état vide** : tant que le circuit n'a ni composant ni fil (ou sur une plaque nue), des cartes de départ et la ligne
+  « or press A to browse the catalog, 1–5 for common parts » s'affichent au-dessus de la plaque, dans le flux de la
+  vue : elles la décalent sans la recouvrir, et disparaissent à la première pose. Chaque carte montre les vignettes de
+  ses composants (`SiliconForge.components.preview`, LED allumée). Un clic appelle `sf.circuit.start(id)` : un seul
+  `batch` (une seule annulation), le firmware de l'exemple (`example`) quand ce microcontrôleur est celui de l'exemple,
+  puis l'émulation est lancée. La page montre ensuite les composants puis les fils un à un, 120 ms d'écart (fondu de
+  90 ms sous `prefers-reduced-motion`) : l'animation est purement visuelle.
+- **Cartes de départ** : `circuits/starters/<id>.json`, embarquées (`circuit::builtinStarters`) : `title`,
+  `description`, `rank` (l'ordre), `example` (un identifiant de `sf.examples()`), et des `components` et `wires` dont
+  les trous s'écrivent `"<broche>:<rangée>:<décalage>"` (`"D13:h:7"`) : `décalage` colonnes à droite de la patte de la
+  broche nommée (un port `PB5` ou une étiquette `D13`, `A0`), dans une rangée vue d'une patte au-dessus de la rainure
+  (`f` à `j`, rails `T+` et `T-`) ; pour une patte au-dessous, les rangées se reflètent (`e` à `a`, `B+` et `B-`). Un
+  trou de rail qui tombe dans une coupure du rail (toutes les six colonnes, comme la plaque est dessinée) recule d'une
+  colonne. `circuit::placeStarter` rend le `batch` validé sur le circuit vide, ou une erreur localisée : une carte dont
+  une broche manque à la puce (l'ATtiny424 et l'ATmega2560 n'ont ni `D13`, ni `D2`, ni `A0`), ou que la plaque ne
+  contient pas, n'est pas proposée (`sf.circuit.starters()`). Les rails sont des sources idéales (ADR 0005) : une
+  carte n'a pas à relier les pattes `GND` et `VCC`.
+- **Nom et modifications** : le nom du circuit est dans la barre du haut ; un clic le rend éditable (`Entrée` envoie
+  `setName`, `Échap` annule). Une puce `●` devant le nom, de nom accessible « Unsaved changes », signale que le circuit
+  diffère de ce qui a été lu ou enregistré (une annulation qui y revient l'efface). L'état poussé porte `circuitOrigin`
+  (`builtin`, `file`, `loaded`, `new`, `draft`), `circuitFile`, `circuitVersion`, `circuitModified` et `draft`.
+- **Enregistrer (poste local)** : `Ctrl+S` (ou **Save**) écrit `circuits/<nom-en-minuscules-avec-tirets>.json` du projet
+  par `sf.circuit.save(chemin, version)`, qui passe par le service de fichiers de l'éditeur des sources
+  (`project::Project`) : `circuit::format`, puis `write` (refusé si le fichier n'est plus la version lue) ou, pour un
+  premier enregistrement, `create`, qui pose le fichier par un lien physique et ne remplace jamais un fichier présent.
+  La première fois, une carte demande de confirmer le nom du fichier ; **Save as…** (`Ctrl+Maj+S`) en propose un autre.
+  Si le fichier a changé sur le disque (l'agent l'a modifié) ou existe déjà, une carte propose **Keep mine** (écrit
+  par-dessus la version qui vient d'être lue) ou **Use disk** (ouvre la version du disque ; le circuit en cours devient
+  un brouillon, qu'un message propose de restaurer).
+- **Mode SaaS** : le circuit est enregistré avec la session (ADR 0012) ; l'indicateur affiche « Saved », `Ctrl+S`
+  télécharge le fichier, et `sf.circuit.save` et `sf.circuit.open` ne sont pas enregistrés : aucun accès au disque.
+  **Export** télécharge le JSON (`sf.circuit.text()`) dans les deux modes.
+- **Circuits embarqués** : leur première édition en fait une copie « `<nom>` (edited) », dans la même entrée de
+  l'historique (l'annuler rend le circuit embarqué) ; elle n'a pas de fichier, et son premier enregistrement demande un
+  nom (`arduino-demo-edited` par défaut) : le fichier d'origine n'est jamais écrit.
+- **Brouillons** : changer de circuit, en créer ou en charger un autre avec des modifications non enregistrées ne pose
+  pas de question : le circuit en cours est gardé comme brouillon, dans `.siliconforge/drafts/` du projet, ou dans
+  `.session/drafts/` du répertoire de la session en mode SaaS (que l'éditeur de la session ne voit pas), dix au plus.
+  Un message « Restore “<nom>” » reste 8 s ; les brouillons figurent dans la liste **Circuit** sous « Drafts », avec leur
+  date (`sf.circuit.restore(id)` le remet en usage, avec son fichier, et le supprime). Fermer la fenêtre du poste local
+  garde le brouillon de la même façon ; il est annoncé une fois à la réouverture.
+- **Liste des circuits** : `sf.circuit.list()` rend les circuits embarqués, ceux du projet (`circuits/*.json`, sous
+  « Project ») et les brouillons ; la page la relit quand on ouvre la liste, après un enregistrement et à chaque
+  brouillon : un circuit enregistré, ou écrit par l'agent, y apparaît sans redémarrage. Un scénario de banc le désigne
+  par son chemin (`"circuit": "../circuits/night-light.json"`), et `siliconforge --circuit circuits/night-light.json`
+  le relit (`tests/data/saved-blink.json`, lu par `McuCommandLine`).
+- Automatisation : `siliconForge.circuitEditor.files`, décrit dans [`tests/ui/README.md`](../tests/ui/README.md) ; spec
+  `UI-CircuitEditorFiles` (`tests/ui/circuit-editor-files.spec.js`), dans un projet refait avant chaque exécution
+  (`tests/CircuitFilesProject.cmake`), et un cas de `UI-Saas`.

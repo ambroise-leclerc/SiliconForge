@@ -1,0 +1,13 @@
+{
+  "title": "Analog knob",
+  "description": "A potentiometer across the rails, its wiper on A0.",
+  "rank": 3,
+  "components": [
+    {"id": "pot-a0", "type": "potentiometer", "at": {"a": "A0:g:-11", "wiper": "A0:g:-10", "b": "A0:g:-9"}}
+  ],
+  "wires": [
+    {"from": "A0:i:0", "to": "A0:i:-10", "color": "blue"},
+    {"from": "A0:j:-11", "to": "A0:T-:-11", "color": "black"},
+    {"from": "A0:j:-9", "to": "A0:T+:-9", "color": "red"}
+  ]
+}

@@ -1,0 +1,520 @@
+// Starting from nothing, saving, never losing (#126, docs/CIRCUIT-EDITOR.md): the New card and the list of the circuits
+// of the top bar, the name of the circuit and its unsaved changes, Save, Save as, Export and Ctrl+S, the choice when the
+// file changed on the disk, the drafts, and the starters of an empty board.
+//
+// The C++ does the work (apps/siliconforge/WebBridge.hpp): it creates the circuit (circuit::empty), writes it as
+// circuit::format writes it, keeps the drafts and builds the starters. This page shows, asks and forwards.
+"use strict";
+
+window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
+  const $ = (id) => document.getElementById(id);
+  const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const select = $("circuit-select");
+  const title = $("circuit-title");
+  const titleInput = $("circuit-title-input");
+  const dirty = $("circuit-dirty");
+  const savedLabel = $("circuit-saved");
+  const live = document.createElement("div");
+  live.className = "visually-hidden";
+  live.setAttribute("aria-live", "polite");
+  live.setAttribute("role", "status");
+  document.body.append(live);
+  const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
+
+  let state = null;       // The last frame
+  let plugged = null;     // The circuit drawn (sf.circuit()), null for a bare board
+  let session = "workstation";  // sf.mode().mode: "saas" saves with the session and has no disk
+  let list = {builtin: [], project: [], drafts: []};
+  let seenDraft = undefined;  // The id of the draft notice of the last frame; undefined before the first frame
+  let lastDownload = null;
+  let conflict = null;    // {path, exists}: the file is not the version read
+  let starters = [];      // What sf.circuit.starters() offered for the empty board
+  let board = null;
+  mode.then((value) => { session = value?.mode ?? "workstation"; render(); });
+
+  // The list of the circuits ---------------------------------------------------------------------------------------
+  /** The entry of the list that stands for the circuit in use: its file, its built-in name, or none. */
+  const currentValue = () => (state?.circuitFile ? `file:${state.circuitFile}` : plugged?.id ?? "");
+  const dateOf = (iso) => {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
+  };
+  const fill = () => {
+    const options = [new Option("New circuit…", "__new__"), ...list.builtin.map((name) => new Option(name, name))];
+    const group = (label, entries) => {
+      if (!entries.length) return;
+      const element = document.createElement("optgroup");
+      element.label = label;
+      element.append(...entries);
+      options.push(element);
+    };
+    group("Project", list.project.map((entry) => {
+      const option = new Option(entry.name, `file:${entry.path}`);
+      option.title = entry.path;
+      return option;
+    }));
+    group("Drafts", list.drafts.map((entry) => new Option(`${entry.name} · ${dateOf(entry.date)}`, `draft:${entry.id}`)));
+    select.replaceChildren(...options);
+    sync();
+  };
+  const refreshList = async () => {
+    try { list = JSON.parse(await call("sf.circuit.list")); } catch (error) { console.warn(error.message ?? error); return; }
+    fill();
+  };
+  /** Shows the circuit in use in the list: an entry of its own when the list has none for it. */
+  const sync = () => {
+    select.querySelector("option[data-loaded]")?.remove();
+    const value = currentValue();
+    if (![...select.options].some((option) => option.value === value && !option.dataset.loaded)) {
+      const label = !plugged ? "bare board" : state?.circuitOrigin === "loaded" ? `${plugged.name} (loaded)` : plugged.name;
+      const option = new Option(label, value);
+      option.dataset.loaded = "true";
+      select.add(option, select.options[1] ?? null);
+    }
+    select.value = value;
+  };
+  // Opened, the list is read again: a circuit the agent saved meanwhile is in it.
+  select.addEventListener("pointerdown", () => { refreshList(); });
+  select.addEventListener("focus", () => { refreshList(); });
+  select.addEventListener("change", async () => {
+    const value = select.value;
+    const failed = (error) => { showError(error); sync(); };
+    if (value === "__new__") { sync(); openNew(); return; }
+    try {
+      if (value.startsWith("file:")) await call("sf.circuit.open", value.slice(5));
+      else if (value.startsWith("draft:")) await call("sf.circuit.restore", value.slice(6));
+      else await api.selectCircuit(value);
+      showError(null);
+    } catch (error) { failed(error); }
+    refreshList();
+  });
+
+  // The name and the unsaved changes -------------------------------------------------------------------------------
+  const render = () => {
+    const name = plugged?.name ?? "Bare board";
+    if (title.textContent !== name) title.textContent = name;
+    const saas = session === "saas";
+    const unsaved = Boolean(state?.circuitModified) && !saas;
+    dirty.hidden = !unsaved;
+    savedLabel.textContent = saas ? "Saved" : "";
+    title.setAttribute("aria-label", `${name}${unsaved ? ", unsaved changes" : ""}. Rename the circuit`);
+    $("circuit-save").title = saas ? "Download the circuit (Ctrl+S)" : "Save (Ctrl+S)";
+    $("circuit-save-as").hidden = saas;
+    $("circuit-save").disabled = !plugged;
+    $("circuit-save-as").disabled = !plugged;
+    $("circuit-export").disabled = !plugged;
+  };
+  title.addEventListener("click", () => {
+    titleInput.value = plugged?.name ?? "Untitled circuit";
+    title.hidden = true;
+    titleInput.hidden = false;
+    titleInput.focus();
+    titleInput.select();
+  });
+  const endRename = async (keep) => {
+    if (titleInput.hidden) return;
+    const name = titleInput.value.trim();
+    titleInput.hidden = true;
+    title.hidden = false;
+    if (!keep || !name || name === plugged?.name) return;
+    try {
+      await api.circuitEditor.edit({op: "setName", name});
+      announce(`Circuit renamed ${name}`);
+    } catch (error) { showError(error); }
+  };
+  titleInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); endRename(true); title.focus(); }
+    else if (event.key === "Escape") { event.preventDefault(); endRename(false); title.focus(); }
+  });
+  titleInput.addEventListener("blur", () => endRename(true));
+
+  // Cards anchored to a button of the bar: New, the name of a file, the choice on a conflict ---------------------------
+  let card = null;
+  const closeCard = () => {
+    if (!card) return;
+    const anchor = card.anchor;
+    card.remove();
+    card = null;
+    document.removeEventListener("pointerdown", outside, true);
+    if (anchor?.isConnected && document.activeElement === document.body) anchor.focus();
+  };
+  const outside = (event) => { if (card && !card.contains(event.target) && event.target !== card.anchor) closeCard(); };
+  /** A floating card under `anchor`, not modal: Escape or a click elsewhere closes it. */
+  const openCard = (anchor, label, build) => {
+    closeCard();
+    card = document.createElement("form");
+    card.className = "sf-card ce-floating";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", label);
+    card.anchor = anchor;
+    build(card);
+    document.body.append(card);
+    const box = anchor.getBoundingClientRect();
+    card.style.left = `${Math.max(8, Math.min(box.left + window.scrollX, window.innerWidth - card.offsetWidth - 8))}px`;
+    card.style.top = `${box.bottom + window.scrollY + 6}px`;
+    card.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeCard(); } });
+    document.addEventListener("pointerdown", outside, true);
+    card.querySelector("input, select, button")?.focus();
+    return card;
+  };
+  const field = (labelText, control) => {
+    const label = document.createElement("label");
+    label.className = "sf-card-field";
+    const text = document.createElement("span");
+    text.textContent = labelText;
+    label.append(text, control);
+    return label;
+  };
+  const errorLine = () => {
+    const line = document.createElement("p");
+    line.className = "sf-card-error";
+    line.setAttribute("role", "alert");
+    return line;
+  };
+  const actions = (...buttons) => {
+    const row = document.createElement("div");
+    row.className = "sf-card-actions";
+    row.append(...buttons);
+    return row;
+  };
+  const button = (text, {primary = false, type = "button", onClick = null} = {}) => {
+    const element = document.createElement("button");
+    element.type = type;
+    element.textContent = text;
+    if (primary) element.className = "primary";
+    if (onClick) element.addEventListener("click", onClick);
+    return element;
+  };
+
+  /** Creates an empty circuit: {name, mcu, columns}, each optional. The MCU starts again from a reset. */
+  const create = async (options = {}) => {
+    await call("sf.circuit.create", JSON.stringify(options));
+    announce(`New circuit ${options.name ?? "Untitled circuit"}`);
+    refreshList();
+  };
+
+  const openNew = async () => {
+    const mcus = await api.mcus().catch(() => []);
+    openCard($("circuit-new"), "New circuit", (form) => {
+      const name = document.createElement("input");
+      name.name = "name";
+      name.value = "Untitled circuit";
+      name.required = true;
+      const mcu = document.createElement("select");
+      mcu.name = "mcu";
+      mcu.append(...mcus.map((id) => new Option(id, id)));
+      if (state?.mcuId) mcu.value = state.mcuId;
+      const lengths = document.createElement("fieldset");
+      lengths.className = "sf-card-lengths";
+      const legend = document.createElement("legend");
+      legend.textContent = "Board length";
+      lengths.append(legend);
+      const custom = document.createElement("input");
+      custom.type = "number";
+      custom.min = "10";
+      custom.max = "512";
+      custom.step = "1";
+      custom.value = "45";
+      custom.setAttribute("aria-label", "Columns");
+      for (const [value, text] of [["30", "30 columns"], ["60", "60 columns"], ["custom", "Other"]]) {
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "board-length";
+        radio.value = value;
+        radio.checked = value === "30";
+        const label = document.createElement("label");
+        label.append(radio, ` ${text}`);
+        if (value === "custom") label.append(custom);
+        lengths.append(label);
+      }
+      custom.addEventListener("focus", () => { form.elements.namedItem("board-length").value = "custom"; });
+      const error = errorLine();
+      form.append(field("Name", name), field("Microcontroller", mcu), lengths, error, actions(button("Create", {primary: true, type: "submit"})));
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const choice = form.elements.namedItem("board-length").value;
+        const columns = choice === "custom" ? Number(custom.value) : Number(choice);
+        if (!Number.isInteger(columns) || columns < 10 || columns > 512) { error.textContent = "Between 10 and 512 columns."; custom.focus(); return; }
+        try {
+          await create({name: name.value.trim() || "Untitled circuit", mcu: mcu.value, columns});
+          closeCard();
+        } catch (failure) {
+          error.textContent = failure.message ?? String(failure);
+        }
+      });
+    });
+  };
+  $("circuit-new").addEventListener("click", () => (card?.anchor === $("circuit-new") ? closeCard() : openNew()));
+
+  // Saving ------------------------------------------------------------------------------------------------------------
+  /** The file name a circuit is first given: its name in lower case, words joined by dashes. */
+  const fileName = (name) => {
+    const base = (name ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+    return base || "untitled-circuit";
+  };
+  /** Hands the JSON of the circuit to the browser as a file, in both modes. */
+  const download = async () => {
+    const text = await call("sf.circuit.text");
+    const name = `${fileName(JSON.parse(text).name)}.json`;
+    lastDownload = {name, text};
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+    link.download = name;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    announce(`Downloaded ${name}`);
+    return lastDownload;
+  };
+  const write = async (path, version) => {
+    try {
+      const saved = JSON.parse(await call("sf.circuit.save", path, version));
+      conflict = null;
+      closeCard();
+      announce(`Saved ${saved.path}`);
+      refreshList();
+      return saved;
+    } catch (error) {
+      if (error.code !== "siliconforge.fileChanged") throw error;
+      conflict = {path, exists: !version};
+      showConflict();
+      return null;
+    }
+  };
+  /** The card that names the file of a first save, or of Save as. */
+  const askName = (anchor, label, circuitName) => new Promise((resolve, reject) => {
+    openCard(anchor, label, (form) => {
+      const name = document.createElement("input");
+      name.name = "file";
+      name.value = fileName(circuitName);
+      name.pattern = "[a-z0-9][a-z0-9-]*";
+      name.required = true;
+      name.spellcheck = false;
+      const path = document.createElement("span");
+      path.className = "sf-card-path";
+      path.append("circuits/", name, ".json");
+      const error = errorLine();
+      form.append(field("File", path), error, actions(button("Save", {primary: true, type: "submit"})));
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(name.value)) { error.textContent = "Lower case letters, digits and dashes."; return; }
+        try { resolve(await write(`circuits/${name.value}.json`, "")); }
+        catch (failure) { error.textContent = failure.message ?? String(failure); reject(failure); }
+      });
+    });
+  });
+  /** Ctrl+S: the file of the circuit, a name the first time; a download in a session of the service. */
+  const save = async ({as = false} = {}) => {
+    if (!plugged) return null;
+    if (session === "saas") return download();
+    if (!as && state?.circuitFile) return write(state.circuitFile, state.circuitVersion ?? "");
+    // The circuit of now, which a rename an instant ago may have changed before the board drew it again.
+    const current = await api.circuit();
+    return askName($(as ? "circuit-save-as" : "circuit-save"), as ? "Save as" : "Save", current?.name);
+  };
+  /** The file changed on the disk since it was read (the agent wrote it), or is there already: mine, or the disk's. */
+  const showConflict = () => {
+    if (!conflict) return;
+    openCard($("circuit-save"), "File changed on the disk", (form) => {
+      const text = document.createElement("p");
+      const path = document.createElement("code");
+      path.textContent = conflict.path;
+      text.append(path, conflict.exists ? " is already on the disk." : " changed on the disk since it was read.");
+      const error = errorLine();
+      form.append(text, error, actions(button("Keep mine", {primary: true, onClick: () => keepMine().catch((e) => { error.textContent = e.message; })}),
+                                       button("Use disk", {onClick: () => useDisk().catch((e) => { error.textContent = e.message; })})));
+    });
+    announce(`${conflict.path} changed on the disk. Keep mine or use the disk version.`);
+  };
+  /** Writes this circuit over the version now on the disk. */
+  const keepMine = async () => {
+    if (!conflict) return null;
+    const {path} = conflict;
+    const now = JSON.parse(await call("sf.files.version", path)).version;
+    return write(path, now ?? "");
+  };
+  /** Opens the version on the disk; this circuit is kept as a draft, which the page offers to restore. */
+  const useDisk = async () => {
+    if (!conflict) return;
+    const {path} = conflict;
+    conflict = null;
+    closeCard();
+    await call("sf.circuit.open", path);
+    refreshList();
+  };
+  $("circuit-save").addEventListener("click", () => save().catch((error) => showError(error)));
+  $("circuit-save-as").addEventListener("click", () => save({as: true}).catch((error) => showError(error)));
+  $("circuit-export").addEventListener("click", () => download().catch((error) => showError(error)));
+  document.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== "s") return;
+    // The editor of the sources saves its own file; the terminal keeps its keys.
+    if (event.target.closest?.("#editor, #terminal, .xterm")) return;
+    event.preventDefault();
+    save({as: event.shiftKey}).catch((error) => showError(error));
+  });
+
+  // Drafts --------------------------------------------------------------------------------------------------------
+  let draftToast = null;
+  const offerDraft = (notice) => {
+    draftToast?.remove();
+    const message = document.createElement("div");
+    message.className = "sf-toast ce-floating";
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.className = "link";
+    restore.textContent = `Restore “${notice.name}”`;
+    restore.addEventListener("click", async () => {
+      message.remove();
+      try { await call("sf.circuit.restore", notice.id); refreshList(); } catch (error) { showError(error); }
+    });
+    const words = document.createElement("span");
+    words.textContent = notice.closed ? "Unsaved changes were kept when the window closed." : "Kept as a draft.";
+    message.append(words, " ", restore);
+    document.body.append(message);
+    draftToast = message;
+    announce(`${notice.name} kept as a draft. Restore it from the list of the circuits.`);
+    setTimeout(() => { message.remove(); if (draftToast === message) draftToast = null; }, 8000);
+  };
+
+  // The empty state: starters over a board without parts -----------------------------------------------------------
+  const strip = document.createElement("div");
+  strip.className = "ce-starters";
+  strip.setAttribute("role", "group");
+  strip.setAttribute("aria-label", "Start from a ready-made circuit");
+  strip.hidden = true;
+  const cards = document.createElement("div");
+  cards.className = "ce-starter-cards";
+  const help = document.createElement("p");
+  help.className = "ce-starter-help";
+  help.innerHTML = "or press <kbd>A</kbd> to browse the catalog, <kbd>1</kbd>–<kbd>5</kbd> for common parts";
+  strip.append(cards, help);
+  let startersFor = null;  // The chip and circuit revision the starters were asked for
+  const isEmpty = () => !plugged || (!plugged.components.length && !plugged.wires.length);
+  const thumbnail = async (starter, host) => {
+    const types = [];
+    for (const operation of starter.operation.operations) if (operation.op === "add") types.push([operation.type, operation.properties ?? {}]);
+    const root = host.attachShadow({mode: "open"});
+    const sheet = document.createElement("link");
+    sheet.rel = "stylesheet";
+    sheet.href = "style.css";
+    const fit = document.createElement("style");
+    fit.textContent = ".bb-preview { width: 32px; height: 32px; display: block; } .row { display: flex; gap: 2px; }";
+    const row = document.createElement("div");
+    row.className = "row";
+    root.append(sheet, fit, row);
+    for (const [type, properties] of types) {
+      try {
+        const preview = await window.SiliconForge.components.preview(type, properties, {state: {brightness: 1}});
+        preview.removeAttribute("width");
+        preview.removeAttribute("height");
+        row.append(preview);
+      } catch { /* The card keeps its words */ }
+    }
+  };
+  const showStarters = async () => {
+    const wanted = Boolean(board) && isEmpty();
+    if (!wanted) { strip.hidden = true; return; }
+    if (strip.parentNode !== board.container) board.container.prepend(strip);
+    strip.hidden = false;
+    const key = `${state?.chipRevision}:${state?.circuitRevision}:${state?.mcu}`;
+    if (startersFor === key) return;
+    startersFor = key;
+    let offered = [];
+    try { offered = JSON.parse(await call("sf.circuit.starters")); } catch (error) { console.warn(error.message ?? error); }
+    if (startersFor !== key) return;
+    starters = offered;
+    cards.replaceChildren(...offered.map((starter) => {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.className = "ce-starter";
+      element.dataset.starter = starter.id;
+      const art = document.createElement("span");
+      art.className = "ce-starter-art";
+      const name = document.createElement("span");
+      name.className = "ce-starter-title";
+      name.textContent = starter.title;
+      const text = document.createElement("span");
+      text.className = "ce-starter-text";
+      text.textContent = starter.description;
+      element.append(art, name, text);
+      element.setAttribute("aria-label", `${starter.title}: ${starter.description}`);
+      element.addEventListener("click", () => start(starter.id).catch((error) => showError(error)));
+      thumbnail(starter, art);
+      return element;
+    }));
+  };
+  /**
+   * Builds a starter in one edit (one undo takes it back), then shows its parts and then its wires one by one, 120 ms
+   * apart: the C++ has made them all at once, the page only reveals them.
+   */
+  const start = async (id) => {
+    const container = board?.container;
+    container?.classList.add("ce-building");
+    try {
+      const {created} = JSON.parse(await call("sf.circuit.start", id));
+      announce(`${starters.find((starter) => starter.id === id)?.title ?? id} built: ${created.join(", ")}`);
+      await api.circuitEditor.settled();
+      const step = reducedMotion() ? 0 : 120;
+      for (const [index, part] of created.entries()) {
+        await new Promise((resolve) => setTimeout(resolve, index ? step : 0));
+        board?.container.querySelector(`svg [data-id="${CSS.escape(part)}"]`)?.classList.add("ce-revealed");
+      }
+      return created;
+    } finally {
+      setTimeout(() => {
+        container?.classList.remove("ce-building");
+        for (const part of container?.querySelectorAll(".ce-revealed") ?? []) part.classList.remove("ce-revealed");
+      }, 200);
+    }
+  };
+
+  return {
+    /** A new drawing of the board (another chip, another circuit). */
+    attach(next, circuit) {
+      board = next;
+      plugged = circuit;
+      render();
+      showStarters();
+    },
+    /** The circuit drawn now, after an edit or a new drawing. */
+    sync(circuit) {
+      plugged = circuit;
+      sync();
+      render();
+      showStarters();
+    },
+    update(next) {
+      const previous = state;
+      state = next;
+      if (!previous || previous.circuitFile !== next.circuitFile || previous.circuitOrigin !== next.circuitOrigin) sync();
+      if (!previous || previous.circuitModified !== next.circuitModified) render();
+      const notice = next.draft;
+      const id = notice?.id ?? null;
+      if (seenDraft === undefined) { if (notice?.closed) offerDraft(notice); }
+      else if (id && id !== seenDraft) offerDraft(notice);
+      if (id !== (seenDraft ?? null)) refreshList();
+      seenDraft = id;
+    },
+    refreshList,
+    // Automation (tests/ui/README.md)
+    create,
+    openNew,
+    get card() { return card; },
+    closeCard,
+    save,
+    saveAs: () => save({as: true}),
+    download,
+    get lastDownload() { return lastDownload; },
+    get conflict() { return conflict ? {...conflict} : null; },
+    keepMine,
+    useDisk,
+    get list() { return structuredClone(list); },
+    get starters() { return strip.hidden ? [] : starters.map((starter) => starter.id); },
+    get startersElement() { return strip; },
+    start,
+    get toast() { return draftToast?.isConnected ? draftToast : null; },
+    fileName,
+  };
+};

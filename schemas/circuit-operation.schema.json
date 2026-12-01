@@ -9,7 +9,7 @@
       "description": "Any operation: \"op\" names it, and the definition of that name gives its fields.",
       "type": "object",
       "required": ["op"],
-      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "rename", "addWire", "setChip", "batch"]}},
+      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "rename", "addWire", "setChip", "setName", "batch"]}},
       "allOf": [
         {"if": {"properties": {"op": {"const": "add"}}}, "then": {"$ref": "#/definitions/add"}},
         {"if": {"properties": {"op": {"const": "remove"}}}, "then": {"$ref": "#/definitions/remove"}},
@@ -20,6 +20,7 @@
         {"if": {"properties": {"op": {"const": "rename"}}}, "then": {"$ref": "#/definitions/rename"}},
         {"if": {"properties": {"op": {"const": "addWire"}}}, "then": {"$ref": "#/definitions/addWire"}},
         {"if": {"properties": {"op": {"const": "setChip"}}}, "then": {"$ref": "#/definitions/setChip"}},
+        {"if": {"properties": {"op": {"const": "setName"}}}, "then": {"$ref": "#/definitions/setName"}},
         {"if": {"properties": {"op": {"const": "batch"}}}, "then": {"$ref": "#/definitions/batch"}}
       ]
     },
@@ -129,6 +130,16 @@
       "properties": {
         "op": {"const": "setChip"},
         "column": {"type": "integer", "minimum": 1, "maximum": 512}
+      }
+    },
+    "setName": {
+      "description": "Changes the name of the circuit, the one the interface shows and saves.",
+      "type": "object",
+      "required": ["op", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "setName"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S"}
       }
     },
     "batch": {

@@ -123,6 +123,10 @@ public:
           capabilities(std::move(allowed)), firmwareName(std::move(firmware)), mcuId(catalogName ? catalogId(*catalogName) : std::nullopt),
           description(std::move(circuit)), circuitName(std::move(circuitLabel)) {
         sources.quota       = {.bytes = capabilities.workspaceBytes, .files = capabilities.workspaceFiles};
+        document            = startingDocument(description, circuitName);
+        modified            = description.is_object() && description != document.clean;
+        if (!capabilities.confined)
+            offerClosedDraft();
         sources.publication = &publication;
         sources.useGit      = !capabilities.confined;
         if (capabilities.maxSpeed > 0 && (simulation.speedFactor() <= 0 || simulation.speedFactor() > capabilities.maxSpeed))
@@ -156,6 +160,13 @@ public:
         saver.request_stop();
         if (saver.joinable())
             saver.join();
+        // Closing the window keeps unsaved changes as a draft, offered when it opens again. The service keeps the circuit
+        // of a session with the session.
+        if (!capabilities.confined) {
+            const auto [kept, from, unsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
+            if (unsaved && kept.is_object())
+                (void)keepDraft(kept, from, true);
+        }
         if (writer)
             (void)writer->save(savedState());  // The last state, the run state of the moment included.
         simulation.shutdown();  // The pin observers refer to this bridge: no instruction may run after it is gone.
@@ -270,6 +281,15 @@ private:
         nlohmann::json description;
         Renames        renamed;
     };
+    /// Where the circuit in use comes from (#126): what tells its unsaved changes, and where it is saved.
+    struct Document {
+        std::string    origin{"loaded"};  ///< "builtin", "file", "loaded" (sent by the page, a scenario), "new" or "draft".
+        std::string    file;              ///< The file of the project it was read from or saved to, empty when none.
+        std::string    version;           ///< The version of that file then (project::versionOf).
+        nlohmann::json clean;             ///< The circuit as it was read or saved; null when it never was.
+    };
+    /// Drafts kept at most in the folder of the drafts: the oldest go first.
+    static constexpr std::size_t maxDrafts = 10;
     /// High time of one pin over the current frame.
     struct Activity {
         Cycles windowStart{0};
@@ -395,10 +415,11 @@ private:
         return std::nullopt;
     }
 
-    /// `next`, when given, is the circuit (description and name) to plug the new MCU in.
-    /// `text` is the description of an MCU that is not of the catalog, kept for the state of the session.
+    /// `next`, when given, is the circuit (description and name) to plug the new MCU in, and `nextDocument` where it
+    /// comes from. `text` is the description of an MCU that is not of the catalog, kept for the state of the session.
     void replace(std::unique_ptr<Mcu> next, std::optional<std::string> id = std::nullopt,
-                 std::optional<std::pair<nlohmann::json, std::string>> nextCircuit = std::nullopt, std::string text = {}) {
+                 std::optional<std::pair<nlohmann::json, std::string>> nextCircuit = std::nullopt, std::string text = {},
+                 std::optional<Document> nextDocument = std::nullopt) {
         simulation.replace(std::move(next), [&](Mcu& mcu) {
             // Always acquire the simulation lock before clientsMutex, as pushState does.
             std::scoped_lock lock{clientsMutex};
@@ -408,6 +429,9 @@ private:
                 description = std::move(nextCircuit->first);
                 circuitName = std::move(nextCircuit->second);
             }
+            if (nextDocument)
+                document = std::move(*nextDocument);
+            modified = description.is_object() && description != document.clean;
             forgetHistory();
             observe(mcu);  // Publishes observers only after all allocations and subscriptions succeed.
             firmwareName.clear();
@@ -417,10 +441,19 @@ private:
         changed();
     }
 
-    /// Selects a validated circuit. The MCU is replaced when the circuit names another one of the catalog.
-    void useCircuit(nlohmann::json next, std::string name) {
+    /// Selects a validated circuit, which comes from `from`. The MCU is replaced when the circuit names another one of the
+    /// catalog. A circuit with unsaved changes that it replaces is kept as a draft, which the page offers to restore.
+    void useCircuit(nlohmann::json next, std::string name, Document from) {
         const auto fail = [](const DescriptionError& error) -> webfront::BridgeError {
             return {std::string{error_code::invalidCircuit}, error.path + ": " + error.message};
+        };
+        auto [previous, previousDocument, unsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
+        // Drafted once the new circuit is in use: a circuit refused keeps the one in use as it is.
+        const auto draft = [&, previous = std::move(previous), previousDocument = std::move(previousDocument), unsaved = unsaved] {
+            if (!unsaved || !previous.is_object())
+                return;
+            if (auto notice = keepDraft(previous, previousDocument, false))
+                simulation.access([&](Mcu&) { draftNotice = std::move(*notice); });
         };
         auto trial = circuit::Circuit::create(next);
         if (!trial)
@@ -434,7 +467,8 @@ private:
             if (auto fits = (*trial)->attach(*device); !fits)
                 throw fail(fits.error());
             trial->reset();  // It refers to the pins of `device`, which the bridge is about to own.
-            replace(std::move(device), catalogId(wanted), std::pair{std::move(next), std::move(name)});
+            replace(std::move(device), catalogId(wanted), std::pair{std::move(next), std::move(name)}, {}, std::move(from));
+            draft();
             return;
         }
         simulation.access([&](Mcu& mcu) {
@@ -448,9 +482,12 @@ private:
                 plug(mcu);
                 throw fail(*error);
             }
+            document = std::move(from);
+            modified = description.is_object() && description != document.clean;
             forgetHistory();
             restartActivity(mcu);
         });
+        draft();
         changed();
     }
 
@@ -528,6 +565,21 @@ private:
         return result;
     }
 
+    /// The circuit an edit starts from. On a bare board, an empty circuit for this chip, on the board the page draws for
+    /// it: the first edit makes the circuit. The simulation lock is held.
+    nlohmann::json editable(Mcu& mcu) const {
+        if (circuit)
+            return description;
+        if (description.is_object())
+            throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": The circuit is not made for this microcontroller"};
+        const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
+        const auto half    = package.is_object() && package.contains("pins") ? static_cast<unsigned>(package.at("pins").size() / 2) : 0U;
+        auto       empty   = circuit::empty(mcuId ? std::string_view{*mcuId} : mcu.name(), std::max(30U, half + 10));
+        if (!empty)
+            throw webfront::BridgeError{std::string{error_code::invalidEdit}, empty.error().path + ": " + empty.error().message};
+        return std::move(*empty);
+    }
+
     /// Applies an edit operation (circuit::apply) to the plugged circuit and keeps the description it replaces for
     /// undo. Returns the ids of what it created. The simulation lock is held.
     ///
@@ -536,18 +588,7 @@ private:
     /// at once (#122). Anything that changed the circuit in between (an undo, another page, the agent) makes it an edit
     /// of its own.
     std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation, std::optional<unsigned> amending = std::nullopt) {
-        // A bare board: the first edit starts from an empty circuit for this chip, on the board the page draws for it.
-        auto base = description;
-        if (!circuit) {
-            if (description.is_object())
-                throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": The circuit is not made for this microcontroller"};
-            const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
-            const auto half    = package.is_object() && package.contains("pins") ? static_cast<unsigned>(package.at("pins").size() / 2) : 0U;
-            auto       empty   = circuit::empty(mcuId ? std::string_view{*mcuId} : mcu.name(), std::max(30U, half + 10));
-            if (!empty)
-                throw webfront::BridgeError{std::string{error_code::invalidEdit}, empty.error().path + ": " + empty.error().message};
-            base = std::move(*empty);
-        }
+        auto base   = editable(mcu);
         auto edited = circuit::apply(base, operation);
         if (!edited) {
             const auto& [kind, error] = edited.error();
@@ -560,9 +601,14 @@ private:
             if (const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false); package.is_object() && package.contains("pins"))
                 if (auto placed = circuit::checkChipPlacement(edited->circuit, package.at("pins").size()); !placed)
                     throw webfront::BridgeError{std::string{error_code::invalidEdit}, placed.error().path + ": " + placed.error().message};
+        // A circuit embedded in the binary is not edited in place: its first edit makes a copy "<name> (edited)", which
+        // its first save names (#126). Undoing that edit gives the embedded circuit back.
+        if (document.origin == "builtin" && description == document.clean && edited->circuit.at("name") == base.at("name"))
+            edited->circuit["name"] = base.value("name", std::string{}) + " (edited)";
         auto       previous = description;
         const bool joins    = amending && *amending == circuitRevision && !undoStack.empty();
         replug(mcu, std::move(edited->circuit), edited->renamed);
+        modified = description != document.clean;
         if (joins) {
             // The entry takes the ids of now back to those before the first edit it holds.
             Renames back;
@@ -593,6 +639,7 @@ private:
             return;
         auto previous = description;
         replug(mcu, from.back().description, from.back().renamed);
+        modified = description.is_object() && description != document.clean;
         auto back = inverse(from.back().renamed);
         from.pop_back();
         to.push_back({std::move(previous), std::move(back)});
@@ -606,6 +653,200 @@ private:
         undoStack.clear();
         redoStack.clear();
         ++circuitEpoch;  // The page forgets its probes with the circuit; an edit keeps them (replug).
+    }
+
+    // Documents and drafts (#126) ------------------------------------------------------------------------------------
+
+    /// Where the circuit given at the start comes from: a circuit embedded in the binary by its name, anything else as
+    /// loaded (a file of the command line, the state of a session).
+    static Document startingDocument(const nlohmann::json& description, const std::string& name) {
+        const auto names = circuit::builtinNames();
+        if (description.is_object() && std::ranges::find(names, name) != names.end())
+            return {"builtin", {}, {}, circuit::builtinDescription(name)};
+        return {"loaded", {}, {}, description};
+    }
+
+    /// Where the drafts are kept: in the project of the workstation, in the folder of its state for a session of the
+    /// service, which the editor of the session neither lists nor writes.
+    [[nodiscard]] std::filesystem::path draftFolder() const {
+        return capabilities.confined ? workspace / session::filesFolder / "drafts" : workspace / ".siliconforge" / "drafts";
+    }
+
+    /// Whether `id` can name a draft: what keepDraft makes ("20261201-153012-123"), nothing that leaves the folder.
+    static bool draftId(std::string_view id) {
+        return !id.empty() && id.size() <= 32 && std::ranges::all_of(id, [](char c) { return (c >= '0' && c <= '9') || c == '-'; });
+    }
+
+    /// Keeps `kept`, a circuit with unsaved changes coming from `from`, as a draft file. `closed`: it is kept because the
+    /// window closes, and offered when it opens again. Returns what the page announces ({id, name, closed}), nothing
+    /// when it could not be written. The oldest drafts beyond maxDrafts are removed.
+    std::optional<nlohmann::json> keepDraft(const nlohmann::json& kept, const Document& from, bool closed) const {
+        using namespace std::chrono;
+        const auto folder = draftFolder();
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        if (error)
+            return std::nullopt;
+        const auto now = floor<milliseconds>(system_clock::now());
+        std::string id;
+        for (auto at = now; id.empty() || std::filesystem::exists(folder / (id + ".json"), error); at += milliseconds{1})
+            id = std::format("{:%Y%m%d-%H%M%S}-{:03}", floor<seconds>(at), (at.time_since_epoch() % seconds{1}).count());
+        const auto     name  = kept.value("name", std::string{"Untitled circuit"});
+        nlohmann::json draft = {{"siliconforge", "circuit-draft"}, {"date", std::format("{:%FT%TZ}", floor<seconds>(now))}, {"name", name},
+                                {"origin", from.origin}, {"file", from.file}, {"version", from.version}, {"closed", closed}, {"circuit", kept}};
+        if (!session::writeFile(folder / (id + ".json"), draft.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n"))
+            return std::nullopt;
+        const auto drafts = listDrafts();
+        for (std::size_t i = maxDrafts; i < drafts.size(); ++i)
+            std::filesystem::remove(folder / (drafts[i].value("id", std::string{}) + ".json"), error);
+        return nlohmann::json{{"id", id}, {"name", name}, {"closed", closed}};
+    }
+
+    /// The draft `id`, null when there is none or it cannot be read.
+    [[nodiscard]] nlohmann::json readDraft(std::string_view id) const {
+        if (!draftId(id))
+            return nullptr;
+        const auto text = session::readFile(draftFolder() / (std::string{id} + ".json"));
+        auto       draft = text ? nlohmann::json::parse(*text, nullptr, false) : nlohmann::json{};
+        if (!draft.is_object() || draft.value("siliconforge", std::string{}) != "circuit-draft" || !draft.contains("circuit"))
+            return nullptr;
+        return draft;
+    }
+
+    /// The drafts, the newest first: [{id, name, date, file, closed}].
+    [[nodiscard]] std::vector<nlohmann::json> listDrafts() const {
+        std::vector<nlohmann::json> drafts;
+        std::error_code             error;
+        for (std::filesystem::directory_iterator it{draftFolder(), error}, end; !error && it != end; it.increment(error)) {
+            std::error_code ignored;
+            const auto      id = it->path().stem().string();
+            if (it->path().extension() != ".json" || !draftId(id) || !it->is_regular_file(ignored))
+                continue;
+            const auto draft = readDraft(id);
+            if (draft.is_null())
+                continue;
+            drafts.push_back({{"id", id}, {"name", draft.value("name", std::string{})}, {"date", draft.value("date", std::string{})},
+                              {"file", draft.value("file", std::string{})}, {"closed", draft.value("closed", false)}});
+        }
+        std::ranges::sort(drafts, std::greater{}, [](const nlohmann::json& draft) { return draft.at("id").get<std::string>(); });
+        return drafts;
+    }
+
+    /// At the start of the workstation: the newest draft kept when the window closed is announced once.
+    void offerClosedDraft() {
+        const auto drafts = listDrafts();
+        if (drafts.empty() || !drafts.front().value("closed", false))
+            return;
+        const auto id    = drafts.front().value("id", std::string{});
+        auto       draft = readDraft(id);
+        if (draft.is_null())
+            return;
+        draft["closed"] = false;  // Offered now: in the list of the drafts from then on.
+        (void)session::writeFile(draftFolder() / (id + ".json"), draft.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n");
+        draftNotice = nlohmann::json{{"id", id}, {"name", draft.value("name", std::string{})}, {"closed", true}};
+    }
+
+    /// Puts the draft `id` back in use, with the file it was being saved to, and removes it.
+    void restoreDraft(const std::string& id) {
+        const auto draft = readDraft(id);
+        if (draft.is_null())
+            throw webfront::BridgeError{std::string{error_code::unknownCircuit}, "Unknown draft: " + id};
+        auto parsed = circuit::parseDescription(draft.at("circuit").dump());
+        if (!parsed)
+            throw webfront::BridgeError{std::string{error_code::invalidCircuit}, parsed.error().path + ": " + parsed.error().message};
+        const auto file = draft.value("file", std::string{});
+        useCircuit(std::move(*parsed), file.empty() ? std::string{} : "file:" + file, Document{"draft", file, draft.value("version", std::string{}), nullptr});
+        std::error_code error;
+        std::filesystem::remove(draftFolder() / (id + ".json"), error);
+        simulation.access([&](Mcu&) {
+            if (draftNotice && draftNotice->value("id", std::string{}) == id)
+                draftNotice.reset();
+        });
+    }
+
+    /// The circuits of the project, `circuits/*.json` of the working directory: [{path, name}]. None for a session of the
+    /// service, whose circuit is saved with the session.
+    [[nodiscard]] nlohmann::json projectCircuits() const {
+        auto list = nlohmann::json::array();
+        if (capabilities.confined)
+            return list;
+        std::vector<std::filesystem::path> files;
+        std::error_code                    error;
+        for (std::filesystem::directory_iterator it{workspace / "circuits", error}, end; !error && it != end && files.size() < 500; it.increment(error)) {
+            std::error_code ignored;
+            if (it->path().extension() == ".json" && std::filesystem::is_regular_file(it->symlink_status(ignored)))
+                files.push_back(it->path());
+        }
+        std::ranges::sort(files);
+        for (const auto& file : files) {
+            const auto path = "circuits/" + project::detail::toUtf8(file.filename());
+            const auto text = sources.read(path);
+            if (!text)
+                continue;
+            const auto parsed = nlohmann::json::parse(text->at("content").get<std::string>(), nullptr, false);
+            const auto name   = parsed.is_object() && parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").get<std::string>()
+                                                                                                             : project::detail::toUtf8(file.stem());
+            list.push_back({{"path", path}, {"name", name}});
+        }
+        return list;
+    }
+
+    /// Opens a circuit file of the project, which a save then writes back.
+    void openCircuit(const std::string& path) {
+        const auto read = sources.read(path);
+        if (!read)
+            throw webfront::BridgeError{read.error().code, read.error().message};
+        checkSize("circuit description", read->at("content").get<std::string>().size(), capabilities.jsonLimit);
+        auto parsed = circuit::parseDescription(read->at("content").get<std::string>());
+        if (!parsed)
+            throw webfront::BridgeError{std::string{error_code::invalidCircuit}, parsed.error().path + ": " + parsed.error().message};
+        auto clean = *parsed;
+        useCircuit(std::move(*parsed), "file:" + path, Document{"file", path, read->at("version").get<std::string>(), std::move(clean)});
+    }
+
+    /// Writes the circuit in use to `path` of the project, as circuit::format writes it: a new file when `version` is
+    /// empty, else the file read at `version` (project::Project::write refuses one that changed since). Returns
+    /// {path, version}.
+    nlohmann::json saveCircuit(const std::string& path, const std::string& version) {
+        if (!path.ends_with(".json"))
+            throw webfront::BridgeError{std::string{project::code::unknownFile}, "A circuit is saved in a .json file: " + path};
+        const auto [text, saved] = simulation.access([this](Mcu&) {
+            if (!description.is_object())
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": There is no circuit to save"};
+            return std::pair{circuit::format(description), description};
+        });
+        const auto written = version.empty() ? sources.create(path, text) : sources.write(path, text, version);
+        if (!written)
+            throw webfront::BridgeError{written.error().code, written.error().message};
+        const auto now = written->value("version", std::string{});
+        simulation.access([&](Mcu&) {
+            // The file holds what was saved; an edit made in the meantime stays unsaved.
+            document    = Document{"file", path, now, saved};
+            modified    = description != document.clean;
+            circuitName = "file:" + path;
+        });
+        changed();
+        return {{"path", path}, {"version", now}};
+    }
+
+    /// The circuit a starter is placed on: the empty circuit in use, or the one the first edit of a bare board makes;
+    /// nothing when the circuit in use has parts. The simulation lock is held.
+    [[nodiscard]] std::optional<nlohmann::json> starterBase(Mcu& mcu) const {
+        if (circuit && description.at("components").empty() && description.at("wires").empty())
+            return std::optional<nlohmann::json>{std::in_place, description};
+        if (circuit || description.is_object())
+            return std::nullopt;
+        return std::optional<nlohmann::json>{std::in_place, editable(mcu)};
+    }
+
+    /// The example of a starter whose firmware this chip runs: one written for its circuit's microcontroller.
+    [[nodiscard]] const Example* starterExample(const nlohmann::json& starter, const Mcu& mcu) const {
+        const auto id      = starter.value("example", std::string{});
+        const auto example = std::ranges::find(examples, id, &Example::id);
+        if (id.empty() || example == std::end(examples))
+            return nullptr;
+        const auto wanted = circuit::targetMcu(circuit::builtinDescription(example->circuit));
+        return (mcuId && sameName(*mcuId, wanted)) || sameName(mcu.name(), wanted) ? &*example : nullptr;
     }
 
     /// Moves terminals of a component of the plugged circuit, as an edit that can be undone. The simulation lock is held.
@@ -867,7 +1108,8 @@ private:
         if (!circuitDescription)
             return "the circuit of " + file + " is not valid here: nothing was loaded";
         try {
-            useCircuit(std::move(*circuitDescription), std::filesystem::path{circuitPath}.stem().string());
+            auto clean = *circuitDescription;
+            useCircuit(std::move(*circuitDescription), std::filesystem::path{circuitPath}.stem().string(), Document{"loaded", {}, {}, std::move(clean)});
             loadFirmware(std::filesystem::path{firmwarePath}.filename().string(),
                          std::span{reinterpret_cast<const std::uint8_t*>(firmware->data()), firmware->size()});
         } catch (const std::exception& error) {
@@ -1186,14 +1428,15 @@ private:
             const auto names = circuit::builtinNames();
             if (std::ranges::find(names, name) == names.end())
                 throw webfront::BridgeError{std::string{error_code::unknownCircuit}, "Unknown circuit: " + name};
-            useCircuit(circuit::builtinDescription(name), name);
+            useCircuit(circuit::builtinDescription(name), name, Document{"builtin", {}, {}, circuit::builtinDescription(name)});
         });
         app.cppFunction("sf.loadCircuit", [this](std::string name, std::string text) {
             checkSize("circuit description", text.size(), capabilities.jsonLimit);
             auto parsed = circuit::parseDescription(text);
             if (!parsed)
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, parsed.error().path + ": " + parsed.error().message};
-            useCircuit(std::move(*parsed), std::move(name));
+            auto clean = *parsed;
+            useCircuit(std::move(*parsed), std::move(name), Document{"loaded", {}, {}, std::move(clean)});
         });
         // An interaction of the user with a component: a button press (1 or 0), a potentiometer position (0 to 1).
         app.cppFunction("sf.component.set", [this](std::string id, std::string name, double value) { setComponent(id, name, value); });
@@ -1255,6 +1498,89 @@ private:
                 return nlohmann::json{{"revision", circuitRevision}}.dump();
             });
         });
+        // Starting from nothing, saving, drafts (#126). A new circuit: `options` is JSON text {mcu, columns, name}, each
+        // optional (the MCU in use, 30 columns, "Untitled circuit"). The MCU starts again from a reset and keeps its
+        // firmware when it stays the same; the history is forgotten.
+        app.cppFunction("sf.circuit.create", [this](std::string options) {
+            checkSize("circuit options", options.size(), capabilities.jsonLimit);
+            const auto parsed = nlohmann::json::parse(options, nullptr, false);
+            if (!parsed.is_object())
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": The options of a new circuit are an object {mcu, columns, name}"};
+            const auto current = simulation.access([this](Mcu& mcu) { return mcuId.value_or(std::string{mcu.name()}); });
+            const auto mcu     = parsed.contains("mcu") && parsed.at("mcu").is_string() ? parsed.at("mcu").get<std::string>() : current;
+            const auto columns = parsed.contains("columns") && parsed.at("columns").is_number_integer() ? parsed.at("columns").get<long long>() : 30;
+            const auto name    = parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").get<std::string>() : std::string{"Untitled circuit"};
+            if (columns < 1 || columns > 512)
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, std::format("/board/columns: A board has 1 to 512 columns, not {}", columns)};
+            auto made = circuit::empty(mcu, static_cast<unsigned>(columns), name);
+            if (!made)
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, made.error().path + ": " + made.error().message};
+            auto clean = *made;
+            useCircuit(std::move(*made), std::string{}, Document{"new", {}, {}, std::move(clean)});
+            reset();
+        });
+        // The circuit in use as a saved file holds it (circuit::format): what Export downloads.
+        app.cppFunction("sf.circuit.text", [this] {
+            return simulation.access([this](Mcu&) {
+                if (!description.is_object())
+                    throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": There is no circuit to export"};
+                return circuit::format(description);
+            });
+        });
+        // The circuits to choose from: {builtin: [names], project: [{path, name}], drafts: [{id, name, date, file, closed}]}.
+        app.cppFunction("sf.circuit.list", [this] {
+            return nlohmann::json{{"builtin", circuit::builtinNames()}, {"project", projectCircuits()}, {"drafts", listDrafts()}}.dump(
+                -1, ' ', true, nlohmann::json::error_handler_t::replace);
+        });
+        app.cppFunction("sf.circuit.restore", [this](std::string id) { restoreDraft(id); });
+        // The files of the project, on the workstation only: the circuit of a session of the service is saved with it.
+        if (!capabilities.confined) {
+            app.cppFunction("sf.circuit.open", [this](std::string path) { openCircuit(path); });
+            app.cppFunction("sf.circuit.save", [this](std::string path, std::string version) { return saveCircuit(path, version).dump(); });
+        }
+        // The starters this chip can build on the empty circuit in use: [{id, title, description, example, operation}].
+        app.cppFunction("sf.circuit.starters", [this] {
+            return simulation.access([this](Mcu& mcu) {
+                auto       list = nlohmann::json::array();
+                const auto base = starterBase(mcu);
+                if (!base)
+                    return list.dump();
+                const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
+                for (const auto& [id, starter] : circuit::builtinStarters()) {
+                    auto operation = circuit::placeStarter(starter, *base, package);
+                    if (!operation)
+                        continue;
+                    const auto* example = starterExample(starter, mcu);
+                    list.push_back({{"id", id}, {"title", starter.value("title", id)}, {"description", starter.value("description", std::string{})},
+                                    {"example", example ? nlohmann::json(example->id) : nlohmann::json(nullptr)}, {"operation", std::move(*operation)}});
+                }
+                return list.dump();
+            });
+        });
+        // Builds a starter as one edit (one undo takes it back), then loads the firmware of its example, when this chip
+        // runs it, and runs the emulation.
+        // Returns {"revision": n, "created": [...]}.
+        app.cppFunction("sf.circuit.start", [this](std::string id) {
+            const auto starters = circuit::builtinStarters();
+            const auto found    = std::ranges::find(starters, id, [](const auto& starter) { return starter.first; });
+            if (found == starters.end())
+                throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": Unknown starter: " + id};
+            const auto [answer, example] = simulation.access([&](Mcu& mcu) {
+                const auto base = starterBase(mcu);
+                if (!base)
+                    throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": A starter is built on an empty circuit"};
+                auto operation = circuit::placeStarter(found->second, *base, nlohmann::json::parse(mcu.chipJson(), nullptr, false));
+                if (!operation)
+                    throw webfront::BridgeError{std::string{error_code::invalidEdit}, operation.error().path + ": " + operation.error().message};
+                const auto created = editCircuit(mcu, *operation);
+                return std::pair{nlohmann::json{{"revision", circuitRevision}, {"created", created}}, starterExample(found->second, mcu)};
+            });
+            if (const auto hex = example ? embedded::firmware(example->firmware) : std::string_view{}; !hex.empty())
+                installFirmware(std::string{example->firmware}, parseIntelHex(hex).value(), std::span{reinterpret_cast<const std::uint8_t*>(hex.data()), hex.size()});
+            simulation.run();
+            changed();
+            return answer.dump();
+        });
         // The pixels of a display of the circuit ({width, height, revision, rgb565}, "null" for another component): the
         // page asks for them when the `revision` state of the display changes.
         app.cppFunction("sf.screen", [this](std::string id) {
@@ -1278,7 +1604,8 @@ private:
             // (a display would take a level held on its strobe as a write) before the new firmware is installed.
             simulation.pause();
             simulation.reset();
-            useCircuit(circuit::builtinDescription(example->circuit), std::string{example->circuit});
+            useCircuit(circuit::builtinDescription(example->circuit), std::string{example->circuit},
+                       Document{"builtin", {}, {}, circuit::builtinDescription(example->circuit)});
             installFirmware(std::string{example->firmware}, parseIntelHex(hex).value(),
                             std::span{reinterpret_cast<const std::uint8_t*>(hex.data()), hex.size()});
             simulation.run();
@@ -1469,6 +1796,11 @@ private:
                 {"circuitEpoch", circuitEpoch},
                 {"canUndo", !undoStack.empty()},
                 {"canRedo", !redoStack.empty()},
+                {"circuitOrigin", document.origin},
+                {"circuitFile", document.file.empty() ? nlohmann::json(nullptr) : nlohmann::json(document.file)},
+                {"circuitVersion", document.version},
+                {"circuitModified", modified},
+                {"draft", draftNotice.value_or(nullptr)},
                 {"components", circuit ? circuit->frame() : nlohmann::json::object()},
                 {"shorts", circuit ? nlohmann::json(circuit->shorts()) : nlohmann::json::array()},
                 {"frame", ++frameCounter}  // Consecutive numbers received by a client prove that no frame was skipped.
@@ -1550,6 +1882,9 @@ private:
     std::deque<HistoryEntry>           undoStack;  // The descriptions before each edit, the last on top; simulation lock.
     std::deque<HistoryEntry>           redoStack;  // The descriptions undone, the last on top; simulation lock.
     unsigned                           circuitEpoch{0};  // Counts the circuits loaded or chosen (not the edits); simulation lock.
+    Document                           document;  // Where the circuit in use comes from (#126); simulation lock.
+    bool                               modified{false};  // The circuit in use differs from document.clean; simulation lock.
+    std::optional<nlohmann::json>      draftNotice;  // The last draft kept, which the page offers to restore; simulation lock.
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
     std::optional<webfront::http::RouteTable::Registration> renderers;
