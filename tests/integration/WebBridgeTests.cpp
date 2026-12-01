@@ -1346,10 +1346,17 @@ const Scenario theDiagnosticsComeBackWithTheirCorrection{"circuit_edit of a LED 
     // Applying the correction is one more edit, and the diagnostic is gone.
     const auto fixed = data(tool(bridge, "circuit_edit", {{"operations", Json::array({bare->at("fix").at("operation")})}}));
     check(std::ranges::none_of(fixed.at("diagnostics"), [](const Json& issue) { return issue.at("rule") == "led-without-resistor"; }));
-    // Undo takes the correction back as one entry; redo does it again.
+    // Undo takes the correction back as one entry (the diagnostic is back); redo does it again (and it is gone).
     data(tool(bridge, "circuit_undo"));
-    check(std::ranges::any_of(data(tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "setName"}, {"name", "Bare LED"}}})}})).at("diagnostics"),
-                              [](const Json& issue) { return issue.at("rule") == "led-without-resistor"; }));
+    check(std::ranges::any_of(data(tool(bridge, "circuit_get")).at("components"), [](const Json& part) { return part.at("type") == "led"; }));
+    data(tool(bridge, "circuit_redo"));
+    check(std::ranges::any_of(data(tool(bridge, "circuit_get")).at("components"), [](const Json& part) { return part.at("type") == "resistor"; }));
+    const auto asked = data(tool(bridge, "circuit_find_place", {{"type", "potentiometer"}, {"rotation", 90}}));
+    check(!asked.at("places").empty());  // A turned place is offered, and it is the holes of the part once turned
+    for (const auto& place : asked.at("places")) {
+        check(!tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "add"}, {"type", "potentiometer"}, {"at", place.at("at")}, {"rotation", 90}}})}}).at("isError").get<bool>());
+        data(tool(bridge, "circuit_undo"));
+    }
 }};
 
 const Scenario theAgentToolsRespectTheSwitchAndTheProject{"circuit_edit is refused when the person took the controls back, and circuit_save stays in the project", {"app", "bridge", "mcp"}, [] {

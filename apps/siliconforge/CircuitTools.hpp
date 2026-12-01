@@ -245,8 +245,11 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
     }
     const auto mirror = [](char row) {
         constexpr std::string_view upper = "fghij", lower = "edcba";
-        const auto at = upper.find(row);
-        return at == std::string_view::npos ? row : lower[at];
+        if (const auto at = upper.find(row); at != std::string_view::npos)
+            return lower[at];
+        if (const auto at = lower.find(row); at != std::string_view::npos)
+            return upper[at];
+        return row;
     };
     for (const bool mirrored : {false, true}) {
         for (int shift = -static_cast<int>(columns); shift <= static_cast<int>(columns); ++shift) {
@@ -264,6 +267,24 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
             }
             if (!fits || !free)
                 continue;
+            if (rotation) {
+                // Turned, the holes are not the slid ones: the circuit turns a probe of the part, and its holes are the ones to offer.
+                const Json probe = Json{{"op", "batch"}, {"operations", Json::array({Json{{"op", "add"}, {"id", "zz-probe"}, {"type", entry.at("type")}, {"at", at}},
+                                                                                       Json{{"op", "rotate"}, {"ids", Json::array({"zz-probe"})}, {"quarterTurns", rotation / 90}}})}};
+                const auto turned = circuit::apply(description, probe);
+                if (!turned)
+                    continue;
+                at.clear();
+                for (const auto& part : turned->circuit.at("components"))
+                    if (part.value("id", std::string{}) == "zz-probe")
+                        at = part.at("at");
+                bool clear = !at.empty();
+                for (const auto& [terminal, spec] : at.items())
+                    if (const auto hole = circuit::parseHole(spec.get<std::string>()); hole && !hole->isRail() && used.contains({hole->row >= 'f', hole->column}))
+                        clear = false;
+                if (!clear)
+                    continue;
+            }
             Json operation = {{"op", "add"}, {"type", entry.at("type")}, {"at", at}};
             if (rotation)
                 operation["rotation"] = rotation;
