@@ -55,6 +55,12 @@ public:
     [[nodiscard]] const nlohmann::json*    find(std::string_view type) const noexcept;
     [[nodiscard]] std::vector<std::string> types() const;
 
+    /// The component catalog of the editor (ADR 0013, decision 9): `categories`, the ordered categories of
+    /// `components/catalog.json`, and `types`, each one's `type`, `name`, `description`, `catalog`, `terminals`,
+    /// `properties` and `footprint`, sorted by category in that order then by name. A type without `catalog` is put in
+    /// the category "uncategorized", then listed last among the categories.
+    [[nodiscard]] nlohmann::json catalog() const;
+
     /// The rendering module of a type (`components/<type>/render.js`), empty when the type has none. Built-in types
     /// carry theirs; setRenderer gives one to a type added with add().
     [[nodiscard]] std::string_view renderer(std::string_view type) const noexcept;
@@ -65,7 +71,8 @@ private:
     std::map<std::string, std::string, std::less<>>    renderers;
 };
 
-/// Schema, then consistency: terminals, property defaults and bounds, footprint, model elements and their state.
+/// Schema, then consistency: terminals, property defaults and bounds, footprint, model elements and their state, and the
+/// catalog entry (a known category, a reference placement of every terminal within the footprint, valid presets).
 [[nodiscard]] std::expected<void, LoadError> validateComponent(const nlohmann::json& component);
 
 /// Schema, then consistency with the library: known types, terminals, footprints, holes and property values.

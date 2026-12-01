@@ -17,6 +17,7 @@
   let previousRegisters = new Map();
   let lastRate = null;  // Cycles and wall time of the last speed measurement
   let circuit = null;  // The circuit the chip is plugged in (sf.circuit()), null for a bare board
+  let catalog = null;  // The promise of the component catalog (sf.catalog()), fetched once
   let instruments = null;
   let devices = null;
   let bench = null;
@@ -58,6 +59,12 @@
     selectCircuit: (name) => call("sf.selectCircuit", name),
     loadCircuit: (name, text) => call("sf.loadCircuit", name, text),
     examples: async () => JSON.parse(await call("sf.examples")),
+    /**
+     * The component catalog of the editor, fetched once: {categories: [{id, label, description, subcategories?}],
+     * types: [{type, name, description, catalog, terminals, properties, footprint}]}, sorted by category then by name.
+     * SiliconForge.components.preview(type, properties, options) draws a type on its catalog.placement.
+     */
+    catalog: () => (catalog ??= call("sf.catalog").then(JSON.parse).catch((error) => { catalog = null; throw error; })),
     /** Loads a built-in firmware with its circuit and runs it. */
     loadExample: async (id) => {
       await call("sf.loadExample", id);

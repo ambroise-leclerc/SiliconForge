@@ -1117,6 +1117,8 @@ private:
         // The circuit the chip is plugged in, as JSON ("null" for a bare board), and the built-in ones.
         app.cppFunction("sf.circuit", [this] { return simulation.access([this](Mcu&) { return circuitView; }); });
         app.cppFunction("sf.circuits", [] { return circuit::builtinNames(); });
+        // The component catalog of the editor as JSON (circuit::Library::catalog): categories, and every type to offer.
+        app.cppFunction("sf.catalog", [] { return circuit::Library::builtin().catalog().dump(); });
         app.cppFunction("sf.selectCircuit", [this](std::string name) {
             const auto names = circuit::builtinNames();
             if (std::ranges::find(names, name) == names.end())

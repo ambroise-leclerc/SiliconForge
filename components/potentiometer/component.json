@@ -3,6 +3,17 @@
   "type": "potentiometer",
   "name": "Potentiometer",
   "description": "Three-legged trimmer: the wiper divides the voltage between its two ends.",
+  "catalog": {
+    "category": "inputs/knobs",
+    "keywords": ["pot", "trimmer", "variable resistor", "potentiomètre", "résistance variable", "voltage divider", "diviseur de tension", "analog"],
+    "common": 5,
+    "placement": {"a": "g1", "wiper": "g2", "b": "g3"},
+    "presets": [
+      {"label": "1 kΩ", "properties": {"resistance": 1000}},
+      {"label": "10 kΩ", "properties": {"resistance": 10000}},
+      {"label": "100 kΩ", "properties": {"resistance": 100000}}
+    ]
+  },
   "terminals": [{"name": "a"}, {"name": "wiper"}, {"name": "b"}],
   "properties": {
     "resistance": {"type": "number", "unit": "Ω", "default": 10000, "minimum": 1, "maximum": 100000000}

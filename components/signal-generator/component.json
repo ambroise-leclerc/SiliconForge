@@ -3,6 +3,11 @@
   "type": "signal-generator",
   "name": "Signal generator",
   "description": "A function generator channel: a sine, square or triangle wave set by frequency, amplitude and offset, or an arbitrary wave made of samples repeated over a period. It is an ideal voltage source between its output and common terminals, stepped on the clock of the MCU: a sine or a triangle is held for one sixty-fourth of its period at a time, a square wave changes at its two edges, an arbitrary wave holds each sample for period / count. Common must be tied to a reference (the ground rail or another source). The limits (voltage, frequency, time resolution) are published with the circuit view, and a request beyond them is refused before it takes effect.",
+  "catalog": {
+    "category": "instruments",
+    "keywords": ["function generator", "waveform", "sine", "square", "générateur", "générateur de signaux", "GBF", "signal"],
+    "placement": {"output": "i1", "common": "i3"}
+  },
   "terminals": [{"name": "output"}, {"name": "common"}],
   "properties": {},
   "footprint": {"kind": "fixed", "offsets": {"output": [0, 0], "common": [2, 0]}},

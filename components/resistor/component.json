@@ -2,6 +2,19 @@
   "formatVersion": 1,
   "type": "resistor",
   "name": "Resistor",
+  "catalog": {
+    "category": "passives/resistors",
+    "keywords": ["resistance", "résistance", "ohm", "pull-up", "pull-down", "current limiting", "limitation de courant"],
+    "common": 2,
+    "placement": {"a": "h1", "b": "h6"},
+    "presets": [
+      {"label": "220 Ω", "properties": {"resistance": 220}},
+      {"label": "330 Ω", "properties": {"resistance": 330}},
+      {"label": "1 kΩ", "properties": {"resistance": 1000}},
+      {"label": "4.7 kΩ", "properties": {"resistance": 4700}},
+      {"label": "10 kΩ", "properties": {"resistance": 10000}}
+    ]
+  },
   "terminals": [{"name": "a"}, {"name": "b"}],
   "properties": {
     "resistance": {"type": "number", "unit": "Ω", "default": 220, "minimum": 0.1, "maximum": 100000000}
