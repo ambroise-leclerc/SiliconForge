@@ -63,12 +63,12 @@ window.SiliconForgeCatalog = (api, editor) => {
     armedTile = null;
   };
   /** Arms the part of a tile (with a variant's properties): its ghost follows the pointer, a click places it. */
-  const arm = async (type, tile, properties = variantOf(type)?.properties ?? {}) => {
+  const arm = async (type, tile, properties = variantOf(type)?.properties ?? {}, {dragged = false} = {}) => {
     const entry = entryOf(type);
     if (!entry) return;
     hideTip();
     const call = ++arming;
-    if (type === "wire") {  // The wire of the dock is the Wire tool
+    if (type === "wire" && !dragged) {  // A click on the wire of the dock is the Wire tool; a drag carries a wire
       editor.disarm();
       disarmTile();
       editor.setTool?.("wire");
@@ -77,7 +77,11 @@ window.SiliconForgeCatalog = (api, editor) => {
     if (!entry.catalog.placement) return;
     disarmTile();
     editor.setTool?.("select");  // The ghost takes the keys and the clicks, not the Wire tool
-    await editor.arm({siliconforge: "circuit-fragment", components: [{type, at: {...entry.catalog.placement}, properties: {...properties}}], wires: []},
+    const placement = entry.catalog.placement;
+    const fragment = type === "wire"
+      ? {siliconforge: "circuit-fragment", components: [], wires: [{from: placement.from, to: placement.to, ...(properties.color ? {color: properties.color} : {})}]}
+      : {siliconforge: "circuit-fragment", components: [{type, at: {...placement}, properties: {...properties}}], wires: []};
+    await editor.arm(fragment,
                      {sticky: true, footprints: footprints(), onPlaced: () => note(type), onDisarm: disarmTile});
     if (call !== arming || !editor.armed) return;  // Another tile, or the Wire tool, came meanwhile
     armedTile = tile ?? null;
@@ -171,7 +175,7 @@ window.SiliconForgeCatalog = (api, editor) => {
         if (!dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 4) {
           dragging = true;
           clearTimeout(long);
-          armed = arm(entry.type, tile).catch(() => {});
+          armed = arm(entry.type, tile, undefined, {dragged: true}).catch(() => {});
         }
         if (dragging) armed.then(() => fade(editor.hoverAt(e.clientX, e.clientY) && e.clientY > dock.getBoundingClientRect().top - 24));
       };
