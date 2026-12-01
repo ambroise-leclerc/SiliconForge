@@ -213,8 +213,10 @@ comme `validateCircuit` ; une opération mal formée, un identifiant ou un type 
   donc comme le reste) et garde ses codes : `siliconforge.invalidPlacement` pour un placement refusé.
 - Une opération est limitée en taille comme une description de circuit (`jsonLimit`, mode SaaS).
 - Une pièce renommée garde ce que l’utilisateur y a réglé (bouton tenu, potentiomètre, générateur), sous son nouvel
-  identifiant, comme à l’annulation du renommage : le pont reconnaît une pièce renommée à son rang et à son type
-  inchangés, son ancien identifiant disparu et le nouveau absent avant (un `batch` peut aussi la déplacer).
+  identifiant, comme à l’annulation et au rétablissement du renommage. `apply` rend les renommages
+  (`Edited::renamed`, de l’identifiant d’avant à celui d’après, composés dans un `batch` ; une pièce que le même
+  `batch` ajoute ou retire n’en a pas), et chaque entrée de l’historique garde ceux qui la ramènent. Ce qui était
+  réglé sur une pièce retirée ne passe pas à celle qui reprend son identifiant.
 - Côté page : `window.siliconForge.circuitEditor` (`edit`, `amend`, `undo`, `redo`, `canUndo`, `canRedo`), décrit dans
   [`tests/ui/README.md`](../tests/ui/README.md).
 
