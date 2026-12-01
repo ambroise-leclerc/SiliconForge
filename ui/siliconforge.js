@@ -96,6 +96,15 @@
       select: (ids) => circuitEditor?.select(ids) ?? [],
       /** Removes parts (the selection when no id is given), as one edit that can be undone. */
       remove: (ids) => circuitEditor?.remove(ids),
+      /** The active tool of the breadboard: "select" (the default) or "wire". */
+      get tool() { return circuitEditor?.tool ?? "select"; },
+      /** Chooses the tool ("select" or "wire"), as V and W do; returns it. */
+      setTool: (name) => circuitEditor?.setTool(name),
+      /**
+       * The net of a hole ("j24"): {holes, label}, every hole joined to it by the strips and the wires, and what it carries
+       * ("D13", "5 V", "GND", or null); null for a hole that is not one.
+       */
+      net: (hole) => circuitEditor?.net(hole) ?? null,
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */

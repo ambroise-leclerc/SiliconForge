@@ -245,21 +245,42 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const names = pin.labels.filter(Boolean).map((label) => label.split(":")[0]);
     legStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, names.find((name) => /^[DA]\d+$/.test(name)) ?? names[0]);
   }
-  /** The name of the chip pin wired to the hole `spec` through the jumper wires ("D10"), null when none is. */
-  const netLabel = (spec) => {
-    const strip = (hole) => {
-      const match = /^([a-j])(\d+)$/.exec(hole);
-      return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : hole.replace(/\d+$/, "");  // A rail is one strip
-    };
-    const seen = new Set([strip(spec)]);
-    for (const wires = circuit?.wires ?? [], queue = [...seen]; queue.length;) {
-      const here = queue.pop();
-      if (legStrips.has(here)) return legStrips.get(here);
+  // Nets: the strips of holes joined by the jumper wires (#121). A strip is the holes a to e of a column ("bottom7"), f
+  // to j ("top7"), or a whole rail ("T+"); the wires join strips into nets. Computed from the circuit, on the page.
+  const stripOf = (spec) => {
+    const match = /^([a-j])(\d+)$/.exec(spec);
+    return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : spec.replace(/\d+$/, "");
+  };
+  /** The holes of a strip drawn on the board: a column of five holes, or a rail with its gaps. */
+  const stripHoles = (key) => {
+    const match = /^(top|bottom)(\d+)$/.exec(key);
+    if (match) return [...(match[1] === "top" ? "fghij" : "abcde")].map((row) => `${row}${match[2]}`);
+    const holes = [];
+    for (let column = 1; column <= columns; ++column) if ((column - 1) % 6 !== 5) holes.push(`${key}${column}`);
+    return holes;
+  };
+  /** The strips joined to the strip of `spec` through the wires, its own first, the nearest ones before the others. */
+  const joined = (spec) => {
+    const strips = [stripOf(spec)];
+    const seen = new Set(strips);
+    const wires = circuit?.wires ?? [];
+    for (let index = 0; index < strips.length; ++index)
       for (const wire of wires)
         for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
-          if (strip(a) === here && !seen.has(strip(b))) { seen.add(strip(b)); queue.push(strip(b)); }
-    }
-    return null;
+          if (stripOf(a) === strips[index] && !seen.has(stripOf(b))) { seen.add(stripOf(b)); strips.push(stripOf(b)); }
+    return strips;
+  };
+  /** The name of the chip pin wired to the hole `spec` through the jumper wires ("D10"), null when none is. */
+  const netLabel = (spec) => joined(spec).map((key) => legStrips.get(key)).find(Boolean) ?? null;
+  /**
+   * The net of the hole `spec`: the holes of every strip joined to its own by the wires ({holes, strips}), and what it
+   * carries (`label`): the chip pin ("D13"), else "5 V" for a positive rail, "GND" for a negative one, else null.
+   */
+  const net = (spec) => {
+    const strips = joined(spec);
+    const rail = strips.find((key) => /^[TB][+-]$/.test(key));
+    const label = strips.map((key) => legStrips.get(key)).find(Boolean) ?? (rail ? (rail.endsWith("+") ? "5 V" : "GND") : null);
+    return {holes: strips.flatMap(stripHoles), strips, label};
   };
   /** The colour of a jumper wire, as the wire component draws it. */
   const wireColours = {red: "#d8312b", black: "#2b2b2b", yellow: "#e8c51c", green: "#2fa84f", blue: "#2f6fd8", orange: "#ec7a1c", white: "#e8e8e8"};
@@ -434,8 +455,9 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const signatures = new Map();  // Id -> signature of the part as drawn
   const layers = {};
   if (circuit) {
-    const wires = el("g", {class: "bb-wires"}, svg);
+    // The wires above the low parts (a resistor), below the chip that they end next to and the plates of the displays.
     const parts = el("g", {class: "bb-parts"}, svg);
+    const wires = el("g", {class: "bb-wires"}, svg);
     layers.wires = wires;
     layers.parts = parts;
     for (const [id, part] of parts_(circuit)) { signatures.set(id, signature(part)); place(part, part.type === "wire" ? wires : parts); }
@@ -515,6 +537,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
 
   const board = {
     svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
+    stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
     get circuit() { return circuit; },
     get taken() { return taken; },
     chip: {first, half, layer: chipLayer, legs},
