@@ -371,13 +371,17 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       const span = Math.abs(where[0].column - where[1].column);
       return where[0].row === where[1].row && span >= footprint.minimum && span <= footprint.maximum;
     }
-    // Fixed: every terminal at its offset from the first one, as described or mirrored along the row.
+    // Fixed: every terminal at its offset from the first one, as described or mirrored along the row, then turned by the
+    // rotation of the part (quarter turns clockwise, rows counted downwards), as validateCircuit checks it.
     const terminals = Object.keys(holes);
     const origin = footprint.offsets[terminals[0]];
+    const turns = Math.round((entry.component.rotation ?? 0) / 90);
     return [1, -1].some((direction) => terminals.every((terminal, index) => {
       const offset = footprint.offsets[terminal];
-      return offset && where[index].column - where[0].column === (offset[0] - origin[0]) * direction
-        && rows.indexOf(where[index].row) - rows.indexOf(where[0].row) === offset[1] - origin[1];
+      if (!offset) return false;
+      let [dx, dy] = [(offset[0] - origin[0]) * direction, offset[1] - origin[1]];
+      for (let turn = 0; turn < ((turns % 4) + 4) % 4; ++turn) [dx, dy] = [-dy, dx];
+      return where[index].column - where[0].column === dx && rows.indexOf(where[index].row) - rows.indexOf(where[0].row) === dy;
     }));
   };
   const typeName = (type) => circuit?.types?.[type]?.name ?? type;

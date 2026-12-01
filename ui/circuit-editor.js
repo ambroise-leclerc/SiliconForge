@@ -534,7 +534,13 @@ window.SiliconForgeCircuitEditor = (api) => {
       const anchor = gesture.parts.find((part) => part.id === gesture.id);
       const target = {x: point.x + gesture.offset.x, y: point.y + gesture.offset.y};
       const found = snapGroup(gesture.parts, anchor, gesture.terminal, target);
-      if (!found) return;
+      if (!found) {  // Off the board: nothing to drop on
+        gesture.placed = null;
+        gesture.valid = false;
+        for (const part of gesture.parts) part.entry.layer.classList.add("ce-invalid");
+        clearTargets();
+        return;
+      }
       gesture.placed = found.placed;
       gesture.valid = found.valid;
       for (const part of gesture.parts) {
@@ -703,7 +709,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   /** The parts of a fragment as the editor moves them: a pseudo entry each, for the footprint checks. */
   const partsOf = (fragment, footprints = {}) => [
     ...fragment.components.map((component, index) => ({id: `c${index}`, component, origin: {...component.at},
-      entry: {component: {at: {}}, footprint: footprints[component.type] ?? board.circuit?.types?.[component.type]?.footprint}})),
+      entry: {component: {at: {}, rotation: component.rotation}, footprint: footprints[component.type] ?? board.circuit?.types?.[component.type]?.footprint}})),
     ...fragment.wires.map((wire, index) => ({id: `w${index}`, wire, origin: {from: wire.from, to: wire.to},
       entry: {component: {at: {}}, footprint: footprints.wire ?? board.circuit?.types?.wire?.footprint}})),
   ];
@@ -814,7 +820,13 @@ window.SiliconForgeCircuitEditor = (api) => {
     const anchor = ghost.parts[0];
     const [terminal] = Object.keys(anchor.origin);
     const found = snapGroup(ghost.parts, anchor, terminal, hover, false);
-    if (!found) return;
+    if (!found) {  // Off the board: nothing to place
+      ghost.placed = null;
+      ghost.valid = false;
+      ghost.layer.classList.add("ce-invalid");
+      clearTargets();
+      return;
+    }
     ghost.placed = found.placed;
     ghost.valid = found.valid;
     for (const part of ghost.parts) {
@@ -826,8 +838,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     lightHoles(found.valid ? [...found.placed.values()].flatMap(Object.values) : [], found.bad);
   };
   const placeGhost = async (keep) => {
-    if (!ghost?.placed) return;
-    if (!ghost.valid) {
+    if (!ghost) return;
+    if (!ghost.valid || !ghost.placed) {
       const at = hover && board.svg.getScreenCTM() ? new DOMPoint(hover.x, hover.y).matrixTransform(board.svg.getScreenCTM()) : null;
       const text = "This place is taken. Move to free holes.";
       toast(text, at ? {at: {x: at.x, y: at.y}} : {});
@@ -855,6 +867,17 @@ window.SiliconForgeCircuitEditor = (api) => {
   /** Shift+R: the ghost turns, or the selection, by a quarter turn clockwise, as one edit. */
   const rotate = async () => {
     if (ghost) {
+      // The same limits as the rotate operation: a dipole held in its row turns by half turns only, a display not at all.
+      const stuck = ghost.fragment.components.map((part) => [part, ghost.footprints[part.type] ?? board.circuit?.types?.[part.type]?.footprint])
+        .find(([, footprint]) => footprint?.kind === "span" || (footprint?.kind === "fixed" && footprint.rotatable === false));
+      if (stuck) {
+        const [part, footprint] = stuck;
+        const name = board.circuit?.types?.[part.type]?.name ?? part.type;
+        const text = footprint.kind === "span" ? `A ${name} stays in its row: it does not turn by a quarter turn.` : `A ${name} does not turn: it stays in its row.`;
+        toast(text);
+        announce(text);
+        return;
+      }
       ghost.fragment = turnFragment(ghost.fragment, ghost.footprints);
       drawGhost();
       followGhost();

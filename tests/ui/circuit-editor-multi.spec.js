@@ -200,11 +200,23 @@ describe("Circuit editor, several parts", () => {
     const turned = await part("pot-a0");
     expect(turned.rotation).toBe(90);
     expect(turned.at).toEqual({a: "g2", wiper: "f2", b: "e2"});
+    // Turned, it still moves: its footprint is checked turned.
+    await until(() => layer("pot-a0") !== null, "the turned potentiometer");
+    editor().select("pot-a0");
+    expect(await changes(() => key("ArrowRight"))).toBe(true);
+    expect((await part("pot-a0")).at).toEqual({a: "g3", wiper: "f3", b: "e3"});
+    await changes(() => editor().undo());
     await changes(() => editor().undo());
     // A resistor stays in its row: the refusal says so.
     editor().select("r-d13");
     expect(await changes(() => key("R", {shiftKey: true}))).toBe(false);
     await until(() => [...document.querySelectorAll("#breadboard .ce-toast")].some((toast) => toast.textContent.includes("half turns only")), "the refusal");
+    // The ghost of an LED does not turn by a quarter turn, as the rotate operation would refuse it.
+    pointer(board(), "pointermove", screenOf("h27"));
+    await editor().arm({siliconforge: "circuit-fragment", components: [{type: "led", at: {anode: "h27", cathode: "h28"}}], wires: []});
+    key("R", {shiftKey: true});
+    await until(() => [...document.querySelectorAll("#breadboard .ce-toast")].some((toast) => toast.textContent.includes("does not turn by a quarter turn")), "the refusal");
+    editor().disarm();
     // The ghost of a wire turns before it is placed.
     pointer(board(), "pointermove", screenOf("h27"));
     await editor().arm({siliconforge: "circuit-fragment", components: [], wires: [{from: "h27", to: "h29", color: "green"}]});
