@@ -1105,9 +1105,11 @@ struct Circuit::Model {
         const auto clock   = static_cast<double>(mcu->clockHz());
         double     shortest = 0;
         for (std::size_t i = 0; i < elements.size(); ++i) {
-            if (!elements[i].remembers() || solution.pinned[i])
+            if (!elements[i].remembers())
                 continue;
             if (solution.instant[i]) {
+                if (solution.pinned[i])
+                    continue;  // Held by its sources: nothing to warn about.
                 const auto text = std::format("/components/{}: time constant {} is below what this clock can step", elements[i].component,
                                               duration(solution.tau[i]));
                 if (std::ranges::find(warnings, text) == warnings.end())
@@ -1141,7 +1143,7 @@ struct Circuit::Model {
                 continue;
             const auto change = std::abs(solution.memory[i] - element.memory);
             moved             = moved || change > 0.0;
-            if (solution.instant[i] || solution.pinned[i])
+            if (solution.instant[i])
                 continue;
             // What is left to move: the change times the steps of this length in a time constant, at most the steps of
             // a regular stepping (a time constant longer than that is the leak of a floating net, not a transient).

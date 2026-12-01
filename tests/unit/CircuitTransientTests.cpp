@@ -451,3 +451,18 @@ const Scenario theMemorySurvivesARebuiltModel{"What a capacitor holds survives a
         });
     });
 }};
+
+const Scenario anInductorHeldBySourcesStillBuildsItsCurrent{"An inductor held between two sources builds its current through its winding",
+                                                            {"circuit", "transient"}, [] {
+    given("10 mH with a 1 ohm winding, between the probe on D2 and the ground rail (tau = 10 ms)", [&] {
+        auto bench = idleBench(board({part("l", "inductor", {{"a", "b20"}, {"b", "b22"}}, {{"inductance", 0.01}, {"resistance", 1.0}})},
+                                     {wire("a6", "a20"), wire("a22", "B-22")}));
+        require(bench.circuit().force("D2", 5.0));
+        then("its current follows 5 / R (1 - exp(-t / tau)) within 2 %", [&] {
+            runFor(bench, 0.01);
+            checkEqual(bench.component("l").state("current"), approx(5.0 * (1.0 - std::exp(-1.0))).epsilon(0.02));
+            runFor(bench, 0.2);
+            checkEqual(bench.component("l").state("current"), approx(5.0).epsilon(1e-3));
+        });
+    });
+}};
