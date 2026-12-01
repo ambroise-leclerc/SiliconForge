@@ -273,6 +273,7 @@
   let views = null;
 
   let boardRevision = null;  // Chip and circuit revisions the views were built for
+  let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
   let chipRequest = 0;
   let pendingRevision = null;
   let chipRetryAt = 0;
@@ -283,7 +284,9 @@
       const request = ++chipRequest;
       const chipChanged = !boardRevision || boardRevision.split(":")[0] !== String(s.chipRevision);
       views = [];
-      forced.clear();
+      // The C++ keeps the probes through an edit of the circuit (and its undo), not through another circuit or chip.
+      if (chipChanged || boardEpoch !== s.circuitEpoch) forced.clear();
+      boardEpoch = s.circuitEpoch;
       if (chipChanged) {
         $("digital").replaceChildren();
         $("analog").replaceChildren();

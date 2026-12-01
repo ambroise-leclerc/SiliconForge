@@ -517,6 +517,7 @@ private:
     void forgetHistory() {
         undoStack.clear();
         redoStack.clear();
+        ++circuitEpoch;  // The page forgets its probes with the circuit; an edit keeps them (replug).
     }
 
     /// Moves terminals of a component of the plugged circuit, as an edit that can be undone. The simulation lock is held.
@@ -1357,6 +1358,7 @@ private:
                 {"firmware", firmwareName},
                 {"chipRevision", chipRevision},
                 {"circuitRevision", circuitRevision},
+                {"circuitEpoch", circuitEpoch},
                 {"canUndo", !undoStack.empty()},
                 {"canRedo", !redoStack.empty()},
                 {"components", circuit ? circuit->frame() : nlohmann::json::object()},
@@ -1439,6 +1441,7 @@ private:
     static constexpr std::size_t       historyDepth{200};  // Descriptions kept for undo (ADR 0013, decision 3).
     std::deque<nlohmann::json>         undoStack;  // The descriptions before each edit, the last on top; simulation lock.
     std::deque<nlohmann::json>         redoStack;  // The descriptions undone, the last on top; simulation lock.
+    unsigned                           circuitEpoch{0};  // Counts the circuits loaded or chosen (not the edits); simulation lock.
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
     std::optional<webfront::http::RouteTable::Registration> renderers;

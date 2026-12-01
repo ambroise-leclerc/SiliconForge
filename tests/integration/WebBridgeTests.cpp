@@ -521,8 +521,16 @@ const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are
     });
     when("a probe holds D7 high and the circuit is edited", [&] {
         require(web.setPin("D7", 1));
+        const auto epoch = lastFrame().at("circuitEpoch");
         (void)web.circuitEdit(R"({"op":"setProperty","id":"r-d9","name":"resistance","value":470})");
-        then("the probe is still there", [&] { checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D7")->state(); }), PinState::High); });
+        then("the probe is still there, and the page is told to keep its own (same circuit epoch)", [&] {
+            checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D7")->state(); }), PinState::High);
+            checkEqual(lastFrame().at("circuitEpoch"), epoch);
+        });
+        then("another circuit chosen starts a new epoch, and the page forgets its probes", [&] {
+            web.selectCircuit("led-buttons");
+            check(lastFrame().at("circuitEpoch") != epoch);
+        });
     });
     when("a move of sf.component.move is undone like any edit", [&] {
         web.moveComponent("r-d9", R"({"b": "h23"})");

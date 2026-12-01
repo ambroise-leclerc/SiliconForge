@@ -202,7 +202,8 @@ comme `validateCircuit` ; une opération mal formée, un identifiant ou un type 
 - L’historique garde les **200** dernières descriptions. Il est partagé par la page, l’agent et tous les navigateurs
   d’une session, et vidé quand un circuit est chargé ou choisi, ou que le microcontrôleur change. Une édition après
   une annulation vide la pile de rétablissement. Il n’est pas enregistré avec la session ; le circuit, si.
-- L’état poussé à la page porte `canUndo` et `canRedo`, à côté de `circuitRevision`.
+- L’état poussé à la page porte `canUndo` et `canRedo`, à côté de `circuitRevision`, et `circuitEpoch`, qui ne change
+  qu’au chargement ou au choix d’un circuit : la page garde ses sondes à travers une édition, comme le C++.
 - Codes d’erreur : `siliconforge.unknownComponent` pour un identifiant inconnu, `siliconforge.invalidEdit`
   (« `<pointeur JSON>: <règle>` ») pour tout autre refus. `sf.component.move` passe par la même édition (il s’annule
   donc comme le reste) et garde ses codes : `siliconforge.invalidPlacement` pour un placement refusé.
