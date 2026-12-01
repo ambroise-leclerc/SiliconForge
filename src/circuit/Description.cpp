@@ -626,7 +626,8 @@ Json Library::catalog() const {
                                 {"catalog", std::move(catalogEntry)},
                                 {"terminals", component.at("terminals")},
                                 {"properties", component.at("properties")},
-                                {"footprint", component.at("footprint")}}});
+                                {"footprint", component.at("footprint")},
+                                {"state", component.contains("state") ? component.at("state") : Json::object()}}});
     }
     std::ranges::sort(entries, [](const Entry& a, const Entry& b) { return std::tie(a.rank, a.name) < std::tie(b.rank, b.name); });
     auto listed = categories().document.at("categories");

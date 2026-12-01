@@ -214,6 +214,9 @@ if(SILICONFORGE_BUILD_APP)
         # Navigating the circuit (#127): zoom, pan, fit and the memory of the view.
         webfront_add_jasmine_test(NAME UI-CircuitEditorView TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-view.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
+        # The palette of the catalog (#125): search, list, preview and choice.
+        webfront_add_jasmine_test(NAME UI-CircuitEditorPalette TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-palette.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
         # The inspector of the circuit editor (#122): the properties of the selection, set while the chip runs.
         webfront_add_jasmine_test(NAME UI-CircuitEditorInspector TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-inspector.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
