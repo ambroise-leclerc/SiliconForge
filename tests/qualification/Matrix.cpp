@@ -338,7 +338,8 @@ int matrix(const Options& options) {
         const auto type     = peripheral.at("type").get<std::string>();
         const bool emulated = type != "avr.unmodeled";
         std::set<std::string> ofCore;
-        for (const auto& [key, value] : peripheral.value("registers", nlohmann::json::object()).items())
+        const auto registers = peripheral.value("registers", nlohmann::json::object());  // Named: items() of a temporary would dangle.
+        for (const auto& [key, value] : registers.items())
             if (coreRegisters.contains(value.get<std::string>()))
                 ofCore.insert(value.get<std::string>());
         const auto limits = ofCore.empty() ? std::string{peripheralLimits(type)}
