@@ -12,14 +12,15 @@ l’[ADR 0011](adr/0011-agent-mcp.md).
   outil, arguments et résultat (en rouge pour un refus). Quand l’onglet Bench n’est pas affiché, le nombre d’appels
   non vus s’affiche sur l’onglet.
 - Un essai lancé par l’agent (`bench_run`) s’ouvre dans le panneau **Bench**, comme un essai lancé par la personne.
-- **Let the agent drive** : décoché, les outils qui modifient l’émulation sont refusés et l’agent reçoit un message
+- Ce que l’agent construit se voit comme ce que la personne construit : un composant posé par l’agent apparaît avec l’animation de pose et un halo `--accent` qui s’estompe en 1,2 s, un `batch` est rejoué en séquence (80 ms entre deux éléments, 1,5 s au plus) alors que le C++ l’applique d’un coup, et la vue s’ajuste pour le montrer sauf si la personne est en train de la manipuler. La ligne du journal le dit en clair (« Added resistor-1 and 1 wire »), porte un bouton **Undo** et, survolée, éclaire ce qu’elle a fait sur la plaque. Les éditions de l’agent entrent dans le même historique : `Ctrl+Z` les annule.
+- **Let the agent drive** : décoché, les outils qui modifient l’émulation (dont `circuit_edit`, `circuit_undo`, `circuit_redo`, `circuit_new` et `circuit_save`) sont refusés et l’agent reçoit un message
   qui l’explique. Les lectures (`status`, `read_pins`, `measure`, `serial_read`, `bench_*`) restent permises.
 
 ## Les outils
 
 | Outil | Arguments | Effet |
 | --- | --- | --- |
-| `status` | | MCU, horloge, temps simulé, marche ou pause, firmware, composants et leurs états (`settable` : modifiable par `set_component`) |
+| `status` | | MCU, horloge, temps simulé, marche ou pause, firmware, composants et leurs états (`settable` : modifiable par `set_component`), la révision du circuit (`circuitRevision`) et le nombre de diagnostics (`diagnostics`) |
 | `load_firmware` | `path`, `run` (vrai par défaut) | Charge un fichier Intel HEX ou ELF du projet (chemin relatif), depuis le reset, puis le lance |
 | `run`, `pause`, `reset` | | Comme les boutons de la fenêtre ; `reset` relance la capture et la sortie série |
 | `set_component` | `component`, `state`, `value` | `{"component": "button-d2", "state": "pressed", "value": 1}` maintient le bouton, `0` le relâche ; un potentiomètre va de 0 à 1 |
@@ -29,12 +30,33 @@ l’[ADR 0011](adr/0011-agent-mcp.md).
 | `serial_read` | `from` (0 par défaut) | Texte émis par l’USART0 depuis le reset ; `next` indique où reprendre |
 | `read_pins` | | Niveau (`low`, `high`, `floating`), direction et tension de chaque broche |
 | `measure` | `pin`, `quantity`, `window` (s, 0,001 par défaut, 10 au plus) | Rapport cyclique (%), fréquence (Hz) ou période (s), calculés sur les fronts de la capture, datés au cycle près, avec les règles du [banc](BANC.md#mesures). En marche, la fenêtre commence à l’appel et la réponse arrive quand elle est écoulée ; en pause, c’est la dernière fenêtre de la capture |
+| `circuit_get` | | Le circuit courant : carte, puce, composants (identifiant, type, `at` : le trou de chaque borne, propriétés) et fils, et `nets` : pour chaque trou utilisé, ce que porte son net (une broche du microcontrôleur comme `D13`, `5 V`, `GND`, ou `null`) |
+| `catalog_search` | `query`, `category`, `limit` (10 par défaut) | Les types du catalogue qui correspondent (« led », « 4k7 », « résistance ») : nom, description, bornes, propriétés avec unités et bornes, variantes (`presets`), pose de référence. Sans `query` : les catégories et leurs effectifs |
+| `circuit_find_place` | `type`, `near` (un trou `h12` ou une broche `D13`), `rotation` | Jusqu’à cinq poses libres pour ce type, que `circuit_edit` accepte et où rien d’autre n’arrive, les plus proches de `near` d’abord |
+| `circuit_edit` | `operations` (1 à 64 opérations de `circuit::apply`) | Les applique en un `batch` (tout ou rien, une entrée d’historique que `Ctrl+Z` annule). Rend les identifiants créés, la révision, un `summary` en clair et les `diagnostics` du circuit (avec la correction proposée, qui est elle-même une opération). Un refus nomme l’opération (son rang à partir de 1), la règle et le trou, suggère la suite (« Call circuit_find_place for a free spot ») et ne change rien |
+| `circuit_undo`, `circuit_redo` | | Défait ou refait la dernière édition, quelle qu’en soit l’autrice ; rendent la révision |
+| `circuit_new` | `name`, `mcu`, `board` (colonnes) | Fait un circuit vide ; ce que la personne n’avait pas enregistré est gardé en brouillon |
+| `circuit_save` | `path` (un `.json` dans le projet) | Écrit le circuit ; un chemin hors du projet est refusé ; un fichier présent est remplacé |
 | `bench_list` | | Scénarios de `scenarios/` et essais de `.siliconforge/runs/` |
 | `bench_run` | `scenario`, `load`, `evidence` (booléens faux par défaut) | Lance un scénario avec son propre MCU, comme `siliconforge bench run`, sur le fil du panneau Bench ; renvoie le verdict et les mesures. Avec `load`, charge ensuite le circuit et le firmware du scénario dans l’émulation de la fenêtre et les lance (`loaded`), sauf si la personne garde la main (`notLoaded` dit pourquoi). Avec `evidence`, renvoie aussi le rapport et la trace de cet essai. `siliconforge bench run`, lancé dans le terminal de la fenêtre, utilise les deux options |
 | `bench_open` | `run` | Le rapport d’un essai |
 
 Une erreur de l’agent (argument manquant, composant inconnu, chemin hors du projet, fenêtre trop longue) lui revient
 comme résultat de l’appel (`isError`), avec un message qui dit quoi corriger.
+
+## Construire un circuit
+
+La boucle recommandée à un agent : `circuit_get` (ce qui est posé, et ce que porte chaque net), `catalog_search` (le type voulu et ses propriétés), `circuit_find_place` (où le poser), `circuit_edit` (poser, câbler, régler), lire les `diagnostics` rendus (une LED sans résistance arrive avec sa correction), puis `circuit_save` et `bench_run` d’un scénario qui vérifie le comportement.
+
+Rappels que les descriptions des outils donnent au modèle : un trou s’écrit `e6`, `T+12` ou `B-3` (un rail) ; **une bande de cinq trous (`a`–`e` ou `f`–`j` d’une colonne) est un seul conducteur**, comme un rail ; deux bornes de pièces sur la même bande sont reliées.
+
+Exemple de dialogue, « ajoute un bouton sur D2 et une LED sur D9 » :
+
+1. `circuit_get` → la carte compte 30 colonnes, `nets` dit que `j9` porte `D2` et `j16` porte `D9`.
+2. `catalog_search {"query": "button"}` → `push-button`, bornes `a` et `b` ; `catalog_search {"query": "led"}` → `led`, bornes `anode` et `cathode`.
+3. `circuit_find_place {"type": "push-button", "near": "D2"}` → `{"places": [{"at": {"a": "c11", "b": "c13"}}, …]}` ; `circuit_find_place {"type": "led", "near": "D9"}` → `{"places": [{"at": {"anode": "f17", "cathode": "f18"}}, …]}`.
+4. `circuit_edit` avec `[{"op":"add","type":"push-button","at":{"a":"c11","b":"c13"}}, {"op":"addWire","from":"j9","to":"b11"}, {"op":"addWire","from":"a13","to":"B-13"}, {"op":"add","type":"led","at":{"anode":"f17","cathode":"f18"}}, {"op":"addWire","from":"j16","to":"j17"}, {"op":"addWire","from":"j18","to":"T-18"}]` → `created`, `summary` « Added push-button-1, led-1 and 4 wires », et le diagnostic `led-without-resistor` avec sa correction « Add a 220 Ω resistor ».
+5. `circuit_edit` avec l’opération de la correction → plus de diagnostic ; `circuit_save {"path": "circuits/button-led.json"}`.
 
 ## Le serveur
 
