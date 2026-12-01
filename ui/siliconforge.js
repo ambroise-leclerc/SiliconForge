@@ -108,7 +108,8 @@
       /** Whether a ghost is armed under the pointer. */
       get armed() { return circuitEditor?.armed ?? false; },
       /** Resolves once the board shows the circuit of the last frame (an edit is drawn asynchronously). */
-      settled: (timeoutMs = 5000) => api.waitFor((s) => boardRevision === `${s.chipRevision}:${s.circuitRevision}` && pendingRevision === null, timeoutMs),
+      settled: (timeoutMs = 5000) => api.waitFor((s) => boardRevision === `${s.chipRevision}:${s.circuitRevision}` && pendingRevision === null
+                                                         && s.circuitRevision >= latestRevision, timeoutMs),
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */

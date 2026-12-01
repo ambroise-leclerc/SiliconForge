@@ -752,7 +752,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
 
   const duplicate = async () => {
-    await drawnAt(api.state?.circuitRevision ?? 0);
+    await drawnAt(api.circuitEditor.revision);
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
     const parts = partsOf(fragmentOf(ids));
@@ -915,7 +915,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       followGhost();
       return;
     }
-    await drawnAt(api.state?.circuitRevision ?? 0);
+    await drawnAt(api.circuitEditor.revision);
     const ids = selection.filter((id) => id !== chipId && board.entry(id));
     if (!ids.length) return;
     const layers = ids.map((id) => layerOf(id)).filter(Boolean);

@@ -282,6 +282,8 @@ describe("Circuit editor, several parts", () => {
           ? {siliconforge: "circuit-fragment", components: [], wires: [{from: at.from, to: at.to}]}
           : {siliconforge: "circuit-fragment", components: [{type, at, properties: {}, ...(turn && footprint.kind === "fixed" ? {rotation: 90 * turn} : {})}], wires: []};
         await editor().arm(fragment);
+        // The board may still be drawn again for the chip the last circuit chose: the ghost follows it there.
+        await until(() => document.querySelector("#breadboard .ce-ghost") !== null, `the ghost of ${type}`, 5000);
         expect(document.querySelector("#breadboard .ce-ghost")?.children.length).withContext(`${type} turned ${turn}`).toBe(1);
         expect(document.querySelector("#breadboard .ce-ghost [data-type]")?.children.length).withContext(`${type} turned ${turn} draws something`).toBeGreaterThan(0);
         editor().disarm();
