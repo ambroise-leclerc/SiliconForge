@@ -92,10 +92,10 @@ const Scenario aShortCircuitIsAnError{"A short between two sources is an error, 
         rails.nets[0].ground = true;
         rails.wires = {{"wire-4", "T+3", "T-3", 0}, {"wire-5", "j3", "j4", 1}};
         rails.shorts = {"Short circuit: the supply rail (5 V) and the ground rail (0 V) are connected together"};
-        const auto found = dg::shortCircuit(rails);
-        require(found.size() == 1);
-        checkEqual(found[0].components, std::vector<std::string>{"wire-4"});
-        check(found[0].message.contains("wire-4"));
+        const auto joined = dg::shortCircuit(rails);
+        require(joined.size() == 1);
+        checkEqual(joined[0].components, std::vector<std::string>{"wire-4"});
+        check(joined[0].message.contains("wire-4"));
     });
 }};
 
