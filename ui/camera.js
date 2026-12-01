@@ -223,7 +223,8 @@ window.SiliconForgeCamera = (() => {
     // Gestures -------------------------------------------------------------------------------------------------------
     const pointers = new Map();   // The touches in use
     let pan = null;               // {pointerId, last: {x, y}, samples: []}
-    let pinch = null;             // {a, b, distance, centre}
+    let pinch = null;             // {distance, centre, ids}: the two fingers followed
+    let lastPinchCentre = null;   // Where the last pinch was centred, in view units: the scale springs back around it
     const stopDrift = () => { cancelAnimationFrame(inertia); cancelAnimationFrame(animation); };
 
     const startPan = (event) => {
@@ -266,17 +267,21 @@ window.SiliconForgeCamera = (() => {
       inertia = requestAnimationFrame(frame);
     };
     const startPinch = () => {
-      const [a, b] = [...pointers.values()];
-      pinch = {distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, centre: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}};
+      const ids = [...pointers.keys()].slice(0, 2);
+      const [a, b] = ids.map((id) => pointers.get(id));
+      pinch = {ids, distance: Math.hypot(a.x - b.x, a.y - b.y) || 1, centre: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}};
     };
     const movePinch = () => {
-      const [a, b] = [...pointers.values()];
+      // Two fingers are followed: when one of them leaves and another is down, the pinch starts again from the new pair.
+      if (!pinch.ids.every((id) => pointers.has(id))) { startPinch(); return; }
+      const [a, b] = pinch.ids.map((id) => pointers.get(id));
       const distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       const middle = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
-      zoomAt(toView(pinch.centre.x, pinch.centre.y), distance / pinch.distance, {soft: true});
+      lastPinchCentre = toView(pinch.centre.x, pinch.centre.y);
+      zoomAt(lastPinchCentre, distance / pinch.distance, {soft: true});
       const k = pixel();
       panBy((middle.x - pinch.centre.x) / k, (middle.y - pinch.centre.y) / k);
-      pinch = {distance, centre: middle};
+      pinch = {ids: pinch.ids, distance, centre: middle};
     };
 
     const onPart = (target) => Boolean(target.closest?.("[data-id], .bb-chip, .bb-handle, .bb-handle-hit, [data-plate]"));
@@ -337,11 +342,13 @@ window.SiliconForgeCamera = (() => {
         trackEdge(event);
       }, options);
       const release = (event) => {
+        const wasPinching = pinch !== null && pointers.size >= 2;
         pointers.delete(event.pointerId);
-        if (pointers.size < 2) pinch = null;
+        if (pointers.size < 2) { if (wasPinching) lastPinchCentre = pinch ? toView(pinch.centre.x, pinch.centre.y) : lastPinchCentre; pinch = null; }
+        else if (pinch && !pinch.ids.every((id) => pointers.has(id))) startPinch();
         if (pan && event.pointerId === pan.pointerId) { event.stopImmediatePropagation(); endPan(); }
         if (event.type !== "pointermove" && !dragging()) edge = null;
-        if (state.scale < minScale || state.scale > maxScale) zoomSettle(centre());
+        if (state.scale < minScale || state.scale > maxScale) { clearTimeout(settleTimer); zoomSettle(lastPinchCentre ?? centre()); }
       };
       host.addEventListener("pointerup", release, options);
       host.addEventListener("pointercancel", release, options);
