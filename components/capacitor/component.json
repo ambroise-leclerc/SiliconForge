@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "type": "capacitor",
+  "name": "Capacitor",
+  "description": "A capacitor with its equivalent series resistance. It charges and discharges in time: the model integrates its voltage between the events of the circuit (implicit Euler), from 0 V when the MCU starts. No leakage, no dielectric absorption, no voltage rating.",
+  "terminals": [{"name": "a"}, {"name": "b"}],
+  "properties": {
+    "capacitance": {"type": "number", "unit": "F", "default": 1e-7, "minimum": 1e-12, "maximum": 1},
+    "esr": {"type": "number", "unit": "Ω", "default": 0.05, "minimum": 0.001, "maximum": 1000, "description": "Equivalent series resistance."}
+  },
+  "footprint": {"kind": "span", "minimum": 1, "maximum": 3, "description": "Radial leads 2.54 mm apart, splayed up to three holes."},
+  "model": {"elements": [{"type": "capacitor", "between": ["a", "b"]}]},
+  "state": {
+    "voltage": {"type": "number", "default": 0, "description": "Voltage of a relative to b across the capacitance, in volts."},
+    "current": {"type": "number", "default": 0, "description": "Current from a to b, in amperes."},
+    "charge": {"type": "number", "default": 0, "description": "Charge held, in coulombs."}
+  }
+}

@@ -32,6 +32,16 @@
       "exclusiveMinimum": 0,
       "maximum": 100
     },
+    "inputThresholds": {
+      "description": "Input thresholds of the digital inputs, as fractions of the supply voltage: an input goes high above `high` (VIH) and low below `low` (VIL), keeping its level in between. Without it both are 0.5.",
+      "type": "object",
+      "required": ["low", "high"],
+      "additionalProperties": false,
+      "properties": {
+        "low": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "high": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+      }
+    },
     "memories": {
       "type": "object",
       "properties": {
