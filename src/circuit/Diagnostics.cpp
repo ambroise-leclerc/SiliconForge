@@ -201,7 +201,7 @@ std::vector<Diagnostic> ledWithoutResistor(const Facts& facts) {
         const auto side = !a.pins.empty() || a.supply ? std::string_view{"anode"} : std::string_view{"cathode"};
         auto       text = over ? std::format("{} draws {} without a series resistor.", part.id, milliamps(part.current))
                                : std::format("{} is wired straight between a pin and a rail, without a series resistor.", part.id);
-        found.push_back({"led-without-resistor", "warning", {part.id}, {anode.hole}, std::move(text),
+        found.push_back({"led-without-resistor", "warning", {part.id}, {side == "anode" ? anode.hole : cathode.hole}, std::move(text),
                          inSeries(facts, part) ? Json{nullptr} : seriesResistorFix(facts, part, side)});
     }
     return found;
@@ -266,7 +266,7 @@ std::vector<Diagnostic> floatingInput(const Facts& facts) {
                 if (terminal.net == pin.net && std::ranges::find(who, part.id) == who.end())
                     who.push_back(part.id);
         // A crystal is wired to its pins on purpose: they are not inputs.
-        if (std::ranges::all_of(who, [&](const std::string& id) { return std::ranges::find(facts.parts, id, &Part::id)->type == "crystal"; }))
+        if (!who.empty() && std::ranges::all_of(who, [&](const std::string& id) { return std::ranges::find(facts.parts, id, &Part::id)->type == "crystal"; }))
             continue;
         found.push_back({"floating-input", "info", who, {net.holes.front()},
                          std::format("{} is an input that nothing drives: it floats.", pin.label), pullDownFix(facts, net.holes.front())});
