@@ -286,14 +286,17 @@ window.SiliconForgeInspector = (api, editor) => {
         return problem ? null : to;
       };
       input.addEventListener("input", check);
+      let renaming = false;  // Enter, then the blur that follows, send one rename
       const commit = () => {
         const to = check();
-        if (!to || to === id) return;
+        if (renaming || !to || to === id) return;
+        renaming = true;
         editor.follow(id, to);
         refocus = document.activeElement === input;
         api.circuitEditor.edit({op: "rename", id, to}).then(() => {
           announce(`${id} renamed ${to}`);
         }, (failure) => {
+          renaming = false;
           editor.follow(to, id);
           refocus = null;
           error.textContent = reason(failure);
