@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "name": "RGB fade",
+  "description": "Three PWM channels drive an RGB LED: 1.2 s into the fade, red (software PWM on D3) is at 39 %, green (D5) at 94.5 % and blue (D6) at 28 %.",
+  "circuit": "../circuits/rgb-fade.json",
+  "firmware": "../firmware/prebuilt/rgb_fade.hex",
+  "steps": [
+    {
+      "label": "Let the firmware configure Timer0",
+      "wait": "3ms"
+    },
+    {
+      "label": "1.2 s into the fade",
+      "wait": "1198ms"
+    },
+    {
+      "label": "Red is at 25/64 of its period",
+      "measure": {
+        "id": "red",
+        "pin": "D3",
+        "quantity": "dutyCycle",
+        "window": "17ms",
+        "expect": {
+          "value": 39.06,
+          "tolerance": 4
+        }
+      }
+    },
+    {
+      "label": "Green is at 242/256",
+      "measure": {
+        "id": "green",
+        "pin": "D5",
+        "quantity": "dutyCycle",
+        "window": "1ms",
+        "expect": {
+          "value": 94.5,
+          "tolerance": 1.5
+        }
+      }
+    },
+    {
+      "label": "Blue is at 72/256",
+      "measure": {
+        "id": "blue",
+        "pin": "D6",
+        "quantity": "dutyCycle",
+        "window": "1ms",
+        "expect": {
+          "value": 28.1,
+          "tolerance": 1.5
+        }
+      }
+    }
+  ]
+}

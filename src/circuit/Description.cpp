@@ -85,6 +85,8 @@ ElementRule ruleFor(std::string_view type) {
         return {2, {"capacitance", "esr"}, "voltage", "number", {{"current", "number"}, {"charge", "number"}}};
     if (type == "inductor")
         return {2, {"inductance", "resistance"}, "current", "number", {{"voltage", "number"}}};
+    if (type == "buzzer")
+        return {2, {"resistance", "resonance"}, "frequency", "number", {{"sounding", "boolean"}, {"level", "number"}}};
     if (type == "first-order")
         return {2, {"timeConstant"}, "value", "number", {{"target", "number"}}};
     return {2, {}, "", ""};  // wire

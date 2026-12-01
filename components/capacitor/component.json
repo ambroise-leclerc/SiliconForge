@@ -2,28 +2,137 @@
   "formatVersion": 1,
   "type": "capacitor",
   "name": "Capacitor",
-  "description": "A capacitor with its equivalent series resistance. It charges and discharges in time: the model integrates its voltage between the events of the circuit (implicit Euler), from 0 V when the MCU starts. No leakage, no dielectric absorption, no voltage rating.",
+  "description": "A capacitor with its equivalent series resistance. It charges, discharges, filters and decouples: the model integrates its voltage between the events of the circuit (implicit Euler), from 0 V when the MCU starts. A polarized one (electrolytic) is flagged when mounted the wrong way round, and any capacitor beyond its rated voltage. Not simulated: leakage, dielectric absorption, the damage of a wrong mounting.",
   "catalog": {
     "category": "passives/capacitors",
-    "keywords": ["condensateur", "capacitance", "capacité", "farad", "decoupling", "découplage", "filter", "filtre", "RC", "ceramic", "electrolytic"],
-    "placement": {"a": "g1", "b": "g2"},
+    "keywords": [
+      "capacitance",
+      "capacité",
+      "ceramic",
+      "chimique",
+      "condensateur",
+      "céramique",
+      "decoupling",
+      "découplage",
+      "electrolytic",
+      "electrolytique",
+      "farad",
+      "filter",
+      "filtre",
+      "polarisé",
+      "polarized",
+      "RC",
+      "tantalum"
+    ],
+    "placement": {
+      "a": "g1",
+      "b": "g2"
+    },
     "presets": [
-      {"label": "100 nF", "properties": {"capacitance": 1e-7}},
-      {"label": "1 µF", "properties": {"capacitance": 1e-6}},
-      {"label": "10 µF", "properties": {"capacitance": 1e-5}},
-      {"label": "100 µF", "properties": {"capacitance": 1e-4}}
+      {
+        "label": "100 nF ceramic",
+        "properties": {
+          "capacitance": 1e-07,
+          "polarized": false,
+          "ratedVoltage": 50
+        }
+      },
+      {
+        "label": "1 µF",
+        "properties": {
+          "capacitance": 1e-06,
+          "polarized": false,
+          "ratedVoltage": 50
+        }
+      },
+      {
+        "label": "10 µF electrolytic",
+        "properties": {
+          "capacitance": 1e-05,
+          "polarized": true,
+          "ratedVoltage": 16
+        }
+      },
+      {
+        "label": "100 µF electrolytic",
+        "properties": {
+          "capacitance": 0.0001,
+          "polarized": true,
+          "ratedVoltage": 16
+        }
+      }
     ]
   },
-  "terminals": [{"name": "a"}, {"name": "b"}],
+  "terminals": [
+    {
+      "name": "a"
+    },
+    {
+      "name": "b"
+    }
+  ],
   "properties": {
-    "capacitance": {"type": "number", "unit": "F", "default": 1e-7, "minimum": 1e-12, "maximum": 1},
-    "esr": {"type": "number", "unit": "Ω", "default": 0.05, "minimum": 0.001, "maximum": 1000, "description": "Equivalent series resistance."}
+    "capacitance": {
+      "type": "number",
+      "unit": "F",
+      "default": 1e-07,
+      "minimum": 1e-12,
+      "maximum": 1
+    },
+    "esr": {
+      "type": "number",
+      "unit": "Ω",
+      "default": 0.05,
+      "minimum": 0.001,
+      "maximum": 1000,
+      "description": "Equivalent series resistance."
+    },
+    "polarized": {
+      "type": "boolean",
+      "default": false,
+      "description": "An electrolytic capacitor: its a lead is the positive one, and it does not stand a reversed voltage."
+    },
+    "ratedVoltage": {
+      "type": "number",
+      "unit": "V",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "The voltage it stands: beyond it the capacitor is flagged."
+    }
   },
-  "footprint": {"kind": "span", "minimum": 1, "maximum": 3, "description": "Radial leads 2.54 mm apart, splayed up to three holes."},
-  "model": {"elements": [{"type": "capacitor", "between": ["a", "b"]}]},
+  "footprint": {
+    "kind": "span",
+    "minimum": 1,
+    "maximum": 3,
+    "description": "Radial leads 2.54 mm apart, splayed up to three holes."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "capacitor",
+        "between": [
+          "a",
+          "b"
+        ]
+      }
+    ]
+  },
   "state": {
-    "voltage": {"type": "number", "default": 0, "description": "Voltage of a relative to b across the capacitance, in volts."},
-    "current": {"type": "number", "default": 0, "description": "Current from a to b, in amperes."},
-    "charge": {"type": "number", "default": 0, "description": "Charge held, in coulombs."}
+    "voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage of a relative to b across the capacitance, in volts."
+    },
+    "current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current from a to b, in amperes."
+    },
+    "charge": {
+      "type": "number",
+      "default": 0,
+      "description": "Charge held, in coulombs."
+    }
   }
 }

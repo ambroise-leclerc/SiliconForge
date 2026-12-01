@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "name": "Buzzer melody",
+  "description": "An ATmega328P on a breadboard: a passive buzzer on D9 (OC1A) to the ground, played by a Timer1 square wave.",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "atmega328p", "column": 6},
+  "components": [
+    {
+      "id": "buzzer", "type": "buzzer", "at": {"plus": "f22", "minus": "f25"},
+      "properties": {"kind": "passive", "resonance": 2000}, "view": {"offset": [0, -30]}
+    }
+  ],
+  "wires": [
+    {"from": "j19", "to": "j22", "color": "yellow"},
+    {"from": "j25", "to": "T-25", "color": "black"},
+    {"from": "j12", "to": "T-12", "color": "black"},
+    {"from": "i14", "to": "T+14", "color": "red"},
+    {"from": "b12", "to": "B+12", "color": "red"},
+    {"from": "a13", "to": "B-13", "color": "black"}
+  ]
+}

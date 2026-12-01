@@ -192,6 +192,30 @@ std::vector<Diagnostic> shortCircuit(const Facts& facts) {
 
 std::vector<Diagnostic> ledWithoutResistor(const Facts& facts) {
     std::vector<Diagnostic> found;
+    // An RGB LED is three LEDs on a common lead: each channel is looked at by itself, for its resistance.
+    for (const auto& part : facts.parts) {
+        if (part.type != "rgb-led")
+            continue;
+        const auto* common = part.terminal("common");
+        if (!common)
+            continue;
+        const auto& shared = facts.nets[static_cast<std::size_t>(common->net)];
+        for (const auto* name : {"red", "green", "blue"}) {
+            const auto* channel = part.terminal(name);
+            if (!channel)
+                continue;
+            const auto& lead = facts.nets[static_cast<std::size_t>(channel->net)];
+            bool        series = false;
+            for (const auto& other : facts.parts)
+                if (other.id != part.id && (other.type == "resistor" || other.type == "potentiometer"))
+                    for (const auto& terminal : other.terminals)
+                        series = series || (terminal.net == channel->net && !lead.rail);
+            const bool bare = !series && ((!lead.pins.empty() && (shared.ground || shared.supply)) || (!shared.pins.empty() && (lead.ground || lead.supply)));
+            if (bare)
+                found.push_back({"led-without-resistor", "warning", {part.id}, {channel->hole},
+                                 std::format("The {} channel of {} is wired straight between a pin and a rail, without a series resistor.", name, part.id), nullptr});
+        }
+    }
     for (const auto& part : facts.parts) {
         if (part.type != "led" || part.terminals.size() != 2)
             continue;
@@ -308,10 +332,26 @@ std::vector<Diagnostic> bothEndsSameNet(const Facts& facts) {
     return found;
 }
 
+std::vector<Diagnostic> capacitorStress(const Facts& facts) {
+    std::vector<Diagnostic> found;
+    for (const auto& part : facts.parts) {
+        if (part.type != "capacitor" || part.terminals.size() != 2)
+            continue;
+        const auto holes = std::vector<std::string>{part.terminals[0].hole, part.terminals[1].hole};
+        if (part.polarized && part.voltage < -0.1)
+            found.push_back({"capacitor-reversed", "warning", {part.id}, holes,
+                             std::format("{} is polarized and mounted the wrong way round: it has {:.1f} V across it, reversed.", part.id, -part.voltage), nullptr});
+        if (part.ratedVoltage > 0 && std::abs(part.voltage) > part.ratedVoltage)
+            found.push_back({"capacitor-overvoltage", "warning", {part.id}, holes,
+                             std::format("{} has {:.1f} V across it, above its rated {:.0f} V.", part.id, std::abs(part.voltage), part.ratedVoltage), nullptr});
+    }
+    return found;
+}
+
 std::vector<Diagnostic> all(const Facts& facts) {
     std::vector<Diagnostic> found;
     for (auto&& rule : {shortCircuit(facts), ledWithoutResistor(facts), ledReversed(facts), pinOvercurrent(facts), floatingInput(facts),
-                        unconnectedTerminal(facts), bothEndsSameNet(facts)})
+                        unconnectedTerminal(facts), bothEndsSameNet(facts), capacitorStress(facts)})
         found.insert(found.end(), rule.begin(), rule.end());
     // What a part has asked to ignore (view.ignored of the component) is left out.
     std::erase_if(found, [&](const Diagnostic& diagnostic) {

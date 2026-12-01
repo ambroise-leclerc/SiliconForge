@@ -1,0 +1,114 @@
+{
+  "formatVersion": 1,
+  "type": "buzzer",
+  "name": "Buzzer",
+  "description": "A piezo or electromagnetic buzzer, modelled as a resistance. An active one sounds when its voltage exceeds 3 V, at its resonance; a passive one sounds at the frequency of the signal across it, measured on the rising edges (to the cycle), and stops 40 ms after the signal. Not simulated: the sound itself, the harmonics, the coil as an inductor.",
+  "catalog": {
+    "category": "outputs/sound",
+    "keywords": [
+      "piezo",
+      "speaker",
+      "beeper",
+      "sound",
+      "tone",
+      "melody",
+      "alarm",
+      "bip",
+      "avertisseur",
+      "haut-parleur",
+      "son",
+      "sonnerie"
+    ],
+    "placement": {
+      "plus": "f1",
+      "minus": "f4"
+    },
+    "presets": [
+      {
+        "label": "Active buzzer",
+        "properties": {
+          "kind": "active",
+          "resonance": 2700
+        }
+      },
+      {
+        "label": "Passive buzzer",
+        "properties": {
+          "kind": "passive",
+          "resonance": 2000
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "plus"
+    },
+    {
+      "name": "minus"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "default": "active",
+      "enum": [
+        "active",
+        "passive"
+      ],
+      "description": "Active: sounds by itself when powered. Passive: sounds at the frequency of the signal it is given."
+    },
+    "resonance": {
+      "type": "number",
+      "unit": "Hz",
+      "default": 2700,
+      "minimum": 20,
+      "maximum": 20000,
+      "description": "What an active buzzer sounds at, and where a passive one is loudest."
+    },
+    "resistance": {
+      "type": "number",
+      "unit": "Ω",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "What the buzzer draws from its supply."
+    }
+  },
+  "footprint": {
+    "kind": "span",
+    "minimum": 3,
+    "maximum": 4,
+    "description": "Leads 7.62 mm apart: three or four holes."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "buzzer",
+        "between": [
+          "plus",
+          "minus"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "frequency": {
+      "type": "number",
+      "default": 0,
+      "description": "Frequency sounded, in hertz; 0 when silent."
+    },
+    "sounding": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether it makes a sound now."
+    },
+    "level": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0,
+      "description": "How loud, from the voltage across it."
+    }
+  }
+}
