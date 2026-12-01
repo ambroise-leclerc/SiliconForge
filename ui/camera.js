@@ -420,6 +420,13 @@ window.SiliconForgeCamera = (() => {
       reset,
       panBy,
       get drifting() { return Boolean(edge); },
+      /** Ends a drag of the view now (the tool changed under it); nothing when there is none. */
+      cancelPan() {
+        if (!pan) return;
+        try { board.container.releasePointerCapture(pan.pointerId); } catch { /* Already released */ }
+        pan = null;
+        board.svg.classList.remove("ce-panning");
+      },
       /** The key of the camera: true when it was used. */
       key(event) {
         if (!board || event.altKey) return false;

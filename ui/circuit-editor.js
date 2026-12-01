@@ -1112,7 +1112,8 @@ window.SiliconForgeCircuitEditor = (api) => {
   const onKey = (event) => {
     if (!board?.svg.isConnected || typing(event)) return;
     if (wiringKey(event)) return;
-    if (onBoard() && camera.key(event)) return;
+    // Not while a part or a wire is dragged: the part followed would jump when the pointer moves again.
+    if (onBoard() && !gesture?.dragging && !drawing?.drag && camera.key(event)) return;
     const command = event.ctrlKey || event.metaKey;
     const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
     if (command && !event.altKey) {
@@ -1418,6 +1419,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     for (const element of toolButtons) element.setAttribute("aria-pressed", String(element.dataset.tool === name));
     board?.svg.classList.toggle("ce-tool-wire", name === "wire");
     board?.svg.classList.toggle("ce-tool-hand", name === "hand");
+    camera.cancelPan();  // A change of tool in the middle of a drag of the view ends it
     if (name === "wire") select([]);
     else cursorShown = false;
     clearWiring();
