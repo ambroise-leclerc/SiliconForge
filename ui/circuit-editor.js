@@ -915,6 +915,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }, 300);
   };
   const leaveBoard = () => {
+    pending = null;  // Not captured yet: its release outside the board would never come back
     hovered = null;
     clearTimeout(hoverTimer);
     if (!drawing) clearWiring();
@@ -1032,7 +1033,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     board.svg.addEventListener("pointerdown", wiringDown, true);
     board.svg.addEventListener("pointermove", wiringMove);
     board.svg.addEventListener("pointerup", wiringUp);
-    board.svg.addEventListener("pointercancel", (event) => { if (drawing?.drag && drawing.pointerId === event.pointerId) cancelDrawing(); });
+    board.svg.addEventListener("pointercancel", (event) => {
+      if (pending?.pointerId === event.pointerId) pending = null;
+      if (drawing?.drag && drawing.pointerId === event.pointerId) cancelDrawing();
+    });
     board.svg.addEventListener("click", wiringClick, true);
     board.svg.addEventListener("dblclick", onDoubleClick);
     board.svg.addEventListener("pointerleave", leaveBoard);
