@@ -345,7 +345,8 @@ void checkValues(const Json& description, const Json& component, const std::stri
 constexpr std::string_view uncategorized = "uncategorized";
 
 /// components/catalog.json, validated by schemas/catalog.schema.json, and every category a component may name, in the
-/// order of the catalog: "passives", "passives/resistors"... An invalid embedded catalog is a build error.
+/// order of the catalog: "passives", "passives/resistors"... An invalid embedded catalog throws
+/// std::logic_error on first use, as an invalid built-in component does.
 struct Categories {
     Json                     document;
     std::vector<std::string> paths;
