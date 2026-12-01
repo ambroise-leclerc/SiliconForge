@@ -525,3 +525,25 @@ const Scenario renameChangesTheIdOfAPart{"rename changes the id of a component o
         });
     });
 }};
+
+const Scenario anEmptyCircuitHoldsTheChipAlone{"An empty circuit holds the chip alone, centred on a board long enough for it", {"circuit", "edit"}, [] {
+    for (const auto* mcu : {"atmega328p", "attiny424", "atmega2560"}) {
+        const auto note    = info(mcu);
+        const auto circuit = circuit::empty(mcu, 60);
+        require(circuit);
+        check(circuit::validateCircuit(*circuit).has_value());
+        check(circuit->at("components").empty());
+        check(circuit->at("wires").empty());
+        checkEqual(circuit->at("chip").at("mcu"), mcu);
+        checkEqual(circuit->at("name"), "Untitled circuit");
+    }
+    checkEqual(circuit::empty("atmega328p", 30)->at("chip").at("column"), 9);  // 14 legs a side, 8 free columns before
+    const auto short_ = circuit::empty("atmega2560", 30);
+    require(!short_);
+    checkEqual(short_.error().path, "/board/columns");
+    checkEqual(circuit::empty("no-such-mcu", 30).error().path, "/chip/mcu");
+    // A first edit starts from it.
+    const auto edited = circuit::apply(*circuit::empty("atmega328p", 30, "Blink"), Json::parse(R"({"op":"add","type":"led","at":{"anode":"h26","cathode":"h27"}})"));
+    require(edited);
+    checkEqual(edited->circuit.at("name"), "Blink");
+}};

@@ -499,6 +499,8 @@ private:
         };
         follow(kept);
         follow(waves);
+        if (!circuit)
+            return;  // Back to a bare board (the undo of the first edit of one): nothing to restore
         if (!carried.is_null())
             circuit->remember(carried);
         for (const auto& [component, samples, period] : waves)
@@ -534,9 +536,19 @@ private:
     /// at once (#122). Anything that changed the circuit in between (an undo, another page, the agent) makes it an edit
     /// of its own.
     std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation, std::optional<unsigned> amending = std::nullopt) {
-        if (!circuit)
-            throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": No circuit is plugged"};
-        auto edited = circuit::apply(description, operation);
+        // A bare board: the first edit starts from an empty circuit for this chip, on the board the page draws for it.
+        auto base = description;
+        if (!circuit) {
+            if (description.is_object())
+                throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": The circuit is not made for this microcontroller"};
+            const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
+            const auto half    = package.is_object() && package.contains("pins") ? static_cast<unsigned>(package.at("pins").size() / 2) : 0U;
+            auto       empty   = circuit::empty(mcuId ? std::string_view{*mcuId} : mcu.name(), std::max(30U, half + 10));
+            if (!empty)
+                throw webfront::BridgeError{std::string{error_code::invalidEdit}, empty.error().path + ": " + empty.error().message};
+            base = std::move(*empty);
+        }
+        auto edited = circuit::apply(base, operation);
         if (!edited) {
             const auto& [kind, error] = edited.error();
             if (kind == circuit::EditError::Kind::UnknownComponent)
@@ -544,7 +556,7 @@ private:
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error.path + ": " + error.message};
         }
         // A chip described by the user is not in the catalog that apply() knows: its legs are checked here, on its package.
-        if (edited->circuit.at("chip") != description.at("chip"))
+        if (edited->circuit.at("chip") != base.at("chip"))
             if (const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false); package.is_object() && package.contains("pins"))
                 if (auto placed = circuit::checkChipPlacement(edited->circuit, package.at("pins").size()); !placed)
                     throw webfront::BridgeError{std::string{error_code::invalidEdit}, placed.error().path + ": " + placed.error().message};
@@ -577,7 +589,7 @@ private:
     /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
     /// The simulation lock is held.
     void travel(Mcu& mcu, std::deque<HistoryEntry>& from, std::deque<HistoryEntry>& to) {
-        if (from.empty() || !circuit)
+        if (from.empty())
             return;
         auto previous = description;
         replug(mcu, from.back().description, from.back().renamed);

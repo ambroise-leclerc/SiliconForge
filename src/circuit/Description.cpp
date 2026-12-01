@@ -1136,6 +1136,29 @@ std::expected<Json, MoveError> move(Json circuit, std::string_view id, const Jso
     return std::move(edited->circuit);
 }
 
+std::expected<Json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name) {
+    std::size_t pins = 0;
+    try {
+        pins = mcu::builtinDescription(mcu).at("package").at("pins").size();
+    } catch (const std::exception&) {
+        return std::unexpected(LoadError{"/chip/mcu", "Unknown MCU: " + std::string(mcu)});
+    }
+    const auto half = static_cast<unsigned>(pins / 2);
+    if (columns < half || columns > 512)
+        return std::unexpected(LoadError{"/board/columns", std::format("A {}-pin package needs a board of {} to 512 columns, not {}", pins, half, columns)});
+    Json circuit = {
+        {"formatVersion", 1},
+        {"name", name.empty() ? std::string{"Untitled circuit"} : std::string(name)},
+        {"board", {{"type", "breadboard"}, {"columns", columns}}},
+        {"chip", {{"mcu", std::string(mcu)}, {"column", (columns - half) / 2 + 1}}},
+        {"components", Json::array()},
+        {"wires", Json::array()}
+    };
+    if (auto valid = validateCircuit(circuit); !valid)
+        return std::unexpected(valid.error());
+    return circuit;
+}
+
 Json builtinDescription(std::string_view name) {
     for (const auto& [circuit, text] : embedded::circuits)
         if (circuit == name) {
