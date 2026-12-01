@@ -515,7 +515,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const wires = el("g", {class: "bb-wires"}, svg);
     const parts = el("g", {class: "bb-parts"}, svg);
     circuit.wires.forEach((wire, index) => place({
-      id: `wire-${index + 1}`, type: "wire", at: {from: wire.from, to: wire.to}, properties: {color: wire.color ?? "red"}, view: wire.view ?? {}, pin: "",
+      id: wire.id ?? `wire-${index + 1}`, type: "wire", at: {from: wire.from, to: wire.to}, properties: {color: wire.color ?? "red"}, view: wire.view ?? {}, pin: "",
     }, wires));
     for (const component of circuit.components) place(component, parts);
     svg.append(chipLayer);  // Above the wires that end next to it

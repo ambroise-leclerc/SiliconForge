@@ -14,9 +14,13 @@ inline constexpr unsigned char componentSchemaBytes[] = {
 inline constexpr unsigned char circuitSchemaBytes[] = {
 @SILICONFORGE_CIRCUIT_SCHEMA_BYTES@
 };
+inline constexpr unsigned char operationSchemaBytes[] = {
+@SILICONFORGE_OPERATION_SCHEMA_BYTES@
+};
 @SILICONFORGE_CIRCUIT_ARRAYS@@SILICONFORGE_COMPONENT_ARRAYS@
 inline const std::string_view componentSchema = view(componentSchemaBytes);
 inline const std::string_view circuitSchema   = view(circuitSchemaBytes);
+inline const std::string_view operationSchema = view(operationSchemaBytes);
 /// Every circuits/<name>.json of the source tree, by name.
 inline const std::vector<std::pair<std::string_view, std::string_view>> circuits = {
 @SILICONFORGE_CIRCUIT_VIEWS@};

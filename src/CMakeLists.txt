@@ -29,6 +29,7 @@ configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedDescriptions.hpp.in"
 # are embedded, so that an installed binary does not depend on the source tree.
 siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/component.schema.json" SILICONFORGE_COMPONENT_SCHEMA_BYTES)
 siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/circuit.schema.json" SILICONFORGE_CIRCUIT_SCHEMA_BYTES)
+siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/circuit-operation.schema.json" SILICONFORGE_OPERATION_SCHEMA_BYTES)
 file(GLOB _circuit_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/circuits/*.json")
 list(SORT _circuit_files)
 set(SILICONFORGE_CIRCUIT_ARRAYS "")
@@ -65,6 +66,7 @@ foreach(_component_file IN LISTS _component_files)
 endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/schemas/component.schema.json" "${PROJECT_SOURCE_DIR}/schemas/circuit.schema.json"
+    "${PROJECT_SOURCE_DIR}/schemas/circuit-operation.schema.json"
     ${_circuit_files} ${_component_files} ${_renderer_files})
 configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedCircuits.hpp.in"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedCircuits.hpp" @ONLY)

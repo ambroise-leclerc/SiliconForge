@@ -10,6 +10,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <stdexcept>
 
@@ -447,6 +448,9 @@ std::expected<void, LoadError> validateCircuit(const Json& circuit, const Librar
         for (std::size_t i = 0; i < circuit.at("wires").size(); ++i) {
             const auto& wire = circuit.at("wires")[i];
             const auto  path = at("/wires", i);
+            // Components and wires share one set of identifiers (ADR 0013, decision 4).
+            if (wire.contains("id") && !ids.insert(wire.at("id").get<std::string>()).second)
+                fail(path + "/id", "Duplicate id: " + wire.at("id").get<std::string>());
             for (const auto* end : {"from", "to"})
                 occupy(holeAt(wire.at(end), path + "/" + end, columns), wire.at(end), path + "/" + end);
             if (const auto* type = library.find("wire"))
@@ -520,6 +524,7 @@ std::expected<Json, LoadError> parseDescription(std::string_view text, const Lib
         auto circuit = Json::parse(text);
         if (auto result = validateCircuit(circuit, library); !result)
             return std::unexpected(result.error());
+        identifyWires(circuit);
         return circuit;
     } catch (const std::exception& e) {
         return std::unexpected(LoadError{"", e.what()});
@@ -532,55 +537,292 @@ std::expected<Json, LoadError> loadDescription(const std::filesystem::path& path
         return circuit;
     if (auto result = validateCircuit(*circuit, library); !result)
         return std::unexpected(result.error());
+    identifyWires(*circuit);
     return circuit;
 }
 
-std::expected<Json, MoveError> move(Json circuit, std::string_view id, const Json& holes, const Library& library) {
-    const Json componentId = std::string(id);
-    Json* placed = nullptr;
-    for (auto& component : circuit.at("components"))
-        if (component.at("id") == componentId)
-            placed = &component.at("at");
-    if (!placed && id.starts_with("wire-")) {
-        // The wires of a circuit are numbered from 1 in the order of "wires", as the interface draws them.
-        unsigned   number{};
-        const auto digits       = id.substr(5);
-        const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), number);
-        if (error == std::errc{} && end == digits.data() + digits.size() && number >= 1 && number <= circuit.at("wires").size())
-            placed = &circuit.at("wires")[number - 1];
+void identifyWires(Json& circuit) {
+    if (!circuit.is_object() || !circuit.contains("wires") || !circuit.at("wires").is_array())
+        return;
+    std::set<std::string> taken;
+    const auto            reserve = [&](const Json& entries) {
+        for (const auto& entry : entries)
+            if (entry.is_object() && entry.contains("id") && entry.at("id").is_string())
+                taken.insert(entry.at("id").get<std::string>());
+    };
+    if (circuit.contains("components") && circuit.at("components").is_array())
+        reserve(circuit.at("components"));
+    auto& wires = circuit.at("wires");
+    reserve(wires);
+    auto next = wires.size() + 1;  // A wire whose rank is taken goes past every rank, not to shift the wires after it.
+    for (std::size_t i = 0; i < wires.size(); ++i) {
+        auto& wire = wires[i];
+        if (!wire.is_object() || wire.contains("id"))
+            continue;
+        auto name = "wire-" + std::to_string(i + 1);
+        if (taken.contains(name)) {
+            while (taken.contains("wire-" + std::to_string(next)))
+                ++next;
+            name = "wire-" + std::to_string(next);
+        }
+        taken.insert(name);
+        wire["id"] = std::move(name);
     }
+}
+
+namespace {
+/// Thrown by the operations, caught by apply().
+struct EditFailure {
+    EditError error;
+};
+
+[[noreturn]] void refuse(EditError::Kind kind, std::string path, std::string message) {
+    throw EditFailure{
+        {kind, {std::move(path), std::move(message)}}
+    };
+}
+
+std::set<std::string> takenIds(const Json& circuit) {
+    std::set<std::string> taken;
+    for (const auto* list : {"components", "wires"})
+        for (const auto& entry : circuit.at(list))
+            if (entry.contains("id"))
+                taken.insert(entry.at("id").get<std::string>());
+    return taken;
+}
+
+/// `<prefix><n>` with the smallest n from 1 that no component or wire uses.
+std::string freeId(const Json& circuit, const std::string& prefix) {
+    const auto taken = takenIds(circuit);
+    for (std::size_t n = 1;; ++n)
+        if (auto id = prefix + std::to_string(n); !taken.contains(id))
+            return id;
+}
+
+Json* findIn(Json& list, const std::string& id) {
+    for (auto& entry : list)
+        if (entry.contains("id") && entry.at("id") == id)
+            return &entry;
+    return nullptr;
+}
+
+/// What an operation does to the circuit, without validating it: apply() validates the final state.
+using Operation = void (*)(Json& circuit, const Json& operation, const std::string& path, const Library& library, std::vector<std::string>& created);
+
+void addComponent(Json& circuit, const Json& operation, const std::string& path, const Library& library, std::vector<std::string>& created) {
+    const std::string type = operation.at("type");
+    if (!library.find(type))
+        refuse(EditError::Kind::UnknownType, path + "/type", "Unknown component type: " + type);
+    auto id        = operation.contains("id") ? operation.at("id").get<std::string>() : freeId(circuit, type + "-");
+    Json component = {
+        {"id",   id                },
+        {"type", type              },
+        {"at",   operation.at("at")}
+    };
+    for (const auto* optional : {"properties", "view"})
+        if (operation.contains(optional))
+            component[optional] = operation.at(optional);
+    circuit.at("components").push_back(std::move(component));
+    created.push_back(std::move(id));
+}
+
+void removeParts(Json& circuit, const Json& operation, const std::string& path, const Library&, std::vector<std::string>&) {
+    std::set<std::string> ids;
+    const auto&           listed = operation.at("ids");
+    for (std::size_t k = 0; k < listed.size(); ++k) {
+        const std::string id = listed[k];
+        if (!findIn(circuit.at("components"), id) && !findIn(circuit.at("wires"), id))
+            refuse(EditError::Kind::UnknownComponent, at(path + "/ids", k), "Unknown component: " + id);
+        ids.insert(id);
+    }
+    for (const auto* list : {"components", "wires"}) {
+        auto& entries = circuit.at(list);
+        Json  kept    = Json::array();
+        for (auto& entry : entries)
+            if (!ids.contains(entry.at("id").get<std::string>()))
+                kept.push_back(std::move(entry));
+        entries = std::move(kept);
+    }
+}
+
+void moveTerminals(Json& circuit, const Json& operation, const std::string& path, const Library&, std::vector<std::string>&) {
+    const std::string id     = operation.at("id");
+    Json*             placed = nullptr;
+    bool              wire   = false;
+    if (auto* component = findIn(circuit.at("components"), id))
+        placed = &component->at("at");
+    else if ((placed = findIn(circuit.at("wires"), id)))
+        wire = true;
     if (!placed)
-        return std::unexpected(MoveError{
-            MoveError::Kind::UnknownComponent,
-            {"", "Unknown component: " + std::string(id)}
+        refuse(EditError::Kind::UnknownComponent, path + "/id", "Unknown component: " + id);
+    for (const auto& [terminal, hole] : operation.at("holes").items()) {
+        const bool known = wire ? terminal == "from" || terminal == "to" : placed->contains(terminal);
+        if (!known)
+            refuse(EditError::Kind::Invalid, child(path + "/holes", terminal), "Unknown terminal: " + terminal);
+        (*placed)[terminal] = hole;
+    }
+}
+
+void setProperty(Json& circuit, const Json& operation, const std::string& path, const Library& library, std::vector<std::string>&) {
+    const std::string id    = operation.at("id");
+    const std::string name  = operation.at("name");
+    const auto&       value = operation.at("value");
+    if (auto* component = findIn(circuit.at("components"), id)) {
+        const auto* description = library.find(component->at("type").get<std::string>());
+        if (!description || !description->at("properties").contains(name))
+            refuse(EditError::Kind::Invalid, path + "/name", "Unknown property: " + name);
+        (*component)["properties"][name] = value;
+        return;
+    }
+    auto* wire = findIn(circuit.at("wires"), id);
+    if (!wire)
+        refuse(EditError::Kind::UnknownComponent, path + "/id", "Unknown component: " + id);
+    if (name != "color")
+        refuse(EditError::Kind::Invalid, path + "/name", "A wire has only the property 'color'");
+    if (!value.is_string() || value.get<std::string>().empty())
+        refuse(EditError::Kind::Invalid, path + "/value", "The color of a wire is a name such as \"red\"");
+    (*wire)["color"] = value;
+}
+
+void addWire(Json& circuit, const Json& operation, const std::string&, const Library&, std::vector<std::string>& created) {
+    auto id   = operation.contains("id") ? operation.at("id").get<std::string>() : freeId(circuit, "wire-");
+    Json wire = {
+        {"id",   id                  },
+        {"from", operation.at("from")},
+        {"to",   operation.at("to")  }
+    };
+    for (const auto* optional : {"color", "view"})
+        if (operation.contains(optional))
+            wire[optional] = operation.at(optional);
+    circuit.at("wires").push_back(std::move(wire));
+    created.push_back(std::move(id));
+}
+
+void edit(Json& circuit, const Json& operation, const std::string& path, const Library& library, std::vector<std::string>& created);
+
+void applyBatch(Json& circuit, const Json& operation, const std::string& path, const Library& library, std::vector<std::string>& created) {
+    const auto& operations = operation.at("operations");
+    for (std::size_t i = 0; i < operations.size(); ++i)
+        edit(circuit, operations[i], at(path + "/operations", i), library, created);
+}
+
+/// The operations by name. rotate, rename, setChip and setBoard (ADR 0013) come with their stories: an entry here and a
+/// definition in schemas/circuit-operation.schema.json.
+const std::map<std::string, Operation, std::less<>>& operations() {
+    static const std::map<std::string, Operation, std::less<>> table{
+        {"add",         addComponent },
+        {"remove",      removeParts  },
+        {"move",        moveTerminals},
+        {"setProperty", setProperty  },
+        {"addWire",     addWire      },
+        {"batch",       applyBatch   }
+    };
+    return table;
+}
+
+void edit(Json& circuit, const Json& operation, const std::string& path, const Library& library, std::vector<std::string>& created) {
+    operations().at(operation.at("op").get<std::string>())(circuit, operation, path, library, created);
+}
+
+/// Keeps the first schema error of an operation, located at the property at fault ("/holes/b", not "/holes").
+struct OperationErrors : nlohmann::json_schema::error_handler {
+    std::optional<LoadError> first;
+    void                     error(const Json::json_pointer& pointer, const Json&, const std::string& message) override {
+        if (first)
+            return;
+        auto path = pointer.to_string();
+        for (const std::string prefix : {"required property '", "validation failed for additional property '"})
+            if (message.starts_with(prefix))
+                path = child(path, message.substr(prefix.size(), message.find('\'', prefix.size()) - prefix.size()));
+        first = LoadError{path, message};
+    }
+};
+
+/// One validator per operation, from its definition in schemas/circuit-operation.schema.json. A batch is checked here
+/// for its own fields only: its operations are checked one by one, so that an error is located in the one at fault.
+const nlohmann::json_schema::json_validator& validatorFor(const std::string& name) {
+    static const auto validators = [] {
+        const auto schema = Json::parse(embedded::operationSchema);
+        std::map<std::string, nlohmann::json_schema::json_validator, std::less<>> result;
+        for (const auto& [operation, run] : operations()) {
+            Json definition = {
+                {"definitions", schema.at("definitions")},
+                {"$ref", "#/definitions/" + operation}
+            };
+            if (operation == "batch")
+                definition["definitions"]["batch"]["properties"]["operations"]["items"] = Json::object();
+            result.emplace(operation, nlohmann::json_schema::json_validator{definition});
+        }
+        return result;
+    }();
+    return validators.find(name)->second;
+}
+
+/// Refuses an unknown or malformed operation, batches included, with the JSON Pointer of the fault in it.
+void checkOperation(const Json& operation, const std::string& path) {
+    if (!operation.is_object())
+        refuse(EditError::Kind::Invalid, path, "An operation is an object such as {\"op\": \"move\", ...}");
+    if (!operation.contains("op") || !operation.at("op").is_string())
+        refuse(EditError::Kind::UnknownOperation, path + "/op", "An operation names what it does in \"op\"");
+    const std::string name = operation.at("op");
+    if (!operations().contains(name))
+        refuse(EditError::Kind::UnknownOperation, path + "/op", "Unknown operation: " + name);
+    OperationErrors errors;
+    validatorFor(name).validate(operation, errors);
+    if (errors.first)
+        refuse(EditError::Kind::Invalid, path + errors.first->path, errors.first->message);
+    if (name == "batch")
+        for (std::size_t i = 0; i < operation.at("operations").size(); ++i)
+            checkOperation(operation.at("operations")[i], at(path + "/operations", i));
+}
+}  // namespace
+
+std::expected<Edited, EditError> apply(Json circuit, const Json& operation, const Library& library) {
+    try {
+        checkOperation(operation, "");
+        if (!circuit.is_object() || !circuit.contains("components") || !circuit.contains("wires"))
+            return std::unexpected(EditError{
+                EditError::Kind::Invalid,
+                {"", "There is no circuit to edit"}
+            });
+        identifyWires(circuit);
+        Edited result;
+        edit(circuit, operation, "", library, result.created);
+        if (auto valid = validateCircuit(circuit, library); !valid)
+            return std::unexpected(EditError{EditError::Kind::Invalid, valid.error()});
+        result.circuit = std::move(circuit);
+        return result;
+    } catch (const EditFailure& failure) {
+        return std::unexpected(failure.error);
+    } catch (const std::exception& e) {
+        return std::unexpected(EditError{
+            EditError::Kind::Invalid,
+            {"", e.what()}
         });
+    }
+}
+
+std::expected<Json, MoveError> move(Json circuit, std::string_view id, const Json& holes, const Library& library) {
     if (!holes.is_object() || holes.empty())
         return std::unexpected(MoveError{
             MoveError::Kind::Invalid,
             {"", "The holes are an object mapping terminals to holes"}
         });
-    for (const auto& [terminal, hole] : holes.items()) {
-        if (!placed->contains(terminal))
-            return std::unexpected(MoveError{
-                MoveError::Kind::Invalid,
-                {"", "Unknown terminal: " + terminal}
-            });
-        if (!hole.is_string())
-            return std::unexpected(MoveError{
-                MoveError::Kind::Invalid,
-                {"", "A hole is a string such as \"e6\""}
-            });
-        (*placed)[terminal] = hole;
+    auto edited = apply(std::move(circuit), {{"op", "move"}, {"id", std::string(id)}, {"holes", holes}}, library);
+    if (!edited) {
+        const auto unknown = edited.error().kind == EditError::Kind::UnknownComponent;
+        return std::unexpected(MoveError{unknown ? MoveError::Kind::UnknownComponent : MoveError::Kind::Invalid, edited.error().error});
     }
-    if (auto valid = validateCircuit(circuit, library); !valid)
-        return std::unexpected(MoveError{MoveError::Kind::Invalid, valid.error()});
-    return circuit;
+    return std::move(edited->circuit);
 }
 
 Json builtinDescription(std::string_view name) {
     for (const auto& [circuit, text] : embedded::circuits)
-        if (circuit == name)
-            return Json::parse(text);
+        if (circuit == name) {
+            auto description = Json::parse(text);
+            identifyWires(description);
+            return description;
+        }
     throw std::invalid_argument("Unknown built-in circuit");
 }
 

@@ -58,6 +58,7 @@
         "required": ["from", "to"],
         "additionalProperties": false,
         "properties": {
+          "id": {"$ref": "#/definitions/identifier"},
           "from": {"$ref": "#/definitions/hole"},
           "to": {"$ref": "#/definitions/hole"},
           "color": {"type": "string", "minLength": 1},
