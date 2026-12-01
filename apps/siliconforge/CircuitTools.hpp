@@ -205,7 +205,7 @@ inline std::set<std::pair<bool, unsigned>> usedStrips(const Json& description, c
 /// Up to `count` places for `entry` (a type of the catalog) that the circuit accepts and where nothing else arrives, the
 /// nearest to `near` first: a hole ("h12") or an MCU pin ("D13"). The reference placement of the type is slid along the
 /// board, on both sides of the channel; each candidate is tried with circuit::apply, so that circuit_edit accepts it.
-inline Json findPlace(const Json& description, const circuit::Circuit* model, const Json& entry, std::string_view near, int rotation, std::size_t count = 5) {
+inline Json findPlace(const Json& description, const circuit::Circuit* model, const Json& entry, std::string_view around, int rotation, std::size_t count = 5) {
     const auto placement = entry.at("catalog").value("placement", Json::object());
     if (!placement.is_object() || placement.empty())
         return {{"places", Json::array()}, {"note", "This type has no reference placement: place it by hand with circuit_edit."}};
@@ -213,15 +213,15 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
     unsigned       target  = columns / 2;
     bool           top     = true;
     std::string    nearHole;
-    if (!near.empty()) {
-        nearHole = std::string{near};
-        if (!circuit::parseHole(near) && model)
-            nearHole = model->pinHole(near).value_or(std::string{});
+    if (!around.empty()) {
+        nearHole = std::string{around};
+        if (!circuit::parseHole(around) && model)
+            nearHole = model->pinHole(around).value_or(std::string{});
         if (const auto hole = circuit::parseHole(nearHole)) {
             target = hole->column;
             top    = hole->isRail() ? hole->row == 'T' : hole->row >= 'f';
         } else {
-            return {{"places", Json::array()}, {"note", std::format("\"{}\" is neither a hole nor a pin of the chip.", near)}};
+            return {{"places", Json::array()}, {"note", std::format("\"{}\" is neither a hole nor a pin of the chip.", around)}};
         }
     }
     const auto used = usedStrips(description, model);

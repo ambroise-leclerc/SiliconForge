@@ -1393,7 +1393,7 @@ private:
                    schema({{"type", {{"type", "string"}}}, {"near", {{"type", "string"}}}, {"rotation", {{"enum", {0, 90, 180, 270}}}}}, {"type"}), false,
                    [this](const Json& arguments) {
                        const auto type = mcp::text(arguments, "type");
-                       const auto near = arguments.contains("near") && arguments.at("near").is_string() ? arguments.at("near").get<std::string>() : std::string{};
+                       const auto around = arguments.contains("near") && arguments.at("near").is_string() ? arguments.at("near").get<std::string>() : std::string{};
                        const auto turn = arguments.contains("rotation") && arguments.at("rotation").is_number_integer() ? static_cast<int>(arguments.at("rotation").get<long long>()) : 0;
                        const auto catalog = circuit::Library::builtin().catalog();
                        const auto found   = std::ranges::find_if(catalog.at("types"), [&](const Json& entry) { return entry.at("type") == type; });
@@ -1401,7 +1401,7 @@ private:
                            throw mcp::ToolError{"Unknown type \"" + type + "\". Call catalog_search to find it."};
                        return simulation.access([&](Mcu& mcu) {
                            try {
-                               return circuittools::findPlace(circuit ? description : editable(mcu), circuit.get(), *found, near, turn);
+                               return circuittools::findPlace(circuit ? description : editable(mcu), circuit.get(), *found, around, turn);
                            } catch (const webfront::BridgeError& error) {
                                throw mcp::ToolError{error.what()};
                            }
