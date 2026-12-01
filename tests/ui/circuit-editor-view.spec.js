@@ -193,6 +193,7 @@ describe("Circuit editor, view", () => {
     key("+");
     await until(() => Math.abs(camera().state.scale - 1.25) < 1e-6, "125 %");
     key("-");
+    await until(() => Math.abs(camera().state.scale - 1) < 1e-6, "100 %");
     key("-");
     await until(() => Math.abs(camera().state.scale - 0.75) < 1e-6, "75 %");
     document.querySelector("#breadboard .ce-zoom-percent").click();
@@ -257,6 +258,7 @@ describe("Circuit editor, view", () => {
     await sf().selectCircuit("arduino-demo");
     await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board again");
     expect(camera().state.scale).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 800));  // The board drawn again has restored its view; the saves are done
     // No storage: nothing fails, the view starts fitted.
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = () => { throw new DOMException("denied", "SecurityError"); };
