@@ -322,3 +322,51 @@ const Scenario theArbitraryWaveOfAGeneratorCanBeCarried{"The arbitrary wave of a
     checkEqual((*second)->programmed("gbf"), samples);
     checkEqual((*second)->state("gbf", "waveform"), 3.0);
 }};
+
+const Scenario setChipSlidesTheChip{"setChip slides the chip, and a leg may not land on a taken hole", {"circuit", "edit"}, [] {
+    given("the demonstration circuit, its chip from column 6 to 19", [&] {
+        when("the chip slides one column to the left", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"setChip","column":5})"));
+            then("it is there, and the components stay", [&] {
+                require(edited);
+                checkEqual(edited->circuit.at("chip").at("column"), 5);
+                checkEqual(find(edited->circuit, "r-d13").at("at"), find(demo(), "r-d13").at("at"));
+            });
+        });
+        when("a leg would land on a lead, or the chip would leave the board", [&] {
+            then("it is refused on /chip/column, naming the hole and what takes it", [&] {
+                auto taken = demo();
+                taken.at("components")[1]["at"] = {{"a", "f20"}, {"b", "f22"}};  // Next to the last leg of the chip, D13 moved.
+                taken.at("components")[2]["at"] = {{"anode", "g22"}, {"cathode", "g23"}};
+                require(circuit::validateCircuit(taken));
+                const auto refused = circuit::apply(taken, Json::parse(R"({"op":"setChip","column":7})"));
+                require(!refused);
+                checkEqual(refused.error().error.path, "/chip/column");
+                check(refused.error().error.message.contains("f20, taken by r-d13"));
+                expectRefusal(Json::parse(R"({"op":"setChip","column":20})"), Kind::Invalid, "/chip/column", "does not fit");
+                expectRefusal(Json::parse(R"({"op":"setChip","column":0})"), Kind::Invalid, "/column");
+            });
+        });
+    });
+}};
+
+const Scenario setViewKeepsDrawingHints{"setView keeps where the user left a display plate, in the circuit", {"circuit", "edit"}, [] {
+    given("the demonstration circuit, whose LED is drawn with an offset", [&] {
+        when("an offset is set on r-d13, and the one of led-d13 is removed", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"batch","operations":[
+                {"op":"setView","id":"r-d13","view":{"offset":[0,120]}},
+                {"op":"setView","id":"led-d13","view":{"offset":null}}]})"));
+            require(edited);
+            then("the first is there, and the second has no view left", [&] {
+                checkEqual(find(edited->circuit, "r-d13").at("view"), Json{{"offset", {0, 120}}});
+                check(!find(edited->circuit, "led-d13").contains("view"));
+            });
+        });
+        when("the id is unknown or the view empty", [&] {
+            then("it is refused", [&] {
+                expectRefusal(Json::parse(R"({"op":"setView","id":"flux","view":{"offset":[0,1]}})"), Kind::UnknownComponent, "/id");
+                expectRefusal(Json::parse(R"({"op":"setView","id":"r-d13","view":{}})"), Kind::Invalid, "/view");
+            });
+        });
+    });
+}};

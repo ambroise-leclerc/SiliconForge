@@ -178,7 +178,9 @@ circuit qui en résulte.
 | `remove` | `{"op":"remove","ids":["led-1","wire-3"]}` | Supprime des composants et des fils |
 | `move` | `{"op":"move","id":"r-d13","holes":{"b":"h20"}}` | Déplace des bornes (`from`, `to` pour un fil) ; les autres restent |
 | `setProperty` | `{"op":"setProperty","id":"r-d13","name":"resistance","value":4700}` | Règle une propriété déclarée par le type ; `color` pour un fil |
+| `setView` | `{"op":"setView","id":"tft","view":{"offset":[0,120]}}` | Règle des indications de dessin (`view`) d’un composant ou d’un fil ; `null` en retire une (#119) |
 | `addWire` | `{"op":"addWire","from":"a13","to":"B-13","color":"black"}` | Ajoute un fil ; sans `id`, il reçoit le plus petit `wire-<n>` libre |
+| `setChip` | `{"op":"setChip","column":8}` | Fait glisser la puce ; les composants ne suivent pas. Refusé si une patte tombe dans un trou occupé ou hors de la plaque, sur `/chip/column` (#119) |
 | `batch` | `{"op":"batch","operations":[…]}` | Applique plusieurs opérations, tout ou rien, validées sur l’état final seulement |
 
 `apply` rend le circuit validé et les identifiants créés, dans l’ordre (`Edited::created`), ou une `EditError` :
@@ -186,7 +188,7 @@ circuit qui en résulte.
 règle du circuit (trou occupé, valeur hors bornes) est signalée **dans le circuit résultant** (`/components/3/at/b`),
 comme `validateCircuit` ; une opération mal formée, un identifiant ou un type inconnu, **dans l’opération**
 (`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle
-(`rotate`, `rename`, `setChip`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
+(`rotate`, `rename`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
 `src/circuit/Description.cpp` et une définition du schéma.
 
 ### Pont, historique et automatisation
