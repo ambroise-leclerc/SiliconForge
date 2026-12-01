@@ -69,7 +69,7 @@ describe("Circuit editor, dock", () => {
     expect(document.querySelectorAll("#breadboard .bb-resistor").length).toBe(document.querySelectorAll("#breadboard svg.breadboard .bb-resistor").length);
     expect(tile("led").getAttribute("aria-label")).toBe("LED, key 3");
     expect(document.querySelector("#breadboard .ce-dock").getAttribute("role")).toBe("toolbar");
-    expect(document.querySelector("#breadboard .ce-dock-catalog").disabled).toBe(true);
+    expect(document.querySelector("#breadboard .ce-dock-catalog").disabled).toBe(false);  // The palette of the catalog opens from it (#125)
   });
 
   it("places an LED with a click of its tile and a click on the board: selected, the inspector open on it", async () => {

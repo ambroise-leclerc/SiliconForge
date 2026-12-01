@@ -73,7 +73,11 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
         svg.removeAttribute("width");
         svg.removeAttribute("height");
         markup = svg.outerHTML;
-      } catch { markup = ""; }
+      } catch {
+        // A type that cannot be drawn: its initials on a rounded square, as the preview of the page falls back.
+        markup = '<svg viewBox="0 0 48 48" data-fallback="true"><rect x="1" y="1" width="46" height="46" rx="10" fill="none" stroke="currentColor"/><text x="24" y="29" text-anchor="middle" fill="currentColor">'
+          + type.split("-").map((word) => word[0]?.toUpperCase() ?? "").join("").slice(0, 2) + "</text></svg>";
+      }
       thumbnails.set(key, markup);
     }
     let root = host.shadowRoot;
