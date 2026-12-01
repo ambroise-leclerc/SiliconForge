@@ -1,0 +1,300 @@
+// What the circuit says about itself (#128, ADR 0013): the seven rules of circuit/Diagnostics.hpp, each alone on the facts
+// it reads, a case that triggers and a neighbouring one that does not; then on real circuits, with the corrections applied
+// by circuit::apply, and the hold of 150 ms of simulated time.
+
+#include <siliconforge/circuit/Circuit.hpp>
+#include <siliconforge/mcu/Registry.hpp>
+#include <siliconforge/testing/Bench.hpp>
+
+#include "../support/JsonChecks.hpp"
+
+#include <webfront/testing/Bdd.hpp>
+
+#include <filesystem>
+#include <string>
+
+using namespace webfront::bdd;
+
+using namespace siliconforge;
+using namespace std::chrono_literals;
+using Json = nlohmann::json;
+namespace dg = circuit::diagnostics;
+
+namespace {
+const std::filesystem::path firmwareDir{SILICONFORGE_FIRMWARE_DIR};
+
+/// A net of the facts.
+dg::Net net(bool rail = false, bool supply = false, std::vector<std::string> pins = {}, int connections = 2, bool driven = false) {
+    dg::Net result;
+    result.rail        = rail;
+    result.supply      = rail && supply;
+    result.ground      = rail && !supply;
+    result.pins        = std::move(pins);
+    result.pinsVia     = result.pins;
+    result.supplyVia   = result.supply;
+    result.groundVia   = result.ground;
+    result.connections = connections;
+    result.driven      = driven || rail || !result.pins.empty();
+    return result;
+}
+
+dg::Part led(std::string id, int anodeNet, int cathodeNet, double current = 0.0) {
+    return {id, "led", {{"anode", "f1", anodeNet}, {"cathode", "f2", cathodeNet}}, current, 0.01, {}, {}};
+}
+dg::Part resistor(std::string id, int a, int b) {
+    return {id, "resistor", {{"a", "h1", a}, {"b", "h5", b}}, 0.0, 0.0, {}, {}};
+}
+
+/// The first diagnostic of `rule`, or null.
+const circuit::Diagnostic* named(const std::vector<circuit::Diagnostic>& found, const std::string& rule) {
+    for (const auto& diagnostic : found)
+        if (diagnostic.rule == rule)
+            return &diagnostic;
+    return nullptr;
+}
+
+/// The component of `circuit` whose id is `id`.
+Json find(const Json& circuit, const std::string& id) {
+    for (const auto& entry : circuit.at("components"))
+        if (entry.value("id", "") == id)
+            return entry;
+    return nullptr;
+}
+
+std::unique_ptr<circuit::Circuit> build(Json description) {
+    auto created = circuit::Circuit::create(std::move(description));
+    if (!created)
+        fail(created.error().path, ": ", created.error().message);
+    return std::move(*created);
+}
+/// The demonstration circuit with the resistor of D13 replaced by a wire: the LED is wired straight to the pin.
+Json bareLed() {
+    auto edited = circuit::apply(circuit::builtinDescription("arduino-demo"),
+                                 Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["r-d13"]},{"op":"addWire","from":"j15","to":"j22"}]})"));
+    require(edited);
+    return edited->circuit;
+}
+}  // namespace
+
+const Scenario aShortCircuitIsAnError{"A short between two sources is an error, a neighbouring circuit has none", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.shorts = {"j5: T+ (5 V) and D13 (0 V)"};
+    const auto found = dg::shortCircuit(facts);
+    require(found.size() == 1);
+    checkEqual(found[0].rule, "short-circuit");
+    checkEqual(found[0].severity, "error");
+    check(found[0].message.contains("T+"));
+    check(dg::shortCircuit(dg::Facts{}).empty());
+
+    section("the two rails joined by a wire name that wire", [&] {
+        dg::Facts rails;
+        rails.nets = {net(true, true), net(false)};
+        rails.nets[0].ground = true;
+        rails.wires = {{"wire-4", "T+3", "T-3", 0}, {"wire-5", "j3", "j4", 1}};
+        rails.shorts = {"Short circuit: the supply rail (5 V) and the ground rail (0 V) are connected together"};
+        const auto found = dg::shortCircuit(rails);
+        require(found.size() == 1);
+        checkEqual(found[0].components, std::vector<std::string>{"wire-4"});
+        check(found[0].message.contains("wire-4"));
+    });
+}};
+
+const Scenario aLedWithoutAResistorIsAWarning{"A LED wired straight between a pin and a rail, or beyond twice its nominal current, is a warning", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.nets  = {net(false, false, {"D13"}), net(true, false), net(false), net(true, true)};
+    facts.parts = {led("led-1", 0, 1)};
+    require(dg::ledWithoutResistor(facts).size() == 1);
+    checkEqual(dg::ledWithoutResistor(facts)[0].severity, "warning");
+
+    section("the same LED with a resistor in series does not trigger", [&] {
+        facts.nets  = {net(false, false, {"D13"}), net(false), net(true, false)};
+        facts.parts = {resistor("r-1", 0, 1), led("led-1", 1, 2)};
+        check(dg::ledWithoutResistor(facts).empty());
+    });
+    section("a LED beyond twice its nominal current triggers even with a resistor", [&] {
+        facts.parts = {resistor("r-1", 0, 1), led("led-1", 1, 2, 0.18)};
+        const auto found = dg::ledWithoutResistor(facts);
+        require(found.size() == 1);
+        check(found[0].message.contains("180 mA"));
+        facts.parts = {resistor("r-1", 0, 1), led("led-1", 1, 2, 0.019)};
+        check(dg::ledWithoutResistor(facts).empty());
+    });
+}};
+
+const Scenario aLedTurnedRoundIsNoted{"A LED with its anode to the ground and its cathode to a pin never lights: info", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.nets  = {net(true, false), net(false, false, {"D13"})};
+    facts.parts = {led("led-1", 0, 1)};
+    require(dg::ledReversed(facts).size() == 1);
+    checkEqual(dg::ledReversed(facts)[0].severity, "info");
+    // Anode to the positive rail, cathode to the pin: a LED that lights when the pin is low, not a mistake.
+    facts.nets  = {net(true, true), net(false, false, {"D13"})};
+    check(dg::ledReversed(facts).empty());
+    facts.nets  = {net(false, false, {"D13"}), net(true, false)};
+    check(dg::ledReversed(facts).empty());
+}};
+
+const Scenario aPinBeyondTwentyMilliampsIsWarned{"A pin that carries more than 20 mA is a warning, more than 40 mA an error", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.pins  = {{"D13", 0, true, false}};
+    facts.nets  = {net(false, false, {"D13"})};
+    auto first  = led("led-1", 0, 0, 0.015);
+    first.pin   = "D13";
+    auto second = led("led-2", 0, 0, 0.010);
+    second.pin  = "D13";
+    facts.parts = {first};
+    check(dg::pinOvercurrent(facts).empty());
+    facts.parts = {first, second};
+    require(dg::pinOvercurrent(facts).size() == 1);
+    checkEqual(dg::pinOvercurrent(facts)[0].severity, "warning");
+    second.current = 0.030;
+    facts.parts    = {first, second};
+    checkEqual(dg::pinOvercurrent(facts)[0].severity, "error");
+    facts.pins = {{"D13", 0, false, false}};  // An input carries nothing
+    check(dg::pinOvercurrent(facts).empty());
+}};
+
+const Scenario anInputNothingDrivesFloats{"An input with something wired to it and no source floats; a pull-up or a source settles it", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.columns = 30;
+    facts.stripUsed.assign(60, 0);
+    facts.pins  = {{"D2", 0, false, false}};
+    facts.nets  = {net(false, false, {"D2"}, 2, false)};
+    facts.nets[0].driven = false;
+    facts.nets[0].holes  = {"j4"};
+    facts.parts          = {{"button", "push-button", {{"a", "j4", 0}}, 0.0, 0.0, "D2", {}}};
+    require(dg::floatingInput(facts).size() == 1);
+    checkEqual(dg::floatingInput(facts)[0].severity, "info");
+
+    section("a pull-up, a source, an output, or nothing wired to it do not trigger", [&] {
+        auto pulled = facts;
+        pulled.pins[0].pullUp = true;
+        check(dg::floatingInput(pulled).empty());
+        auto driven = facts;
+        driven.nets[0].driven = true;
+        check(dg::floatingInput(driven).empty());
+        auto output = facts;
+        output.pins[0].output = true;
+        check(dg::floatingInput(output).empty());
+        auto alone = facts;
+        alone.nets[0].connections = 1;
+        check(dg::floatingInput(alone).empty());
+    });
+}};
+
+const Scenario aTerminalAloneOnAStripIsNoted{"A terminal on a strip where nothing else arrives is noted", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.nets  = {net(false, false, {}, 1), net(false, false, {}, 2)};
+    facts.parts = {resistor("r-1", 0, 1)};
+    const auto found = dg::unconnectedTerminal(facts);
+    require(found.size() == 1);
+    checkEqual(found[0].holes, std::vector<std::string>{"h1"});
+    facts.nets[0].connections = 2;
+    check(dg::unconnectedTerminal(facts).empty());
+    facts.nets[0].connections = 1;
+    facts.nets[0].rail        = true;  // A part on a rail is connected to the supply
+    check(dg::unconnectedTerminal(facts).empty());
+}};
+
+const Scenario aDipoleOnOneNetDoesNothing{"A dipole with both ends on the same net is noted", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.nets  = {net(false), net(false)};
+    facts.parts = {resistor("r-1", 0, 0)};
+    require(dg::bothEndsSameNet(facts).size() == 1);
+    facts.parts = {resistor("r-1", 0, 1)};
+    check(dg::bothEndsSameNet(facts).empty());
+}};
+
+const Scenario theDemonstrationCircuitsAreClean{"The circuits provided have no error and no warning", {"circuit", "diagnostics"}, [] {
+    for (const auto& name : circuit::builtinNames()) {
+        const auto note = info(name);
+        auto device = mcu::create(circuit::builtinDescription(name).at("chip").at("mcu").get<std::string>());
+        auto model  = build(circuit::builtinDescription(name));
+        require(model->attach(*device));
+        for (const auto& diagnostic : model->diagnose()) {
+            const auto what = info(diagnostic.rule + ": " + diagnostic.message);
+            check(diagnostic.severity == "info");
+        }
+    }
+}};
+
+const Scenario theCorrectionOfALedWithoutAResistor{"The correction of a LED without a resistor is an ordinary operation: the diagnostic goes, the LED still lights", {"circuit", "diagnostics"}, [] {
+    const auto path = firmwareDir / "blink.hex";
+    if (!std::filesystem::exists(path))
+        skip(path.string(), " is missing: build the firmware (see firmware/README.md)");
+    auto device = mcu::create("atmega328p");
+    auto model  = build(bareLed());
+    require(model->attach(*device));
+    const auto found = model->diagnose();
+    require(!found.empty());
+    const auto* bare = named(found, "led-without-resistor");
+    require(bare != nullptr);
+    checkEqual(bare->components, std::vector<std::string>{"led-d13"});
+    require(!bare->fix.is_null());
+    checkEqual(bare->fix.at("label"), "Add a 220 Ω resistor");
+
+    const auto fixed = circuit::apply(bareLed(), bare->fix.at("operation"));
+    require(fixed);
+    auto repaired = build(fixed->circuit);
+    auto other    = mcu::create("atmega328p");
+    require(repaired->attach(*other));
+    check(named(repaired->diagnose(), "led-without-resistor") == nullptr);
+
+    testing::Bench bench{mcu::create("atmega328p")};
+    bench.attach(fixed->circuit);
+    bench.load(path);
+    bool lit = false;
+    for (int i = 0; i < 20 && !lit; ++i) {
+        bench.runFor(100ms);
+        lit = bench.component("led-d13").state("brightness") > 0.5;
+    }
+    check(lit);
+}};
+
+const Scenario aLedTurnedRoundIsTurnedBack{"A LED turned round is reported with a correction that turns it back", {"circuit", "diagnostics"}, [] {
+    auto edited = circuit::apply(circuit::builtinDescription("arduino-demo"),
+                                 Json::parse(R"({"op":"move","id":"led-d13","holes":{"anode":"f23","cathode":"f22"}})"));
+    require(edited);
+    auto device = mcu::create("atmega328p");
+    auto model  = build(edited->circuit);
+    require(model->attach(*device));
+    const auto found = model->diagnose();
+    const auto* turned = named(found, "led-reversed");
+    require(turned != nullptr);
+    require(!turned->fix.is_null());
+    const auto back = circuit::apply(edited->circuit, turned->fix.at("operation"));
+    require(back);
+    checkEqual(find(back->circuit, "led-d13").at("at"), find(circuit::builtinDescription("arduino-demo"), "led-d13").at("at"));
+}};
+
+const Scenario aDiagnosticMustHoldBeforeItIsShown{"A diagnostic is shown after 150 ms of simulated time, and goes with its cause", {"circuit", "diagnostics"}, [] {
+    circuit::diagnostics::Monitor monitor;
+    circuit::Diagnostic           flicker{"led-without-resistor", "warning", {"led-1"}, {"f1"}, "message", nullptr};
+    check(!monitor.update({flicker}, 0.000));
+    check(monitor.shown().empty());
+    check(!monitor.update({flicker}, 0.100));
+    check(monitor.update({flicker}, 0.160));
+    require(monitor.shown().size() == 1);
+    check(!monitor.update({flicker}, 0.500));
+    // A diagnostic that goes away and comes back starts its hold again.
+    check(monitor.update({}, 0.600));
+    check(monitor.shown().empty());
+    check(!monitor.update({flicker}, 0.700));
+    check(monitor.update({flicker}, 0.860));
+    // A PWM output (found for 2 ms in 4) never holds: the mean of what it shows is nothing.
+    monitor.clear();
+    bool shown = false;
+    for (int i = 0; i < 200; ++i)
+        shown = monitor.update(i % 2 ? std::vector<circuit::Diagnostic>{flicker} : std::vector<circuit::Diagnostic>{}, i * 0.002) || shown;
+    check(!shown);
+    check(monitor.shown().empty());
+}};
+
+const Scenario aPartCanIgnoreARule{"A part that ignores a rule (view.ignored) no longer hears about it", {"circuit", "diagnostics"}, [] {
+    auto edited = circuit::apply(bareLed(), Json::parse(R"({"op":"setView","id":"led-d13","view":{"ignored":["led-without-resistor"]}})"));
+    require(edited);
+    auto device = mcu::create("atmega328p");
+    auto model  = build(edited->circuit);
+    require(model->attach(*device));
+    check(named(model->diagnose(), "led-without-resistor") == nullptr);
+}};

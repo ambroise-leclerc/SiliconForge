@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 #include <siliconforge/circuit/Description.hpp>
+#include <siliconforge/circuit/Diagnostics.hpp>
 #include <siliconforge/circuit/Hd44780.hpp>
 #include <siliconforge/circuit/Tft.hpp>
 #include <siliconforge/core/Mcu.hpp>
@@ -137,6 +138,13 @@ public:
     /// Elements with memory faster than the clock can step, solved in steady state: "/components/3: time constant 1.2 µs
     /// is below what this clock can step". Known once an MCU is attached.
     [[nodiscard]] const std::vector<std::string>& warnings() const noexcept;
+
+    /// What the rules of diagnostics read (#128): the parts with their nets and currents, the nets with what they carry, the
+    /// pins of the MCU, the shorts. Taken from the circuit as it is now, without solving anything.
+    [[nodiscard]] diagnostics::Facts facts() const;
+    /// What the circuit says about itself now: the seven rules of Diagnostics.hpp on facts(), errors first. A snapshot:
+    /// diagnostics::Monitor keeps the ones that hold 150 ms of simulated time.
+    [[nodiscard]] std::vector<Diagnostic> diagnose() const { return diagnostics::all(facts()); }
 
     /// What the interface draws: the description with the properties of every component resolved, the MCU pin each
     /// component is wired to, and the descriptions of the types in use.
