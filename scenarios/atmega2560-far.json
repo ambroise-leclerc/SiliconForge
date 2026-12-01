@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "name": "ATmega2560: far code and two USARTs",
-  "description": "On the ATmega2560, a routine linked at 0x30000, beyond 128 KiB of Flash, is called and interrupted by Timer0, and returns; USART0 and USART1 each send their own messages, and the Timer0 interrupt blinks the LED on PE4.",
+  "description": "On the ATmega2560, a routine linked at 0x30000, beyond 128 KiB of Flash, is called and interrupted by Timer0, and returns: the firmware checks that CALL pushed three bytes and that SP is the same after RET and after each RETI; USART0 and USART1 each send their own messages, and the Timer0 interrupt blinks the LED on PE4.",
   "circuit": "../circuits/atmega2560-demo.json",
   "firmware": "../firmware/prebuilt/atmega2560_far.hex",
   "steps": [
@@ -21,8 +21,18 @@
       "timeout": "50ms"
     },
     {
+      "label": "USART0 reports that SP came back after the 3-byte return of a far call",
+      "waitFor": {"serial": "USART0: SP restored after a 3-byte return: 0x", "port": 0},
+      "timeout": "10ms"
+    },
+    {
       "label": "USART1 reports the interrupts of the far code",
-      "waitFor": {"serial": "far code interrupted 0x", "port": 1},
+      "waitFor": {"serial": "USART1: far code interrupted 0x", "port": 1},
+      "timeout": "50ms"
+    },
+    {
+      "label": "after each of them, SP was the same in the far code",
+      "waitFor": {"serial": " times, SP kept\r\n", "port": 1},
       "timeout": "50ms"
     },
     {
