@@ -553,6 +553,27 @@ const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are
     });
 }};
 
+const Scenario anEditKeepsTheSettingsOfAGenerator{"An edit keeps the settings of a signal generator, whatever their order", {"app", "bridge", "circuit", "edit"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp web;
+    app::WebBridge bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("generator-demo"), "generator-demo"};
+    auto frames = std::make_shared<Frames>();
+    web.started(TestUI{frames});
+    given("a 100 kHz square wave, a frequency the default sine cannot step", [&] {
+        web.setComponent("gbf", "waveform", 1);
+        web.setComponent("gbf", "frequency", 100000);
+        when("an unrelated part is edited", [&] {
+            (void)web.circuitEdit(R"({"op":"setProperty","id":"r-d13","name":"resistance","value":330})");
+            then("the generator still makes its square wave at 100 kHz", [&] {
+                const auto count = frames->waitFor(0).size();
+                const auto state = nlohmann::json::parse(frames->waitFor(count + 2).back());
+                checkEqual(state.at("components").at("gbf").at("waveform"), 1);
+                checkEqual(state.at("components").at("gbf").at("frequency"), 100000);
+            });
+        });
+    });
+}};
+
 const Scenario anExampleLoadsItsCircuitAndIts{"An example loads its circuit and its firmware, and the capture restarts with it",
                                               {"app", "bridge", "instruments"}, [] {
     app::Simulation simulation{mcu::create("atmega328p")};

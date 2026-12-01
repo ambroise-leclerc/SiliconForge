@@ -453,13 +453,18 @@ private:
     void replug(Mcu& mcu, nlohmann::json next) {
         std::vector<std::tuple<std::string, std::string, double>> kept;
         std::vector<std::pair<std::string, double>>               probes;
+        std::vector<std::tuple<std::string, std::vector<double>, double>> waves;  // Arbitrary waves of the generators
         if (circuit) {
             const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
-            for (const auto& component : view.at("components"))
+            for (const auto& component : view.at("components")) {
+                const auto id = component.at("id").get<std::string>();
                 for (const auto& [name, entry] : component.at("state").items())
                     if (entry.at("interactive").get<bool>())
-                        if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
-                            kept.emplace_back(component.at("id"), name, *value);
+                        if (const auto value = circuit->state(id, name))
+                            kept.emplace_back(id, name, *value);
+                if (auto samples = circuit->programmed(id); !samples.empty())
+                    waves.emplace_back(id, std::move(samples), circuit->state(id, "period").value_or(0.0));
+            }
             for (const auto& pin : mcu.pins())
                 if (const auto volts = circuit->forced(pin.name()))
                     probes.emplace_back(std::string{pin.name()}, *volts);
@@ -471,8 +476,19 @@ private:
             plug(mcu);
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error->path + ": " + error->message};
         }
-        for (const auto& [component, name, value] : kept)
-            (void)circuit->set(component, name, value);
+        for (const auto& [component, samples, period] : waves)
+            (void)circuit->program(component, samples, period);
+        // A setting may depend on another (the frequency of a square wave is out of range for the default sine): what
+        // is refused is tried again once the others are set, until nothing more can be restored.
+        for (bool progress = true; progress && !kept.empty();) {
+            progress = false;
+            std::erase_if(kept, [&](const auto& setting) {
+                const auto& [component, name, value] = setting;
+                const bool restored = circuit->set(component, name, value).has_value() || !circuit->has(component);
+                progress            = progress || restored;
+                return restored;
+            });
+        }
         for (const auto& [pin, volts] : probes)
             (void)circuit->force(pin, volts);
     }

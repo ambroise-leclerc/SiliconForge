@@ -4,7 +4,9 @@
 #include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
+#include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Description.hpp>
+#include <siliconforge/mcu/Registry.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -299,4 +301,24 @@ const Scenario wiresKeepTheirIdentifiers{"Wires get identifiers when they are re
             }
         });
     });
+}};
+
+const Scenario theArbitraryWaveOfAGeneratorCanBeCarried{"The arbitrary wave of a generator can be carried to the circuit rebuilt for an edit", {"circuit", "edit"}, [] {
+    auto device  = mcu::create("atmega328p");
+    auto first   = circuit::Circuit::create(circuit::builtinDescription("generator-demo"));
+    require(first);
+    require((*first)->attach(*device));
+    const std::vector<double> samples{0.0, 1.0, 2.0, 3.0};
+    checkEqual((*first)->programmed("gbf"), std::vector<double>{});
+    require(!(*first)->program("gbf", samples, 0.01));
+    checkEqual((*first)->programmed("gbf"), samples);
+    checkEqual((*first)->programmed("r-d13"), std::vector<double>{});
+    (*first)->detach();
+    auto second = circuit::Circuit::create(circuit::builtinDescription("generator-demo"));
+    require(second);
+    require((*second)->attach(*device));
+    checkEqual((*second)->programmed("gbf"), std::vector<double>{});
+    require(!(*second)->program("gbf", (*first)->programmed("gbf"), *(*first)->state("gbf", "period")));
+    checkEqual((*second)->programmed("gbf"), samples);
+    checkEqual((*second)->state("gbf", "waveform"), 3.0);
 }};
