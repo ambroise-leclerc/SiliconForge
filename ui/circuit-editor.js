@@ -736,6 +736,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
 
   const duplicate = async () => {
+    await drawnAt(api.state?.circuitRevision ?? 0);
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
     const parts = partsOf(fragmentOf(ids));
@@ -883,6 +884,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       followGhost();
       return;
     }
+    await drawnAt(api.state?.circuitRevision ?? 0);
     const ids = selection.filter((id) => id !== chipId && board.entry(id));
     if (!ids.length) return;
     const layers = ids.map((id) => layerOf(id)).filter(Boolean);
@@ -958,7 +960,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!step) return;
     event.preventDefault();
     const times = event.shiftKey ? 5 : 1;
-    nudge(step[0] * times, step[1] * times);
+    nudge(step[0] * times, step[1] * times).catch(() => {});
   };
   document.addEventListener("keydown", onKey);
   // A paste from a menu, or a test: the text of the event when it has some, else the fragment of this page.

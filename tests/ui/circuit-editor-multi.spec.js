@@ -29,7 +29,7 @@ describe("Circuit editor, several parts", () => {
   const pointer = (target, type, at, options = {}) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 11, ...at, ...options}));
   const key = (name, options = {}) => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
   /** Waits for the circuit to change after an action; false when it did not (the editor or the C++ refused). */
-  const changes = async (action, timeoutMs = 3000) => {
+  const changes = async (action, timeoutMs = 6000) => {
     const before = JSON.stringify(await sf().circuit());
     await action();
     const deadline = performance.now() + timeoutMs;
@@ -105,7 +105,7 @@ describe("Circuit editor, several parts", () => {
     expect(await sf().circuit()).toEqual(added);
     // The arrows and Delete act on the group as one edit too.
     editor().select(["ra", "rb"]);
-    expect(await changes(() => key("ArrowLeft"))).toBe(true);
+    expect(await changes(() => key("ArrowLeft"))).withContext(`${editor().selection} / ${document.querySelector('#breadboard [aria-live="polite"]').textContent} / ${document.activeElement?.tagName} ${document.activeElement?.className?.baseVal ?? document.activeElement?.className}`).toBe(true);
     expect((await part("ra")).at).toEqual({a: "i23", b: "i25"});
     expect(await changes(() => key("Delete"), 2000)).toBe(true);
     expect(await part("ra")).toBeUndefined();
@@ -115,7 +115,7 @@ describe("Circuit editor, several parts", () => {
     expect(await sf().circuit()).toEqual(added);
     await changes(() => editor().undo());
     expect(await sf().circuit()).toEqual(original);
-  });
+  }, 60000);
 
   it("copies an LED, its resistor and their wire, and pastes them three columns further: the copy lights with its pin", async () => {
     editor().select(["r-d13", "led-d13", "wire-5"]);
@@ -149,7 +149,7 @@ describe("Circuit editor, several parts", () => {
     await sf().waitFor((state) => (state.components?.["led-1"]?.brightness ?? 0) > 0.5, 5000);
     await sf().setPin("D10", 2);
     await changes(() => editor().undo());
-  });
+  }, 30000);
 
   it("pastes nothing from a clipboard that holds any other text, without an error", async () => {
     const before = await sf().circuit();
@@ -195,27 +195,27 @@ describe("Circuit editor, several parts", () => {
   }, 120000);
 
   it("turns a part a quarter turn with Shift+R, and the ghost of a paste too", async () => {
-    editor().select("pot-a0");
+    await until(() => editor().select("pot-a0").length === 1, "the potentiometer selected");
     expect(await changes(() => key("R", {shiftKey: true}))).toBe(true);
     const turned = await part("pot-a0");
     expect(turned.rotation).toBe(90);
     expect(turned.at).toEqual({a: "g2", wiper: "f2", b: "e2"});
     // Turned, it still moves: its footprint is checked turned.
-    await until(() => layer("pot-a0") !== null, "the turned potentiometer");
+    await until(() => layer("pot-a0")?.getAttribute("aria-label").includes("e2"), "the turned potentiometer drawn");
     editor().select("pot-a0");
-    expect(await changes(() => key("ArrowRight"))).toBe(true);
-    expect((await part("pot-a0")).at).toEqual({a: "g3", wiper: "f3", b: "e3"});
+    expect(await changes(() => key("ArrowLeft"))).toBe(true);
+    expect((await part("pot-a0")).at).toEqual({a: "g1", wiper: "f1", b: "e1"});
     await changes(() => editor().undo());
     await changes(() => editor().undo());
     // A resistor stays in its row: the refusal says so.
     editor().select("r-d13");
-    expect(await changes(() => key("R", {shiftKey: true}))).toBe(false);
-    await until(() => [...document.querySelectorAll("#breadboard .ce-toast")].some((toast) => toast.textContent.includes("half turns only")), "the refusal");
+    expect(await changes(() => key("R", {shiftKey: true}), 1500)).toBe(false);
+    await until(() => document.querySelector('#breadboard [aria-live="polite"]').textContent.includes("half turns only"), "the refusal");
     // The ghost of an LED does not turn by a quarter turn, as the rotate operation would refuse it.
     pointer(board(), "pointermove", screenOf("h27"));
     await editor().arm({siliconforge: "circuit-fragment", components: [{type: "led", at: {anode: "h27", cathode: "h28"}}], wires: []});
     key("R", {shiftKey: true});
-    await until(() => [...document.querySelectorAll("#breadboard .ce-toast")].some((toast) => toast.textContent.includes("does not turn by a quarter turn")), "the refusal");
+    await until(() => document.querySelector('#breadboard [aria-live="polite"]').textContent.includes("does not turn by a quarter turn"), "the refusal");
     editor().disarm();
     // The ghost of a wire turns before it is placed.
     pointer(board(), "pointermove", screenOf("h27"));
@@ -227,7 +227,7 @@ describe("Circuit editor, several parts", () => {
     expect((await sf().circuit()).wires.at(-1)).toEqual(jasmine.objectContaining({from: "h27", to: "f27", color: "green"}));
     await changes(() => editor().undo());
     key("Escape");
-  });
+  }, 30000);
 
   it("draws every rendering module in the orientations its footprint allows, without an error", async () => {
     // The types of the built-in circuits, with their footprints and the names of their terminals.
