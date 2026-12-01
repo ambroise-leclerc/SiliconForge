@@ -866,7 +866,10 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
 
     if (document.contains("initial")) {
         const auto& initial = document.at("initial");
-        for (const auto& [id, entries] : initial.value("components", Json::object()).items()) {
+        // Named: items() of a temporary would dangle.
+        const auto components = initial.value("components", Json::object());
+        const auto probes     = initial.value("probes", Json::object());
+        for (const auto& [id, entries] : components.items()) {
             // The settings of a component are one state, not a sequence: a JSON object has no order (its keys come back
             // sorted), so a generator's frequency must not be checked against the sine it is before the waveform is
             // set. The waveform goes first; the other settings only get less demanding than the defaults they replace
@@ -881,7 +884,7 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
                 initialComponents.emplace_back(id, entry, numericValue(*value));
             }
         }
-        for (const auto& [pin, volts] : initial.value("probes", Json::object()).items()) {
+        for (const auto& [pin, volts] : probes.items()) {
             const auto path = child("/initial/probes", pin);
             check.probe(pin, volts.get<double>(), path, path);
             initialProbes.emplace_back(pin, volts.get<double>());
