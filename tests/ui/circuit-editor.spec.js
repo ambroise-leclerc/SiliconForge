@@ -125,6 +125,11 @@ describe("Circuit editor", () => {
     expect(layer("button-d2").getAttribute("aria-label")).toContain("from c3 to c1");
     for (const [id, element] of before) if (id !== "button-d2") expect(layer(id)).withContext(id).toBe(element);
     await changes(() => editor().undo());
+    // Three quick presses move it three holes, not one.
+    editor().select("button-d2");
+    for (let press = 0; press < 3; ++press) key("ArrowRight");
+    await until(async () => (await sf().circuit()).components.find((part) => part.id === "button-d2").at.a === "c7", "three holes to the right", 5000);
+    for (let undo = 0; undo < 3; ++undo) await changes(() => editor().undo());
   });
 
   it("slides the chip by one column, and puts it back when a leg would land on a taken hole", async () => {

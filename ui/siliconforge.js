@@ -298,7 +298,7 @@
         if (!changed) { boardRevision = `${s.chipRevision}:stale`; rebuild = true; return; }
         circuit = plugged;
         boardRevision = revision;
-        circuitEditor?.refresh(changed);
+        circuitEditor?.refresh(changed, s.circuitRevision);
         syncCircuitSelection(plugged);
       }).catch((error) => {
         if (request === chipRequest) showCircuitError(error);
@@ -337,7 +337,7 @@
           breadboardView = window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged);
           views.push(breadboardView);
           circuitEditor ??= window.SiliconForgeCircuitEditor(api);
-          circuitEditor.attach(breadboardView.board);
+          circuitEditor.attach(breadboardView.board, s.circuitRevision);
           views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
         }
         syncCircuitSelection(plugged);

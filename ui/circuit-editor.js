@@ -13,6 +13,19 @@ window.SiliconForgeCircuitEditor = (api) => {
   let gesture = null;     // The drag in progress
   let flashNext = false;  // After an undo or a redo, what changed blinks once
   let lastHint = "";
+  let drawnRevision = -1; // The circuit revision the board shows
+  const drawnWaiters = new Set();
+  /** Resolves once the board shows circuit revision `revision` (or after two seconds): the next gesture starts from it. */
+  const drawnAt = (revision) => drawnRevision >= revision ? Promise.resolve() : new Promise((resolve) => {
+    const waiter = {revision, resolve};
+    drawnWaiters.add(waiter);
+    setTimeout(() => { drawnWaiters.delete(waiter); resolve(); }, 2000);
+  });
+  const drawn = (revision) => {
+    if (revision === undefined) return;
+    drawnRevision = revision;
+    for (const waiter of [...drawnWaiters]) if (waiter.revision <= revision) { drawnWaiters.delete(waiter); waiter.resolve(); }
+  };
 
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const icons = {
@@ -172,17 +185,22 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     return message.endsWith(".") ? message : `${message}.`;
   };
-  const edit = async (operation) => api.circuitEditor.edit(operation);
+  /** Sends an edit, and resolves once the board shows its result: a quick next gesture works on what is drawn. */
+  const edit = async (operation) => {
+    const result = await api.circuitEditor.edit(operation);
+    await drawnAt(result.revision);
+    return result;
+  };
   const undo = async () => {
     if (!api.circuitEditor.canUndo) return;
     flashNext = true;
-    await api.circuitEditor.undo();
+    await drawnAt((await api.circuitEditor.undo()).revision);
     announce("Undone");
   };
   const redo = async () => {
     if (!api.circuitEditor.canRedo) return;
     flashNext = true;
-    await api.circuitEditor.redo();
+    await drawnAt((await api.circuitEditor.redo()).revision);
     announce("Redone");
   };
   const remove = async (ids) => {
@@ -463,8 +481,14 @@ window.SiliconForgeCircuitEditor = (api) => {
     commitMove(done.entry.component.id, {op: "move", id: done.entry.component.id, holes: changed}, {at, layer: done.entry.layer, settle: () => putBack(done, true)});
   };
 
-  /** The arrows: the selection moves by one hole, five with Shift. */
-  const nudge = (dr, dc) => {
+  /**
+   * The arrows: the selection moves by one hole, five with Shift. The presses are queued, each one starting from the
+   * circuit the previous one drew, so that quick presses add up instead of repeating the same move.
+   */
+  let nudges = Promise.resolve();
+  const nudge = (dr, dc) => { nudges = nudges.then(() => nudgeNow(dr, dc)).catch(() => {}); return nudges; };
+  const nudgeNow = async (dr, dc) => {
+    await drawnAt(api.state?.circuitRevision ?? 0);
     if (selection.length !== 1 || !board?.circuit) return;
     const id = selection[0];
     if (id === chipId) {
@@ -472,7 +496,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       const last = board.columns - board.chip.half + 1;
       const column = Math.max(1, Math.min(last, board.circuit.chip.column + dc));
       if (column === board.circuit.chip.column) { announce("The chip is at the end of the board"); return; }
-      commitMove(chipId, {op: "setChip", column});
+      await commitMove(chipId, {op: "setChip", column});
       return;
     }
     const entry = board.entry(id);
@@ -482,7 +506,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       announce(`${id} cannot move there`);
       return;
     }
-    commitMove(id, {op: "move", id, holes});
+    await commitMove(id, {op: "move", id, holes});
   };
 
   const typing = (event) => event.target.closest?.("input, textarea, select, [contenteditable], .terminal, .editor, .cm-editor, .xterm");
@@ -543,8 +567,9 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   return {
     /** Takes over a new drawing of the board (a new circuit, another chip). The selection survives while its parts do. */
-    attach(next) {
+    attach(next, revision) {
       board = next;
+      drawn(revision);
       gesture = null;
       for (const element of [tools, pill, live, help]) board.container.append(element);
       board.svg.addEventListener("pointerdown", onPointerDown, true);
@@ -562,8 +587,9 @@ window.SiliconForgeCircuitEditor = (api) => {
       rove();
     },
     /** The board was drawn again for an edit: `changed` lists the parts drawn again. */
-    refresh(changed = []) {
+    refresh(changed = [], revision = undefined) {
       if (!board) return;
+      drawn(revision);
       selection = selection.filter((id) => exists(id) || board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       showSelection();
       rove();
