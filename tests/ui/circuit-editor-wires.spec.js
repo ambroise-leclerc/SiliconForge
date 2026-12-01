@@ -244,7 +244,7 @@ describe("Circuit editor wiring", () => {
     expect(drawn.compareDocumentPosition(document.querySelector("#breadboard .bb-chip")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(editor().setTool("wire")).toBe("wire");
     expect(document.querySelector('#breadboard .ce-tools [data-tool="wire"]').getAttribute("aria-pressed")).toBe("true");
-    expect(() => editor().setTool("hand")).toThrow();
+    expect(() => editor().setTool("pen")).toThrow();
     expect(editor().setTool("select")).toBe("select");
     expect(editor().net("no-hole")).toBeNull();
     expect(editor().net("a999")).toBeNull();  // Beyond the board
