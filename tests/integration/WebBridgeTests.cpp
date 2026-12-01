@@ -66,6 +66,10 @@ struct TestApp {
     std::function<void(std::string)> loadExample;
     std::function<void(std::string, std::string)> loadCircuit;
     std::function<void(std::string, std::string)> moveComponent;
+    std::function<std::string(std::string)> circuitEdit;
+    std::function<std::string()> circuitUndo;
+    std::function<std::string()> circuitRedo;
+    std::function<bool(std::string, int)> setPin;
     std::function<void(std::string, std::string, double)> setComponent;
     std::function<Signals(double, double)> signals;
     std::function<std::vector<std::string>()> circuits;
@@ -94,6 +98,8 @@ struct TestApp {
             else if constexpr (std::is_invocable_r_v<std::string, F, std::string>) {
                 if (name == "sf.files.read")
                     filesRead = std::move(f);
+                else if (name == "sf.circuit.edit")
+                    circuitEdit = std::move(f);
             }
         } else if constexpr (std::is_invocable_v<F, std::string, std::vector<std::uint8_t>>) {
             if (name == "sf.loadFirmware")
@@ -125,6 +131,13 @@ struct TestApp {
                 mode = std::move(f);
             else if (name == "sf.session.restore")
                 sessionRestore = std::move(f);
+            else if (name == "sf.circuit.undo")
+                circuitUndo = std::move(f);
+            else if (name == "sf.circuit.redo")
+                circuitRedo = std::move(f);
+        } else if constexpr (std::is_invocable_r_v<bool, F, std::string, int>) {
+            if (name == "sf.setPin")
+                setPin = std::move(f);
         } else if constexpr (std::is_invocable_v<F, double> && !std::is_invocable_v<F, double, double>) {
             if (name == "sf.setSpeed")
                 setSpeed = std::move(f);
@@ -423,6 +436,112 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         checkEqual(web.circuit(), "null");
         web.select("atmega328p");
         checkEqual(nlohmann::json::parse(web.circuit()).at("id"), "arduino-demo");
+    });
+}};
+
+const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are applied without stopping the chip, and undone", {"app", "bridge", "circuit", "edit"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp web;
+    app::WebBridge bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("led-buttons"), "led-buttons"};
+    auto frames = std::make_shared<Frames>();
+    web.started(TestUI{frames});
+    const auto lastFrame = [&] {
+        const auto count = frames->waitFor(0).size();
+        return nlohmann::json::parse(frames->waitFor(count + 2).back());
+    };
+    // A firmware that drives D13 (PB5) high and stays: sbi DDRB,5; sbi PORTB,5; rjmp .-2
+    const std::string high = ":06000000259A2D9AFFCFA6\n:00000001FF\n";
+    web.loadFirmware("high.hex", {high.begin(), high.end()});
+    const auto runSome = [&] { simulation.access([](Mcu& mcu) { mcu.run(1000); }); };
+
+    given("a button held down and no LED on D13", [&] {
+        web.setComponent("button-d2", "pressed", 1);
+        runSome();
+        const auto before = web.circuit();
+        auto       state  = lastFrame();
+        checkEqual(state.at("canUndo"), false);
+        checkEqual(state.at("canRedo"), false);
+        when("an LED and its resistor are added on D13, then a wire to ground", [&] {
+            auto added = nlohmann::json::parse(web.circuitEdit(R"({"op":"batch","operations":[
+                {"op":"add","type":"resistor","at":{"a":"g15","b":"g21"},"properties":{"resistance":220}},
+                {"op":"add","type":"led","at":{"anode":"i21","cathode":"i22"}}]})"));
+            checkEqual(added.at("created"), nlohmann::json{"resistor-1", "led-1"});
+            const auto wired = nlohmann::json::parse(web.circuitEdit(R"({"op":"addWire","from":"j22","to":"T-22","color":"black"})"));
+            checkEqual(wired.at("created"), nlohmann::json{"wire-10"});
+            check(wired.at("revision").get<unsigned>() > added.at("revision").get<unsigned>());
+            runSome();
+            then("the LED lights at once, the button is still held, and there is something to undo", [&] {
+                state = lastFrame();
+                check(state.at("components").at("led-1").at("brightness").get<double>() > 0.5);
+                checkEqual(state.at("components").at("button-d2").at("pressed"), true);
+                checkEqual(state.at("canUndo"), true);
+                checkEqual(state.at("canRedo"), false);
+                checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
+            });
+            then("two undos give the circuit and the button of before, and two redos the LED again", [&] {
+                (void)web.circuitUndo();
+                (void)web.circuitUndo();
+                checkEqual(web.circuit(), before);
+                checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
+                state = lastFrame();
+                checkEqual(state.at("components").at("button-d2").at("pressed"), true);
+                check(!state.at("components").contains("led-1"));
+                checkEqual(state.at("canUndo"), false);
+                checkEqual(state.at("canRedo"), true);
+                const auto nothing = nlohmann::json::parse(web.circuitUndo());  // Nothing left: no change, no error.
+                checkEqual(nothing.at("revision"), nlohmann::json::parse(web.circuitUndo()).at("revision"));
+
+                (void)web.circuitRedo();
+                (void)web.circuitRedo();
+                runSome();
+                state = lastFrame();
+                check(state.at("components").at("led-1").at("brightness").get<double>() > 0.5);
+                checkEqual(state.at("canRedo"), false);
+            });
+            then("an edit after an undo forgets what could be redone", [&] {
+                (void)web.circuitUndo();
+                (void)web.circuitEdit(R"({"op":"setProperty","id":"r-d9","name":"resistance","value":330})");
+                checkEqual(lastFrame().at("canRedo"), false);
+            });
+        });
+    });
+    when("an edit is refused", [&] {
+        const auto before = web.circuit();
+        then("an unknown id, a broken rule and malformed text each have their code, and the circuit stays", [&] {
+            checkEqual(rejection([&] { (void)web.circuitEdit(R"({"op":"remove","ids":["flux"]})"); }).code(), app::error_code::unknownComponent);
+            const auto taken = rejection([&] { (void)web.circuitEdit(R"({"op":"addWire","from":"h19","to":"T-19"})"); });
+            checkEqual(taken.code(), app::error_code::invalidEdit);
+            check(std::string{taken.what()}.starts_with("/wires/9/from: "));
+            const auto unknown = rejection([&] { (void)web.circuitEdit(R"({"op":"fly"})"); });
+            checkEqual(unknown.code(), app::error_code::invalidEdit);
+            check(std::string{unknown.what()}.starts_with("/op: "));
+            checkEqual(rejection([&] { (void)web.circuitEdit("{"); }).code(), app::error_code::invalidEdit);
+            checkEqual(web.circuit(), before);
+        });
+    });
+    when("a probe holds D7 high and the circuit is edited", [&] {
+        require(web.setPin("D7", 1));
+        (void)web.circuitEdit(R"({"op":"setProperty","id":"r-d9","name":"resistance","value":470})");
+        then("the probe is still there", [&] { checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D7")->state(); }), PinState::High); });
+    });
+    when("a move of sf.component.move is undone like any edit", [&] {
+        web.moveComponent("r-d9", R"({"b": "h23"})");
+        (void)web.circuitUndo();
+        checkEqual(nlohmann::json::parse(web.circuit()).at("components")[1].at("at").at("b"), "h24");
+    });
+    when("201 edits are made, then 201 undos", [&] {
+        web.selectCircuit("led-buttons");  // A new history
+        std::vector<unsigned> revisions;
+        for (int i = 0; i < 201; ++i)
+            (void)web.circuitEdit(std::format(R"({{"op":"setProperty","id":"r-d9","name":"resistance","value":{}}})", 1000 + i));
+        for (int i = 0; i < 201; ++i)
+            revisions.push_back(nlohmann::json::parse(web.circuitUndo()).at("revision").get<unsigned>());
+        then("the last 200 are undone, and the 201st undo does nothing", [&] {
+            checkEqual(nlohmann::json::parse(web.circuit()).at("components")[1].at("properties").at("resistance"), 1000);
+            check(revisions[199] > revisions[198]);
+            checkEqual(revisions[200], revisions[199]);
+            checkEqual(lastFrame().at("canUndo"), false);
+        });
     });
 }};
 

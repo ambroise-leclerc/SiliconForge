@@ -29,6 +29,7 @@
 #include <cmath>
 #include <expected>
 #include <cstdint>
+#include <deque>
 #include <format>
 #include <map>
 #include <fstream>
@@ -52,10 +53,11 @@ inline constexpr std::string_view invalidFirmware  = "siliconforge.invalidFirmwa
 inline constexpr std::string_view firmwareRejected = "siliconforge.firmwareRejected";  ///< sf.loadFirmware: the MCU refused the image.
 inline constexpr std::string_view unknownCircuit   = "siliconforge.unknownCircuit";    ///< sf.selectCircuit: not a built-in circuit.
 inline constexpr std::string_view invalidCircuit   = "siliconforge.invalidCircuit";    ///< sf.loadCircuit: message is "<JSON path>: <reason>".
-inline constexpr std::string_view unknownComponent = "siliconforge.unknownComponent";  ///< sf.component.set, sf.component.move: no such component or state.
+inline constexpr std::string_view unknownComponent = "siliconforge.unknownComponent";  ///< sf.component.set, sf.component.move, sf.circuit.edit: no such component or state.
 inline constexpr std::string_view invalidValue     = "siliconforge.invalidValue";      ///< sf.component.set: read-only state or value out of bounds.
 inline constexpr std::string_view unknownExample   = "siliconforge.unknownExample";    ///< sf.loadExample: not in sf.examples.
 inline constexpr std::string_view invalidPlacement = "siliconforge.invalidPlacement";  ///< sf.component.move: message is "<JSON path>: <reason>".
+inline constexpr std::string_view invalidEdit      = "siliconforge.invalidEdit";       ///< sf.circuit.edit: message is "<JSON pointer>: <rule>".
 inline constexpr std::string_view unknownScenario  = "siliconforge.unknownScenario";   ///< sf.bench.run: not in sf.bench.list().scenarios.
 inline constexpr std::string_view unknownRun       = "siliconforge.unknownRun";        ///< sf.bench.open: no evidence of that name in sf.bench.list().runs.
 inline constexpr std::string_view evidenceNotKept  = "siliconforge.evidenceNotKept";   ///< sf.bench.run: the run finished but its files could not be written.
@@ -398,6 +400,7 @@ private:
                 description = std::move(nextCircuit->first);
                 circuitName = std::move(nextCircuit->second);
             }
+            forgetHistory();
             observe(mcu);  // Publishes observers only after all allocations and subscriptions succeed.
             firmwareName.clear();
             firmwareBytes.clear();
@@ -437,39 +440,98 @@ private:
                 plug(mcu);
                 throw fail(*error);
             }
+            forgetHistory();
             restartActivity(mcu);
         });
         changed();
     }
 
-    /// Moves terminals of a component of the plugged circuit. The simulation lock is held.
-    void moveComponent(Mcu& mcu, const std::string& id, const nlohmann::json& holes) {
-        if (!circuit)
-            throw webfront::BridgeError{std::string{error_code::unknownComponent}, "Unknown component: " + id + ": no circuit"};
-        auto moved = circuit::move(description, id, holes);
-        if (!moved) {
-            const auto unknown = moved.error().kind == circuit::MoveError::Kind::UnknownComponent;
-            throw webfront::BridgeError{std::string{unknown ? error_code::unknownComponent : error_code::invalidPlacement},
-                                        unknown ? moved.error().error.message : moved.error().error.path + ": " + moved.error().error.message};
-        }
-        // What the user set by hand survives the new model; the probes go, as the page forgets them with the board.
+    /// Plugs the chip in `next`, a validated description, without stopping the emulation (ADR 0013, decision 6): what
+    /// the user set by hand (a button held, a potentiometer position, the settings of a generator) and the probes on a
+    /// pin still on the board survive the new model. The simulation lock is held. On failure, the description in use
+    /// is plugged again and the error thrown.
+    void replug(Mcu& mcu, nlohmann::json next) {
         std::vector<std::tuple<std::string, std::string, double>> kept;
-        const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
-        for (const auto& component : view.at("components"))
-            for (const auto& [name, entry] : component.at("state").items())
-                if (entry.at("interactive").get<bool>())
-                    if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
-                        kept.emplace_back(component.at("id"), name, *value);
-        circuit->detach();
-        std::swap(description, *moved);
-        if (const auto error = plug(mcu)) {  // The chip fitted before: only a broken invariant lands here.
-            std::swap(description, *moved);
+        std::vector<std::pair<std::string, double>>               probes;
+        if (circuit) {
+            const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
+            for (const auto& component : view.at("components"))
+                for (const auto& [name, entry] : component.at("state").items())
+                    if (entry.at("interactive").get<bool>())
+                        if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
+                            kept.emplace_back(component.at("id"), name, *value);
+            for (const auto& pin : mcu.pins())
+                if (const auto volts = circuit->forced(pin.name()))
+                    probes.emplace_back(std::string{pin.name()}, *volts);
+            circuit->detach();
+        }
+        std::swap(description, next);
+        if (const auto error = plug(mcu)) {  // apply() validated it: only a broken invariant lands here.
+            std::swap(description, next);
             plug(mcu);
-            throw webfront::BridgeError{std::string{error_code::invalidPlacement}, error->path + ": " + error->message};
+            throw webfront::BridgeError{std::string{error_code::invalidEdit}, error->path + ": " + error->message};
         }
         for (const auto& [component, name, value] : kept)
             (void)circuit->set(component, name, value);
+        for (const auto& [pin, volts] : probes)
+            (void)circuit->force(pin, volts);
+    }
+
+    /// Applies an edit operation (circuit::apply) to the plugged circuit and keeps the description it replaces for
+    /// undo. Returns the ids of what it created. The simulation lock is held.
+    std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation) {
+        if (!circuit)
+            throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": No circuit is plugged"};
+        auto edited = circuit::apply(description, operation);
+        if (!edited) {
+            const auto& [kind, error] = edited.error();
+            if (kind == circuit::EditError::Kind::UnknownComponent)
+                throw webfront::BridgeError{std::string{error_code::unknownComponent}, error.message};
+            throw webfront::BridgeError{std::string{error_code::invalidEdit}, error.path + ": " + error.message};
+        }
+        auto previous = description;
+        replug(mcu, std::move(edited->circuit));
+        undoStack.push_back(std::move(previous));
+        if (undoStack.size() > historyDepth)
+            undoStack.pop_front();
+        redoStack.clear();
         changed();
+        return std::move(edited->created);
+    }
+
+    /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
+    /// The simulation lock is held.
+    void travel(Mcu& mcu, std::deque<nlohmann::json>& from, std::deque<nlohmann::json>& to) {
+        if (from.empty() || !circuit)
+            return;
+        auto previous = description;
+        replug(mcu, std::move(from.back()));
+        from.pop_back();
+        to.push_back(std::move(previous));
+        if (to.size() > historyDepth)
+            to.pop_front();
+        changed();
+    }
+
+    /// A circuit loaded, selected or created starts a new history. The simulation lock is held.
+    void forgetHistory() {
+        undoStack.clear();
+        redoStack.clear();
+    }
+
+    /// Moves terminals of a component of the plugged circuit, as an edit that can be undone. The simulation lock is held.
+    void moveComponent(Mcu& mcu, const std::string& id, const nlohmann::json& holes) {
+        if (!circuit)
+            throw webfront::BridgeError{std::string{error_code::unknownComponent}, "Unknown component: " + id + ": no circuit"};
+        if (!holes.is_object() || holes.empty())
+            throw webfront::BridgeError{std::string{error_code::invalidPlacement}, ": The holes are an object mapping terminals to holes"};
+        try {
+            editCircuit(mcu, {{"op", "move"}, {"id", id}, {"holes", holes}});
+        } catch (const webfront::BridgeError& error) {
+            if (error.code() == error_code::invalidEdit)
+                throw webfront::BridgeError{std::string{error_code::invalidPlacement}, error.what()};
+            throw;
+        }
     }
 
     /// `bytes` is the firmware as it was sent (HEX text or ELF image), kept for the state of the session.
@@ -1055,6 +1117,35 @@ private:
             }
             simulation.access([&](Mcu& mcu) { moveComponent(mcu, id, parsed); });
         });
+        // An edit of the circuit (circuit::apply, ADR 0013): `operation` is the JSON of one operation, a batch included.
+        // Returns {"revision": n, "created": ["led-1"]}. The emulation keeps running and the edit can be undone.
+        app.cppFunction("sf.circuit.edit", [this](std::string operation) {
+            checkSize("circuit operation", operation.size(), capabilities.jsonLimit);
+            nlohmann::json parsed;
+            try {
+                parsed = nlohmann::json::parse(operation);
+            } catch (const std::exception& e) {
+                throw webfront::BridgeError{std::string{error_code::invalidEdit}, std::string{": Invalid operation: "} + e.what()};
+            }
+            return simulation.access([&](Mcu& mcu) {
+                const auto created = editCircuit(mcu, parsed);
+                return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
+            });
+        });
+        // Undo and redo the edits of the session, shared by every page and the agent: {"revision": n}, and nothing
+        // happens when there is nothing to undo or redo.
+        app.cppFunction("sf.circuit.undo", [this] {
+            return simulation.access([&](Mcu& mcu) {
+                travel(mcu, undoStack, redoStack);
+                return nlohmann::json{{"revision", circuitRevision}}.dump();
+            });
+        });
+        app.cppFunction("sf.circuit.redo", [this] {
+            return simulation.access([&](Mcu& mcu) {
+                travel(mcu, redoStack, undoStack);
+                return nlohmann::json{{"revision", circuitRevision}}.dump();
+            });
+        });
         // The pixels of a display of the circuit ({width, height, revision, rgb565}, "null" for another component): the
         // page asks for them when the `revision` state of the display changes.
         app.cppFunction("sf.screen", [this](std::string id) {
@@ -1266,6 +1357,8 @@ private:
                 {"firmware", firmwareName},
                 {"chipRevision", chipRevision},
                 {"circuitRevision", circuitRevision},
+                {"canUndo", !undoStack.empty()},
+                {"canRedo", !redoStack.empty()},
                 {"components", circuit ? circuit->frame() : nlohmann::json::object()},
                 {"shorts", circuit ? nlohmann::json(circuit->shorts()) : nlohmann::json::array()},
                 {"frame", ++frameCounter}  // Consecutive numbers received by a client prove that no frame was skipped.
@@ -1343,6 +1436,9 @@ private:
     project::Project                   sources{workspace};  // The working directory, for the editor (sf.files.*)
     std::string                        circuitView{"null"};
     unsigned                           circuitRevision{0};
+    static constexpr std::size_t       historyDepth{200};  // Descriptions kept for undo (ADR 0013, decision 3).
+    std::deque<nlohmann::json>         undoStack;  // The descriptions before each edit, the last on top; simulation lock.
+    std::deque<nlohmann::json>         redoStack;  // The descriptions undone, the last on top; simulation lock.
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
     std::optional<webfront::http::RouteTable::Registration> renderers;
