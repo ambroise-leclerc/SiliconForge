@@ -3,6 +3,21 @@
   "type": "wire",
   "name": "Jumper wire",
   "description": "Ideal connection between two holes. Circuits list their wires in \"wires\".",
+  "catalog": {
+    "category": "connections/wires",
+    "keywords": ["jumper", "cable", "fil", "strap", "connection", "liaison"],
+    "common": 1,
+    "placement": {"from": "h1", "to": "h6"},
+    "presets": [
+      {"label": "Red", "properties": {"color": "red"}},
+      {"label": "Black", "properties": {"color": "black"}},
+      {"label": "Yellow", "properties": {"color": "yellow"}},
+      {"label": "Green", "properties": {"color": "green"}},
+      {"label": "Blue", "properties": {"color": "blue"}},
+      {"label": "Orange", "properties": {"color": "orange"}},
+      {"label": "White", "properties": {"color": "white"}}
+    ]
+  },
   "terminals": [{"name": "from"}, {"name": "to"}],
   "properties": {
     "color": {"type": "string", "default": "red"}

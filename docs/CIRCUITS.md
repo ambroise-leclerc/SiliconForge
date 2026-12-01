@@ -159,6 +159,82 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
 - **`state`** : ce que le composant expose à l'interface et aux tests. `interactive: true` marque
   ce que l'utilisateur modifie (appui, position). Le type `bytes` est réservé aux états binaires
   volumineux (mémoire d'image d'un écran).
+- **`catalog`** (facultatif) : comment le catalogue de l'éditeur range, cherche et montre le type ; voir
+  [Catalogue](#catalogue).
+
+## Catalogue
+
+Le catalogue de l'éditeur de circuit ([ADR 0013](adr/0013-editeur-de-circuit.md), décision 9) est construit à partir
+de `components/` : un type y apparaît dès que son répertoire existe, sans autre déclaration. Son entrée `catalog` le
+range et le montre :
+
+```json
+"catalog": {
+  "category": "passives/resistors",
+  "keywords": ["resistance", "résistance", "ohm", "pull-up", "pull-down"],
+  "common": 2,
+  "placement": {"a": "h1", "b": "h6"},
+  "presets": [
+    {"label": "220 Ω", "properties": {"resistance": 220}},
+    {"label": "10 kΩ", "properties": {"resistance": 10000}}
+  ]
+}
+```
+
+| Champ | Rôle |
+| --- | --- |
+| `category` | Obligatoire. Une catégorie de `components/catalog.json`, ou l'une de ses sous-catégories (`opto`, `opto/leds`) : deux niveaux au plus |
+| `keywords` | Termes de recherche : synonymes, références (« HD44780 »), termes français, usages (« pull-up ») |
+| `common` | Rang dans la barre des composants courants, à partir de 1. Absent : pas dans la barre |
+| `placement` | Les trous d'une pose de référence, toutes les bornes nommées : la vignette et la forme initiale du fantôme |
+| `presets` | Variantes proposées à la pose : un libellé et des valeurs de propriétés (valeurs usuelles d'une résistance, couleurs d'une LED) |
+
+`validateComponent` vérifie, avec le pointeur JSON de la faute, que la catégorie existe, que `placement` nomme toutes
+les bornes, une par trou, et respecte l'empreinte comme un circuit (même rangée et écart d'un `span`, décalages d'un
+`fixed`, longueur d'un `free`), et que chaque variante ne règle que des propriétés déclarées, du bon type et dans
+leurs bornes. Un type sans `catalog` reste valide : il est rangé dans la catégorie `uncategorized`, ajoutée en dernier
+à la liste, et le test `The built-in catalog files every type` refuse qu'un type embarqué y soit.
+
+`components/catalog.json`, validé par `schemas/catalog.schema.json`, est la liste ordonnée des catégories : un `id`,
+un libellé anglais (`label`), une ligne de `description`, et des `subcategories` de même forme. Composants courants,
+dans l'ordre : fil, résistance, LED, bouton poussoir, potentiomètre.
+
+| Catégorie | Sous-catégories | Types |
+| --- | --- | --- |
+| `passives` | `resistors`, `capacitors`, `others` | `resistor` ; `capacitor` ; `crystal`, `inductor` |
+| `opto` | `leds`, `displays` | `led` ; `seven-segment`, `lcd1602`, `lcd1602-i2c`, `tft-kmrtm28028`, `tft-mcufriend` |
+| `inputs` | `buttons`, `knobs`, `sensors` | `push-button` ; `potentiometer` |
+| `outputs` | `sound`, `motion`, `power` | — |
+| `logic` | — | — |
+| `communication` | — | — |
+| `connections` | `wires` | `wire` |
+| `instruments` | — | `bench-supply`, `multimeter`, `signal-generator`, `variable-load` |
+
+`circuit::Library::catalog()` rend le catalogue d'une bibliothèque, `sf.catalog()` le sert à la page et
+`window.siliconForge.catalog()` le garde en cache :
+
+```json
+{
+  "categories": [{"id": "passives", "label": "Passives", "description": "…", "subcategories": [{"id": "resistors", "label": "Resistors", "description": "…"}]}],
+  "types": [{"type": "resistor", "name": "Resistor", "description": "", "catalog": {"category": "passives/resistors", "…": "…"},
+             "terminals": [{"name": "a"}, {"name": "b"}], "properties": {"resistance": {"…": "…"}}, "footprint": {"kind": "span", "…": "…"}}]
+}
+```
+
+Les types sont triés par catégorie, dans l'ordre du catalogue (une catégorie avant ses sous-catégories), puis par nom.
+Un type sans `catalog` y porte `"catalog": {"category": "uncategorized"}` et une `description` vide quand il n'en a pas.
+
+**Vignettes.** `SiliconForge.components.preview(type, properties, options)` (`ui/breadboard.js`) rend une promesse d'un
+`<svg>` autonome : le `render.js` du type dessine le composant sur sa `placement`, avec les valeurs par défaut de ses
+propriétés remplacées par `properties`, puis la vue est cadrée sur ce qui a été dessiné, avec 4 px de marge (`width`
+et `height` en donnent la taille naturelle). `options.state` est passé à `update` (`{brightness: 1}` : la LED allumée) ;
+`options.holes: true` dessine en dessous les trous de plaque couverts, en `--panel-edge`, pour l'échelle. Le module
+reçoit le contexte de la plaque (`el`, `layer`, `at`, `hole`, `pitch`, `glow`, `probe`, `instrumentTag`) avec des
+interactions neutres (`set`, `capture`, `screen`, `floating`, `refit`, `plate`, `netLabel`, `wireColor`) : rien de ce
+qu'il fait n'atteint le circuit. La vignette n'est pas interactive (`pointer-events: none`, aucun `tabindex`) et porte
+le nom du type comme `aria-label`. Un type absent du catalogue, sans `placement` ou sans `render.js`, ou dont le module
+lève une exception, donne une vignette de repli (un carré arrondi avec les initiales du type, `data-fallback`) et un
+avertissement dans la console.
 
 ## Modèle électrique
 
@@ -274,9 +350,13 @@ Cible CMake : `SiliconForge::circuit`.
 
 ## Ajouter un type de composant
 
-1. Créer `components/<type>/component.json` ; le nom du répertoire est le `type`.
-2. Ajouter `components/<type>/render.js` pour le dessiner.
-3. Relancer CMake : les deux fichiers sont embarqués et la description validée par les tests (`ctest -R component`).
+1. Créer `components/<type>/component.json` ; le nom du répertoire est le `type`. Lui donner une entrée `catalog`
+   (catégorie, mots-clés, pose de référence, variantes ; voir [Catalogue](#catalogue)) : le type apparaît alors dans
+   le catalogue de l'éditeur sans autre déclaration, rangé, cherchable et avec sa vignette.
+2. Ajouter `components/<type>/render.js` pour le dessiner. Il dessine aussi la vignette du catalogue, sur la pose de
+   référence et avec des interactions neutres : il ne doit pas supposer qu'un clic ou un écran lui répondent.
+3. Relancer CMake : les deux fichiers sont embarqués et la description validée par les tests (`ctest -R component`) ;
+   `UI-Catalog` dessine la vignette de chaque type.
 4. Si le comportement n'est pas exprimable avec les éléments ci-dessus, il faut un nouvel élément dans
    `src/circuit/Circuit.cpp`.
 

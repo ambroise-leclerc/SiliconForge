@@ -3,6 +3,11 @@
   "type": "tft-kmrtm28028",
   "name": "KMRTM28028 TFT (ILI9341, SPI)",
   "description": "A 2.8-inch 240 x 320 TFT module with an ILI9341 controller on a 4-wire SPI bus, nine pins in a row: VCC, GND, CS, RESET, DC, SDI (MOSI), SCK, LED (backlight) and SDO (not driven by the model). The model decodes the wires: SDI is sampled at each rising edge of SCK while CS is low (SPI mode 0), D/C tells commands from data, and the pixels written with RAMWR (16 or 18 bits per pixel, windowed by CASET and PASET, oriented by MADCTL) are kept in a memory the bench can read and compare with an expected image. It draws no current. An unconnected RESET is held high by the module.",
+  "catalog": {
+    "category": "opto/displays",
+    "keywords": ["TFT", "ILI9341", "SPI", "2.8 inch", "graphic display", "colour display", "écran", "écran couleur", "KMRTM28028"],
+    "placement": {"vcc": "j1", "gnd": "j2", "cs": "j3", "reset": "j4", "dc": "j5", "sdi": "j6", "sck": "j7", "led": "j8", "sdo": "j9"}
+  },
   "terminals": [
     {
       "name": "vcc"
