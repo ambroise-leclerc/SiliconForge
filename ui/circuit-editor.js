@@ -272,8 +272,18 @@ window.SiliconForgeCircuitEditor = (api) => {
     return best ? {holes: best, valid: true} : {holes: candidatesAt(dr0, dc0), valid: false};
   };
 
+  let replaying = false;  // A press handed back to a selected button or potentiometer (see hold)
+  /** Hands the press held back from a selected interactive part to it: it was a click or a hold, not a move. */
+  const release = () => {
+    const held = gesture?.held;
+    if (!held) return;
+    clearTimeout(held.timer);
+    gesture.held = null;
+    replaying = true;
+    try { held.target.dispatchEvent(new PointerEvent("pointerdown", held.init)); } finally { replaying = false; }
+  };
   const onPointerDown = (event) => {
-    if (event.button !== 0 || !board?.circuit || gesture) return;
+    if (replaying || event.button !== 0 || !board?.circuit || gesture) return;
     const handle = event.target.closest?.(".bb-handle");
     if (handle && selection.length === 1) {
       const entry = board.entry(selection[0]);
@@ -302,6 +312,14 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     // A plate is dragged by itself (ui/breadboard.js, view.offset): a click on it selects its part.
     gesture = {kind: plate ? "plate" : "body", id, entry, screen: {x: event.clientX, y: event.clientY}, point, dragging: false, pointerId: event.pointerId};
+    // A selected button or potentiometer moves when dragged: the press is held back from it until it is clear that the
+    // gesture is not a move (released in place, or held still for 200 ms), so that a move never presses or turns it.
+    if (!plate && interactive(entry) && selection.includes(id)) {
+      event.stopPropagation();
+      const init = {bubbles: true, cancelable: true, composed: true, button: event.button, buttons: event.buttons, pointerId: event.pointerId,
+                    pointerType: event.pointerType, isPrimary: event.isPrimary, clientX: event.clientX, clientY: event.clientY};
+      gesture.held = {target: event.target, init, timer: setTimeout(release, 200)};
+    }
   };
 
   const startDrag = (event) => {
@@ -328,6 +346,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!point) return;
     if (!gesture.dragging) {
       if (Math.hypot(event.clientX - gesture.screen.x, event.clientY - gesture.screen.y) < 4) return;
+      if (gesture.held) { clearTimeout(gesture.held.timer); gesture.held = null; }  // A move: the part never saw the press
       if (gesture.kind === "body") { if (!startDrag(event)) { gesture = null; return; } }
       else if (gesture.kind === "chip") {
         gesture.dragging = true;
@@ -527,6 +546,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       for (const element of [tools, pill, live, help]) board.container.append(element);
       board.svg.addEventListener("pointerdown", onPointerDown, true);
       board.svg.addEventListener("pointermove", onPointerMove);
+      board.svg.addEventListener("pointerup", (event) => { if (gesture?.held && event.pointerId === gesture.pointerId) release(); }, true);
       board.svg.addEventListener("pointerup", (event) => finish(event, false));
       board.svg.addEventListener("pointercancel", (event) => finish(event, true));
       board.svg.addEventListener("focusin", onFocus);

@@ -218,6 +218,17 @@ describe("Circuit editor", () => {
     for (const name of ["Delete", "ArrowRight"])
       expect(await changes(() => document.getElementById("run").dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true})))).toBe(false);
     document.getElementById("run").blur();
+    // Selected, the button still presses by a click; the potentiometer moves without turning.
+    editor().select("button-d2");
+    pointer(layer("button-d2"), "pointerdown", centre(layer("button-d2")));
+    pointer(board(), "pointerup", centre(layer("button-d2")));
+    await sf().waitFor((state) => state.components?.["button-d2"]?.pressed === false, 3000);
+    const position = sf().state.components["pot-a0"].position;
+    click("pot-a0");
+    expect(await changes(async () => { await drawnFor("pot-a0"); drag("pot-a0", 18 * board().getScreenCTM().a, 0); })).toBe(true);
+    await sf().waitFor((state) => state.circuitRevision > 0, 1000);
+    expect(sf().state.components["pot-a0"].position).toBe(position);
+    await changes(() => editor().undo());
     editor().select(":chip");
     expect(await changes(() => key("Delete"))).toBe(false);
     expect(document.querySelector("#breadboard .ce-help").textContent).toContain("cannot be deleted");
