@@ -620,6 +620,15 @@ const Scenario aBurstOfEditsIsUndoneAtOnce{"A burst of changes of one field is u
                 (void)web.circuitUndo();
             });
         });
+        when("a batch removes it and gives its id to the other button by a rename", [&] {
+            (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"remove","ids":["button-d2"]},
+                {"op":"rename","id":"button-d3","to":"button-d2"}]})");
+            then("the other button is not held: what was set on the removed one is gone with it", [&] {
+                checkEqual(lastFrame().at("components").at("button-d2").at("pressed"), false);
+                (void)web.circuitUndo();
+                web.setComponent("button-d2", "pressed", 1);  // A part removed comes back as it was described
+            });
+        });
         when("a batch removes it and adds another button in its place", [&] {
             (void)web.circuitEdit(R"({"op":"batch","operations":[{"op":"remove","ids":["button-d2"]},
                 {"op":"add","id":"other","type":"push-button","at":{"a":"c4","b":"c2"}}]})");

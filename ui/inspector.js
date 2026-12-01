@@ -657,7 +657,7 @@ window.SiliconForgeInspector = (api, editor) => {
         }
         if (model.ids.length === 1 && isWire(model.ids[0])) {
           const {from, to} = model.parts[0].at;
-          fact(section, "Length", `${context.board.length(from, to).toFixed(1)} holes`);
+          fact(section, "Length", `${context.board.length(from, to).toFixed(1)} holes`).classList.add("ins-length");
         }
       }
       if (model.ids.length === 1) terminals(model.parts[0]);
@@ -672,6 +672,8 @@ window.SiliconForgeInspector = (api, editor) => {
     for (const [name, descriptor] of Object.entries(model.description.properties ?? {})) fields.get(name)?.set(valuesOf(model, name, descriptor));
     if (model.ids.length === 1) {
       thumb?.setPart(model.parts[0]);
+      const length = card.querySelector(".ins-length .ins-fact-value");
+      if (length) length.textContent = `${context.board.length(model.parts[0].at.from, model.parts[0].at.to).toFixed(1)} holes`;
       for (const row of card.querySelectorAll(".ins-terminal")) {
         const spec = model.parts[0].at[row.dataset.terminal];
         const net = context.board.net(spec).label;

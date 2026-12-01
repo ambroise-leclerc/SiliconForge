@@ -746,6 +746,7 @@ void renamePart(Json& circuit, const Json& operation, const std::string& path, E
     (*entry)["id"] = to;
     if (context.added.erase(id)) {  // A part added by this batch: it has no settings from before to keep
         context.added.insert(to);
+        std::ranges::replace(context.created, id, to);  // The id it is created under is its last one
         return;
     }
     auto origin = std::ranges::find_if(context.renamed, [&](const auto& pair) { return pair.second == id; });

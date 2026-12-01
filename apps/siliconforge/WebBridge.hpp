@@ -484,15 +484,19 @@ private:
             plug(mcu);
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error->path + ": " + error->message};
         }
-        // A part renamed (rename, or the undo of one) keeps what the user set on it under its new id.
-        const auto newId = [&](const std::string& id) {
-            const auto found = renamed.find(id);
-            return found == renamed.end() ? id : found->second;
+        // A part renamed (rename, or the undo of one) keeps what the user set on it under its new id. A part whose id
+        // another one took by a rename is gone: what was set on it is not given to the other.
+        std::set<std::string> taken;
+        for (const auto& [from, to] : renamed)
+            taken.insert(to);
+        const auto follow = [&](auto& settings) {
+            std::erase_if(settings, [&](const auto& setting) { return !renamed.contains(std::get<0>(setting)) && taken.contains(std::get<0>(setting)); });
+            for (auto& setting : settings)
+                if (const auto found = renamed.find(std::get<0>(setting)); found != renamed.end())
+                    std::get<0>(setting) = found->second;
         };
-        for (auto& [component, name, value] : kept)
-            component = newId(component);
-        for (auto& [component, samples, period] : waves)
-            component = newId(component);
+        follow(kept);
+        follow(waves);
         for (const auto& [component, samples, period] : waves)
             (void)circuit->program(component, samples, period);
         // A setting may depend on another (the frequency of a square wave is out of range for the default sine): what
