@@ -29,6 +29,7 @@ add_executable(siliconforge_tests
     unit/DescriptionTests.cpp
     unit/CircuitDescriptionTests.cpp
     unit/CircuitEditTests.cpp
+    unit/CatalogTests.cpp
     unit/CircuitModelTests.cpp
     unit/CircuitTransientTests.cpp
     unit/BenchSupplyTests.cpp
@@ -262,6 +263,9 @@ if(SILICONFORGE_BUILD_APP)
         # Screenshots of the real window for the documentation, each backed by an assertion.
         webfront_add_jasmine_test(NAME UI-Tour TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/tour.spec.js ARGS --port 0)
+        # The component catalog of the editor (#123): sf.catalog() and a preview of every type, in both themes.
+        webfront_add_jasmine_test(NAME UI-Catalog TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/catalog.spec.js ARGS --port 0)
         # The bench: a project directory of the build tree (the bench works on the scenarios and runs of the working
         # directory) with the example scenario and a variant whose first measurement cannot hold.
         set(_ui_bench_project ${CMAKE_CURRENT_BINARY_DIR}/ui-bench-project)

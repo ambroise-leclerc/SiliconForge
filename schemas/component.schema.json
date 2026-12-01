@@ -10,6 +10,42 @@
     "type": {"$ref": "#/definitions/identifier"},
     "name": {"type": "string", "minLength": 1},
     "description": {"type": "string"},
+    "catalog": {
+      "description": "How the catalog of the editor files, finds and shows the type (ADR 0013, decision 9). Without it the type is uncategorized.",
+      "type": "object",
+      "required": ["category"],
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "description": "A category of components/catalog.json, or one of its subcategories: \"opto\", \"passives/resistors\".",
+          "type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$"
+        },
+        "keywords": {
+          "description": "Search terms: synonyms, part numbers, French terms, uses.",
+          "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true
+        },
+        "common": {"description": "Rank in the bar of the common components, from 1.", "type": "integer", "minimum": 1, "maximum": 99},
+        "placement": {
+          "description": "The holes of a reference placement, every terminal named: the thumbnail and the initial shape of the ghost.",
+          "type": "object",
+          "propertyNames": {"$ref": "#/definitions/identifier"},
+          "additionalProperties": {"type": "string", "pattern": "^([a-j]|[TB][+-])[1-9][0-9]{0,2}$"}
+        },
+        "presets": {
+          "description": "Variants offered when the type is placed: usual values of a resistor, colours of a LED.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "properties"],
+            "additionalProperties": false,
+            "properties": {
+              "label": {"type": "string", "minLength": 1},
+              "properties": {"type": "object", "propertyNames": {"$ref": "#/definitions/identifier"}}
+            }
+          }
+        }
+      }
+    },
     "terminals": {
       "type": "array",
       "minItems": 1,

@@ -3,6 +3,12 @@
   "type": "push-button",
   "name": "Push button",
   "description": "Momentary switch: connects its two terminals while pressed.",
+  "catalog": {
+    "category": "inputs/buttons",
+    "keywords": ["switch", "tactile", "momentary", "bouton", "bouton poussoir", "interrupteur", "poussoir"],
+    "common": 4,
+    "placement": {"a": "c1", "b": "c3"}
+  },
   "terminals": [{"name": "a"}, {"name": "b"}],
   "properties": {},
   "footprint": {"kind": "span", "minimum": 2, "maximum": 2, "description": "Rigid 6 mm tactile switch: exactly two holes."},

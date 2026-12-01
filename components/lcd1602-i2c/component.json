@@ -3,6 +3,15 @@
   "type": "lcd1602-i2c",
   "name": "LCD1602 with I2C backpack (PCF8574)",
   "description": "An LCD1602 (HD44780, 16 x 2) behind the common I2C backpack, on its 4-pin header: GND, VCC, SDA, SCL. The PCF8574 answers its address (0x27 by default, 0x20-0x27, or 0x38-0x3F for a PCF8574A) and drives the LCD from its port: P0 RS, P1 R/W, P2 E, P3 the backlight, P4-P7 D4-D7, so the LCD is used in 4-bit mode; reading the port returns what the LCD drives on D4-D7 during a read cycle (busy flag). The backpack holds SDA and SCL high through its pull-ups. The controller has the timings of the lcd1602 (early, timing); the trimmer sets the contrast. The module draws no current from the circuit.",
+  "catalog": {
+    "category": "opto/displays",
+    "keywords": ["LCD", "HD44780", "1602", "16x2", "I2C", "TWI", "PCF8574", "backpack", "afficheur", "écran", "afficheur LCD"],
+    "placement": {"gnd": "j1", "vcc": "j2", "sda": "j3", "scl": "j4"},
+    "presets": [
+      {"label": "PCF8574 (0x27)", "properties": {"address": 39}},
+      {"label": "PCF8574A (0x3F)", "properties": {"address": 63}}
+    ]
+  },
   "terminals": [
     {
       "name": "gnd"

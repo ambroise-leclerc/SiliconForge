@@ -737,4 +737,10 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-tag-box { fill: var(--panel-raised); stroke: var(--panel-edge); stroke-width: 1.2; }
 .bb-tag-text { font: 700 11px var(--mono); fill: var(--text); }
 .bb-tag-reading { font: 600 10.5px var(--mono); fill: var(--accent-ink); }
+
+/* Preview of a component type for the catalog (SiliconForge.components.preview): a picture, not a control. */
+.bb-preview { pointer-events: none; overflow: visible; }
+.bb-preview-holes rect { fill: var(--panel-edge); }
+.bb-preview-fallback rect { fill: var(--panel-raised); stroke: var(--panel-edge); stroke-width: 1.5; }
+.bb-preview-fallback text { fill: var(--muted); font: 600 15px var(--sans); }
 .bb-channel-text { font: 700 10px var(--mono); }

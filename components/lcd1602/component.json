@@ -3,6 +3,15 @@
   "type": "lcd1602",
   "name": "LCD1602 (HD44780)",
   "description": "A character LCD of 16 columns and 2 rows of 5 x 8 dots, with an HD44780 controller, on its 16-pin header: VSS, VDD, V0 (contrast), RS, R/W, E, D0 to D7, and A and K for the LED backlight. The controller takes D0-D7 at the falling edge of E, or D4-D7 twice in 4-bit mode; with R/W high it drives the bus while E is high (busy flag and address counter, or the character at the address counter). An instruction takes 37 µs, a clear or a return home 1.52 ms, the internal reset 10 ms after power on: a write while the controller is busy is lost and counted (early), and so is an E pulse shorter than 230 ns or closer than 500 ns to the previous one (timing). The text is visible when VDD - V0 is above 3 V (contrast); the backlight lights when A is above K by more than 2.6 V. The module draws no current from the circuit.",
+  "catalog": {
+    "category": "opto/displays",
+    "keywords": ["LCD", "HD44780", "1602", "16x2", "character display", "afficheur", "écran", "afficheur LCD", "parallel"],
+    "placement": {"vss": "j1", "vdd": "j2", "v0": "j3", "rs": "j4", "rw": "j5", "e": "j6", "d0": "j7", "d1": "j8", "d2": "j9", "d3": "j10", "d4": "j11", "d5": "j12", "d6": "j13", "d7": "j14", "a": "j15", "k": "j16"},
+    "presets": [
+      {"label": "Green", "properties": {"color": "green"}},
+      {"label": "Blue", "properties": {"color": "blue"}}
+    ]
+  },
   "terminals": [
     {
       "name": "vss"
