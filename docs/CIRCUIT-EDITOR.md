@@ -370,3 +370,33 @@ changement de sélection et à chaque circuit redessiné), chaque image (`update
 - Automatisation : `siliconForge.circuitEditor.amend` et `siliconForge.circuitEditor.inspector`, décrits dans
   [`tests/ui/README.md`](../tests/ui/README.md) ; spec `UI-CircuitEditorInspector`
   (`tests/ui/circuit-editor-inspector.spec.js`).
+
+## Le dock des composants courants
+
+Livré par #124, dans `ui/catalog.js`. Une barre flottante centrée en bas du canevas, à 12 px du bord, haute de 56 px,
+de rôle `toolbar`.
+
+- **Les courants** : une tuile de 44 px par type marqué `catalog.common`, dans l’ordre de son rang (fil, résistance,
+  LED, bouton poussoir, potentiomètre), avec sa vignette vivante (`SiliconForge.components.preview`, #123) et son
+  chiffre de raccourci. Au survol, la tuile monte de 2 px, la vignette s’allume (`{brightness: 1}`) et une infobulle
+  donne, après 400 ms, le nom, la première phrase de la description et le raccourci.
+- **Les récents** : les trois derniers types posés qui ne sont pas des courants, d’où qu’ils viennent (le dock,
+  `circuitEditor.edit`, l’agent par la page), gardés dans le `localStorage` du navigateur ; sans stockage, rien ne casse.
+- **Catalog** (`A`) : présent et désactivé jusqu’à la palette (#125).
+- **Armer** : un clic sur une tuile, une touche `1` à `9` (lue sur `event.code` : un clavier AZERTY n’a pas besoin de
+  `Maj`), `Entrée` sur une tuile, ou un glisser depuis la tuile. Le composant devient le **fantôme** de l’éditeur (le
+  mécanisme du collage, #120), dans la forme de sa `catalog.placement`, accroché, trous d’arrivée éclairés ; la tuile
+  porte un anneau `--edit-select` tant qu’il est armé. Le fil du dock arme l’outil Wire (#121).
+- **Poser** : un clic sur la plaque pose (`add`, animation de pose) ; la pièce devient la sélection, l’inspecteur
+  s’ouvre dessus (#122). `Maj` + clic pose et garde le composant armé. `Maj+R` le tourne, `Échap` ou un clic droit le
+  désarme. Au clavier, les flèches déplacent le fantôme de trou en trou depuis le centre de la plaque et `Entrée` le
+  pose. Presser sur la plaque puis glisser pose un dipôle en deux temps : la première borne reste au trou pressé, la
+  seconde suit le pointeur dans les limites de l’empreinte.
+- **Variantes** : un clic droit ou un appui long (350 ms) ouvre les `catalog.presets` de la tuile ; la variante choisie
+  est armée, et devient celle de la tuile pour cette personne.
+- Le dock s’efface (opacité 0, 220 ms) quand le pointeur passe dessous pendant un glisser.
+- **Plaque nue** : le premier composant posé crée le circuit. Le pont part de `circuit::empty(mcu, colonnes)` (une
+  description valide, la puce centrée sur une plaque de `max(30, broches / 2 + 10)` colonnes, celle que la page
+  dessine) ; son annulation rend la plaque nue.
+- Automatisation : `siliconForge.circuitEditor.dock` (`tiles`, `recents`, `armed`, `arm(type, properties)`,
+  `element`, `ready`), `circuitEditor.dragging` ; specs `UI-CircuitEditorDock` et `UI-CircuitEditorDockBare`.

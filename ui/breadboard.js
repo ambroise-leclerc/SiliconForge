@@ -463,6 +463,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   let taken = new Map();
   const occupy = () => {
     taken = new Map();
+    // The legs of the chip, on a bare board too: a part placed there must not land on them.
+    for (let column = first; column < first + half; ++column) { taken.set(`e${column}`, ":chip"); taken.set(`f${column}`, ":chip"); }
     if (!circuit) return;
     for (const component of circuit.components) for (const spec of Object.values(component.at)) taken.set(spec, component.id);
     for (const [index, wire] of circuit.wires.entries()) {

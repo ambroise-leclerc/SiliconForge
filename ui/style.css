@@ -744,3 +744,38 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-preview-fallback rect { fill: var(--panel-raised); stroke: var(--panel-edge); stroke-width: 1.5; }
 .bb-preview-fallback text { fill: var(--muted); font: 600 15px var(--sans); }
 .bb-channel-text { font: 700 10px var(--mono); }
+
+/* The dock of the common parts (ui/catalog.js, #124): a floating bar at the bottom centre of the breadboard. */
+.ce-dock {
+  left: 50%; bottom: 12px; transform: translateX(-50%); height: 56px; display: flex; align-items: center; gap: 6px; padding: 0 6px;
+  max-width: calc(100% - 24px); overflow-x: auto; transition: opacity 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.ce-dock.ce-dock-hidden { opacity: 0; pointer-events: none; }
+.ce-dock-group { display: flex; gap: 4px; }
+.ce-dock-separator { width: 1px; align-self: stretch; margin: 10px 2px; background: var(--panel-edge); }
+.ce-dock-separator[hidden] { display: none; }
+.ce-dock-tile {
+  position: relative; width: 44px; height: 44px; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+  display: grid; place-items: center; cursor: pointer; transition: transform 90ms ease-out, background 90ms ease-out;
+}
+.ce-dock-tile:hover { transform: translateY(-2px); background: var(--panel-raised); }
+.ce-dock-tile.armed { box-shadow: 0 0 0 2px var(--edit-select); }
+.ce-dock-tile:focus-visible, .ce-dock-catalog:focus-visible, .ce-dock-presets button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.ce-dock-thumb-host { display: block; width: 36px; height: 36px; pointer-events: none; }
+.ce-dock-key { position: absolute; right: 2px; bottom: 0; font: 10px var(--mono); color: var(--muted); }
+.ce-dock-catalog {
+  display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px;
+  background: var(--panel-raised); color: var(--text); font: 12px var(--sans);
+}
+.ce-dock-catalog svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.ce-dock-catalog kbd, .ce-dock-tip kbd { font: 10px var(--mono); color: var(--muted); }
+.ce-dock-catalog:disabled { opacity: .55; }
+.ce-dock-tip, .ce-dock-presets {
+  transform: translate(-50%, -100%); padding: 6px 10px; font: 12px var(--sans); display: flex; flex-direction: column; gap: 2px;
+  max-width: 260px; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.ce-dock-tip[hidden], .ce-dock-presets[hidden] { display: none; }
+.ce-dock-tip span { color: var(--muted); }
+.ce-dock-presets { flex-direction: row; gap: 4px; padding: 4px; }
+.ce-dock-presets button { min-height: 28px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px; background: var(--panel-raised); color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .ce-dock-tile, .ce-dock { transition: none; } .ce-dock-tile:hover { transform: none; } }
