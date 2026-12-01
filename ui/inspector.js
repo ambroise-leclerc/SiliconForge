@@ -297,7 +297,12 @@ window.SiliconForgeInspector = (api, editor) => {
         // Through the queue of the fields: a change of a property still to be sent goes first, under the old id. The
         // selection follows the part when the rename is sent, and once more when the board has it, in case a drawing of
         // the circuit before the rename came in between.
-        send(`rename/${id}`, {op: "rename", id, to}, {before: () => editor.follow(id, to), accepted: () => { reselect = {from: id, to}; announce(`${id} renamed ${to}`); }, refused: (failure) => {
+        send(`rename/${id}`, {op: "rename", id, to}, {before: () => editor.follow(id, to), accepted: () => {
+          announce(`${id} renamed ${to}`);
+          // The board may already show the new id: select it now rather than at a later drawing.
+          if (!context?.board?.part(to)) { reselect = {from: id, to}; return; }
+          if (!context.selection.includes(to) && !context.selection.some((other) => other !== id)) editor.select([to]);
+        }, refused: (failure) => {
           renaming = false;
           reselect = null;
           editor.follow(to, id);
