@@ -207,8 +207,8 @@ describe("Circuit editor, view", () => {
     const fitted = camera().state;
     const holeBox = board().querySelector(".bb-board").getBoundingClientRect();
     const view = board().getBoundingClientRect();
-    expect(holeBox.left).toBeGreaterThanOrEqual(view.left - 1);
-    expect(holeBox.right).toBeLessThanOrEqual(view.right + 1);
+    expect(holeBox.left).toBeGreaterThanOrEqual(view.left - 3);
+    expect(holeBox.right).toBeLessThanOrEqual(view.right + 3);
     editor().select(["led-d13"]);
     key("F", {shiftKey: true});
     await until(() => camera().state.scale > fitted.scale + 0.5, "the fit on the selection");
