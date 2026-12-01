@@ -274,7 +274,7 @@ Livré par #120.
   depuis un menu) arme le fragment comme un **fantôme** à 55 % sous le pointeur, accroché à la position libre la plus
   proche à moins de deux trous ; un clic le pose (un seul `batch` d’`add` et d’`addWire`), `Échap` l’abandonne. Sans
   pointeur sur la plaque, il est posé à la première place libre. Un texte du presse-papiers qui n’est pas un fragment
-  est ignoré sans erreur. Le fantôme sert aussi au dock (#124) : `circuitEditor.arm(fragment, {sticky, footprints})`.
+  est ignoré sans erreur, sauf après une copie que le presse-papiers du système a refusée (#153) : la page garde alors son fragment et le colle tant que le texte du système est celui qui s’y trouvait au moment du refus (ou qu’on ne peut pas le lire) ; un autre texte copié depuis ailleurs n’est jamais écrasé. Copier dans la page puis coller ne reste donc jamais sans effet. Le fantôme sert aussi au dock (#124) : `circuitEditor.arm(fragment, {sticky, footprints})`.
 - **Dupliquer** : `Ctrl+D` ou le bouton de la pastille pose une copie à la première place libre vers la droite, puis
   vers le bas ; la copie devient la sélection, un message dit quand la plaque est pleine.
 - **Tourner** : `Maj+R` tourne la sélection (animation de 140 ms) ou le fantôme. Le contexte de `render.js` reçoit
