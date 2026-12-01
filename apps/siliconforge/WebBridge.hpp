@@ -574,7 +574,9 @@ private:
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": The circuit is not made for this microcontroller"};
         const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
         const auto half    = package.is_object() && package.contains("pins") ? static_cast<unsigned>(package.at("pins").size() / 2) : 0U;
-        auto       empty   = circuit::empty(mcuId ? std::string_view{*mcuId} : mcu.name(), std::max(30U, half + 10));
+        // A chip of the catalog by its id; one described by the user by its name, with the package it has.
+        auto empty = mcuId ? circuit::empty(*mcuId, std::max(30U, half + 10))
+                           : circuit::empty(mcu.name(), std::max(30U, half + 10), "Untitled circuit", std::size_t{half} * 2);
         if (!empty)
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, empty.error().path + ": " + empty.error().message};
         return std::move(*empty);
@@ -1506,13 +1508,18 @@ private:
             const auto parsed = nlohmann::json::parse(options, nullptr, false);
             if (!parsed.is_object())
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": The options of a new circuit are an object {mcu, columns, name}"};
-            const auto current = simulation.access([this](Mcu& mcu) { return mcuId.value_or(std::string{mcu.name()}); });
+            // A chip described by the user is not in the catalog: its own package is given for it.
+            const auto [current, described] = simulation.access([this](Mcu& mcu) {
+                const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
+                const auto pins    = !mcuId && package.is_object() && package.contains("pins") ? std::optional{package.at("pins").size()} : std::nullopt;
+                return std::pair{mcuId.value_or(std::string{mcu.name()}), pins};
+            });
             const auto mcu     = parsed.contains("mcu") && parsed.at("mcu").is_string() ? parsed.at("mcu").get<std::string>() : current;
             const auto columns = parsed.contains("columns") && parsed.at("columns").is_number_integer() ? parsed.at("columns").get<long long>() : 30;
             const auto name    = parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").get<std::string>() : std::string{"Untitled circuit"};
             if (columns < 1 || columns > 512)
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, std::format("/board/columns: A board has 1 to 512 columns, not {}", columns)};
-            auto made = circuit::empty(mcu, static_cast<unsigned>(columns), name);
+            auto made = circuit::empty(mcu, static_cast<unsigned>(columns), name, mcu == current ? described : std::nullopt);
             if (!made)
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, made.error().path + ": " + made.error().message};
             auto clean = *made;

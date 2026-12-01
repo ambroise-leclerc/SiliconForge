@@ -191,8 +191,7 @@ circuit qui en résulte.
 règle du circuit (trou occupé, valeur hors bornes) est signalée **dans le circuit résultant** (`/components/3/at/b`),
 comme `validateCircuit` ; une opération mal formée, un identifiant ou un type inconnu, **dans l’opération**
 (`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle
-(`rename`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
-(`rotate`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
+(`setBoard`) s’ajoute par une entrée de la table `operations()` de
 `src/circuit/Description.cpp` et une définition du schéma.
 
 ### Pont, historique et automatisation

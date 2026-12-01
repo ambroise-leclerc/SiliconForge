@@ -1142,12 +1142,14 @@ std::expected<Json, MoveError> move(Json circuit, std::string_view id, const Jso
     return std::move(edited->circuit);
 }
 
-std::expected<Json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name) {
-    std::size_t pins = 0;
-    try {
-        pins = mcu::builtinDescription(mcu).at("package").at("pins").size();
-    } catch (const std::exception&) {
-        return std::unexpected(LoadError{"/chip/mcu", "Unknown MCU: " + std::string(mcu)});
+std::expected<Json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name, std::optional<std::size_t> package) {
+    std::size_t pins = package.value_or(0);
+    if (!package) {
+        try {
+            pins = mcu::builtinDescription(mcu).at("package").at("pins").size();
+        } catch (const std::exception&) {
+            return std::unexpected(LoadError{"/chip/mcu", "Unknown MCU: " + std::string(mcu)});
+        }
     }
     const auto half = static_cast<unsigned>(pins / 2);
     if (columns < half || columns > 512)
