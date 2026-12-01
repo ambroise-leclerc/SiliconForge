@@ -13,6 +13,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   let gesture = null;     // The drag in progress
   let flashNext = false;  // After an undo or a redo, what changed blinks once
   let lastHint = "";
+  let undoToast = null;   // The message of the last deletion, whose Undo button takes it back
   let drawnRevision = -1; // The circuit revision the board shows
   const drawnWaiters = new Set();
   /** Resolves once the board shows circuit revision `revision` (or after two seconds): the next gesture starts from it. */
@@ -217,7 +218,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     selection = selection.filter((id) => !parts.includes(id));
     const text = `Deleted ${parts.join(", ")}`;
-    toast(text, {undoable: true, duration: 5000});
+    undoToast?.remove();
+    // Its Undo takes back this deletion only: the message goes as soon as the circuit changes again.
+    undoToast = toast(text, {undoable: true, duration: 5000});
+    if (undoToast) undoToast.revision = drawnRevision;
     announce(text);
   };
   const removeSelection = () => {
@@ -604,6 +608,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       flashNext = false;
     },
     update(state) {
+      if (undoToast && (!undoToast.isConnected || (state && state.circuitRevision !== undoToast.revision))) { undoToast.remove(); undoToast = null; }
       undoButton.disabled = !state?.canUndo;
       redoButton.disabled = !state?.canRedo;
       if (selection.length === 1 && !pill.hidden && !gesture) placePill();

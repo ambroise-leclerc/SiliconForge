@@ -197,6 +197,10 @@ describe("Circuit editor", () => {
     expect(await changes(() => key("Delete"), 2000)).toBe(true);
     expect((await sf().circuit()).components.some((part) => part.id === "led-d13")).toBe(false);
     expect(document.querySelector("#breadboard .ce-toast:not(.ce-toast-at)").textContent).toContain("Deleted led-d13 · Undo");
+    // Another edit: the message goes, so that its Undo cannot take back something else.
+    expect(await changes(() => editor().edit({op: "setProperty", id: "r-d13", name: "resistance", value: 330}))).toBe(true);
+    await until(() => document.querySelector("#breadboard .ce-toast:not(.ce-toast-at)") === null, "the deletion message gone");
+    expect(await changes(() => editor().undo())).toBe(true);
     expect(await changes(() => key("z", {ctrlKey: true}))).toBe(true);
     expect(await sf().circuit()).toEqual(original);
     await sf().waitFor((state) => (state.components?.["led-d13"]?.brightness ?? 1) < 0.1, 5000);
