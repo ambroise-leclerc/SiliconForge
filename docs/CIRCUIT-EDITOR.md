@@ -223,7 +223,9 @@ la géométrie de la plaque (trous, empreintes, trous occupés, conversion écra
   pièces ajoutées, retirées ou changées. Les autres gardent leurs nœuds SVG. Un changement de plaque ou de puce
   (`setChip`) reconstruit la vue ; la sélection survit tant que ses pièces existent.
 - **Sélection** : un clic sur une pièce, un fil ou la puce ; `Échap` ou un clic dans le vide désélectionne ; `Tab` et
-  `Maj+Tab` parcourent les pièces de gauche à droite puis de haut en bas. Contour de 1,5 px `--edit-select` à 3 px de
+  `Maj+Tab` parcourent les pièces de gauche à droite puis de haut en bas, et sortent de la plaque après la dernière (un
+  seul arrêt de tabulation pour la plaque : la pièce sélectionnée). La puce s’appelle `":chip"` dans une sélection,
+  ce qu’aucun identifiant ne peut être. Contour de 1,5 px `--edit-select` à 3 px de
   la silhouette (filtre SVG `ce-outline`), à 40 % au survol. La pastille au-dessus de la sélection donne les limites
   du type (« Resistor · 7 holes (2–12) »), l’identifiant, **Duplicate** (désactivé, #120) et **Delete**.
 - **Déplacement** : toute pièce se glisse, accrochée à la position valide la plus proche à moins de deux trous ; les

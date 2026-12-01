@@ -85,7 +85,7 @@
       redo: async () => JSON.parse(await call("sf.circuit.redo")),
       get canUndo() { return Boolean(state?.canUndo); },
       get canRedo() { return Boolean(state?.canRedo); },
-      /** The ids of the selected parts on the breadboard ("chip" for the chip). */
+      /** The ids of the selected parts on the breadboard (":chip" for the chip, which no part id can be). */
       get selection() { return circuitEditor?.selection ?? []; },
       /** Selects parts by id (an id, an array, or [] to deselect); returns the selection. */
       select: (ids) => circuitEditor?.select(ids) ?? [],
@@ -276,6 +276,7 @@
   let views = null;
   let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings
   let breadboardView = null;
+  let rebuild = false;  // The next drawing builds the board again (the chip slid), even for the same chip
 
   let boardRevision = null;  // Chip and circuit revisions the views were built for
   let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
@@ -286,13 +287,15 @@
     const revision = `${s.chipRevision}:${s.circuitRevision}`;
     const sameChip = boardRevision && boardRevision.split(":")[0] === String(s.chipRevision);
     // An edit of the circuit (same chip, same circuit epoch): only the parts that changed are drawn again (ADR 0013).
-    if (boardRevision !== revision && pendingRevision !== revision && sameChip && boardEpoch === s.circuitEpoch && breadboardView && circuit) {
+    if (boardRevision !== revision && pendingRevision !== revision && sameChip && boardEpoch === s.circuitEpoch && breadboardView && circuit && !rebuild) {
       pendingRevision = revision;
       const request = ++chipRequest;
       api.circuit().then((plugged) => {
         if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
         const changed = breadboardView.setCircuit(plugged);
-        if (!changed) { boardRevision = null; return; }  // The board itself changed: built again on the next frame
+        // The board itself changed (the chip slid): built again on the next frame, for the same chip, so that the pins
+        // driven from this page stay driven (the C++ keeps them too).
+        if (!changed) { boardRevision = `${s.chipRevision}:stale`; rebuild = true; return; }
         circuit = plugged;
         boardRevision = revision;
         circuitEditor?.refresh(changed);
@@ -307,6 +310,7 @@
       pendingRevision = revision;
       const request = ++chipRequest;
       const chipChanged = !boardRevision || boardRevision.split(":")[0] !== String(s.chipRevision);
+      rebuild = false;
       views = [];
       // The C++ keeps the probes through an edit of the circuit (and its undo), not through another circuit or chip.
       if (chipChanged || boardEpoch !== s.circuitEpoch) forced.clear();

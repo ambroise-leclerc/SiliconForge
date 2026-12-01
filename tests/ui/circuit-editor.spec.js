@@ -130,9 +130,17 @@ describe("Circuit editor", () => {
     const at = centre(chip);
     pointer(chip, "pointerdown", at);
     pointer(board(), "pointerup", at);
-    expect(editor().selection).toEqual(["chip"]);
+    expect(editor().selection).toEqual([":chip"]);
+    // A pin driven from the page stays driven, and shown so, when the chip slides (the board is drawn again).
+    document.querySelector('#breadboard .bb-io[data-pin="PD7"]').dispatchEvent(new MouseEvent("click", {bubbles: true}));
+    await until(() => document.querySelector('#breadboard .bb-io[data-pin="PD7"]')?.dataset.forced === "high", "PD7 driven high");
     expect(await changes(() => key("ArrowLeft"))).toBe(true);
     expect((await sf().circuit()).chip.column).toBe(5);
+    await until(() => Number(document.querySelector("#breadboard .bb-chip-body")?.getAttribute("x")) < 36 + 4 * 18 - 9, () => `the chip drawn in column 5 (x ${document.querySelector("#breadboard .bb-chip-body")?.getAttribute("x")}, ${document.querySelectorAll("#breadboard .bb-chip-body").length} bodies, revision ${sf().state.chipRevision}:${sf().state.circuitRevision})`);
+    await sf().waitFor(() => document.querySelector('#breadboard .bb-io[data-pin="PD7"]')?.dataset.forced === "high", 3000);
+    expect(sf().pin("PD7").state).toBe(sf().pinState.high);
+    for (let click = 0; click < 2; ++click)  // High, low, released
+      document.querySelector('#breadboard .bb-io[data-pin="PD7"]').dispatchEvent(new MouseEvent("click", {bubbles: true}));
     await changes(() => editor().undo());
     // The board is drawn again for a chip that moved: wait for the new one.
     await until(async () => (await sf().circuit()).chip.column === 6 && document.querySelector("#breadboard .bb-chip-body")?.isConnected
@@ -150,7 +158,7 @@ describe("Circuit editor", () => {
     expect(refused.code).toBe("siliconforge.invalidEdit");
     expect(refused.message).toContain("f22, taken by led-d13");
     key("Escape");
-  });
+  }, 30000);
 
   it("refuses a move onto taken holes: the circuit stays, the reason shows where the part was dropped and is announced", async () => {
     const before = await sf().circuit();
@@ -195,7 +203,7 @@ describe("Circuit editor", () => {
     pointer(button, "pointerup", centre(button));
     pointer(board(), "pointerup", centre(button));
     await sf().waitFor((state) => state.components?.["button-d2"]?.pressed === false, 3000);
-    editor().select("chip");
+    editor().select(":chip");
     expect(await changes(() => key("Delete"))).toBe(false);
     expect(document.querySelector("#breadboard .ce-help").textContent).toContain("cannot be deleted");
     key("Escape");
@@ -203,7 +211,21 @@ describe("Circuit editor", () => {
 
   it("names every part for assistive technologies, and selects and removes by id", async () => {
     expect(layer("r-d13").getAttribute("aria-label")).toBe("Resistor r-d13, 220 Ω, from h15 to h22");
+    // One stop in the order of Tab, the selected part; Tab goes from part to part, and leaves the board after the last.
+    editor().select("r-d13");
     expect(layer("r-d13").getAttribute("tabindex")).toBe("0");
+    expect(layer("led-d13").getAttribute("tabindex")).toBe("-1");
+    layer("r-d13").focus();
+    const tab = (shiftKey = false) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey, bubbles: true, cancelable: true}));
+    expect(tab()).toBe(false);  // Handled: the next part in reading order
+    expect(editor().selection.length).toBe(1);
+    expect(editor().selection[0]).not.toBe("r-d13");
+    expect(document.activeElement.dataset.id).toBe(editor().selection[0]);
+    let steps = 0;
+    while (steps < 100 && !tab()) ++steps;  // Handled from part to part, up to the last one
+    expect(steps).toBeLessThan(100);
+    expect(tab()).toBe(true);  // Not handled after the last part: the focus leaves the board
+    expect(tab(true)).toBe(false);  // Shift+Tab goes back to the part before
     expect(editor().select(["r-d13", "no-such-part"])).toEqual(["r-d13"]);
     expect(editor().selection).toEqual(["r-d13"]);
     expect(await changes(() => editor().remove(["r-d13"]))).toBe(true);

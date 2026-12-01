@@ -334,7 +334,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   /** Holes drawn on the board: the rails have a gap every six columns. */
   const exists = ({row, column}) => rows.includes(row) && column >= 1 && column <= columns && (!isRail(row) || (column - 1) % 6 !== 5);
   const length = (a, b) => Math.hypot(a.column - b.column, rowPitch[a.row] - rowPitch[b.row]);
-  /** Holes of the leads, the wires and the chip legs, with what takes each one ("chip" for a leg). */
+  /** Holes of the leads, the wires and the chip legs, with what takes each one (":chip" for a leg). */
   let taken = new Map();
   const occupy = () => {
     taken = new Map();
@@ -345,7 +345,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       taken.set(wire.from, id);
       taken.set(wire.to, id);
     }
-    for (let column = first; column < first + half; ++column) { taken.set(`e${column}`, "chip"); taken.set(`f${column}`, "chip"); }
+    for (let column = first; column < first + half; ++column) { taken.set(`e${column}`, ":chip"); taken.set(`f${column}`, ":chip"); }
   };
   occupy();
   /**

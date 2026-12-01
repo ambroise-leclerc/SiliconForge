@@ -7,7 +7,7 @@
 "use strict";
 
 window.SiliconForgeCircuitEditor = (api) => {
-  const chipId = "chip";  // The chip in a selection: it is selected, moved, but never deleted.
+  const chipId = ":chip";  // The chip in a selection, which no part id can be: it is selected, moved, never deleted.
   let board = null;       // The board drawn now (ui/breadboard.js), replaced when the view is built again
   let selection = [];     // Ids of the selected parts
   let gesture = null;     // The drag in progress
@@ -122,11 +122,21 @@ window.SiliconForgeCircuitEditor = (api) => {
     pill.style.left = `${box.left + box.width / 2 - host.left}px`;
     pill.style.top = `${box.top - host.top - 8}px`;
   };
+  /**
+   * One stop for the board in the order of Tab (a roving tabindex): the selected part, else the first one. Tab and
+   * Shift+Tab then go from part to part, and out of the board after the last one.
+   */
+  const rove = () => {
+    if (!board) return;
+    const current = layerOf(selection[0]) ?? board.svg.querySelector("[data-id], .bb-chip");
+    for (const element of board.svg.querySelectorAll("[data-id], .bb-chip")) element.setAttribute("tabindex", element === current ? "0" : "-1");
+  };
   const select = (ids, {focus = false} = {}) => {
     const wanted = (Array.isArray(ids) ? ids : ids ? [ids] : []).filter((id) => exists(id));
     const changed = wanted.join() !== selection.join();
     selection = wanted;
     showSelection();
+    rove();
     if (focus && selection.length === 1) layerOf(selection[0])?.focus?.({preventScroll: true});
     if (changed) setHelp();
     return selection;
@@ -158,7 +168,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     const used = /Hole already used: (\S+)/.exec(message);
     if (used) {
       const owner = board?.taken.get(used[1]);
-      return `Hole ${used[1]} is taken${owner && owner !== "chip" ? ` by ${owner}` : owner === "chip" ? " by the chip" : ""}. Drop on a free hole.`;
+      return `Hole ${used[1]} is taken${owner && owner !== chipId ? ` by ${owner}` : owner === chipId ? " by the chip" : ""}. Drop on a free hole.`;
     }
     return message.endsWith(".") ? message : `${message}.`;
   };
@@ -342,7 +352,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       gesture.column = Math.max(1, Math.min(board.columns - board.chip.half + 1, gesture.origin + dc));
       const legs = [];
       for (let column = gesture.column; column < gesture.column + board.chip.half; ++column) legs.push(`e${column}`, `f${column}`);
-      const valid = legs.every((spec) => !board.taken.has(spec) || board.taken.get(spec) === "chip");
+      const valid = legs.every((spec) => !board.taken.has(spec) || board.taken.get(spec) === chipId);
       gesture.valid = valid;
       board.chip.layer.setAttribute("transform", `translate(${(gesture.column - gesture.origin) * board.pitch} 0)`);
       board.chip.layer.classList.toggle("ce-invalid", !valid);
@@ -462,12 +472,15 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (selection.length) { select([]); event.preventDefault(); }
       return;
     }
-    if (event.key === "Tab" && board.container.contains(document.activeElement ?? null)) {
+    // Tab on a part goes to the next part in reading order; after the last one (before the first with Shift), the focus
+    // leaves the board as usual. The controls over the board keep their own Tab.
+    const onPart = document.activeElement?.closest?.("[data-id], .bb-chip");
+    if (event.key === "Tab" && onPart && board.svg.contains(onPart)) {
       const order = readingOrder();
-      if (!order.length) return;
+      const current = onPart.classList.contains("bb-chip") ? chipId : onPart.dataset.id;
+      const next = order[order.indexOf(current) + (event.shiftKey ? -1 : 1)];
+      if (!next) return;
       event.preventDefault();
-      const at = order.indexOf(selection[0]);
-      const next = order[(at + (event.shiftKey ? -1 : 1) + order.length + (at < 0 && event.shiftKey ? 1 : 0)) % order.length];
       select(next, {focus: true});
       return;
     }
@@ -507,16 +520,18 @@ window.SiliconForgeCircuitEditor = (api) => {
       board.svg.addEventListener("focusin", onFocus);
       board.svg.addEventListener("pointerover", onHover);
       board.svg.addEventListener("pointerleave", () => { for (const hovered of board.svg.querySelectorAll(".bb-hover")) hovered.classList.remove("bb-hover"); });
-      board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); };
+      board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); rove(); };
       selection = selection.filter((id) => id === chipId ? Boolean(board.circuit) : board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       setHelp();
       showSelection();
+      rove();
     },
     /** The board was drawn again for an edit: `changed` lists the parts drawn again. */
     refresh(changed = []) {
       if (!board) return;
       selection = selection.filter((id) => exists(id) || board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       showSelection();
+      rove();
       if (flashNext && !reducedMotion()) {
         for (const id of changed) {
           const layer = layerOf(id);
