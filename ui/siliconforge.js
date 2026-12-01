@@ -561,6 +561,7 @@
     renderCpu(s);
     renderSerial(s.serial);
     diagnostics?.update(s);
+    agent?.revision(s.circuitRevision);
     // A short circuit is announced as before, by role="alert", from the diagnostics when they carry it: they name the wire.
     showShorts(s.diagnostics ? s.diagnostics.filter((item) => item.rule === "short-circuit").map((item) => item.message) : s.shorts);
     instruments?.update();
@@ -912,6 +913,7 @@
       if (entry.created?.length) circuitEditor?.showAgentEdit(entry.created);
     },
     undo: () => api.circuitEditor.undo(),
+    revision: () => state?.circuitRevision,
     highlight: (ids, on) => circuitEditor?.highlight(ids, on),
   });
   terminal = window.SiliconForgeTerminal($("terminal"), {

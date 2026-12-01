@@ -59,6 +59,17 @@ describe("Circuit editor, edits of the agent", () => {
     await until(async () => !(await parts()).includes("resistor-1"), "the resistor undone by Ctrl+Z");
   });
 
+  it("disables the Undo of a line once another edit came after it: the history is shared", async () => {
+    const first = await editor().edit({op: "add", type: "resistor", at: {a: "h12", b: "h16"}});
+    sf().onAgent(JSON.stringify({tool: "circuit_edit", arguments: {}, ok: true, summary: "{}", created: first.created, note: "Added a resistor", edit: first.revision}));
+    await until(() => lines()[0]?.dataset.tool === "circuit_edit" && lines()[0].querySelector(".agent-undo"), "the line");
+    await until(() => lines()[0].querySelector(".agent-undo").disabled === false, "its Undo enabled");
+    await editor().edit({op: "setName", name: "Edited by hand"});
+    await until(() => lines()[0].querySelector(".agent-undo").disabled === true, "its Undo disabled by the edit that came after");
+    await editor().undo();
+    await editor().undo();
+  });
+
   it("leaves the view alone while the person handles it", async () => {
     editor().camera.set({x: -200, y: -40, scale: 3});
     const before = editor().camera.state;

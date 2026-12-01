@@ -310,7 +310,8 @@ inline std::string refusal(const Json& description, const Json& operations, cons
             text += " Call catalog_search to find the type.";
         return text;
     }
-    return std::format("The operations are refused together, nothing was applied: {}: {}.", path, message);
+    return path.empty() ? std::format("The operations are refused together, nothing was applied: {}.", message)
+                        : std::format("The operations are refused together, nothing was applied: {}: {}.", path, message);
 }
 
 }  // namespace siliconforge::app::circuittools
