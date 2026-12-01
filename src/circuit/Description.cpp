@@ -79,6 +79,12 @@ ElementRule ruleFor(std::string_view type) {
         return {4, {"columns", "rows", "address"}, "revision", "number", {{"trimmer", "number"}}};
     if (type == "variable-resistor")
         return {2, {}, "resistance", "number", {{"voltage", "number"}, {"current", "number"}}};
+    if (type == "capacitor")
+        return {2, {"capacitance", "esr"}, "voltage", "number", {{"current", "number"}, {"charge", "number"}}};
+    if (type == "inductor")
+        return {2, {"inductance", "resistance"}, "current", "number", {{"voltage", "number"}}};
+    if (type == "first-order")
+        return {2, {"timeConstant"}, "value", "number", {{"target", "number"}}};
     return {2, {}, "", ""};  // wire
 }
 
@@ -231,6 +237,11 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             if (!entry.contains("default") || entry.at("default").get<double>() <= 0.0)
                 fail(path + "/type", "The state '" + key + "' of a variable-resistor needs a default above zero");
         }
+        // What an element with memory divides by: above zero in every value the property can take.
+        for (const auto* divisor : {"capacitance", "inductance", "timeConstant"})
+            if (std::ranges::find(rule.properties, std::string_view{divisor}) != rule.properties.end()
+                && (!properties.at(divisor).contains("minimum") || properties.at(divisor).at("minimum").get<double>() <= 0.0))
+                fail(path + "/type", "The property '" + std::string(divisor) + "' of a " + type + " needs a minimum above zero");
         for (const auto& [extra, extraType] : rule.more) {
             const auto key = name.empty() ? std::string(extra) : name + "." + std::string(extra);
             if (!state.contains(key) || state.at(key).at("type") != std::string(extraType))

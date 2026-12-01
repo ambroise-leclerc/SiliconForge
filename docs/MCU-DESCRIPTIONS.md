@@ -109,6 +109,7 @@ pour obtenir du JSON) :
   "core": "avr:AVRe+",             // variante ; les timings sont explicites
   "clockHz": 16000000,
   "supplyVoltage": 5.0,
+  "inputThresholds": {"low": 0.3, "high": 0.6}, // facultatif : VIL et VIH en fraction de Vcc
   "memories": {
     "flash": {"start": 0, "size": 32768, "pageSize": 128},
     "sram": {"start": 256, "size": 2048},

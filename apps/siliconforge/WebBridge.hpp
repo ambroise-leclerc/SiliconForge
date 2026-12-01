@@ -462,6 +462,7 @@ private:
         std::vector<std::tuple<std::string, std::string, double>> kept;
         std::vector<std::pair<std::string, double>>               probes;
         std::vector<std::tuple<std::string, std::vector<double>, double>> waves;  // Arbitrary waves of the generators
+        nlohmann::json                                            carried;
         if (circuit) {
             const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
             for (const auto& component : view.at("components")) {
@@ -476,6 +477,7 @@ private:
             for (const auto& pin : mcu.pins())
                 if (const auto volts = circuit->forced(pin.name()))
                     probes.emplace_back(std::string{pin.name()}, *volts);
+            carried = circuit->memory();  // The charge of a capacitor survives an edit, as on the bench.
             circuit->detach();
         }
         std::swap(description, next);
@@ -497,6 +499,8 @@ private:
         };
         follow(kept);
         follow(waves);
+        if (!carried.is_null())
+            circuit->remember(carried);
         for (const auto& [component, samples, period] : waves)
             (void)circuit->program(component, samples, period);
         // A setting may depend on another (the frequency of a square wave is out of range for the default sine): what

@@ -65,6 +65,11 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
                         label = physical.at("label");
                 pinList.emplace_back(n.get<std::string>(), label, &core.cycles);
             }
+    if (description->contains("inputThresholds")) {
+        const auto& thresholds = description->at("inputThresholds");
+        for (auto& pin : pinList)
+            pin.setThresholds(thresholds.at("low").get<double>(), thresholds.at("high").get<double>());
+    }
     for (const auto& p : description->at("peripherals"))
         if (p.at("type") == "avr.usart" || p.at("type") == "avr.usartxt")
             serialList.emplace_back(p.at("name").get<std::string>());
@@ -323,6 +328,8 @@ void Device::makeAdc(const Json& p) {
                       state->event        = scheduler.schedule(core.cycles + duration, [=, this](Cycles) {
                           state->event         = 0;
                           const auto   channel = static_cast<unsigned>(data.raw(mux) & 15);
+                          if (channel < channels.size())
+                              channels[channel]->sample();  // A circuit that integrates in time reaches this instant first.
                           const double volts  = channel < channels.size() ? channels[channel]->voltage(supplyVoltage) : channel == bandgap ? bandgapVolts : 0.0;
                           const auto   result = static_cast<u16>(std::clamp(volts / supplyVoltage * 1024.0, 0.0, 1023.0));
                           if (data.raw(mux) & 0x20) {

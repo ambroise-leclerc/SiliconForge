@@ -34,7 +34,8 @@ la tension moyenne et crête à crête (oscilloscope).
 ## Limites
 
 - Les sorties sont idéales : 0 V ou la tension d'alimentation, sans temps de montée ni rebond. L'oscilloscope montre
-  des tensions vraies pour les entrées alimentées par le circuit (pont diviseur d'un potentiomètre).
+  des tensions vraies pour les entrées alimentées par le circuit (pont diviseur d'un potentiomètre), et la courbe d'un
+  condensateur qui se charge, un point par pas d'intégration du modèle (#136, circuit `rc-demo`).
 - Le décodeur ne traite que l'UART 8N1 au repos haut ; pas de SPI ni d'I²C, que le cœur n'émule pas encore.
 - La page garde 200 000 changements par broche ; au-delà, la moitié la plus ancienne est abandonnée. Si la page prend
   du retard sur la mémoire de capture, « capture truncated » s'affiche.
