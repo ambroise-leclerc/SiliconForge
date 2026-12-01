@@ -194,6 +194,16 @@ describe("Circuit editor wiring", () => {
     const box = leg.getBoundingClientRect();
     pointer(leg, "pointermove", {clientX: box.x + box.width / 2, clientY: box.y + 1});
     await until(() => document.querySelectorAll("#breadboard .ce-halo rect").length === 4 && tag() === "D13", "the net of the leg lit");
+    // A wire dragged onto that leg, at the same edge, ends in the free hole beside it, g15.
+    const edge = {clientX: box.x + box.width / 2, clientY: box.y + 1};
+    const start = at("a3");
+    pointer(board(), "pointerdown", start);
+    pointer(board(), "pointermove", {clientX: start.clientX + 6, clientY: start.clientY});
+    pointer(board(), "pointermove", edge);
+    expect(await changes(() => pointer(board(), "pointerup", edge))).toBe(true);
+    const toLeg = await wireBetween("a3", "g15");
+    expect(toLeg).toBeDefined();
+    await changes(() => editor().remove([toLeg.id]));
     // A double click on a wire selects every wire of its net.
     layer(second).firstElementChild.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
     const dragged = (await wireBetween("j15", "j24")).id;

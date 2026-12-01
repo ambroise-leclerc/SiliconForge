@@ -642,7 +642,11 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   /** The hole under the pointer, or the one of the leg of the chip it is on (its hole e or f), or null. */
   const pointed = (point, target = null) => {
-    const leg = target?.closest?.(".bb-leg");
+    // The leg under the pointer: its target, or by its box when the board captured the pointer (a drag).
+    const leg = target?.closest?.(".bb-leg") ?? (point && [...board.chip.layer.querySelectorAll(".bb-leg")].find((element) => {
+      const [x, y, width, height] = ["x", "y", "width", "height"].map((name) => Number(element.getAttribute(name)));
+      return point.x >= x - 1 && point.x <= x + width + 1 && point.y >= y - 1 && point.y <= y + height + 1;
+    }));
     return leg ? board.format({row: Number(leg.getAttribute("y")) < board.hole("f1").y ? "f" : "e",
                                column: board.nearestHole({x: Number(leg.getAttribute("x")) + 4, y: 0}).column})
       : holeAt(point);
