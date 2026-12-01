@@ -1416,9 +1416,10 @@ Circuit::~Circuit() {
                 model->mcu->cancel(run.event);
         if (model->stepEvent)
             model->mcu->cancel(model->stepEvent);
-        for (auto& entry : model->chip)
-            if (entry.pin)
-                entry.pin->releaseSample(this);
+        if (model->memories)  // Only a circuit with memory set samplers: the others leave the pins alone.
+            for (auto& entry : model->chip)
+                if (entry.pin)
+                    entry.pin->releaseSample(this);
     }
 }
 

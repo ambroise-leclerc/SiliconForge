@@ -31,13 +31,14 @@ constexpr double clockHz = 16'000'000.0;
 
 /// An ATmega328P at column 3 of a 30-column board: D2 is the bottom strip of column 6, D6 of column 14; A0 is the top
 /// strip of column 8.
-Json board(Json components, Json wires) {
+/// Vectors, not Json: a braced list of one Json is that Json for MSVC, not an array of it.
+Json board(const std::vector<Json>& components, const std::vector<Json>& wires) {
     return {{"formatVersion", 1},
             {"name", "Transient"},
             {"board", {{"type", "breadboard"}, {"columns", 30}}},
             {"chip", {{"mcu", "atmega328p"}, {"column", 3}}},
-            {"components", std::move(components)},
-            {"wires", std::move(wires)}};
+            {"components", Json(components)},
+            {"wires", Json(wires)}};
 }
 
 Json part(std::string id, std::string type, Json at, Json properties = Json::object()) {
@@ -409,7 +410,7 @@ const Scenario aFirstOrderElementJoinsItsTarget{"A first-order element joins its
     lag("lag", 0.01);
     lag("fast-lag", 1e-6);
     given("an element of 10 ms", [&] {
-        auto bench = idleBench(board({part("lag", "lag", {{"a", "h24"}, {"b", "h26"}})}, Json::array()), library);
+        auto bench = idleBench(board({part("lag", "lag", {{"a", "h24"}, {"b", "h26"}})}, {}), library);
         require(bench.circuit().set("lag", "target", 1.0));
         then("it reaches 1 - 1/e of its target in one time constant, and rests once there", [&] {
             runFor(bench, 0.01);
@@ -422,7 +423,7 @@ const Scenario aFirstOrderElementJoinsItsTarget{"A first-order element joins its
         });
     });
     given("an element of 1 us, below what 16 MHz can step", [&] {
-        auto bench = idleBench(board({part("lag", "fast-lag", {{"a", "h24"}, {"b", "h26"}})}, Json::array()), library);
+        auto bench = idleBench(board({part("lag", "fast-lag", {{"a", "h24"}, {"b", "h26"}})}, {}), library);
         require(bench.circuit().set("lag", "target", 1.0));
         then("it is at its target at once, and the circuit says why", [&] {
             checkEqual(bench.component("lag").state("value"), 1.0);

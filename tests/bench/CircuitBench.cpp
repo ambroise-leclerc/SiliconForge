@@ -52,7 +52,7 @@ Json pwmFilter(bool capacitor) {
                             {"name", "RC on a PWM"},
                             {"board", {{"type", "breadboard"}, {"columns", 30}}},
                             {"chip", {{"mcu", "atmega328p"}, {"column", 3}}},
-                            {"components", {part("r", "resistor", {{"a", "a14"}, {"b", "a24"}}, {{"resistance", 10'000}})}},
+                            {"components", Json::array({part("r", "resistor", {{"a", "a14"}, {"b", "a24"}}, {{"resistance", 10'000}})})},
                             {"wires", {{{"from", "a26"}, {"to", "B-26"}, {"color", "black"}}, {{"from", "c24"}, {"to", "g8"}, {"color", "yellow"}}}}};
     if (capacitor)
         circuit["components"].push_back(part("c", "capacitor", {{"a", "b24"}, {"b", "b26"}}, {{"capacitance", 10.0 * period / 10'000}}));
