@@ -183,8 +183,8 @@ Il reste un modèle de montage sur plaque d’essai, pas un simulateur SPICE gé
 - les propriétés exposées sont celles d’une fiche technique (`forwardVoltage`, `gain`, `threshold`), pas des
   paramètres SPICE.
 
-Chaque composant documente ce qu’il ne simule pas. Les stories #136 et #137 complètent cette section avec la méthode
-et les limites constatées.
+Chaque composant documente ce qu’il ne simule pas. Les stories #136 et #137 complètent la section
+[Modèle électrique](#modèle-électrique) avec la méthode et les limites constatées.
 
 ### 9. Catalogue
 
@@ -195,6 +195,54 @@ apparaître un composant, rangé et cherchable. `circuit::Library::catalog()` le
 - Les **vignettes** sont dessinées par le `render.js` du composant, sur sa pose de référence : il n’y a pas d’image à
   maintenir, et une vignette peut montrer un état (la LED allumée).
 - Un type sans `catalog` reste valide et trouvable, dans une catégorie « non classé » qu’un test signale.
+
+## Modèle électrique
+
+Ce que la décision 8 a livré, story par story.
+
+### Régime transitoire (#136)
+
+- **Éléments à mémoire.** `capacitor` (`capacitance`, `esr`), `inductor` (`inductance`, `resistance` du bobinage) et
+  `first-order`, une valeur (`value`) qui rejoint sa consigne (`target`) avec une constante de temps (`timeConstant`),
+  pour le temps de réponse d’un capteur ou l’inertie d’un moteur. Ce qu’ils portent (tension d’un condensateur, courant
+  d’une inductance, valeur) revient à la valeur par défaut de l’état par `restart()`, est rendu dans l’état du composant
+  (`voltage`, `current`, `charge`) et survit à une édition qui reconstruit le modèle (`Circuit::memory`, `remember`).
+- **Euler implicite, par modèle compagnon.** Un condensateur est son ESR en série avec `h / C`, derrière la tension
+  qu’il portait ; une inductance, une conductance `h / (L + R·h)` avec le courant qu’elle portait ; un élément du premier
+  ordre suit l’exponentielle exacte. La méthode est inconditionnellement stable et n’oscille pas sur un front raide.
+- **Piloté par événements.** Quand une source change (front d’une broche, pas d’un générateur, réglage, sonde), la
+  mémoire rejoint d’abord cet instant sous les sources d’avant, par un pas de la durée écoulée, puis le changement
+  s’applique : la solution de l’instant est celle d’un pas nul. Entre deux événements, le modèle planifie ses propres pas
+  sur l’horloge du microcontrôleur, par le mécanisme du générateur. Une entrée analogique qui échantillonne (ADC) amène
+  d’abord le modèle à son instant (`Pin::sample`).
+- **Le pas** vaut un quarantième de la plus petite constante de temps, borné entre 16 cycles et 1 ms de temps simulé.
+  La constante de temps de chaque élément est estimée à l’assemblage : la résistance vue entre ses bornes, les autres
+  éléments à mémoire ouverts, se lit sur la matrice factorisée. Un quarantième et non le vingtième de la story : à un
+  vingtième, l’Euler implicite s’écarte de 2,4 % de l’exponentielle après une constante de temps, au-delà des 2 %
+  demandés pour une décharge ; à un quarantième, de 1,2 %.
+- **Instantané.** Une constante de temps sous 320 cycles (vingt pas de 16 cycles) est résolue en régime établi :
+  condensateur ouvert, inductance réduite à son bobinage, élément du premier ordre à sa consigne. Le circuit le signale
+  par un avertissement localisé (`/components/3: time constant 1.2 µs is below what this clock can step`,
+  `Circuit::warnings()` et `warnings` de la vue). Un condensateur tenu par deux sources n’est pas signalé ; une
+  alimentation à limite de courant voit pourtant son courant d’appel, et passe en courant constant.
+- **Repos.** Quand ce qui reste à parcourir, la variation d’un pas multipliée par le nombre de pas dans une constante de
+  temps (quarante au plus), est sous 1 mV (1 µA pour une inductance), sans source qui change, le modèle cesse de
+  planifier des pas jusqu’au prochain événement. La règle de la story, « moins de 1 mV par pas », endormait un
+  condensateur de 100 ms à 2 % de sa charge, le pas étant plafonné à 1 ms. Un condensateur entre deux rails (découplage)
+  ne passe même pas par ce chemin : les rails le tiennent.
+- **Coût.** Un circuit sans élément à mémoire, ou dont les seuls sont entre deux rails, garde la mémoire des solutions
+  de l’ADR 0005 : pas un pas, pas une résolution de plus. Les autres résolvent à chaque événement et à chaque pas ; la
+  factorisation LU de la matrice est mémorisée par matrice (donc par topologie, pas et état des éléments à seuil), 256 au
+  plus, et un pas ne coûte qu’une substitution. Les mesures sont dans `docs/benchmarks/circuit-transient.json`.
+- **Entrées numériques.** Les seuils `VIL` et `VIH` de la fiche technique, avec hystérésis, viennent de la description
+  du microcontrôleur (`inputThresholds` : 0,3 et 0,6 Vcc pour l’ATmega328P ; la moitié de Vcc sans ce champ, comme
+  avant). Quand la pente du dernier pas fait franchir un seuil avant le pas suivant, le modèle planifie un pas à
+  l’instant estimé : une rampe lente donne un seul front, daté au cycle près.
+
+Limites constatées : pas de couplage magnétique, pas de ligne de transmission, pas de bruit, pas d’effet de la
+température sur les composants. La constante de temps d’un élément est estimée les autres éléments à mémoire ouverts,
+ce qui la sous-estime dans un circuit LC. Sans microcontrôleur, le temps ne passe pas : un circuit non branché reste à
+son état initial.
 
 ## Conséquences
 
@@ -256,6 +304,10 @@ apparaître un composant, rangé et cherchable. `circuit::Library::catalog()` le
   à plus de 100 MHz, et cela reste vrai : un pas de temps fixe, sans mémoire des solutions, pour des montages dont la
   plupart des nœuds sont logiques. ngspice sert ici de **référence** : ses résultats sur une dizaine de montages
   canoniques sont versés dans le dépôt et comparés par les tests, sans qu’il devienne une dépendance.
+- **La méthode des trapèzes** (#136). Elle est d’ordre deux, plus précise que l’Euler implicite à pas égal. Mais elle
+  n’amortit pas les modes rapides : sur un front raide (une sortie qui bascule sur un condensateur), la tension oscille
+  d’un pas à l’autre autour de la vraie courbe, ce qu’aucun montage ne montre sur l’établi. Un pas plus fin rend à
+  l’Euler implicite la précision qui lui manque.
 - **Garder le modèle résistif et livrer des composants approximatifs** (décision 8). C’était la première rédaction de
   la story #117. Un condensateur qui ne filtre pas et un transistor sans régime linéaire donnent des montages qui
   fonctionnent en simulation et pas sur l’établi, ou l’inverse : c’est le contraire de ce que le banc promet.
