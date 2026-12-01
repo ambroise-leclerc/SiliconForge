@@ -1033,6 +1033,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     pending = null;
     wiringLayer = null;
     hovered = null;
+    if (!board.parse(cursor) || !board.exists(board.parse(cursor))) cursor = "a1";  // A smaller board may not have it
     board.svg.classList.toggle("ce-tool-wire", tool === "wire");
     board.svg.addEventListener("pointerdown", wiringDown, true);
     board.svg.addEventListener("pointermove", wiringMove);
