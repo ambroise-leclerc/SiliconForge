@@ -55,9 +55,10 @@ describe("Circuit editor, several parts", () => {
   }, 40000);
 
   it("selects with a lasso exactly the parts it touches, and Shift+click takes one out", async () => {
-    // From above the LED of D6 to below it: it touches led-d6 and the end of r-d6 in c24, nothing else.
+    // From the channel of the board (no hole there: a drag from a free hole draws a wire, #121) to below the LED of D6.
     const led = layer("led-d6").getBoundingClientRect();
-    const start = {clientX: led.left - 4, clientY: led.top - 4};
+    const channel = new DOMPoint(36 + 22 * 18 - 9, 168).matrixTransform(board().getScreenCTM());
+    const start = {clientX: Math.min(channel.x, led.left - 4), clientY: channel.y};
     const end = {clientX: led.right + 4, clientY: led.bottom + 2};
     pointer(board(), "pointerdown", start);
     pointer(board(), "pointermove", {clientX: start.clientX + 6, clientY: start.clientY + 6});
