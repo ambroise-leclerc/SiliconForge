@@ -191,6 +191,10 @@ const Scenario theBuiltInCatalogFilesEveryType{"The built-in catalog files every
             checkEqual(led->at("terminals"), component("led").at("terminals"));
             checkEqual(led->at("properties"), component("led").at("properties"));
             checkEqual(led->at("footprint"), component("led").at("footprint"));
+            checkEqual(led->at("state"), component("led").at("state"));  // What animates the preview of the palette (#125)
+            const auto wire = std::ranges::find_if(types, [](const Json& entry) { return entry.at("type") == "wire"; });
+            require(wire != types.end());
+            check(wire->at("state").is_object());
             check(!led->contains("model"));
             for (const auto& entry : types) {
                 const auto note = info(entry.at("type").get<std::string>());

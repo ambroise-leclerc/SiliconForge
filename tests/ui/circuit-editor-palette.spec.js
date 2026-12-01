@@ -116,6 +116,35 @@ describe("Circuit editor, palette", () => {
     await editor().settled();
   });
 
+  it("arms for one place with Enter, and for several with Shift+Enter (Shift+click then keeps it armed)", async () => {
+    const place = async (spec, shiftKey) => {
+      const target = screenOf(spec);
+      pointer(board(), "pointermove", target);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      board().dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, button: 0, pointerId: 6, shiftKey, ...target}));
+      board().dispatchEvent(new PointerEvent("pointerup", {bubbles: true, cancelable: true, button: 0, pointerId: 6, shiftKey, ...target}));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    };
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    type("led");
+    key("Enter", {}, field());
+    await until(() => editor().armed, "armed");
+    await place("h4", true);
+    expect(editor().armed).toBe(false);
+    await editor().undo();
+    key("a");
+    await until(() => palette().isOpen, "the palette again");
+    type("led");
+    key("Enter", {shiftKey: true}, field());
+    await until(() => editor().armed, "armed for several");
+    await place("h4", true);
+    expect(editor().armed).toBe(true);
+    editor().disarm();
+    await editor().undo();
+    await editor().settled();
+  });
+
   it("runs through the whole list with the arrows, and the counters are exact with and without a search", async () => {
     key("a");
     await until(() => palette().isOpen, "the palette");

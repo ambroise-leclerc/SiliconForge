@@ -62,7 +62,7 @@ window.SiliconForgeCatalog = (api, editor) => {
     armedTile = null;
   };
   /** Arms the part of a tile (with a variant's properties): its ghost follows the pointer, a click places it. */
-  const arm = async (type, tile, properties = variantOf(type)?.properties ?? {}, {dragged = false} = {}) => {
+  const arm = async (type, tile, properties = variantOf(type)?.properties ?? {}, {dragged = false, sticky = true} = {}) => {
     const entry = entryOf(type);
     if (!entry) return;
     hideTip();
@@ -81,7 +81,7 @@ window.SiliconForgeCatalog = (api, editor) => {
       ? {siliconforge: "circuit-fragment", components: [], wires: [{from: placement.from, to: placement.to, ...(properties.color ? {color: properties.color} : {})}]}
       : {siliconforge: "circuit-fragment", components: [{type, at: {...placement}, properties: {...properties}}], wires: []};
     await editor.arm(fragment,
-                     {sticky: true, footprints: footprints(), onPlaced: () => note(type), onDisarm: disarmTile});
+                     {sticky, footprints: footprints(), onPlaced: () => note(type), onDisarm: disarmTile});
     if (call !== arming || !editor.armed) return;  // Another tile, or the Wire tool, came meanwhile
     armedTile = tile ?? null;
     armedTile?.classList.add("armed");
@@ -287,7 +287,7 @@ window.SiliconForgeCatalog = (api, editor) => {
   const palette = window.SiliconForgePalette({
     api, typing, board: () => board,
     arm: (type, properties, {several = false, dragged = false} = {}) =>
-      arm(type, dock.querySelector(`.ce-dock-tile[data-type="${CSS.escape(type)}"]`), properties, {dragged}).then(() => {
+      arm(type, dock.querySelector(`.ce-dock-tile[data-type="${CSS.escape(type)}"]`), properties, {dragged, sticky: several || dragged}).then(() => {
         note(type);
         if (!dragged) board?.svg.focus({preventScroll: true});
       }),
