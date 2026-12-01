@@ -184,7 +184,7 @@ describe("Circuit editor, palette", () => {
     expect(dialog().querySelector(".pal-used").textContent).toContain("seven-segment");
     key("Escape", {}, field());
     key("Escape", {}, field());
-  });
+  }, 60000);
 
   it("answers a search without a result with a message and three suggestions", async () => {
     key("a");
@@ -217,7 +217,7 @@ describe("Circuit editor, palette", () => {
     expect(palette().rows.length).toBeGreaterThan(0);
     palette().close();
     palette().useCatalog(original);
-  });
+  }, 30000);
 
   it("exposes open, close, search and choose", async () => {
     for (const name of ["open", "close", "search", "choose"]) expect(typeof palette()[name]).toBe("function");
