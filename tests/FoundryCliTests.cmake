@@ -22,7 +22,8 @@ endfunction()
 
 # What the agent does after each change: build with the chain of the project (the HEX the scenario loads), then run.
 function(build_and_run expected)
-    run(0 ${MAKE} -s -C firmware prebuilt)
+    # -B: a patch lands within the second of the previous build, and the GNU make 3.81 of macOS compares whole seconds.
+    run(0 ${MAKE} -s -B -C firmware prebuilt)
     run(${expected} ${BENCH} bench run scenarios/pwm-setpoint.json)
     file(READ ${runs}/report.json report)
     set(report "${report}" PARENT_SCOPE)
