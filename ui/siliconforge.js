@@ -148,6 +148,8 @@
       get dock() { return dock; },
       /** The palette of the whole catalog (ui/palette.js): `open()`, `close()`, `search(text)`, `choose(type, properties)`. */
       get palette() { return dock?.palette; },
+      /** The issues of the circuit (ui/diagnostics.js, #128): `diagnostics`, `badges`, `bubble`, `counter`, `open(i)`, `next()`. */
+      get diagnostics() { return diagnostics; },
     },
     get instruments() { return instruments; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -334,6 +336,7 @@
   let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings
   let inspector = null;  // Properties of the selection (ui/inspector.js), driven by the circuit editor
   let dock = null;       // The common parts at the bottom of the breadboard (ui/catalog.js)
+  let diagnostics = null;  // The issues of the circuit, badges and corrections (ui/diagnostics.js, #128)
   let breadboardView = null;
   let rebuild = false;  // The next drawing builds the board again (the chip slid), even for the same chip
 
@@ -358,6 +361,7 @@
         circuit = plugged;
         boardRevision = revision;
         circuitEditor?.refresh(changed, s.circuitRevision);
+        diagnostics?.refresh();
         syncCircuitSelection(plugged);
       }).catch((error) => {
         if (request === chipRequest) showCircuitError(error);
@@ -400,9 +404,11 @@
             inspector = window.SiliconForgeInspector(api, circuitEditor);
             circuitEditor.inspector = inspector;
             dock = window.SiliconForgeCatalog(api, circuitEditor);
+            diagnostics = window.SiliconForgeDiagnostics({api, editor: circuitEditor, camera: circuitEditor.camera});
           }
           circuitEditor.attach(breadboardView.board, s.circuitRevision);
           dock.attach(breadboardView.board);
+          diagnostics.attach(breadboardView.board);
           circuitFiles.attach(breadboardView.board, plugged);
           views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
         }
@@ -554,7 +560,9 @@
     renderViews(s);
     renderCpu(s);
     renderSerial(s.serial);
-    showShorts(s.shorts);
+    diagnostics?.update(s);
+    // A short circuit is announced as before, by role="alert", from the diagnostics when they carry it: they name the wire.
+    showShorts(s.diagnostics ? s.diagnostics.filter((item) => item.rule === "short-circuit").map((item) => item.message) : s.shorts);
     instruments?.update();
     devices?.update();
     circuitFiles.update(s);

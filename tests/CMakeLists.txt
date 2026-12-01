@@ -29,6 +29,7 @@ add_executable(siliconforge_tests
     unit/DescriptionTests.cpp
     unit/CircuitDescriptionTests.cpp
     unit/CircuitEditTests.cpp
+    unit/CircuitDiagnosticsTests.cpp
     unit/CircuitFileTests.cpp
     unit/CatalogTests.cpp
     unit/CircuitModelTests.cpp
@@ -217,6 +218,9 @@ if(SILICONFORGE_BUILD_APP)
         # The palette of the catalog (#125): search, list, preview and choice.
         webfront_add_jasmine_test(NAME UI-CircuitEditorPalette TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-palette.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
+        # The diagnostics of the circuit (#128): badges, corrections, F8, the short-circuit alert.
+        webfront_add_jasmine_test(NAME UI-CircuitEditorDiagnostics TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-diagnostics.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
         # The inspector of the circuit editor (#122): the properties of the selection, set while the chip runs.
         webfront_add_jasmine_test(NAME UI-CircuitEditorInspector TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-inspector.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)

@@ -123,6 +123,7 @@ target_include_directories(SiliconForge_mcu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}
 # Components and circuits described in JSON, checked against the component library.
 add_library(SiliconForge_circuit STATIC
     circuit/Description.cpp
+    circuit/Diagnostics.cpp
     circuit/Format.cpp
     circuit/Starters.cpp
     circuit/Tft.cpp

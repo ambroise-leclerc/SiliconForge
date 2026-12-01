@@ -3,6 +3,7 @@
 #include <siliconforge/circuit/Tft.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -2184,6 +2185,152 @@ std::optional<double> Circuit::voltageAt(std::string_view hole) const {
     if (!parsed || (!parsed->isRail() && parsed->column > model->columns))
         return std::nullopt;
     return model->voltage[model->net(model->node(*parsed))];
+}
+
+diagnostics::Facts Circuit::facts() const {
+    using namespace diagnostics;
+    const auto& m = *model;
+    Facts      facts;
+    facts.description = source;
+    facts.columns     = m.columns;
+    facts.shorts      = shortCircuits;
+    // The nets as the strips and the wires make them: a closed switch does not join its sides here, a diagnostic is about
+    // the circuit as it is built, not as a button press changes it.
+    Sets sets{m.nodeCount()};
+    for (const auto& [from, to] : m.wires)
+        sets.unite(from, to);
+    for (const auto& element : m.elements)
+        if (element.kind == Model::Kind::Wire)
+            sets.unite(element.nodes[0], element.nodes[1]);
+    std::vector<int> index(m.nodeCount(), -1);
+    std::vector<int> netOfNode(m.nodeCount());
+    int              count = 0;
+    for (std::size_t i = 0; i < m.nodeCount(); ++i) {
+        auto& slot = index[static_cast<std::size_t>(sets.find(static_cast<int>(i)))];
+        if (slot < 0)
+            slot = count++;
+        netOfNode[i] = slot;
+    }
+    facts.nets.assign(static_cast<std::size_t>(count), {});
+    facts.stripUsed.assign(2 * static_cast<std::size_t>(m.columns), 0);
+    const auto netAt = [&](int node) -> Net& { return facts.nets[static_cast<std::size_t>(netOfNode[static_cast<std::size_t>(node)])]; };
+    for (int node = 2 * static_cast<int>(m.columns); node < static_cast<int>(m.nodeCount()); ++node) {
+        auto& net  = netAt(node);
+        net.rail   = true;
+        (m.isSupplyRail(node) ? net.supply : net.ground) = true;
+    }
+    const auto arrive = [&](int node, const std::string& hole) {
+        auto& net = netAt(node);
+        ++net.connections;
+        if (node < 2 * static_cast<int>(m.columns)) {
+            facts.stripUsed[static_cast<std::size_t>(node)] = 1;
+            if (net.holes.empty())
+                net.holes.push_back(hole);
+        }
+    };
+    // The parts.
+    for (std::size_t i = 0; i < m.components.size(); ++i) {
+        const auto& component = m.components[i];
+        const auto& placed    = source.at("components")[i];
+        Part        part;
+        part.id   = component.id;
+        part.type = component.type;
+        part.pin  = component.pin;
+        if (const auto current = state(component.id, "current"))
+            part.current = *current;
+        part.nominalCurrent = component.properties.value("nominalCurrent", 0.0);
+        if (const auto view = placed.find("view"); view != placed.end() && view->is_object() && view->contains("ignored") && view->at("ignored").is_array())
+            for (const auto& rule : view->at("ignored"))
+                if (rule.is_string())
+                    part.ignored.push_back(rule.get<std::string>());
+        const auto* type = Library::builtin().find(component.type);
+        for (std::size_t t = 0; type && t < component.terminals.size() && t < type->at("terminals").size(); ++t) {
+            const auto name = type->at("terminals")[t].at("name").get<std::string>();
+            const auto at   = placed.at("at").value(name, std::string{});
+            part.terminals.push_back({name, at, netOfNode[static_cast<std::size_t>(component.terminals[t])]});
+            arrive(component.terminals[t], at);
+        }
+        facts.parts.push_back(std::move(part));
+    }
+    // The wires.
+    for (std::size_t i = 0; i < m.wires.size() && i < source.at("wires").size(); ++i) {
+        const auto& wire = source.at("wires")[i];
+        arrive(m.wires[i].first, wire.at("from").get<std::string>());
+        arrive(m.wires[i].second, wire.at("to").get<std::string>());
+        facts.wires.push_back({wire.value("id", std::string{}), wire.at("from").get<std::string>(), wire.at("to").get<std::string>(),
+                               netOfNode[static_cast<std::size_t>(m.wires[i].first)]});
+    }
+    // The legs of the chip.
+    for (const auto& entry : m.chip) {
+        ++netAt(entry.node).connections;
+        if (entry.node < 2 * static_cast<int>(m.columns))
+            facts.stripUsed[static_cast<std::size_t>(entry.node)] = 1;
+        if (!entry.pin)
+            continue;
+        const auto label = entry.label.empty() ? entry.name : entry.label;
+        netAt(entry.node).pins.push_back(label);
+        facts.pins.push_back({label, netOfNode[static_cast<std::size_t>(entry.node)], entry.pin->isOutput(), entry.pin->hasPullUp()});
+    }
+    // Which nets a source reaches, through what conducts always (not through an open switch, nor a capacitor).
+    for (auto& net : facts.nets)
+        net.driven = net.rail;
+    for (const auto& entry : m.chip)
+        if (entry.pin && (entry.pin->isOutput() || entry.force))
+            netAt(entry.node).driven = true;
+    for (const auto& element : m.elements)
+        if (element.kind == Model::Kind::Supply)
+            for (const auto node : element.nodes)
+                if (node >= 0)
+                    netAt(node).driven = true;
+    for (bool grown = true; grown;) {
+        grown = false;
+        for (const auto& element : m.elements) {
+            const bool passes = element.kind == Model::Kind::Resistor || element.kind == Model::Kind::Led || element.kind == Model::Kind::Potentiometer
+                                || element.kind == Model::Kind::Load || element.kind == Model::Kind::Inductor
+                                || (element.kind == Model::Kind::Switch && m.components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0);
+            if (!passes)
+                continue;
+            bool any = false;
+            for (const auto node : element.nodes)
+                any = any || (node >= 0 && netAt(node).driven);
+            if (!any)
+                continue;
+            for (const auto node : element.nodes)
+                if (node >= 0 && !netAt(node).driven) {
+                    netAt(node).driven = true;
+                    grown              = true;
+                }
+        }
+    }
+    // What feeds each net, through the resistors on the way.
+    for (auto& net : facts.nets) {
+        net.pinsVia   = net.pins;
+        net.supplyVia = net.supply;
+        net.groundVia = net.ground;
+    }
+    for (bool grown = true; grown;) {
+        grown = false;
+        for (const auto& element : m.elements) {
+            if (element.kind != Model::Kind::Resistor && element.kind != Model::Kind::Load && element.kind != Model::Kind::Potentiometer)
+                continue;
+            const auto last = element.kind == Model::Kind::Potentiometer ? 2 : 1;
+            auto&      first = netAt(element.nodes[0]);
+            auto&      other = netAt(element.nodes[last]);
+            if (&first == &other)
+                continue;
+            for (const auto& pair : std::array<std::pair<diagnostics::Net*, diagnostics::Net*>, 2>{{{&first, &other}, {&other, &first}}}) {
+                auto& to = *pair.second;
+                for (const auto& pin : pair.first->pinsVia)
+                    if (std::ranges::find(to.pinsVia, pin) == to.pinsVia.end()) {
+                        to.pinsVia.push_back(pin);
+                        grown = true;
+                    }
+                if (pair.first->supplyVia && !to.supplyVia) { to.supplyVia = true; grown = true; }
+                if (pair.first->groundVia && !to.groundVia) { to.groundVia = true; grown = true; }
+            }
+        }
+    }
+    return facts;
 }
 
 Json Circuit::view() const {

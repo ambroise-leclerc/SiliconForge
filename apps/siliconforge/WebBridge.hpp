@@ -1836,6 +1836,28 @@ private:
                 targets.emplace_back(id, client);
             epoch = serialEpoch;
             const auto now = mcu.cycles();
+            // The diagnostics of the circuit (#128): worked out again only when the circuit, a pin drive or a button changed,
+            // shown once they held 150 ms of simulated time (at once when the emulation is paused), sent with every frame.
+            if (circuit) {
+                std::string signature = std::format("{}:{}:", circuitRevision, chipRevision);
+                for (const auto& pin : mcu.pins())
+                    signature += static_cast<char>('0' + static_cast<int>(pin.state()) + (pin.isOutput() ? 4 : 0) + (pin.hasPullUp() ? 8 : 0));
+                for (const auto& id : circuit->componentIds())
+                    if (const auto pressed = circuit->state(id, "pressed"))
+                        signature += *pressed != 0.0 ? '1' : '0';
+                if (signature != diagnosticsSignature) {
+                    diagnosticsSignature = std::move(signature);
+                    diagnosticsFound     = circuit->diagnose();
+                }
+                const auto seconds = static_cast<double>(now) / static_cast<double>(mcu.clockHz());
+                if (simulation.isRunning() ? diagnosticsMonitor.update(diagnosticsFound, seconds) : diagnosticsMonitor.settle(diagnosticsFound))
+                    ++diagnosticsRevision;
+            } else if (!diagnosticsMonitor.shown().empty()) {
+                diagnosticsMonitor.clear();
+                diagnosticsFound.clear();
+                diagnosticsSignature.clear();
+                ++diagnosticsRevision;
+            }
             state = {
                 {"mcu", mcu.name()},
                 {"mcuId", mcuId ? nlohmann::json(*mcuId) : nlohmann::json(nullptr)},
@@ -1859,6 +1881,8 @@ private:
                 {"draft", draftNotice.value_or(nullptr)},
                 {"components", circuit ? circuit->frame() : nlohmann::json::object()},
                 {"shorts", circuit ? nlohmann::json(circuit->shorts()) : nlohmann::json::array()},
+                {"diagnostics", diagnosticsMonitor.toJson()},
+                {"diagnosticsRevision", diagnosticsRevision},
                 {"frame", ++frameCounter}  // Consecutive numbers received by a client prove that no frame was skipped.
             };
             state["stop"] = reason ? nlohmann::json(toString(*reason)) : nlohmann::json(nullptr);
@@ -1933,6 +1957,10 @@ private:
     mutable std::mutex                 publication;  // The editor and the bench check the quota and write one at a time.
     project::Project                   sources{workspace};  // The working directory, for the editor (sf.files.*)
     std::string                        circuitView{"null"};
+    circuit::diagnostics::Monitor      diagnosticsMonitor;
+    std::vector<circuit::Diagnostic>   diagnosticsFound;      // What the rules found at the last signature
+    std::string                        diagnosticsSignature;
+    unsigned                           diagnosticsRevision{0};  // Counts the changes of the list shown
     unsigned                           circuitRevision{0};
     static constexpr std::size_t       historyDepth{200};  // Descriptions kept for undo (ADR 0013, decision 3).
     std::deque<HistoryEntry>           undoStack;  // The descriptions before each edit, the last on top; simulation lock.
