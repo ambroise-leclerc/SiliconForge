@@ -33,10 +33,12 @@
 #include <format>
 #include <map>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <variant>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -476,6 +478,16 @@ private:
             plug(mcu);
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error->path + ": " + error->message};
         }
+        // A part renamed (rename, or the undo of one) keeps what the user set on it under its new id.
+        const auto renamed = renamedParts(next, description);
+        const auto newId   = [&](const std::string& id) {
+            const auto found = renamed.find(id);
+            return found == renamed.end() ? id : found->second;
+        };
+        for (auto& [component, name, value] : kept)
+            component = newId(component);
+        for (auto& [component, samples, period] : waves)
+            component = newId(component);
         for (const auto& [component, samples, period] : waves)
             (void)circuit->program(component, samples, period);
         // A setting may depend on another (the frequency of a square wave is out of range for the default sine): what
@@ -493,9 +505,35 @@ private:
             (void)circuit->force(pin, volts);
     }
 
+    /// The new id of each component of `before` renamed in `after`: a rename keeps the rank, the type and the holes of a
+    /// part, and nothing else changes an id in place.
+    static std::map<std::string, std::string> renamedParts(const nlohmann::json& before, const nlohmann::json& after) {
+        std::map<std::string, std::string> renamed;
+        if (!before.is_object() || !after.is_object() || !before.contains("components") || !after.contains("components"))
+            return renamed;
+        const auto& was = before.at("components");
+        const auto& now = after.at("components");
+        std::set<std::string> ids;
+        for (const auto& component : now)
+            ids.insert(component.value("id", std::string{}));
+        for (std::size_t i = 0; i < std::min(was.size(), now.size()); ++i) {
+            const auto from = was[i].value("id", std::string{});
+            const auto to   = now[i].value("id", std::string{});
+            if (from != to && !ids.contains(from) && was[i].value("type", nlohmann::json{}) == now[i].value("type", nlohmann::json{})
+                && was[i].value("at", nlohmann::json{}) == now[i].value("at", nlohmann::json{}))
+                renamed.emplace(from, to);
+        }
+        return renamed;
+    }
+
     /// Applies an edit operation (circuit::apply) to the plugged circuit and keeps the description it replaces for
     /// undo. Returns the ids of what it created. The simulation lock is held.
-    std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation) {
+    ///
+    /// `amending` is the revision an earlier edit returned: when the circuit is still at that revision, this edit joins
+    /// it in the history (one undo takes both back), so that a burst of changes of one field of the inspector is undone
+    /// at once (#122). Anything that changed the circuit in between (an undo, another page, the agent) makes it an edit
+    /// of its own.
+    std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation, std::optional<unsigned> amending = std::nullopt) {
         if (!circuit)
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": No circuit is plugged"};
         auto edited = circuit::apply(description, operation);
@@ -510,11 +548,14 @@ private:
             if (const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false); package.is_object() && package.contains("pins"))
                 if (auto placed = circuit::checkChipPlacement(edited->circuit, package.at("pins").size()); !placed)
                     throw webfront::BridgeError{std::string{error_code::invalidEdit}, placed.error().path + ": " + placed.error().message};
-        auto previous = description;
+        auto       previous = description;
+        const bool joins    = amending && *amending == circuitRevision && !undoStack.empty();
         replug(mcu, std::move(edited->circuit));
-        undoStack.push_back(std::move(previous));
-        if (undoStack.size() > historyDepth)
-            undoStack.pop_front();
+        if (!joins) {
+            undoStack.push_back(std::move(previous));
+            if (undoStack.size() > historyDepth)
+                undoStack.pop_front();
+        }
         redoStack.clear();
         changed();
         return std::move(edited->created);
@@ -1151,6 +1192,24 @@ private:
             }
             return simulation.access([&](Mcu& mcu) {
                 const auto created = editCircuit(mcu, parsed);
+                return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
+            });
+        });
+        // An edit that joins the one that returned `revision` in the history, while the circuit is still at that
+        // revision; otherwise an edit of its own. The inspector sends each change of a burst on one field this way.
+        app.cppFunction("sf.circuit.amend", [this](std::string operation, double revision) {
+            checkSize("circuit operation", operation.size(), capabilities.jsonLimit);
+            nlohmann::json parsed;
+            try {
+                parsed = nlohmann::json::parse(operation);
+            } catch (const std::exception& e) {
+                throw webfront::BridgeError{std::string{error_code::invalidEdit}, std::string{": Invalid operation: "} + e.what()};
+            }
+            std::optional<unsigned> amending;
+            if (revision >= 0 && revision <= (std::numeric_limits<unsigned>::max)() && revision == std::floor(revision))
+                amending = static_cast<unsigned>(revision);
+            return simulation.access([&](Mcu& mcu) {
+                const auto created = editCircuit(mcu, parsed, amending);
                 return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
             });
         });
