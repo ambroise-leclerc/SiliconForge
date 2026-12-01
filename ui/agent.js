@@ -66,8 +66,20 @@ window.SiliconForgeAgent = (root, host) => {
       head.append(at, tool, args);
       const result = document.createElement("div");
       result.className = "agent-result";
-      result.textContent = entry.summary;
+      result.textContent = entry.note ?? entry.summary;
       item.append(head, result);
+      // An edit of the circuit (#134): its words, an Undo on the line, and what it made lights up on the board under the pointer.
+      if (entry.created?.length) {
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "agent-undo link";
+        undo.textContent = "Undo";
+        undo.addEventListener("click", () => host.undo?.());
+        head.append(undo);
+        item.dataset.created = entry.created.join(" ");
+        item.addEventListener("pointerenter", () => host.highlight?.(entry.created, true));
+        item.addEventListener("pointerleave", () => host.highlight?.(entry.created, false));
+      }
       return item;
     }));
     host.badge?.(unseen);
