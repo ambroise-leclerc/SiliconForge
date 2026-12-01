@@ -293,16 +293,15 @@ window.SiliconForgeInspector = (api, editor) => {
         renaming = true;
         editor.follow(id, to);
         refocus = document.activeElement === input;
-        api.circuitEditor.edit({op: "rename", id, to}).then(() => {
-          announce(`${id} renamed ${to}`);
-        }, (failure) => {
+        // Through the queue of the fields: a change of a property still to be sent goes first, under the old id.
+        send(`rename/${id}`, {op: "rename", id, to}, {accepted: () => announce(`${id} renamed ${to}`), refused: (failure) => {
           renaming = false;
           editor.follow(to, id);
           refocus = null;
-          error.textContent = reason(failure);
+          error.textContent = failure;
           error.hidden = false;
           section.classList.add("ins-invalid");
-        });
+        }});
       };
       input.addEventListener("change", commit);
       input.addEventListener("keydown", (event) => {
@@ -467,13 +466,18 @@ window.SiliconForgeInspector = (api, editor) => {
       });
       resetButton.addEventListener("click", () => { change(descriptor.default); endBurst(key); });
       result.set = (list) => {
+        // While a value is typed, or not yet applied, the circuit may still hold an older one: the field keeps its own.
+        if (document.activeElement === input || queued.has(key) || inFlight === key) return;
         current = list;
         value = list[0];
-        if (document.activeElement !== input) { show(value, mixedOf(list)); setError(null); }
+        show(value, mixedOf(list));
+        setError(null);
         showReset();
         fillNeighbours(mixedOf(list) ? NaN : value);
       };
-      result.set(values);
+      show(value, mixedOf(current));
+      showReset();
+      fillNeighbours(mixedOf(current) ? NaN : value);
       return result;
     }
 
