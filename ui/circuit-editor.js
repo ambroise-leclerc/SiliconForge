@@ -1082,7 +1082,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     setTool: (name) => setTool(name),
     /** The net of a hole: the holes joined to it by the strips and the wires, and what it carries ("D13", "5 V", "GND"). */
     net: (hole) => {
-      if (!board || typeof hole !== "string" || !board.parse(hole)) return null;
+      const where = board && typeof hole === "string" ? board.parse(hole) : null;
+      if (!where || !board.exists(where)) return null;  // Not a hole, or one beyond the board or in a gap of a rail
       const {holes, label} = board.net(hole);
       return {holes, label};
     },

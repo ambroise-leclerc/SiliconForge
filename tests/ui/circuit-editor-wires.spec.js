@@ -225,5 +225,7 @@ describe("Circuit editor wiring", () => {
     expect(() => editor().setTool("hand")).toThrow();
     expect(editor().setTool("select")).toBe("select");
     expect(editor().net("no-hole")).toBeNull();
+    expect(editor().net("a999")).toBeNull();  // Beyond the board
+    expect(editor().net("T-6")).toBeNull();   // A gap of a rail
   });
 });
