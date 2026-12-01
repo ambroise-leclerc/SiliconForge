@@ -1,0 +1,117 @@
+{
+  "formatVersion": 1,
+  "name": "Buzzer melody",
+  "description": "A passive buzzer on D9 plays A4, C5, E5 and A5 from a Timer0 square wave: the pin carries each note, and the buzzer measures the frequency it is given.",
+  "circuit": "../circuits/buzzer-melody.json",
+  "firmware": "../firmware/prebuilt/buzzer_melody.hex",
+  "steps": [
+    {
+      "label": "The first note",
+      "wait": "40ms"
+    },
+    {
+      "label": "The pin carries 440 Hz",
+      "measure": {
+        "id": "a4",
+        "pin": "D9",
+        "quantity": "frequency",
+        "window": "20ms",
+        "expect": {
+          "value": 440.14,
+          "tolerance": 4.4
+        }
+      }
+    },
+    {
+      "label": "The buzzer sounds",
+      "waitFor": {
+        "component": "buzzer",
+        "state": "sounding",
+        "above": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "It hears about 440 Hz",
+      "waitFor": {
+        "component": "buzzer",
+        "state": "frequency",
+        "above": 435
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "Not more",
+      "waitFor": {
+        "component": "buzzer",
+        "state": "frequency",
+        "below": 445
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The second note",
+      "wait": "280ms"
+    },
+    {
+      "label": "C5",
+      "measure": {
+        "id": "c5",
+        "pin": "D9",
+        "quantity": "frequency",
+        "window": "20ms",
+        "expect": {
+          "value": 520.83,
+          "tolerance": 5.2
+        }
+      }
+    },
+    {
+      "label": "The third note",
+      "wait": "280ms"
+    },
+    {
+      "label": "E5",
+      "measure": {
+        "id": "e5",
+        "pin": "D9",
+        "quantity": "frequency",
+        "window": "20ms",
+        "expect": {
+          "value": 664.89,
+          "tolerance": 6.6
+        }
+      }
+    },
+    {
+      "label": "The fourth note",
+      "wait": "280ms"
+    },
+    {
+      "label": "A5",
+      "measure": {
+        "id": "a5",
+        "pin": "D9",
+        "quantity": "frequency",
+        "window": "20ms",
+        "expect": {
+          "value": 868.06,
+          "tolerance": 8.7
+        }
+      }
+    },
+    {
+      "label": "Then the silence",
+      "wait": "300ms"
+    },
+    {
+      "label": "The buzzer is quiet",
+      "waitFor": {
+        "component": "buzzer",
+        "state": "sounding",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    }
+  ]
+}

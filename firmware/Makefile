@@ -9,7 +9,7 @@ OBJCOPY:= avr-objcopy
 # Recursive: a firmware for another chip sets MCU and F_CPU for its own target below.
 CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
 
-FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint tft_spi tft_parallel lcd1602 lcd1602_i2c \
+FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint rgb_fade buzzer_melody tft_spi tft_parallel lcd1602 lcd1602_i2c \
             attiny424_tca atmega2560_far
 # Variants are built for the tests only and are not committed: blink with a 250 ms half-period (2 Hz).
 VARIANTS := blink_250ms

@@ -56,6 +56,9 @@ struct Part {
     double                nominalCurrent{0};  ///< LED: the `nominalCurrent` property.
     std::string           pin;                ///< The MCU pin it is wired to (resistors crossed), empty when none.
     std::vector<std::string> ignored;         ///< `view.ignored`: the rules this part does not want to hear about.
+    double                   voltage{0};         ///< Capacitor: the voltage across it, `a` relative to `b`.
+    bool                  polarized{false};   ///< Capacitor: the `polarized` property.
+    double                ratedVoltage{0};    ///< Capacitor: the `ratedVoltage` property, 0 when it has none.
     [[nodiscard]] const Terminal* terminal(std::string_view name) const {
         for (const auto& candidate : terminals)
             if (candidate.name == name)
@@ -107,6 +110,8 @@ struct Facts {
 [[nodiscard]] std::vector<Diagnostic> floatingInput(const Facts&);
 [[nodiscard]] std::vector<Diagnostic> unconnectedTerminal(const Facts&);
 [[nodiscard]] std::vector<Diagnostic> bothEndsSameNet(const Facts&);
+/// A polarized capacitor mounted the wrong way round, and a capacitor beyond its rated voltage (#131).
+[[nodiscard]] std::vector<Diagnostic> capacitorStress(const Facts&);
 
 /// Every rule, the diagnostics that a part ignores left out, errors first.
 [[nodiscard]] std::vector<Diagnostic> all(const Facts&);

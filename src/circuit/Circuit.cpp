@@ -204,6 +204,16 @@ struct Circuit::Model {
         double      timeConstant{0};  ///< How fast it moves in this circuit, estimated at the last solve (s).
         bool        instant{false};   ///< Faster than the clock can step: in steady state at every solve.
         bool        inert{false};     ///< A capacitor across two rails: they hold it, it changes nothing.
+        // A buzzer (#131) is a resistor that listens to its own voltage: the frequency of a passive one is that of the signal
+        // across it, measured on the rising edges the solutions date to the cycle.
+        bool        buzzer{false};
+        bool        activeBuzzer{false};
+        double      resonance{0};
+        int         soundingIndex{-1}, levelIndex{-1};
+        bool        wasHigh{false}, risen{false};
+        Cycles      lastRise{0};
+        double      heard{0};  ///< Hz, from the last two rising edges; 0 once the signal stopped
+        Scheduler::EventId quiet_{0};  ///< The call that says the signal stopped, 40 ms after its last rising edge
         [[nodiscard]] bool remembers() const noexcept { return kind == Kind::Capacitor || kind == Kind::Inductor || kind == Kind::FirstOrder; }
     };
     struct ChipPin {
@@ -278,6 +288,7 @@ struct Circuit::Model {
 
     std::vector<int>                          netOf;
     std::size_t                               netCount{0};
+    std::size_t                               buzzers{0};  ///< Elements that listen to their voltage: nothing is measured without one.
     bool                                      topologyDirty{true};
     std::vector<std::optional<double>>        fixed;  ///< Per net, from the last solve.
     std::vector<double>                       voltage;
@@ -1075,6 +1086,7 @@ struct Circuit::Model {
 
     void accumulate() {
         const auto now = mcu ? mcu->cycles() : Cycles{0};
+        silence(now);
         if (now < lastAt) {  // The MCU clock restarted without restart().
             resetAverages(now);
             owner->reprogramAll();
@@ -1102,6 +1114,8 @@ struct Circuit::Model {
             auto& element      = elements[i];
             element.conducting = solution.conducting[i];
             auto& states       = components[element.component].state;
+            if (element.buzzer)
+                listen(element, solution.voltage[net(element.nodes[0])] - solution.voltage[net(element.nodes[1])]);
             if (element.kind == Kind::Led) {
                 states[static_cast<std::size_t>(element.stateIndex)].value = solution.value[i];
                 if (element.extraIndex >= 0)
@@ -1133,6 +1147,62 @@ struct Circuit::Model {
         }
         if (transient)  // Inert capacitors only: no step to pace, nothing to warn about.
             pace(solution);
+    }
+
+    /// A buzzer hears the voltage across it: an active one sounds above 3 V; a passive one follows the signal, its frequency
+    /// the inverse of the period between the last two rising edges (through half the supply), which the solutions date to
+    /// the cycle, and nothing once the signal has stopped for 40 ms.
+    void listen(Element& element, double volts) {
+        auto&      states = components[element.component].state;
+        const auto now    = mcu ? mcu->cycles() : Cycles{0};
+        const auto clock  = mcu ? static_cast<double>(mcu->clockHz()) : 1.0;
+        double     frequency = 0.0;
+        bool       sounding  = false;
+        if (element.activeBuzzer) {
+            sounding  = volts > 3.0;
+            frequency = sounding ? element.resonance : 0.0;
+        } else {
+            const bool high = volts > owner->supply / 2.0;
+            if (high && !element.wasHigh) {
+                if (element.risen && now > element.lastRise)
+                    element.heard = clock / static_cast<double>(now - element.lastRise);
+                element.lastRise = now;
+                element.risen    = true;
+                // 40 ms after the last rising edge the buzzer is quiet: a call of its own tells it, since nothing else will.
+                if (mcu) {
+                    if (element.quiet_)
+                        mcu->cancel(element.quiet_);
+                    const auto index = static_cast<std::size_t>(&element - elements.data());
+                    element.quiet_   = mcu->schedule(now + static_cast<Cycles>(0.040 * clock) + 1, [this, index](Cycles at) {
+                        elements[index].quiet_ = 0;
+                        silence(at);
+                        if (owner->observed)
+                            owner->observed(at);
+                    });
+                }
+            }
+            element.wasHigh = high;
+            sounding        = element.heard > 0 && element.risen && static_cast<double>(now - element.lastRise) < 0.040 * clock;
+            frequency       = sounding ? element.heard : 0.0;
+        }
+        states[static_cast<std::size_t>(element.stateIndex)].value    = frequency;
+        states[static_cast<std::size_t>(element.soundingIndex)].value = sounding ? 1.0 : 0.0;
+        states[static_cast<std::size_t>(element.levelIndex)].value    = sounding ? std::clamp(std::abs(volts) / 5.0, 0.0, 1.0) : 0.0;
+    }
+
+    /// A passive buzzer whose signal stopped goes quiet, though no solution says so (nothing changed any more).
+    void silence(Cycles now) {
+        if (!buzzers)
+            return;
+        const auto clock = mcu ? static_cast<double>(mcu->clockHz()) : 1.0;
+        for (auto& element : elements)
+            if (element.buzzer && !element.activeBuzzer && element.heard > 0 && static_cast<double>(now - element.lastRise) >= 0.040 * clock) {
+                auto& states = components[element.component].state;
+                states[static_cast<std::size_t>(element.stateIndex)].value    = 0.0;
+                states[static_cast<std::size_t>(element.soundingIndex)].value = 0.0;
+                states[static_cast<std::size_t>(element.levelIndex)].value    = 0.0;
+                element.heard = 0.0;
+            }
     }
 
     /// The length of the next regular step, from the time constants of the solution, and the warnings for the elements
@@ -1535,6 +1605,16 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 element.extraIndex     = stateIndex(prefix + "current");
                 if (described.contains("swapWhen") && component.properties.at(described.at("swapWhen").get<std::string>()).get<bool>())
                     std::swap(element.nodes[0], element.nodes[1]);
+            } else if (kind == "buzzer") {
+                element.kind          = Model::Kind::Resistor;
+                element.resistance    = number("resistance");
+                element.buzzer        = true;
+                element.activeBuzzer  = component.properties.at("kind").get<std::string>() == "active";
+                element.resonance     = number("resonance");
+                element.stateIndex    = stateIndex(prefix + "frequency");
+                element.soundingIndex = stateIndex(prefix + "sounding");
+                element.levelIndex    = stateIndex(prefix + "level");
+                ++model.buzzers;
             } else if (kind == "switch") {
                 element.kind       = Model::Kind::Switch;
                 element.stateIndex = stateIndex(prefix + "pressed");
@@ -1991,6 +2071,8 @@ nlohmann::json Circuit::screenImage(std::string_view id) const {
 }
 
 std::optional<double> Circuit::state(std::string_view id, std::string_view name) const {
+    if (model->buzzers && model->mcu)
+        model->silence(model->mcu->cycles());  // A passive buzzer whose signal stopped is quiet when it is asked
     const auto component = std::ranges::find(model->components, id, &Model::Component::id);
     if (component == model->components.end())
         return std::nullopt;
@@ -2249,6 +2331,11 @@ diagnostics::Facts Circuit::facts() const {
         if (const auto current = state(component.id, "current"))
             part.current = *current;
         part.nominalCurrent = component.properties.value("nominalCurrent", 0.0);
+        if (component.type == "capacitor") {
+            part.voltage      = state(component.id, "voltage").value_or(0.0);
+            part.polarized    = component.properties.value("polarized", false);
+            part.ratedVoltage = component.properties.value("ratedVoltage", 0.0);
+        }
         if (const auto view = placed.find("view"); view != placed.end() && view->is_object() && view->contains("ignored") && view->at("ignored").is_array())
             for (const auto& rule : view->at("ignored"))
                 if (rule.is_string())
