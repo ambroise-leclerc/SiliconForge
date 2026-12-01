@@ -654,11 +654,11 @@ window.SiliconForgeCircuitEditor = (api) => {
   /** The hole a gesture aims at: under the pointer, or beside the leg of the chip that it points at. */
   const aimed = (point, target = null) => {
     const spec = pointed(point, target);
-    return spec && board.taken.get(spec) === "chip" ? besideLeg(spec) : spec;
+    return spec && board.taken.get(spec) === chipId ? besideLeg(spec) : spec;
   };
   const takenBy = (spec) => {
     const owner = board.taken.get(spec);
-    return owner === "chip" ? "Taken by the chip" : `Taken by ${owner}`;
+    return owner === chipId ? "Taken by the chip" : `Taken by ${owner}`;
   };
   /** "26", "24.2": a length in holes as the footprint gives it. */
   const holesLong = (length) => (Math.abs(length - Math.round(length)) < 0.05 ? String(Math.round(length)) : length.toFixed(1));
