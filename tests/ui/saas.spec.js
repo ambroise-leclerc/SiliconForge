@@ -19,7 +19,10 @@ describe("The interface of the service", () => {
     await webFront.ready;
     await sf().terminal.ready;
     while (!sf().mode) await new Promise((resolve) => setTimeout(resolve, 20));
-  });
+    // The first state may come after the mode, and the page sets the speed from it once the board is built
+    // (keepSettings): the speeds are checked against both.
+    await sf().waitFor(() => sf().state && Number($("speed").value) === sf().state.speed, 15000);
+  }, 20000);
 
   it("knows the mode of the session and its limits", () => {
     expect(sf().mode.mode).toBe("saas");
