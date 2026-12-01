@@ -558,7 +558,8 @@ private:
             throw webfront::BridgeError{std::string{error_code::invalidEdit}, error.path + ": " + error.message};
         }
         // A chip described by the user is not in the catalog that apply() knows: its legs are checked here, on its package.
-        if (edited->circuit.at("chip") != base.at("chip"))
+        // On a bare board too: the circuit made for the first edit has never been checked against the legs of the chip.
+        if (edited->circuit.at("chip") != base.at("chip") || !circuit)
             if (const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false); package.is_object() && package.contains("pins"))
                 if (auto placed = circuit::checkChipPlacement(edited->circuit, package.at("pins").size()); !placed)
                     throw webfront::BridgeError{std::string{error_code::invalidEdit}, placed.error().path + ": " + placed.error().message};

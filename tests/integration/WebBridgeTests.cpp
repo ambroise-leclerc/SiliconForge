@@ -662,6 +662,11 @@ const Scenario aFirstEditOnABareBoardMakesACircuit{"A first edit on a bare board
     checkEqual(plugged.at("components").size(), 1);
     (void)web.circuitUndo();
     checkEqual(web.circuit(), "null");
+    // A first part on a leg of the chip is refused: the chip sits from column 9, its legs in e9 to e22 and f9 to f22.
+    const auto onLeg = rejection([&] { (void)web.circuitEdit(R"({"op":"add","type":"led","at":{"anode":"e10","cathode":"e11"}})"); });
+    checkEqual(onLeg.code(), app::error_code::invalidEdit);
+    check(std::string{onLeg.what()}.contains("e10"));
+    checkEqual(web.circuit(), "null");
     (void)web.circuitRedo();
     checkEqual(nlohmann::json::parse(web.circuit()).at("components").size(), 1);
 }};
