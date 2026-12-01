@@ -455,13 +455,35 @@ private:
         const auto fail = [](const DescriptionError& error) -> webfront::BridgeError {
             return {std::string{error_code::invalidCircuit}, error.path + ": " + error.message};
         };
-        // The circuit replaced, taken under the lock of the replacement (an edit of another page just before counts), and
-        // drafted once the new circuit is in use: a circuit refused keeps the one in use as it is.
+        // Unsaved changes are kept as a draft before anything is replaced: a draft that cannot be written refuses the
+        // replacement, and one whose replacement is refused is removed.
+        const auto [kept, keptDocument, keptUnsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
+        std::optional<nlohmann::json> notice;
+        if (keptUnsaved && kept.is_object()) {
+            notice = keepDraft(kept, keptDocument, false);
+            if (!notice)
+                throw webfront::BridgeError{std::string{project::code::writeFailed},
+                                            "The circuit in use could not be kept as a draft in " + project::detail::toUtf8(draftFolder()) + ": it is still in use"};
+        }
+        struct Discard {
+            WebBridge*                     bridge;
+            std::optional<nlohmann::json>* notice;
+            bool                           done{false};
+            ~Discard() {
+                std::error_code error;
+                if (!done && *notice)
+                    std::filesystem::remove(bridge->draftFolder() / ((*notice)->value("id", std::string{}) + ".json"), error);
+            }
+        } discard{this, &notice};
+        // The circuit replaced, taken under the lock of the replacement: an edit of another page in the meantime is in
+        // the draft too.
         Replaced   replaced;
         const auto draft = [&] {
-            if (!replaced.unsaved || !replaced.description.is_object())
-                return;
-            if (auto notice = keepDraft(replaced.description, replaced.document, false))
+            discard.done = true;
+            if (replaced.unsaved && replaced.description.is_object() && (!notice || replaced.description != kept))
+                if (auto newer = keepDraft(replaced.description, replaced.document, false, notice ? notice->value("id", std::string{}) : std::string{}))
+                    notice = std::move(newer);
+            if (notice)
                 simulation.access([&](Mcu&) { draftNotice = std::move(*notice); });
         };
         auto trial = circuit::Circuit::create(next);
@@ -690,10 +712,10 @@ private:
         return !id.empty() && id.size() <= 32 && std::ranges::all_of(id, [](char c) { return (c >= '0' && c <= '9') || c == '-'; });
     }
 
-    /// Keeps `kept`, a circuit with unsaved changes coming from `from`, as a draft file. `closed`: it is kept because the
+    /// Keeps `kept`, a circuit with unsaved changes coming from `from`, as a draft file. `atClose`: it is kept because the
     /// window closes, and offered when it opens again. Returns what the page announces ({id, name, closed}), nothing
     /// when it could not be written. The oldest drafts beyond maxDrafts are removed.
-    std::optional<nlohmann::json> keepDraft(const nlohmann::json& kept, const Document& from, bool closed) const {
+    std::optional<nlohmann::json> keepDraft(const nlohmann::json& kept, const Document& from, bool atClose, std::string id = {}) const {
         using namespace std::chrono;
         const auto folder = draftFolder();
         std::error_code error;
@@ -701,18 +723,19 @@ private:
         if (error)
             return std::nullopt;
         const auto now = floor<milliseconds>(system_clock::now());
-        std::string id;
-        for (auto at = now; id.empty() || std::filesystem::exists(folder / (id + ".json"), error); at += milliseconds{1})
-            id = std::format("{:%Y%m%d-%H%M%S}-{:03}", floor<seconds>(at), (at.time_since_epoch() % seconds{1}).count());
+        // A new draft gets a name of its own, the time it is kept; `id`, when given, is a draft written again.
+        if (!draftId(id))
+            for (auto at = now; id.empty() || std::filesystem::exists(folder / (id + ".json"), error); at += milliseconds{1})
+                id = std::format("{:%Y%m%d-%H%M%S}-{:03}", floor<seconds>(at), (at.time_since_epoch() % seconds{1}).count());
         const auto     name  = kept.value("name", std::string{"Untitled circuit"});
         nlohmann::json draft = {{"siliconforge", "circuit-draft"}, {"date", std::format("{:%FT%TZ}", floor<seconds>(now))}, {"name", name},
-                                {"origin", from.origin}, {"file", from.file}, {"version", from.version}, {"closed", closed}, {"circuit", kept}};
+                                {"origin", from.origin}, {"file", from.file}, {"version", from.version}, {"closed", atClose}, {"circuit", kept}};
         if (!session::writeFile(folder / (id + ".json"), draft.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n"))
             return std::nullopt;
         const auto drafts = listDrafts();
         for (std::size_t i = maxDrafts; i < drafts.size(); ++i)
             std::filesystem::remove(folder / (drafts[i].value("id", std::string{}) + ".json"), error);
-        return nlohmann::json{{"id", id}, {"name", name}, {"closed", closed}};
+        return nlohmann::json{{"id", id}, {"name", name}, {"closed", atClose}};
     }
 
     /// The draft `id`, null when there is none or it cannot be read.

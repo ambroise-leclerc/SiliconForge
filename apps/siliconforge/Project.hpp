@@ -507,8 +507,8 @@ public:
 
     /// Writes a new file `name` holding `content` ("\n" line ends), the folders on its way included. Refused with
     /// code::fileChanged when something is there already, even when it comes in the meantime: a new file is linked in
-    /// place in one step, which never replaces anything (on a file system without hard links, it is renamed after a
-    /// last check, the gap of write() on Windows). It is readable by everyone and writable by its owner, as Git checks
+    /// place in one step, which never replaces anything: a file system without hard links (FAT) refuses it with
+    /// code::writeFailed rather than risk replacing a file that came meanwhile. It is readable by everyone and writable by its owner, as Git checks
     /// files out. Returns `{version}`.
     [[nodiscard]] std::expected<nlohmann::json, Failure> create(std::string_view name, std::string_view content) const {
         const auto target = resolve(name);
@@ -539,17 +539,12 @@ public:
         std::filesystem::permissions(temporary, perms::owner_read | perms::owner_write | perms::group_read | perms::others_read, error);
         std::error_code ignored;
         std::filesystem::create_hard_link(temporary, *target, error);
-        if (error) {
-            const bool exists = error == std::errc::file_exists || std::filesystem::exists(std::filesystem::symlink_status(*target, ignored));
-            if (!exists)
-                std::filesystem::rename(temporary, *target, error);
-            if (exists || error) {
-                std::filesystem::remove(temporary, ignored);
-                return exists ? taken() : std::unexpected{Failure{std::string{code::writeFailed}, "Cannot write " + std::string{name} + ": " + error.message()}};
-            }
-            return nlohmann::json{{"version", versionOf(content)}};
-        }
         std::filesystem::remove(temporary, ignored);
+        if (error) {
+            if (error == std::errc::file_exists || std::filesystem::exists(std::filesystem::symlink_status(*target, ignored)))
+                return taken();
+            return std::unexpected{Failure{std::string{code::writeFailed}, "Cannot write " + std::string{name} + ": " + error.message()}};
+        }
         return nlohmann::json{{"version", versionOf(content)}};
     }
 

@@ -1190,3 +1190,14 @@ const Scenario aSessionOfTheServiceSavesNoCircuitFile{"A session of the service 
     requireEqual(drafts.size(), 1U);
     check(std::filesystem::exists(directory.path / ".session" / "drafts" / (drafts[0].at("id").get<std::string>() + ".json")));
 }};
+
+const Scenario aDraftThatCannotBeWrittenRefusesTheReplacement{"A circuit whose draft cannot be written is not replaced", {"app", "bridge", "circuit", "file"}, [] {
+    Workspace directory;
+    std::ofstream{directory.path / ".siliconforge"} << "not a folder";
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+    (void)web.circuitEdit(R"({"op":"setName","name":"Mine"})");
+    checkEqual(rejection([&] { web.call("sf.circuit.create", {"{}"}); }).code(), "siliconforge.writeFailed");
+    checkEqual(nlohmann::json::parse(web.circuit()).at("name"), "Mine");
+}};
