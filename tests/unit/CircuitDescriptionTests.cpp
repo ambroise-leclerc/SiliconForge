@@ -74,6 +74,8 @@ void expectCircuitError(const Json& description, std::string_view path, std::str
 const Scenario everyCommittedComponentDescriptionIsValidAnd{"Every committed component description is valid and built in", {"circuit", "schema"}, [] {
     std::vector<std::string> types;
     for (const auto& entry : std::filesystem::directory_iterator{sourceDir / "components"}) {
+        if (!entry.is_directory())
+            continue;  // components/catalog.json, the categories of the catalog
         const auto file = entry.path() / "component.json";
         const auto note1 = info(file.string());
         require(std::filesystem::exists(file));
@@ -253,6 +255,7 @@ const Scenario componentDescriptionsAreCheckedBeyondTheSchema{"Component descrip
             {   "kind",                                                                  "fixed"},
             {"offsets", {{"anode", {0, 0}}, {"cathode", {1, 0}}, {"second", {2, 0}}}}
         };
+        d["catalog"]["placement"]["second"] = "f3";  // The reference placement names every terminal
         d["model"]["elements"].push_back({
             {   "type",                 "led"},
             {"between", {"second", "cathode"}}
