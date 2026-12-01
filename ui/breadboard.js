@@ -409,6 +409,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const at = Object.fromEntries(Object.entries(holes).map(([terminal, spec]) => [terminal, hole(spec)]));
     const instance = renderer.create({
       el, layer, at, hole, pitch, glow, capture,
+      rotation: component.rotation ?? 0,  // Quarter turns of a fixed footprint, in degrees: `at` is already turned
       probe: (point, tag, options) => probe(layer, point, tag, options),
       instrumentTag: (centre, text) => instrumentTag(layer, centre, text),
       set: (name, value) => ctx.setComponent(component.id, name, value),
@@ -492,13 +493,17 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       const span = Math.abs(where[0].column - where[1].column);
       return where[0].row === where[1].row && span >= footprint.minimum && span <= footprint.maximum;
     }
-    // Fixed: every terminal at its offset from the first one, as described or mirrored along the row.
+    // Fixed: every terminal at its offset from the first one, as described or mirrored along the row, then turned by the
+    // rotation of the part (quarter turns clockwise, rows counted downwards), as validateCircuit checks it.
     const terminals = Object.keys(holes);
     const origin = footprint.offsets[terminals[0]];
+    const turns = Math.round((entry.component.rotation ?? 0) / 90);
     return [1, -1].some((direction) => terminals.every((terminal, index) => {
       const offset = footprint.offsets[terminal];
-      return offset && where[index].column - where[0].column === (offset[0] - origin[0]) * direction
-        && rows.indexOf(where[index].row) - rows.indexOf(where[0].row) === offset[1] - origin[1];
+      if (!offset) return false;
+      let [dx, dy] = [(offset[0] - origin[0]) * direction, offset[1] - origin[1]];
+      for (let turn = 0; turn < ((turns % 4) + 4) % 4; ++turn) [dx, dy] = [-dy, dx];
+      return where[index].column - where[0].column === dx && rows.indexOf(where[index].row) - rows.indexOf(where[0].row) === dy;
     }));
   };
   const typeName = (type) => circuit?.types?.[type]?.name ?? type;
@@ -636,6 +641,29 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     return changed;
   };
 
+  /**
+   * Draws a part that is not in the circuit, the ghost of a paste or of the dock: drawn by the module of its type, with
+   * no state and no interaction. The module must be loaded (SiliconForge.components.load).
+   */
+  const sketch = (component, holes, parent, renderer = window.SiliconForge.components.get(component.type)) => {
+    const layer = el("g", {"data-ghost": component.id ?? component.type, "data-type": component.type, class: "ce-ghost-part"}, parent);
+    if (typeof renderer?.create !== "function") return layer;  // Not loaded (a module may register a promise of another)
+    const at = Object.fromEntries(Object.entries(holes).map(([terminal, spec]) => [terminal, hole(spec)]));
+    const nothing = () => {};
+    try {
+      renderer.create({
+        el, layer, at, hole, pitch, glow, capture: nothing, rotation: component.rotation ?? 0,
+        probe: (point, tag, options) => probe(layer, point, tag, options),
+        instrumentTag: (centre, text) => instrumentTag(layer, centre, text),
+        set: nothing, screen: () => Promise.resolve(null), floating: nothing, refit: nothing,
+        wireColor: () => null, netLabel: () => null, plate: () => el("g", {}, layer),
+      }, {id: component.type, properties: {}, view: {}, pin: "", ...component, at: holes});
+    } catch (error) {
+      console.warn(`${component.type}: ${error.message ?? error}`);
+    }
+    return layer;
+  };
+
   const board = {
     svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
     stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
@@ -652,6 +680,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     part: (id) => (circuit ? parts_(circuit).get(id) : undefined),
     entries: () => [...placed.values()],
     draw,
+    sketch,
     set onPlaced(callback) { onPlaced = callback; },
   };
 

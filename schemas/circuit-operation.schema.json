@@ -9,11 +9,12 @@
       "description": "Any operation: \"op\" names it, and the definition of that name gives its fields.",
       "type": "object",
       "required": ["op"],
-      "properties": {"op": {"enum": ["add", "remove", "move", "setProperty", "setView", "rename", "addWire", "setChip", "batch"]}},
+      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "rename", "addWire", "setChip", "batch"]}},
       "allOf": [
         {"if": {"properties": {"op": {"const": "add"}}}, "then": {"$ref": "#/definitions/add"}},
         {"if": {"properties": {"op": {"const": "remove"}}}, "then": {"$ref": "#/definitions/remove"}},
         {"if": {"properties": {"op": {"const": "move"}}}, "then": {"$ref": "#/definitions/move"}},
+        {"if": {"properties": {"op": {"const": "rotate"}}}, "then": {"$ref": "#/definitions/rotate"}},
         {"if": {"properties": {"op": {"const": "setProperty"}}}, "then": {"$ref": "#/definitions/setProperty"}},
         {"if": {"properties": {"op": {"const": "setView"}}}, "then": {"$ref": "#/definitions/setView"}},
         {"if": {"properties": {"op": {"const": "rename"}}}, "then": {"$ref": "#/definitions/rename"}},
@@ -36,7 +37,8 @@
         "type": {"$ref": "#/definitions/identifier"},
         "at": {"$ref": "#/definitions/holes"},
         "properties": {"type": "object", "additionalProperties": {"type": ["number", "string", "boolean"]}},
-        "view": {"type": "object"}
+        "view": {"type": "object"},
+        "rotation": {"enum": [0, 90, 180, 270]}
       }
     },
     "remove": {
@@ -58,6 +60,17 @@
         "op": {"const": "move"},
         "id": {"$ref": "#/definitions/identifier"},
         "holes": {"$ref": "#/definitions/holes"}
+      }
+    },
+    "rotate": {
+      "description": "Quarter turns, clockwise: a dipole around its first terminal, a part with a fixed footprint around its first terminal too, a group around its centre rounded to a hole.",
+      "type": "object",
+      "required": ["op", "ids", "quarterTurns"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "rotate"},
+        "ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/identifier"}},
+        "quarterTurns": {"type": "integer", "minimum": -3, "maximum": 3}
       }
     },
     "setProperty": {

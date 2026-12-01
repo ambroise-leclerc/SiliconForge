@@ -108,6 +108,20 @@
       select: (ids) => circuitEditor?.select(ids) ?? [],
       /** Removes parts (the selection when no id is given), as one edit that can be undone. */
       remove: (ids) => circuitEditor?.remove(ids),
+      /** Duplicates the selection to the first free place on its right, then below; the copy becomes the selection. */
+      duplicate: () => circuitEditor?.duplicate(),
+      /** Turns the selection, or the ghost being placed, by a quarter turn clockwise. */
+      rotate: () => circuitEditor?.rotate(),
+      /** The fragment copied in this page (Ctrl+C): {siliconforge: "circuit-fragment", components, wires}; null before. */
+      get clipboard() { return circuitEditor?.clipboard ?? null; },
+      /** Arms a fragment as a ghost under the pointer, placed by a click; `options.sticky` keeps it armed on Shift+click. */
+      arm: (fragment, options) => circuitEditor?.arm(fragment, options),
+      disarm: () => circuitEditor?.disarm(),
+      /** Whether a ghost is armed under the pointer. */
+      get armed() { return circuitEditor?.armed ?? false; },
+      /** Resolves once the board shows the circuit of the last frame (an edit is drawn asynchronously). */
+      settled: (timeoutMs = 5000) => api.waitFor((s) => boardRevision === `${s.chipRevision}:${s.circuitRevision}` && pendingRevision === null
+                                                         && s.circuitRevision >= latestRevision, timeoutMs),
       /** The inspector of the selection (ui/inspector.js): `visible`, `fields`, `field(name)`, `parse(text)`... */
       get inspector() { return inspector; },
       /** The active tool of the breadboard: "select" (the default) or "wire". */
@@ -617,6 +631,7 @@
     $("serial-clear").addEventListener("click", () => ($("serial-output").textContent = ""));
     document.addEventListener("keydown", (event) => {
       if (event.target.closest("input, select, textarea, [role=tab]")) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;  // Ctrl+R reloads, Ctrl+S... are not these keys
       if (event.key === " ") { event.preventDefault(); $("run").click(); }
       else if (event.key === "s") api.step();
       else if (event.key === "r") api.reset();

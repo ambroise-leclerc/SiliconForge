@@ -88,7 +88,7 @@
     }
   },
   "footprint": {
-    "kind": "fixed",
+    "kind": "fixed", "rotatable": false,
     "description": "The 16 pins of the header, 2.54 mm apart, in one row.",
     "offsets": {
       "vss": [

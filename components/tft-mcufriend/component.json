@@ -65,7 +65,7 @@
     }
   },
   "footprint": {
-    "kind": "fixed",
+    "kind": "fixed", "rotatable": false,
     "offsets": {
       "gnd": [
         0,

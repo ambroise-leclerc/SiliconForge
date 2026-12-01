@@ -177,6 +177,7 @@ circuit qui en résulte.
 | `add` | `{"op":"add","type":"led","at":{"anode":"f24","cathode":"f25"},"properties":{"color":"green"}}` | Ajoute un composant. `id` facultatif ; sinon `<type>-<n>` avec le plus petit `n` libre. Les propriétés absentes gardent la valeur par défaut du type |
 | `remove` | `{"op":"remove","ids":["led-1","wire-3"]}` | Supprime des composants et des fils |
 | `move` | `{"op":"move","id":"r-d13","holes":{"b":"h20"}}` | Déplace des bornes (`from`, `to` pour un fil) ; les autres restent |
+| `rotate` | `{"op":"rotate","ids":["pot-a0"],"quarterTurns":1}` | Quarts de tour dans le sens horaire : une pièce seule autour de sa première borne, un groupe autour de son centre arrondi au trou. Un dipôle `span` ne tourne que par demi-tours ; une empreinte `fixed` gagne `rotation` (0, 90, 180, 270), sauf si son type dit `footprint.rotatable: false` (#120) |
 | `setProperty` | `{"op":"setProperty","id":"r-d13","name":"resistance","value":4700}` | Règle une propriété déclarée par le type ; `color` pour un fil |
 | `setView` | `{"op":"setView","id":"tft","view":{"offset":[0,120]}}` | Règle des indications de dessin (`view`) d’un composant ou d’un fil ; `null` en retire une (#119) |
 | `rename` | `{"op":"rename","id":"led-1","to":"status-led"}` | Change l’identifiant d’un composant ou d’un fil. Refusé sur `/to` si un autre composant ou fil le porte (« The id r-d13 is taken »), ou s’il ne suit pas le motif `^[a-z][a-zA-Z0-9-]*$`. Rien d’autre dans le fichier ne désigne un identifiant (les bornes désignent des trous) : rien d’autre ne change. Les scénarios de banc et l’agent, qui désignent les composants par leur identifiant, doivent employer le nouveau (#122) |
@@ -189,7 +190,7 @@ circuit qui en résulte.
 règle du circuit (trou occupé, valeur hors bornes) est signalée **dans le circuit résultant** (`/components/3/at/b`),
 comme `validateCircuit` ; une opération mal formée, un identifiant ou un type inconnu, **dans l’opération**
 (`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle
-(`rotate`, `setBoard`) s’ajoute par une entrée de la table `operations()` de
+(`setBoard`) s’ajoute par une entrée de la table `operations()` de
 `src/circuit/Description.cpp` et une définition du schéma.
 
 ### Pont, historique et automatisation
@@ -255,6 +256,31 @@ la géométrie de la plaque (trous, empreintes, trous occupés, conversion écra
 - Automatisation : `siliconForge.circuitEditor.selection`, `select(ids)`, `remove(ids)` ; spec `UI-CircuitEditor`
   (`tests/ui/circuit-editor.spec.js`).
 
+## Plusieurs pièces, copier-coller, tourner
+
+Livré par #120.
+
+- **Sélection multiple** : `Maj` + clic ajoute ou retire une pièce, `Ctrl+A` sélectionne tout sauf la puce, un glisser
+  depuis le vide trace un lasso (bord `--edit-select`, fond à 10 %) qui sélectionne en direct tout ce qu’il touche
+  (`Maj` : ajoute à la sélection). Chaque membre est détouré, un cadre en pointillé entoure le groupe, la pastille dit
+  « 4 components ».
+- **Groupe** : un glisser sur un membre déplace le groupe en bloc (un seul `batch` de `move`) ; il est refusé en entier
+  si un membre ne trouve pas de place, ses trous fautifs en `--edit-invalid`. Les fils dont les deux extrémités sont
+  dans des bandes de trous qu’utilisent les membres suivent. Flèches, suppression et annulation agissent sur le
+  groupe en une seule action.
+- **Fragments** : `Ctrl+C` / `Ctrl+X` gardent la sélection dans le presse-papiers de la page, et dans celui du système
+  sous forme de JSON (`{"siliconforge":"circuit-fragment","components":[…],"wires":[…],"footprints":{…}}`, les empreintes de ses types en plus, pour un circuit qui ne les emploie pas encore). `Ctrl+V` (ou un collage
+  depuis un menu) arme le fragment comme un **fantôme** à 55 % sous le pointeur, accroché à la position libre la plus
+  proche à moins de deux trous ; un clic le pose (un seul `batch` d’`add` et d’`addWire`), `Échap` l’abandonne. Sans
+  pointeur sur la plaque, il est posé à la première place libre. Un texte du presse-papiers qui n’est pas un fragment
+  est ignoré sans erreur. Le fantôme sert aussi au dock (#124) : `circuitEditor.arm(fragment, {sticky, footprints})`.
+- **Dupliquer** : `Ctrl+D` ou le bouton de la pastille pose une copie à la première place libre vers la droite, puis
+  vers le bas ; la copie devient la sélection, un message dit quand la plaque est pleine.
+- **Tourner** : `Maj+R` tourne la sélection (animation de 140 ms) ou le fantôme. Le contexte de `render.js` reçoit
+  `ctx.rotation` ; `ctx.at` porte déjà les trous tournés. Les afficheurs (`lcd1602`, `lcd1602-i2c`, `tft-*`,
+  `seven-segment`) sont `rotatable: false` : leur connecteur reste dans une rangée.
+- Automatisation : `duplicate()`, `rotate()`, `clipboard`, `arm(fragment, options)`, `disarm()`, `armed`, `settled()` ;
+  spec `UI-CircuitEditorMulti` (`tests/ui/circuit-editor-multi.spec.js`).
 ## Inspecteur
 
 Livré par #122. `ui/inspector.js` montre, dans une carte flottante de 264 px à 12 px du bord droit de la plaque, les

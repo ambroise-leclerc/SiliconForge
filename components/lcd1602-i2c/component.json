@@ -59,7 +59,7 @@
     }
   },
   "footprint": {
-    "kind": "fixed",
+    "kind": "fixed", "rotatable": false,
     "description": "The 4 pins of the backpack header, 2.54 mm apart, in one row.",
     "offsets": {
       "gnd": [

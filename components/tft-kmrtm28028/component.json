@@ -47,7 +47,7 @@
     }
   },
   "footprint": {
-    "kind": "fixed",
+    "kind": "fixed", "rotatable": false,
     "offsets": {
       "vcc": [
         0,

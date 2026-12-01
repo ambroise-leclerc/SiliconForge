@@ -243,8 +243,8 @@ const Scenario aBatchIsAllOrNone{"A batch is all or none, and validated on its f
 const Scenario anUnknownOperationIsRefused{"An unknown or malformed operation is refused with its JSON Pointer, never thrown", {"circuit", "edit"}, [] {
     expectRefusal(Json::parse(R"({"op":"fly"})"), Kind::UnknownOperation, "/op", "fly");
     expectRefusal(Json::parse(R"({"id":"r-d13"})"), Kind::UnknownOperation, "/op");
-    expectRefusal(Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["xtal"]},{"op":"rotate"}]})"), Kind::UnknownOperation, "/operations/1/op",
-                  "rotate");
+    expectRefusal(Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["xtal"]},{"op":"flip"}]})"), Kind::UnknownOperation, "/operations/1/op",
+                  "flip");
     expectRefusal(Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["xtal"]},{"op":"move","id":"r-d13"}]})"), Kind::Invalid,
                   "/operations/1/holes");
     expectRefusal(Json::parse(R"({"op":"move","id":"r-d13","holes":{"a":"h1"},"extra":1})"), Kind::Invalid, "/extra");
@@ -367,6 +367,80 @@ const Scenario setViewKeepsDrawingHints{"setView keeps where the user left a dis
             then("it is refused", [&] {
                 expectRefusal(Json::parse(R"({"op":"setView","id":"flux","view":{"offset":[0,1]}})"), Kind::UnknownComponent, "/id");
                 expectRefusal(Json::parse(R"({"op":"setView","id":"r-d13","view":{}})"), Kind::Invalid, "/view");
+            });
+        });
+    });
+}};
+
+const Scenario rotateTurnsPartsByQuarterTurns{"rotate turns parts by quarter turns, and refuses what would leave the board or land on a taken hole", {"circuit", "edit"}, [] {
+    given("the demonstration circuit", [&] {
+        when("a wire turns four times by a quarter turn around its first end", [&] {
+            auto circuit = demo();
+            std::vector<Json> seen;
+            for (int turn = 0; turn < 4; ++turn) {
+                auto edited = circuit::apply(circuit, Json::parse(R"({"op":"rotate","ids":["wire-10"],"quarterTurns":1})"));
+                require(edited);
+                circuit = std::move(edited->circuit);
+                seen.push_back(find(circuit, "wire-10"));
+            }
+            then("it went through the four directions and came back to its holes", [&] {
+                // From j4 to T+4, one row up: then east, south, west, and up again.
+                checkEqual(seen[0].at("to"), "j5");
+                checkEqual(seen[1].at("to"), "i4");
+                checkEqual(seen[2].at("to"), "j3");
+                checkEqual(seen[3].at("to"), "T+4");
+                checkEqual(find(circuit, "wire-10"), find(demo(), "wire-10"));
+            });
+        });
+        when("the potentiometer, a fixed footprint, turns by a quarter turn around its first terminal", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"rotate","ids":["pot-a0"],"quarterTurns":1})"));
+            then("its terminals go down the column and it records its rotation", [&] {
+                require(edited);
+                checkEqual(find(edited->circuit, "pot-a0").at("at"), Json{{"a", "g2"}, {"wiper", "f2"}, {"b", "e2"}});
+                checkEqual(find(edited->circuit, "pot-a0").at("rotation"), 90);
+                const auto back = circuit::apply(edited->circuit, Json::parse(R"({"op":"rotate","ids":["pot-a0"],"quarterTurns":-1})"));
+                require(back);
+                checkEqual(find(back->circuit, "pot-a0"), find(demo(), "pot-a0"));
+            });
+        });
+        when("a turn leaves the board, lands on a taken hole, or the part may not turn", [&] {
+            then("each refusal names its JSON Pointer", [&] {
+                expectRefusal(Json::parse(R"({"op":"rotate","ids":["pot-a0"],"quarterTurns":2})"), Kind::Invalid, "/ids/0", "off the board");
+                expectRefusal(Json::parse(R"({"op":"rotate","ids":["r-d13"],"quarterTurns":1})"), Kind::Invalid, "/ids/0", "half turns only");
+                expectRefusal(Json::parse(R"({"op":"rotate","ids":["flux"],"quarterTurns":1})"), Kind::UnknownComponent, "/ids/0");
+                expectRefusal(Json::parse(R"({"op":"rotate","ids":["r-d13"],"quarterTurns":4})"), Kind::Invalid, "/quarterTurns");
+                expectRefusal(Json::parse(R"({"op":"rotate","ids":["pot-a0","pot-a0"],"quarterTurns":1})"), Kind::Invalid, "/ids");
+                // Half a turn around h15 brings the other end of r-d13 to h8, which is free.
+                const auto half = circuit::apply(demo(), Json::parse(R"({"op":"rotate","ids":["r-d13"],"quarterTurns":2})"));
+                require(half);
+                checkEqual(find(half->circuit, "r-d13").at("at"), Json{{"a", "h15"}, {"b", "h8"}});
+                auto taken                      = demo();
+                taken.at("components")[5]["at"] = {{"a", "e4"}, {"b", "e2"}};  // The button where the potentiometer would turn
+                require(circuit::validateCircuit(taken));
+                const auto refused = circuit::apply(taken, Json::parse(R"({"op":"rotate","ids":["pot-a0"],"quarterTurns":1})"));
+                require(!refused);
+                checkEqual(refused.error().error.path, "/components/6/at/b");
+                check(refused.error().error.message.contains("Hole already used"));
+            });
+        });
+        when("a display, which may not turn, is given a rotation", [&] {
+            then("the circuit is refused on that rotation", [&] {
+                auto circuit = circuit::builtinDescription("seven-segment");
+                circuit.at("components")[1]["rotation"] = 90;
+                const auto valid = circuit::validateCircuit(circuit);
+                require(!valid);
+                checkEqual(valid.error().path, "/components/1/rotation");
+                auto dipole                             = demo();
+                dipole.at("components")[1]["rotation"]  = 90;
+                checkEqual(circuit::validateCircuit(dipole).error().path, "/components/1/rotation");
+            });
+        });
+        when("a group turns", [&] {
+            const auto edited = circuit::apply(demo(), Json::parse(R"({"op":"rotate","ids":["led-d13","wire-5"],"quarterTurns":2})"));
+            then("it turns around its centre, rounded to a hole", [&] {
+                require(edited);
+                // led-d13 f22-f23 and wire-5 j23-T-23: centre column 23, row h (rounded); half a turn swaps the sides.
+                checkEqual(find(edited->circuit, "led-d13").at("at"), Json{{"anode", "j24"}, {"cathode", "j23"}});
             });
         });
     });
