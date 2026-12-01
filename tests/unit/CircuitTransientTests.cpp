@@ -520,3 +520,20 @@ const Scenario aVerySlowRcKeepsCharging{"A very slow RC keeps charging although 
         });
     });
 }};
+
+const Scenario slowSeriesCapacitorsKeepCharging{"Two slow capacitors in series keep charging although each step barely moves them", {"circuit", "transient", "rest"}, [] {
+    given("10 kohm from the probe on D2, then 1 F and 1 F in series to ground (tau = 5 000 s)", [&] {
+        auto bench = idleBench(board({part("r", "resistor", {{"a", "a6"}, {"b", "a18"}}, {{"resistance", 10'000}}),
+                                      part("c1", "capacitor", {{"a", "b18"}, {"b", "b20"}}, {{"capacitance", 1.0}}),
+                                      part("c2", "capacitor", {{"a", "c20"}, {"b", "c22"}}, {{"capacitance", 1.0}})},
+                                     {wire("a22", "B-22")}));
+        require(bench.circuit().force("D2", 5.0));
+        then("they charge along the exponential and do not rest", [&] {
+            runFor(bench, 1.0);
+            checkEqual(capacitorVolts(bench, "c1") + capacitorVolts(bench, "c2"), approx(5.0 * (1.0 - std::exp(-1.0 / 5000))).epsilon(0.02));
+            const auto before = bench.circuit().scheduledSteps();
+            runFor(bench, 0.01);
+            check(bench.circuit().scheduledSteps() > before);
+        });
+    });
+}};

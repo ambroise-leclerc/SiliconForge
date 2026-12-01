@@ -292,7 +292,8 @@ struct Circuit::Model {
     bool                                                 resting{false};
     bool                                                 quiet{false};  ///< The last step left less than the rest tolerance to move.
     bool                                                 moved{false};  ///< The last step changed some memory.
-    bool                                                 steadyProbe{false};  ///< Solving the steady state: every element instantaneous.
+    bool                                                 steadyProbe{false};  ///< Solving the steady state (see advance()).
+    double                                               steadyStep{0};       ///< The step that reaches it, in seconds.
     double                                               instantStep{0};      ///< The step of the elements too fast for the clock, in seconds.
     std::uint64_t                                        stepsScheduled{0};
     std::vector<std::string>                             warnings;
@@ -651,7 +652,7 @@ struct Circuit::Model {
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (elements[i].remembers())
                 // Without a clock time does not pass: nothing is instantaneous, nothing moves.
-                instant[i] = elements[i].inert || steadyProbe || (clock > 0 && tau[i] * clock < instantCycles);
+                instant[i] = elements[i].inert || (clock > 0 && tau[i] * clock < instantCycles);
         instantStep = 0;
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (instant[i] && !elements[i].inert)
@@ -673,11 +674,11 @@ struct Circuit::Model {
     /// the longest of their time constants at every solve, the present instant included, so that they are always settled
     /// to 0.1 %. They share that step: two such capacitors in series still divide by their capacitances, which a steady
     /// state with open capacitors would not.
-    [[nodiscard]] double stepOf(double step, bool fast) const { return fast ? std::max(step, instantStep) : step; }
+    [[nodiscard]] double stepOf(double step, bool fast) const { return steadyProbe ? steadyStep : fast ? std::max(step, instantStep) : step; }
 
     /// What element `i` with memory carries at the end of a step of `step` seconds, from the voltages of the solution:
     /// its memory, its voltage or value, its current.
-    void integrate(std::size_t i, Solution& result, double step, bool fast) {
+    void integrate(std::size_t i, Solution& result, double step, bool fast, bool open) {
         const auto& element = elements[i];
         if (element.kind == Kind::FirstOrder) {
             const auto target = number(element, element.targetIndex);
@@ -690,7 +691,7 @@ struct Circuit::Model {
         result.value[i]   = across;
         const auto h      = stepOf(step, fast);
         if (element.kind == Kind::Capacitor) {
-            if (steadyProbe || element.inert) {  // Open, in steady state: it holds what is across it.
+            if (open || element.inert) {  // Open, in steady state: it holds what is across it.
                 result.memory[i] = across;
                 return;
             }
@@ -927,7 +928,7 @@ struct Circuit::Model {
                     const auto h = stepOf(step, instant[i] != 0);
                     if (steadyProbe && element.kind == Kind::Inductor) {  // In steady state: its winding only.
                         conductance(net(element.nodes[0]), net(element.nodes[1]), 1.0 / element.resistance);
-                    } else if (steadyProbe || element.inert || element.kind == Kind::FirstOrder) {
+                    } else if ((steadyProbe && isolated(i, tau[i])) || element.inert || element.kind == Kind::FirstOrder) {
                         continue;  // A capacitor in steady state is open; a first-order element touches no net.
                     } else if (element.kind == Kind::Capacitor) {
                         // Implicit Euler: its ESR in series with h/C, behind the voltage it held (a Norton pair).
@@ -972,9 +973,8 @@ struct Circuit::Model {
         Sets reach{netCount};
         for (const auto& element : elements) {
             if (element.kind == Kind::Wire || element.kind == Kind::Switch || element.kind == Kind::Meter || element.kind == Kind::Display || element.kind == Kind::FirstOrder
-                || (steadyProbe && element.kind == Kind::Capacitor))
-                continue;  // A voltmeter or a display draws no current: it joins nothing. A first-order element is not electrical,
-                           // and in steady state a capacitor is open.
+)
+                continue;  // A voltmeter or a display draws no current: it joins nothing. A first-order element is not electrical.
             if (element.kind == Kind::Supply && !active[static_cast<std::size_t>(&element - elements.data())])
                 continue;  // An output that is off is an open circuit.
             reach.unite(static_cast<int>(net(element.nodes[0])), static_cast<int>(net(element.nodes[1])));
@@ -1011,7 +1011,7 @@ struct Circuit::Model {
                 result.value[i] = result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[1])];
                 result.extra[i] = result.value[i] / entryOf(element, element.stateIndex)->value;
             } else if (element.remembers()) {
-                integrate(i, result, step, instant[i] != 0);
+                integrate(i, result, step, instant[i] != 0, steadyProbe && isolated(i, tau[i]));
             }
         }
         if (memories) {
@@ -1190,9 +1190,14 @@ struct Circuit::Model {
         }
         if (quiet) {
             // Moving slowly is not resting: an LC passes its turning points slowly, a capacitor of a second behind 10 kohm
-            // barely moves in a step. At rest, the memory is where the sources hold it in steady state (capacitors open,
-            // inductors their winding). Where no source reaches a capacitor but through other capacitors (two in series,
-            // a floating one), only the leak of the nets would set it: there is none, it rests once it no longer moves.
+            // barely moves in a step. At rest, the memory is where the sources hold it in steady state: one implicit Euler
+            // step a thousand times longer than the slowest time constant reaches it, capacitors in series sharing their
+            // charge as they would (inductors are then their winding). A capacitor that only the leak of the nets reaches
+            // (floating) has no steady state: it rests once it no longer moves.
+            steadyStep = seconds;
+            for (std::size_t i = 0; i < elements.size(); ++i)
+                if (elements[i].remembers() && !solution.instant[i] && !isolated(i, solution.tau[i]))
+                    steadyStep = std::max(steadyStep, 1000.0 * solution.tau[i]);
             steadyProbe       = true;
             const auto steady = solve(supplyVolts, drives, seconds);
             steadyProbe       = false;
@@ -1201,14 +1206,16 @@ struct Circuit::Model {
                 if (!element.remembers() || solution.instant[i])
                     continue;
                 const auto tolerance = element.kind == Kind::Inductor ? restAmperes : restVolts;
-                // In the steady state, `driven` tells the nets a source reaches without crossing a capacitor.
-                const bool leakOnly = element.kind == Kind::Capacitor
-                                      && (!steady.driven[net(element.nodes[0])] || !steady.driven[net(element.nodes[1])]);
-                quiet = leakOnly ? std::abs(solution.memory[i] - element.memory) < tolerance / 100
-                                 : std::abs(solution.memory[i] - steady.memory[i]) < tolerance;
+                quiet = isolated(i, solution.tau[i]) ? std::abs(solution.memory[i] - element.memory) < tolerance / 100
+                                                     : std::abs(solution.memory[i] - steady.memory[i]) < tolerance;
             }
         }
         return solution;
+    }
+
+    /// A capacitor that sees more than a gigaohm: only the leak of the nets reaches it.
+    [[nodiscard]] bool isolated(std::size_t i, double timeConstant) const {
+        return elements[i].kind == Kind::Capacitor && timeConstant / elements[i].storage > 1e9;
     }
 
     /// The cycle where an input should cross its threshold if its voltage goes on as it did over the last step, when that
