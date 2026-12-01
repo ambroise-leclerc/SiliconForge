@@ -14,3 +14,4 @@
 | [0010](0010-banc-programmable.md) | Banc programmable et scénarios reproductibles |
 | [0011](0011-agent-mcp.md) | L’agent agit sur la fenêtre par MCP |
 | [0012](0012-double-nature-et-mode-saas.md) | Double nature : une session par URL dans un seul exécutable (épique #90) |
+| [0013](0013-editeur-de-circuit.md) | L’éditeur de circuit : opérations, historique, supports et catalogue (épique #116) |
