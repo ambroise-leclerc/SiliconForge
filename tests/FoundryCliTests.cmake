@@ -20,10 +20,24 @@ function(run expected)
     set(stdout "${out}" PARENT_SCOPE)
 endfunction()
 
+# A change of the agent. It lands in a later second than the previous build: the GNU make 3.81 of macOS compares whole
+# seconds, and would otherwise keep the HEX built a moment before. The build must still see the change by itself.
+function(apply_patch name)
+    set(hex ${PROJECT}/firmware/build/pwm_setpoint.hex)
+    if(EXISTS ${hex})
+        file(TIMESTAMP ${hex} built "%s" UTC)
+        string(TIMESTAMP now "%s" UTC)
+        while(NOT now GREATER built)
+            execute_process(COMMAND ${CMAKE_COMMAND} -E sleep 0.1)
+            string(TIMESTAMP now "%s" UTC)
+        endwhile()
+    endif()
+    run(0 git apply ${SOURCE}/tests/foundry/${name})
+endfunction()
+
 # What the agent does after each change: build with the chain of the project (the HEX the scenario loads), then run.
 function(build_and_run expected)
-    # -B: a patch lands within the second of the previous build, and the GNU make 3.81 of macOS compares whole seconds.
-    run(0 ${MAKE} -s -B -C firmware prebuilt)
+    run(0 ${MAKE} -s -C firmware prebuilt)
     run(${expected} ${BENCH} bench run scenarios/pwm-setpoint.json)
     file(READ ${runs}/report.json report)
     set(report "${report}" PARENT_SCOPE)
@@ -68,7 +82,7 @@ endif()
 # First change of the agent: a setpoint of 0 %. Timer0 in Fast PWM still drives D6 high for one count per period at
 # OCR0A = 0, so the bench finds a deviation, in both released phases: the pulse of one cycle out of 256 (0.390625 %, as
 # on the hardware, #73). The verdict fails, the measurements and the trace are kept.
-run(0 git apply ${SOURCE}/tests/foundry/1-setpoint-off.patch)
+apply_patch(1-setpoint-off.patch)
 build_and_run(1)
 expect_built_firmware()
 string(FIND "${stdout}" "FAIL duty-released dutyCycle on D6" position)
@@ -96,7 +110,7 @@ if(position EQUAL -1)
 endif()
 
 # The correction: 0 % disconnects OC0A. The verdict passes, and a second run on the same inputs gives the same evidence.
-run(0 git apply ${SOURCE}/tests/foundry/2-disconnect-oc0a.patch)
+apply_patch(2-disconnect-oc0a.patch)
 build_and_run(0)
 expect_built_firmware()
 measurement(duty-released)
