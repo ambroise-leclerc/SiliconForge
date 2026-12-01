@@ -174,7 +174,7 @@ describe("Circuit editor, palette", () => {
     await until(() => palette().isOpen, "the palette");
     for (const type of palette().rows) {
       key("ArrowDown", {}, field());
-      await until(() => dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg") || palette().active === type, `the preview of ${type}`, 5000).catch(() => {});
+      await until(() => dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg") !== null && dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg") !== undefined, `the preview of ${type}`, 5000);
       expect(dialog().querySelector(".pal-title")).not.toBeNull();
     }
     expect(errors.slice(count)).toEqual([]);
