@@ -408,6 +408,7 @@ const Scenario rotateTurnsPartsByQuarterTurns{"rotate turns parts by quarter tur
                 expectRefusal(Json::parse(R"({"op":"rotate","ids":["r-d13"],"quarterTurns":1})"), Kind::Invalid, "/ids/0", "half turns only");
                 expectRefusal(Json::parse(R"({"op":"rotate","ids":["flux"],"quarterTurns":1})"), Kind::UnknownComponent, "/ids/0");
                 expectRefusal(Json::parse(R"({"op":"rotate","ids":["r-d13"],"quarterTurns":4})"), Kind::Invalid, "/quarterTurns");
+                expectRefusal(Json::parse(R"({"op":"rotate","ids":["pot-a0","pot-a0"],"quarterTurns":1})"), Kind::Invalid, "/ids");
                 // Half a turn around h15 brings the other end of r-d13 to h8, which is free.
                 const auto half = circuit::apply(demo(), Json::parse(R"({"op":"rotate","ids":["r-d13"],"quarterTurns":2})"));
                 require(half);

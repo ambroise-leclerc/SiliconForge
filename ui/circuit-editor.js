@@ -174,7 +174,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     for (const element of board.svg.querySelectorAll("[data-id], .bb-chip")) element.setAttribute("tabindex", element === current ? "0" : "-1");
   };
   const select = (ids, {focus = false} = {}) => {
-    const wanted = (Array.isArray(ids) ? ids : ids ? [ids] : []).filter((id) => exists(id));
+    const wanted = [...new Set(Array.isArray(ids) ? ids : ids ? [ids] : [])].filter((id) => exists(id));
     const changed = wanted.join() !== selection.join();
     selection = wanted;
     showSelection();
