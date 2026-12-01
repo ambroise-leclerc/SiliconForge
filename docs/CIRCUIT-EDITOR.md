@@ -33,11 +33,11 @@ Cette charte s’applique à toutes les stories de l’épique. Elle fixe ce qui
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-- **Outils** (haut gauche) : Select `V`, Wire `W`, Hand `H`. Un seul actif, celui par défaut est Select.
-- **Dock** (bas centre) : les composants courants et le bouton du catalogue.
-- **Inspecteur** (bord droit) : n’apparaît que s’il y a une sélection.
-- **Aide contextuelle** (bas gauche) : une ligne, qui dit ce que fait le prochain clic (« Click a hole to start a wire · Esc to cancel »).
-- **Zoom** (bas droite).
+- **Outils** (en haut à gauche) : Select `V`, Wire `W`, Hand `H`. Un seul actif, celui par défaut est Select.
+- **Dock** (en bas au centre) : les composants courants et le bouton du catalogue.
+- **Inspecteur** (au bord droit) : n’apparaît que s’il y a une sélection.
+- **Aide contextuelle** (en bas à gauche) : une ligne, qui dit ce que fait le prochain clic (« Click a hole to start a wire · Esc to cancel »).
+- **Zoom** (en bas à droite).
 - Sous 720 px de large, le dock défile horizontalement et l’inspecteur devient un tiroir en bas.
 
 ### Jetons visuels
