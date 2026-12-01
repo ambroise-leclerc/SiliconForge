@@ -9,6 +9,10 @@ composants de `components/` et les circuits de `circuits/` sont embarqués par C
 installation ne dépend pas du répertoire source. La décision est décrite dans
 l'[ADR 0005](adr/0005-composants-et-circuits.md).
 
+L'édition du circuit dans l'interface (épique #116) est décidée dans
+l'[ADR 0013](adr/0013-editeur-de-circuit.md) ; sa charte de design et son architecture sont dans
+[CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md).
+
 Le circuit est calculé en C++ par un modèle électrique (`circuit::Circuit`) : l'interface et le banc de test
 voient le même. Cinq circuits sont fournis : `arduino-demo` (par défaut), `seven-segment`, `led-buttons`, `bench-demo` (alimentation, charge et multimètre) et `generator-demo` (générateur de signaux sur A0). `attiny424-demo` et `atmega2560-demo` portent une autre puce
 (`chip.mcu`) : choisir l'un de ces circuits change de microcontrôleur.
@@ -180,6 +184,8 @@ SiliconForge.components.define("led", {
 travers fils et résistances. Un type sans `render.js` est simulé mais pas dessiné.
 
 ## Déplacer les composants dans l'interface
+
+C'est l'état actuel de l'édition. Ce qui la remplace est décrit dans [CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md).
 
 Dans la vue Breadboard, un clic sur un dipôle (résistance, LED, quartz, bouton, fil) le détoure et place un petit carré
 sur chacune de ses extrémités ; ses limites sont affichées au-dessus (`Resistor · 7 holes (2–12)`).

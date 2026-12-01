@@ -1,0 +1,166 @@
+# Éditeur de circuit
+
+L’éditeur de circuit est la vue Breadboard devenue éditable : on y pose, câble, règle et enregistre un montage sans
+écrire de JSON. Il est construit par l’épique [#116](https://github.com/ambroise-leclerc/SiliconForge/issues/116).
+
+Ce document est la référence de ses stories. Il réunit la **charte de design et d’interaction**, que toute interface
+de l’éditeur respecte, et un résumé de son **architecture**, décidée dans
+l’[ADR 0013](adr/0013-editeur-de-circuit.md). Chaque story le complète avec ce qu’elle livre ; le guide d’utilisation
+arrive avec la recette (#135). Le format des fichiers reste décrit dans [CIRCUITS.md](CIRCUITS.md).
+
+## Charte de design et d’interaction
+
+Cette charte s’applique à toutes les stories de l’épique. Elle fixe ce qui ne doit pas être réinventé story par story. En cas de doute sur un détail d’interface, elle prime ; si elle ne tranche pas, choisir la solution la plus sobre et la décrire dans la PR.
+
+### Principes
+
+1. **Le montage est la vedette.** Aucun panneau permanent ne rogne la plaque. Les outils sont des éléments flottants posés sur le canevas, qui s’effacent quand on n’en a pas besoin. Aucune fenêtre modale pour un geste courant.
+2. **Manipulation directe.** On agit sur l’objet lui-même, pas sur un formulaire qui le décrit. Le retour visuel arrive dans l’image qui suit le geste (moins de 16 ms pendant un glisser, moins de 100 ms après un relâchement).
+3. **Toujours vivant.** L’émulation ne s’arrête pas pendant l’édition. Une LED s’allume à l’instant où le dernier fil ferme le circuit.
+4. **Rien d’irréversible.** Tout s’annule. Jamais de « Êtes-vous sûr ? » : on exécute, et un message discret propose **Undo**.
+5. **Le C++ décide, la page anticipe.** La page prédit la validité d’un geste pour guider la main (trous verts ou rouges), puis envoie l’opération. Le verdict du C++ fait foi. Un refus ramène l’objet à sa place avec une animation et dit pourquoi, à l’endroit du geste.
+6. **Tout au clavier.** Chaque geste à la souris a un équivalent au clavier, et chaque élément interactif a un état de focus visible.
+
+### Disposition
+
+```
+┌ vue Breadboard ────────────────────────────────────────────────┐
+│ [outils]                                    [annuler][rétablir] │
+│                                                    ┌──────────┐ │
+│                 plaque / carte                     │inspecteur│ │
+│                                                    └──────────┘ │
+│ (aide contextuelle)      [ dock des courants ]        [ zoom ]  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+- **Outils** (haut gauche) : Select `V`, Wire `W`, Hand `H`. Un seul actif, celui par défaut est Select.
+- **Dock** (bas centre) : les composants courants et le bouton du catalogue.
+- **Inspecteur** (bord droit) : n’apparaît que s’il y a une sélection.
+- **Aide contextuelle** (bas gauche) : une ligne, qui dit ce que fait le prochain clic (« Click a hole to start a wire · Esc to cancel »).
+- **Zoom** (bas droite).
+- Sous 720 px de large, le dock défile horizontalement et l’inspecteur devient un tiroir en bas.
+
+### Jetons visuels
+
+Réutiliser les variables de `ui/style.css` (`--bg`, `--panel`, `--panel-raised`, `--panel-edge`, `--text`, `--muted`, `--accent`, `--ok`, `--error`, `--info`). Ajouter, dans les deux thèmes, uniquement :
+
+| Jeton | Sombre | Clair | Usage |
+| --- | --- | --- | --- |
+| `--edit-select` | `var(--info)` | `var(--info)` | Contour de sélection, poignées, lasso |
+| `--edit-valid` | `var(--ok)` | `var(--ok)` | Trous où le composant peut se poser |
+| `--edit-invalid` | `var(--error)` | `var(--error)` | Trous refusés, fantôme refusé |
+| `--edit-surface` | `rgb(22 27 34 / .86)` | `rgb(255 255 255 / .9)` | Fond des éléments flottants |
+| `--edit-shadow` | `0 8px 24px rgb(0 0 0 / .45)` | `0 8px 24px rgb(28 36 48 / .16)` | Ombre des éléments flottants |
+| `--edit-radius` | `10px` | `10px` | Rayon des éléments flottants (6 px pour leurs boutons) |
+
+- Éléments flottants : fond `--edit-surface`, `backdrop-filter: blur(12px)` (avec un fond opaque `--panel` en repli), bordure 1 px `--panel-edge`, ombre `--edit-shadow`.
+- **Polices** : uniquement `var(--sans)` et `var(--mono)`. Aucune police nommée, aucune police web (#67 : une pile de polices coûte 0,9 s au démarrage).
+- **Icônes** : SVG en ligne, 16 px, trait de 1,5 px, `currentColor`. Aucune bibliothèque d’icônes, aucune émoticône.
+- **Aucune dépendance nouvelle**, aucune ressource chargée depuis le réseau : tout est embarqué par CMake.
+- Cibles de pointage d’au moins 28 px à la souris et 44 px au doigt. Contraste AA dans les deux thèmes, vérifié.
+- Focus : anneau de 2 px `--edit-select`, décalé de 2 px, sur tout élément atteint au clavier.
+
+### Mouvement
+
+| Durée | Courbe | Usage |
+| --- | --- | --- |
+| 90 ms | `ease-out` | Survol, changement d’outil |
+| 140 ms | `cubic-bezier(.2, .8, .2, 1)` | Pose d’un composant (échelle 1,08 → 1), accrochage |
+| 220 ms | `cubic-bezier(.2, .8, .2, 1)` | Apparition d’un élément flottant (opacité et 6 px de translation) |
+| 260 ms | `cubic-bezier(.34, 1.56, .64, 1)` | Retour d’un composant refusé à sa place (léger dépassement) |
+
+- Pendant un glisser, seule la propriété `transform` change, une fois par image (`requestAnimationFrame`).
+- Une édition ne redessine que les composants touchés, jamais toute la plaque.
+- `prefers-reduced-motion: reduce` : plus aucune translation ni mise à l’échelle, seulement des fondus de 90 ms au plus.
+- Objectif : 60 images par seconde pendant un glisser sur un montage de 200 composants.
+
+### Touches ludiques, avec retenue
+
+- Les trous qui recevront les pattes s’illuminent sous le composant fantôme.
+- Un fil se tend avec une légère courbe, comme un vrai fil de câblage, et les deux bandes de trous qu’il relie s’éclairent un instant à la pose.
+- Le circuit réagit tout de suite : c’est la LED qui s’allume qui récompense le geste, pas un effet ajouté.
+- Pas de son, pas de confettis, pas de mascotte.
+
+### Clavier
+
+Les raccourcis globaux existants restent : `Espace` (run/pause), `S` (step), `R` (reset). L’éditeur ne les reprend pas. Les raccourcis sont ignorés quand le focus est dans un champ, le terminal ou l’éditeur de sources (même garde que dans `ui/siliconforge.js`). Les raccourcis à une touche se lisent sur `event.code` quand la touche dépend de la disposition (chiffres sur un clavier AZERTY).
+
+| Touche | Action |
+| --- | --- |
+| `V`, `W`, `H` | Outils Select, Wire, Hand |
+| `A` ou `Ctrl+K` | Ouvrir le catalogue |
+| `1` à `9` | Armer le composant de ce rang dans le dock |
+| `Maj+R` | Tourner d’un quart de tour |
+| `Suppr`, `Retour arrière` | Supprimer la sélection |
+| `Ctrl+Z`, `Ctrl+Maj+Z` ou `Ctrl+Y` | Annuler, rétablir |
+| `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+D` | Copier, couper, coller, dupliquer |
+| `Ctrl+A` | Tout sélectionner |
+| Flèches | Déplacer la sélection d’un trou (`Maj` : 5 trous) |
+| `Tab`, `Maj+Tab` | Sélectionner le composant suivant, précédent |
+| `F` | Ajuster la vue au montage |
+| `Échap` | Annuler le geste en cours, puis désélectionner |
+
+Sous macOS, `Cmd` remplace `Ctrl`.
+
+### Textes
+
+L’interface est en anglais, comme l’existant. Phrases courtes, verbe d’abord, sans point d’exclamation ni « please ». Une erreur dit ce qui bloque et quoi faire : « Hole e6 is taken by r-d13. Drop on a free hole. » Les identifiants techniques (`r-d13`, `e6`) sont en `var(--mono)`.
+
+### Accessibilité
+
+- Chaque composant de la plaque est atteignable au clavier, avec un nom accessible (« Resistor r-d13, 220 Ω, from h19 to h24 »).
+- Une région `aria-live="polite"` annonce chaque édition (« LED led-1 placed on f24, f25 ») et chaque refus.
+- L’information ne passe jamais par la couleur seule : un trou refusé porte aussi une croix, un diagnostic une icône.
+
+### Définition de fini, commune aux stories
+
+- Tests C++ en `webfront::bdd` (`Scenario`, `given`, `when`, `then`, `checkEqual`), sur le modèle de `tests/unit/CircuitDescriptionTests.cpp`.
+- Spec d’IHM Jasmine dans `tests/ui/`, déclarée par `webfront_add_jasmine_test` dans `tests/CMakeLists.txt`, qui pilote la page par `window.siliconForge` (voir `tests/ui/README.md`). Toute fonction ajoutée à cette API y est documentée.
+- `cd build && cmake .. && cmake --build . && ctest` passe, ainsi que la CI sur Linux, Windows et macOS.
+- `docs/CIRCUITS.md` (ou `docs/CIRCUIT-EDITOR.md` une fois créé) décrit ce qui a été livré.
+- La PR montre une capture dans chaque thème, et une capture animée pour tout geste.
+- Commentaires de code et textes d’interface en anglais, documentation et PR en français.
+
+## Architecture
+
+Résumé de l’[ADR 0013](adr/0013-editeur-de-circuit.md), qui fait foi et donne les raisons et les alternatives
+écartées.
+
+```
+ geste (page)            C++                                  page
+ ───────────►  sf.circuit.edit(opération)
+               circuit::apply ── valide ──► refus : pointeur JSON et règle ──► l’objet revient à sa place
+                     │
+                     ▼ accepté
+               historique (200 états) ─► modèle électrique reconstruit à chaud ─► circuit rendu ─► redessin par différence
+```
+
+| Sujet | Décision |
+| --- | --- |
+| Édition | Une opération JSON (`add`, `remove`, `move`, `rotate`, `setProperty`, `rename`, `addWire`, `setChip`, `setBoard`, `batch`) appliquée par `circuit::apply`, qui rend un circuit validé ou une erreur localisée. Un `batch` est atomique et validé sur son état final |
+| Rôle de la page | Elle prédit la validité pour guider le geste, envoie l’opération et redessine d’après le circuit rendu. Elle n’écrit jamais dans le circuit |
+| Historique | En C++, par session : 200 descriptions validées, partagées par la personne, l’agent et tous les navigateurs. Vidé quand un circuit est chargé, créé ou choisi |
+| Identifiants | `<type>-<n>` pour un composant ajouté ; un fil porte un `id` stable (`wire-<rang>` à la lecture d’un fichier qui n’en a pas) |
+| Format | Version 1, par ajouts facultatifs. Un fichier existant se lit sans changement ; un fichier écrit par l’éditeur demande un binaire qui connaît les champs ajoutés |
+| Édition à chaud | Toute opération reconstruit le modèle sans arrêter l’émulation et garde les réglages de l’utilisateur. Seul un changement de microcontrôleur ou de support provoque un reset |
+| Supports | Une plaque d’essai facultative, et une puce enfichée (`chip.column`) ou portée par une carte (`chip.board`, décrite dans `boards/<id>/`). Un point de connexion d’une carte se note `@<nom>` (`@D13`) ; un trou garde sa notation (`e6`) |
+| Modèle électrique | Enrichi par le régime transitoire (#136) et les semi-conducteurs non linéaires (#137), piloté par événements, sans coût pour un circuit qui n’emploie pas ces éléments |
+| Catalogue | Construit à partir de `components/` et de `boards/` ; les vignettes sont dessinées par le `render.js` du composant |
+
+### Modules
+
+Les noms sont ceux que les stories emploient. `editor` désigne déjà l’éditeur de sources (`ui/editor.js`,
+[EDITOR.md](EDITOR.md)) : l’éditeur de circuit ne le réutilise pas.
+
+| Module | Rôle | Story |
+| --- | --- | --- |
+| `circuit::apply`, `schemas/circuit-operation.schema.json` | Opérations d’édition | #118 |
+| `WebBridge` : `sf.circuit.edit`, `sf.circuit.undo`, `sf.circuit.redo` | Pont, historique, édition à chaud | #118 |
+| `ui/breadboard.js` | Dessin du support et des composants, conversion écran ↔ point de connexion | existant, #119, #129 |
+| `ui/circuit-editor.js` | Sélection, gestes, fantôme, outils, caméra | #119, #120, #121, #127 |
+| `ui/inspector.js` | Propriétés du composant sélectionné | #122 |
+| `ui/catalog.js` | Dock des composants courants et palette | #124, #125 |
+| `circuit::Library::catalog()`, `sf.catalog()` | Catalogue servi à la page | #123 |
+| `circuit::diagnose` | Diagnostics en direct et corrections | #128 |
+| `boards/`, `schemas/board.schema.json` | Cartes microcontrôleur | #129, #130 |
+| `window.siliconForge.circuitEditor` | API d’automatisation des specs d’IHM | toutes |
