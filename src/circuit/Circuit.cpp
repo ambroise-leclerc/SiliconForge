@@ -292,6 +292,8 @@ struct Circuit::Model {
     bool                                                 resting{false};
     bool                                                 quiet{false};  ///< The last step left less than the rest tolerance to move.
     bool                                                 moved{false};  ///< The last step changed some memory.
+    bool                                                 steadyProbe{false};  ///< Solving the steady state: every element instantaneous.
+    double                                               instantStep{0};      ///< The step of the elements too fast for the clock, in seconds.
     std::uint64_t                                        stepsScheduled{0};
     std::vector<std::string>                             warnings;
     std::unordered_map<std::string, Factorization>       factorizations;  ///< By matrix: topology, step and states.
@@ -551,11 +553,7 @@ struct Circuit::Model {
                     break;
                 case Kind::Capacitor:
                 case Kind::Inductor: {  // Their current is known by now: from the first terminal to the second.
-                    auto through = solution.extra[i];
-                    if (element.kind == Kind::Capacitor && !element.inert && solution.pinned[i] && solution.instant[i])
-                        // Held by two sources, it charges at once: what it asks for is the inrush through its ESR, which
-                        // takes a supply with a current limit out of constant voltage.
-                        through = (solution.voltage[net(element.nodes[0])] - solution.voltage[net(element.nodes[1])] - element.memory) / element.resistance;
+                    const auto through = solution.extra[i];
                     if (net(element.nodes[0]) == target && net(element.nodes[1]) != target)
                         total += through;
                     else if (net(element.nodes[1]) == target && net(element.nodes[0]) != target)
@@ -573,8 +571,10 @@ struct Circuit::Model {
 
     /// The time constant of every element with memory in the circuit that `matrix` describes (the conductances between
     /// the unknown nets, without the elements with memory), and which ones are too fast to step at this clock. A
-    /// capacitor sees its ESR plus the resistance between its terminals, an inductor its winding plus that resistance:
-    /// both are read from the factorized matrix, the other elements with memory open. Remembered by matrix.
+    /// capacitor sees its ESR plus the resistance between its terminals, an inductor its winding plus that resistance,
+    /// both read from the factorized matrix. The other capacitors are short circuits there (through their ESR) and the
+    /// other inductors open, so that the estimate is that of the fastest mode an element takes part in: two capacitors in
+    /// series are not left to the leak of the net between them. Capacitors in parallel count as one. Remembered by matrix.
     void classify(const std::vector<double>& matrix, std::size_t unknowns, const std::vector<int>& row, std::vector<double>& tau,
                   std::vector<char>& instant, std::vector<char>& pinned) {
         instant.assign(elements.size(), 0);
@@ -596,7 +596,10 @@ struct Circuit::Model {
         if (inserted) {
             auto& constants = found->second;
             constants.assign(elements.size(), 0.0);
-            std::optional<Factorization> factors;
+            const auto across = [&](const Element& one, const Element& other) {
+                const auto a = net(one.nodes[0]), b = net(one.nodes[1]), c = net(other.nodes[0]), d = net(other.nodes[1]);
+                return (a == c && b == d) || (a == d && b == c);
+            };
             for (std::size_t i = 0; i < elements.size(); ++i) {
                 const auto& element = elements[i];
                 if (!element.remembers() || element.inert)
@@ -607,19 +610,40 @@ struct Circuit::Model {
                 }
                 const auto a = rowOf(element.nodes[0]);
                 const auto b = rowOf(element.nodes[1]);
-                double     seen = 0;  // The resistance between the terminals, the sources at zero.
+                double     seen    = 0;  // The resistance between the terminals, the sources at zero.
+                double     storage = element.storage;
+                auto       shorted = matrix;
+                for (std::size_t j = 0; j < elements.size(); ++j) {
+                    const auto& other = elements[j];
+                    if (j == i || other.kind != Kind::Capacitor || other.inert)
+                        continue;
+                    if (element.kind == Kind::Capacitor && across(element, other)) {
+                        storage += other.storage;  // In parallel: one capacitor.
+                        continue;
+                    }
+                    const auto c = rowOf(other.nodes[0]);
+                    const auto d = rowOf(other.nodes[1]);
+                    const auto g = 1.0 / other.resistance;
+                    if (c >= 0)
+                        shorted[static_cast<std::size_t>(c) * unknowns + static_cast<std::size_t>(c)] += g;
+                    if (d >= 0)
+                        shorted[static_cast<std::size_t>(d) * unknowns + static_cast<std::size_t>(d)] += g;
+                    if (c >= 0 && d >= 0) {
+                        shorted[static_cast<std::size_t>(c) * unknowns + static_cast<std::size_t>(d)] -= g;
+                        shorted[static_cast<std::size_t>(d) * unknowns + static_cast<std::size_t>(c)] -= g;
+                    }
+                }
                 if (a >= 0 || b >= 0) {
-                    if (!factors)
-                        factors = factorize(matrix, unknowns);
+                    const auto factors = factorize(std::move(shorted), unknowns);
                     std::vector<double> x(unknowns, 0.0);
                     if (a >= 0)
                         x[static_cast<std::size_t>(a)] += 1.0;
                     if (b >= 0)
                         x[static_cast<std::size_t>(b)] -= 1.0;
-                    substitute(*factors, x);
+                    substitute(factors, x);
                     seen = (a >= 0 ? x[static_cast<std::size_t>(a)] : 0.0) - (b >= 0 ? x[static_cast<std::size_t>(b)] : 0.0);
                 }
-                constants[i] = element.kind == Kind::Capacitor ? element.storage * (element.resistance + seen) : element.storage / (element.resistance + seen);
+                constants[i] = element.kind == Kind::Capacitor ? storage * (element.resistance + seen) : storage / (element.resistance + seen);
             }
         }
         tau = found->second;
@@ -627,7 +651,11 @@ struct Circuit::Model {
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (elements[i].remembers())
                 // Without a clock time does not pass: nothing is instantaneous, nothing moves.
-                instant[i] = elements[i].inert || (clock > 0 && tau[i] * clock < instantCycles);
+                instant[i] = elements[i].inert || steadyProbe || (clock > 0 && tau[i] * clock < instantCycles);
+        instantStep = 0;
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (instant[i] && !elements[i].inert)
+                instantStep = std::max(instantStep, 1000.0 * tau[i]);
     }
 
     /// Solves a·x = b in place, with the factorization of `a` remembered: the steps of a transient reuse it.
@@ -641,6 +669,12 @@ struct Circuit::Model {
         substitute(found->second, b);
     }
 
+    /// The step an element is integrated over: the elements too fast for the clock are integrated over a thousand times
+    /// the longest of their time constants at every solve, the present instant included, so that they are always settled
+    /// to 0.1 %. They share that step: two such capacitors in series still divide by their capacitances, which a steady
+    /// state with open capacitors would not.
+    [[nodiscard]] double stepOf(double step, bool fast) const { return fast ? std::max(step, instantStep) : step; }
+
     /// What element `i` with memory carries at the end of a step of `step` seconds, from the voltages of the solution:
     /// its memory, its voltage or value, its current.
     void integrate(std::size_t i, Solution& result, double step, bool fast) {
@@ -648,24 +682,25 @@ struct Circuit::Model {
         if (element.kind == Kind::FirstOrder) {
             const auto target = number(element, element.targetIndex);
             // The exact exponential: unconditionally stable, and right whatever the step.
-            result.memory[i] = fast ? target : target + (element.memory - target) * std::exp(-step / element.storage);
+            result.memory[i] = fast || steadyProbe ? target : target + (element.memory - target) * std::exp(-step / element.storage);
             result.value[i]  = result.memory[i];
             return;
         }
         const auto across = result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[1])];
         result.value[i]   = across;
+        const auto h      = stepOf(step, fast);
         if (element.kind == Kind::Capacitor) {
-            if (fast || element.inert) {  // Open, in steady state: it holds what is across it.
+            if (steadyProbe || element.inert) {  // Open, in steady state: it holds what is across it.
                 result.memory[i] = across;
                 return;
             }
-            const auto current = (across - element.memory) / (element.resistance + step / element.storage);
+            const auto current = (across - element.memory) / (element.resistance + h / element.storage);
             result.extra[i]    = current;
-            result.memory[i]   = element.memory + step / element.storage * current;
+            result.memory[i]   = element.memory + h / element.storage * current;
             result.value[i]    = result.memory[i];
         } else {
-            const auto current = fast ? across / element.resistance
-                                      : (step * across + element.memory * element.storage) / (element.storage + element.resistance * step);
+            const auto current = steadyProbe ? across / element.resistance
+                                             : (h * across + element.memory * element.storage) / (element.storage + element.resistance * h);
             result.extra[i]  = current;
             result.memory[i] = current;
         }
@@ -889,20 +924,21 @@ struct Circuit::Model {
                 classify(matrix, unknowns, row, tau, instant, pinned);
                 for (std::size_t i = 0; i < elements.size(); ++i) {
                     const auto& element = elements[i];
-                    if (instant[i] && element.kind == Kind::Inductor) {  // In steady state: its winding only.
+                    const auto h = stepOf(step, instant[i] != 0);
+                    if (steadyProbe && element.kind == Kind::Inductor) {  // In steady state: its winding only.
                         conductance(net(element.nodes[0]), net(element.nodes[1]), 1.0 / element.resistance);
-                    } else if (instant[i] || element.inert) {
+                    } else if (steadyProbe || element.inert || element.kind == Kind::FirstOrder) {
                         continue;  // A capacitor in steady state is open; a first-order element touches no net.
                     } else if (element.kind == Kind::Capacitor) {
                         // Implicit Euler: its ESR in series with h/C, behind the voltage it held (a Norton pair).
-                        const auto g = 1.0 / (element.resistance + step / element.storage);
+                        const auto g = 1.0 / (element.resistance + h / element.storage);
                         conductance(net(element.nodes[0]), net(element.nodes[1]), g);
                         inject(net(element.nodes[0]), g * element.memory);
                         inject(net(element.nodes[1]), -g * element.memory);
                     } else if (element.kind == Kind::Inductor) {
                         // Implicit Euler, the dual: a conductance h/(L + R·h) and the current it carried, scaled.
-                        const auto g       = step / (element.storage + element.resistance * step);
-                        const auto carried = element.memory * element.storage / (element.storage + element.resistance * step);
+                        const auto g       = h / (element.storage + element.resistance * h);
+                        const auto carried = element.memory * element.storage / (element.storage + element.resistance * h);
                         conductance(net(element.nodes[0]), net(element.nodes[1]), g);
                         inject(net(element.nodes[0]), -carried);
                         inject(net(element.nodes[1]), carried);
@@ -1150,7 +1186,27 @@ struct Circuit::Model {
             const auto steps = std::min(solution.tau[i] / seconds, stepsPerTimeConstant);
             quiet            = quiet && change * steps < (element.kind == Kind::Inductor ? restAmperes : restVolts);
         }
+        if (quiet && !still(solution)) {
+            // Moving slowly is not resting: an LC passes its turning points slowly. At rest, the memory is where the
+            // sources hold it in steady state (capacitors open, inductors their winding).
+            steadyProbe       = true;
+            const auto steady = solve(supplyVolts, drives, seconds);
+            steadyProbe       = false;
+            for (std::size_t i = 0; i < elements.size() && quiet; ++i)
+                if (elements[i].remembers() && !solution.instant[i])
+                    quiet = std::abs(solution.memory[i] - steady.memory[i]) < (elements[i].kind == Kind::Inductor ? restAmperes : restVolts);
+        }
         return solution;
+    }
+
+    /// Whether no memory of a step moved by more than a hundredth of the rest tolerance: nothing to wait for, even where
+    /// a steady state does not exist (two capacitors in series hold their charge, a floating capacitor its voltage).
+    [[nodiscard]] bool still(const Solution& solution) const {
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (elements[i].remembers() && !solution.instant[i]
+                && std::abs(solution.memory[i] - elements[i].memory) >= (elements[i].kind == Kind::Inductor ? restAmperes : restVolts) / 100)
+                return false;
+        return true;
     }
 
     /// The cycle where an input should cross its threshold if its voltage goes on as it did over the last step, when that

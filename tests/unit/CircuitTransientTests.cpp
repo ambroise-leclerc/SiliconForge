@@ -385,8 +385,8 @@ const Scenario tooFastAnElementIsInstantaneous{"An element faster than the clock
             checkEqual(bench.circuit().warnings().front(), std::string{"/components/1: time constant 10 ns is below what this clock can step"});
             checkEqual(bench.circuit().view().at("warnings").size(), 1);
         });
-        then("the capacitor follows its source at once, and nothing is stepped", [&] {
-            checkEqual(capacitorVolts(bench), approx(5.0));
+        then("the capacitor follows its source at once (settled to 0.1 %), and nothing is stepped", [&] {
+            checkEqual(capacitorVolts(bench), approx(5.0).epsilon(1e-3));
             const auto before = bench.circuit().scheduledSteps();
             runFor(bench, 1e-3);
             checkEqual(bench.circuit().scheduledSteps(), before);
@@ -463,6 +463,46 @@ const Scenario anInductorHeldBySourcesStillBuildsItsCurrent{"An inductor held be
             checkEqual(bench.component("l").state("current"), approx(5.0 * (1.0 - std::exp(-1.0))).epsilon(0.02));
             runFor(bench, 0.2);
             checkEqual(bench.component("l").state("current"), approx(5.0).epsilon(1e-3));
+        });
+    });
+}};
+
+const Scenario seriesCapacitorsBehindAResistorChargeAsOne{"Two capacitors in series behind a resistor charge with their series capacitance",
+                                                          {"circuit", "transient"}, [] {
+    given("10 kohm from the probe on D2, then 200 nF and 200 nF in series to ground (tau = 10 kohm x 100 nF = 1 ms)", [&] {
+        auto bench = idleBench(board({part("r", "resistor", {{"a", "a6"}, {"b", "a18"}}, {{"resistance", 10'000}}),
+                                      part("c1", "capacitor", {{"a", "b18"}, {"b", "b20"}}, {{"capacitance", 200e-9}}),
+                                      part("c2", "capacitor", {{"a", "c20"}, {"b", "c22"}}, {{"capacitance", 200e-9}})},
+                                     {wire("a22", "B-22")}));
+        require(bench.circuit().force("D2", 5.0));
+        then("the chain follows 5 (1 - exp(-t / tau)) within 2 %, split in two", [&] {
+            runFor(bench, 1e-3);
+            const auto chain = capacitorVolts(bench, "c1") + capacitorVolts(bench, "c2");
+            checkEqual(chain, approx(5.0 * (1.0 - std::exp(-1.0))).epsilon(0.02));
+            checkEqual(capacitorVolts(bench, "c1"), approx(chain / 2).epsilon(1e-3));
+        });
+    });
+}};
+
+const Scenario anLcRingsDownToItsSteadyState{"An LC rings down to its steady state instead of stopping at a turning point", {"circuit", "transient"}, [] {
+    given("10 mH (0.5 ohm winding) from the probe on D2 into 10 uF to ground", [&] {
+        auto bench = idleBench(board({part("l", "inductor", {{"a", "b20"}, {"b", "b22"}}, {{"inductance", 0.01}, {"resistance", 0.5}}),
+                                      part("c", "capacitor", {{"a", "c22"}, {"b", "c24"}}, {{"capacitance", 10e-6}})},
+                                     {wire("a6", "a20"), wire("a24", "B-24")}));
+        require(bench.circuit().force("D2", 5.0));
+        then("the capacitor overshoots, then settles at 5 V with no current left, and the model rests", [&] {
+            double highest = 0;
+            for (int i = 0; i < 40; ++i) {
+                runFor(bench, 0.1e-3);
+                highest = std::max(highest, capacitorVolts(bench));
+            }
+            check(highest > 5.0);
+            runFor(bench, 0.5);
+            checkEqual(capacitorVolts(bench), approx(5.0).margin(1e-3));
+            checkEqual(bench.component("l").state("current"), approx(0.0).margin(1e-5));
+            const auto settled = bench.circuit().scheduledSteps();
+            runFor(bench, 0.1);
+            checkEqual(bench.circuit().scheduledSteps(), settled);
         });
     });
 }};

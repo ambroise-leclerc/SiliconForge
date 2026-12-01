@@ -216,20 +216,30 @@ Ce que la décision 8 a livré, story par story.
   sur l’horloge du microcontrôleur, par le mécanisme du générateur. Une entrée analogique qui échantillonne (ADC) amène
   d’abord le modèle à son instant (`Pin::sample`).
 - **Le pas** vaut un quarantième de la plus petite constante de temps, borné entre 16 cycles et 1 ms de temps simulé.
-  La constante de temps de chaque élément est estimée à l’assemblage : la résistance vue entre ses bornes, les autres
-  éléments à mémoire ouverts, se lit sur la matrice factorisée. Un quarantième et non le vingtième de la story : à un
+  La constante de temps de chaque élément est estimée à l’assemblage : la résistance vue entre ses bornes se lit sur la
+  matrice factorisée, les autres condensateurs en court-circuit (derrière leur ESR) et les autres inductances ouvertes,
+  pour estimer le mode le plus rapide auquel l’élément prend part ; des condensateurs en parallèle comptent pour un.
+  Ouvrir les autres condensateurs aurait laissé deux condensateurs en série à la seule fuite du net qui les sépare, et
+  donné des pas de 1 ms à un circuit rapide. Un quarantième et non le vingtième de la story : à un
   vingtième, l’Euler implicite s’écarte de 2,4 % de l’exponentielle après une constante de temps, au-delà des 2 %
   demandés pour une décharge ; à un quarantième, de 1,2 %.
-- **Instantané.** Une constante de temps sous 320 cycles (vingt pas de 16 cycles) est résolue en régime établi :
-  condensateur ouvert, inductance réduite à son bobinage, élément du premier ordre à sa consigne. Le circuit le signale
+- **Instantané.** Une constante de temps sous 320 cycles (vingt pas de 16 cycles) est trop courte pour l’horloge :
+  l’élément est intégré à chaque résolution, l’instant présent compris, sur mille fois la plus longue de ces constantes
+  de temps, ce qui l’établit à 0,1 % près ; un élément du premier ordre est à sa consigne. Ces éléments partagent ce pas :
+  deux condensateurs rapides en série se partagent encore la tension selon leurs capacités, ce qu’un régime établi à
+  condensateurs ouverts ne ferait pas. Le circuit le signale
   par un avertissement localisé (`/components/3: time constant 1.2 µs is below what this clock can step`,
-  `Circuit::warnings()` et `warnings` de la vue). Un condensateur tenu par deux sources n’est pas signalé ; une
-  alimentation à limite de courant voit pourtant son courant d’appel, et passe en courant constant.
+  `Circuit::warnings()` et `warnings` de la vue), sauf pour un élément tenu par deux sources : une alimentation à limite
+  de courant voit alors son courant d’appel, et passe en courant constant.
 - **Repos.** Quand ce qui reste à parcourir, la variation d’un pas multipliée par le nombre de pas dans une constante de
   temps (quarante au plus), est sous 1 mV (1 µA pour une inductance), sans source qui change, le modèle cesse de
   planifier des pas jusqu’au prochain événement. La règle de la story, « moins de 1 mV par pas », endormait un
-  condensateur de 100 ms à 2 % de sa charge, le pas étant plafonné à 1 ms. Un condensateur entre deux rails (découplage)
-  ne passe même pas par ce chemin : les rails le tiennent.
+  condensateur de 100 ms à 2 % de sa charge, le pas étant plafonné à 1 ms. Bouger lentement n’est pas encore le repos :
+  un circuit LC passe lentement par ses extrema. Le modèle compare donc aussi la mémoire au régime établi des sources
+  présentes (condensateurs ouverts, inductances réduites à leur bobinage) et ne s’arrête que s’il y est, ou si plus rien
+  ne bouge du tout (moins du centième de la tolérance par pas : deux condensateurs en série gardent leur charge, et
+  n’ont pas de régime établi). Un condensateur entre deux rails (découplage) ne passe même pas par ce chemin : les rails
+  le tiennent.
 - **Coût.** Un circuit sans élément à mémoire, ou dont les seuls sont entre deux rails, garde la mémoire des solutions
   de l’ADR 0005 : pas un pas, pas une résolution de plus. Les autres résolvent à chaque événement et à chaque pas ; la
   factorisation LU de la matrice est mémorisée par matrice (donc par topologie, pas et état des éléments à seuil), 256 au
@@ -240,8 +250,9 @@ Ce que la décision 8 a livré, story par story.
   l’instant estimé : une rampe lente donne un seul front, daté au cycle près.
 
 Limites constatées : pas de couplage magnétique, pas de ligne de transmission, pas de bruit, pas d’effet de la
-température sur les composants. La constante de temps d’un élément est estimée les autres éléments à mémoire ouverts,
-ce qui la sous-estime dans un circuit LC. Sans microcontrôleur, le temps ne passe pas : un circuit non branché reste à
+température sur les composants. L’estimation des constantes de temps ignore la période propre d’un circuit LC, et
+l’Euler implicite amortit une oscillation plus vite que l’établi : un LC sonne moins longtemps qu’en vrai. Sans
+microcontrôleur, le temps ne passe pas : un circuit non branché reste à
 son état initial.
 
 ## Conséquences
