@@ -3,6 +3,18 @@
   "type": "led",
   "name": "LED",
   "description": "5 mm light-emitting diode. Lit when the current flows from the anode to the cathode.",
+  "catalog": {
+    "category": "opto/leds",
+    "keywords": ["light", "diode", "diode électroluminescente", "del", "lumière", "voyant", "indicator"],
+    "common": 3,
+    "placement": {"anode": "f1", "cathode": "f2"},
+    "presets": [
+      {"label": "Red", "properties": {"color": "red"}},
+      {"label": "Green", "properties": {"color": "green"}},
+      {"label": "Yellow", "properties": {"color": "yellow"}},
+      {"label": "Blue", "properties": {"color": "blue"}}
+    ]
+  },
   "terminals": [{"name": "anode"}, {"name": "cathode"}],
   "properties": {
     "color": {"type": "string", "default": "red", "enum": ["red", "green", "yellow", "blue"]},

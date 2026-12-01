@@ -8,45 +8,17 @@
 "use strict";
 
 window.SiliconForge = window.SiliconForge || {};
-window.SiliconForge.components = window.SiliconForge.components || (() => {
-  const types = new Map();    // Type -> rendering module
-  const loading = new Map();  // Type -> Promise of its script
-  return {
-    define(type, renderer) { types.set(type, renderer); },
-    get: (type) => types.get(type),
-    /** Loads components/<type>/render.js once. Resolves to the module, or to undefined when the type has none. */
-    load(type) {
-      if (types.has(type)) return Promise.resolve(types.get(type));
-      if (!loading.has(type)) {
-        loading.set(type, new Promise((resolve) => {
-          const script = document.createElement("script");
-          script.src = `components/${encodeURIComponent(type)}/render.js`;
-          script.onload = () => resolve(types.get(type));
-          script.onerror = () => resolve(undefined);
-          document.head.append(script);
-        }));
-      }
-      return loading.get(type);
-    },
-  };
-})();
 
-window.SiliconForgeViews = window.SiliconForgeViews || {};
-
-window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
+/**
+ * What the breadboard view and the previews of the catalog share: the geometry of the board, and the drawing helpers
+ * that the rendering modules receive in their context.
+ */
+window.SiliconForge.breadboardDrawing = window.SiliconForge.breadboardDrawing || (() => {
   const NS = "http://www.w3.org/2000/svg";
   const pitch = 18;
   const left = 36;
-  const half = chip.pins.length / 2;
-  // Without a circuit the chip sits alone in the middle of a board long enough for it.
-  const columns = circuit ? circuit.board.columns : Math.max(30, half + 10);
-  const first = circuit ? circuit.chip.column : Math.floor((columns - half) / 2) + 1;
-  const width = left * 2 + (columns - 1) * pitch;
-  const height = 340;
   const rowY = {j: 78, i: 96, h: 114, g: 132, f: 150, e: 186, d: 204, c: 222, b: 240, a: 258};
   const railY = {"T-": 22, "T+": 40, "B+": 296, "B-": 314};
-  const glow = `bb-glow-${Math.random().toString(36).slice(2, 8)}`;
-
   const el = (tag, attributes = {}, parent = null, text = null) => {
     const element = document.createElementNS(NS, tag);
     for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
@@ -63,6 +35,154 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     if (!match) throw new Error(`breadboard: bad hole "${spec}"`);
     return {x: columnX(Number(match[2])), y: rowY[match[1]]};
   };
+  /**
+   * Where an instrument is connected: a coloured, labelled marker on the hole and a lead of the same colour to the
+   * tag of the instrument. The symbol and the colour are those of the jack on the instrument panel (ui/devices.js):
+   * plus (red), minus (black), com (ground symbol), volt (yellow V), load (blue Ω).
+   */
+  const probe = (parent, point, tag, {kind, symbol, title}) => {
+    const group = el("g", {class: `bb-probe ${kind}`}, parent);
+    el("path", {d: `M ${point.x} ${point.y} Q ${point.x} ${tag.y + 16} ${tag.x} ${tag.y + 16}`, class: "bb-probe-lead"}, group);
+    el("circle", {cx: point.x, cy: point.y, r: 7, class: "bb-probe-dot"}, group);
+    if (symbol === "ground") {
+      el("path", {d: `M ${point.x} ${point.y - 4} v 2.5 M ${point.x - 4} ${point.y - 1.5} h 8 M ${point.x - 2.6} ${point.y + 0.8} h 5.2 M ${point.x - 1.2} ${point.y + 3} h 2.4`,
+                  class: "bb-probe-symbol"}, group);
+    } else {
+      el("text", {x: point.x, y: point.y + 3.4, class: "bb-probe-text", "text-anchor": "middle"}, group, symbol);
+    }
+    if (title) el("title", {}, group, title);
+    return group;
+  };
+  /** The tag of an instrument on the board: its name and, below it, a reading (`.reading`), centred on `centre`. */
+  const instrumentTag = (parent, centre, text) => {
+    const width = Math.max(66, text.length * 6.6 + 12);
+    const group = el("g", {class: "bb-instrument-tag"}, parent);
+    el("rect", {x: centre.x - width / 2, y: centre.y - 1, width, height: 34, rx: 4, class: "bb-tag-box"}, group);
+    el("text", {x: centre.x, y: centre.y + 13, class: "bb-tag-text", "text-anchor": "middle"}, group, text);
+    group.reading = el("text", {x: centre.x, y: centre.y + 27, class: "bb-tag-reading", "text-anchor": "middle"}, group, "");
+    return group;
+  };
+  return {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag};
+})();
+
+window.SiliconForge.components = window.SiliconForge.components || (() => {
+  const types = new Map();    // Type -> rendering module
+  const loading = new Map();  // Type -> Promise of its script
+  let previews = 0;           // Numbers the glow filter of each preview, whose identifier must be unique in the page
+  /** Loads components/<type>/render.js once. Resolves to the module, or to undefined when the type has none. */
+  const load = (type) => {
+    if (types.has(type)) return Promise.resolve(types.get(type));
+    if (!loading.has(type)) {
+      loading.set(type, new Promise((resolve) => {
+        const script = document.createElement("script");
+        script.src = `components/${encodeURIComponent(type)}/render.js`;
+        script.onload = () => resolve(types.get(type));
+        script.onerror = () => resolve(undefined);
+        document.head.append(script);
+      }));
+    }
+    return loading.get(type);
+  };
+  /** The preview of a type that cannot be drawn: a rounded square with its initials ("push-button" -> "PB"). */
+  const fallback = (svg, type, name) => {
+    const {el} = window.SiliconForge.breadboardDrawing;
+    const initials = type.split("-").map((word) => word[0] ?? "").join("").slice(0, 2).toUpperCase();
+    svg.replaceChildren();
+    svg.classList.add("bb-preview-fallback");
+    svg.dataset.fallback = "true";
+    for (const [key, value] of Object.entries({viewBox: "0 0 48 48", width: 48, height: 48})) svg.setAttribute(key, value);
+    el("rect", {x: 1, y: 1, width: 46, height: 46, rx: 10}, svg);
+    el("text", {x: 24, y: 29, "text-anchor": "middle"}, svg, initials);
+    svg.prepend(el("title", {}, null, name));
+  };
+  /**
+   * A standalone <svg> of a component type, drawn by its rendering module on the reference placement of its catalog
+   * entry (catalog.placement of its component.json, served by siliconForge.catalog()) and framed on what it drew with a
+   * margin of 4 px. `properties` override the defaults of the type; `options.state` goes to update() ({brightness: 1}
+   * shows a lit LED); `options.holes` draws the holes of the board under it, for scale. The module gets the context of
+   * the breadboard with inert interactions: nothing it does reaches the circuit. A type without module or placement, or
+   * a module that throws, gives a fallback with the initials of the type, and a warning in the console.
+   */
+  const preview = async (type, properties = {}, options = {}) => {
+    const {el, hole, pitch, rowY, railY, columnX, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
+    const svg = el("svg", {class: "bb-preview", role: "img", "data-type": type});
+    let name = type;
+    try {
+      const catalog = await window.siliconForge?.catalog?.();
+      const entry = catalog?.types.find((candidate) => candidate.type === type);
+      if (!entry) throw new Error("not in the catalog");
+      name = entry.name;
+      const placement = entry.catalog.placement;
+      if (!placement) throw new Error("no reference placement in its catalog entry");
+      const renderer = await load(type);
+      if (!renderer?.create) throw new Error("no rendering module");
+      const glow = `bb-preview-glow-${++previews}`;
+      el("feGaussianBlur", {stdDeviation: 5}, el("filter", {id: glow, x: "-100%", y: "-100%", width: "300%", height: "300%"}, el("defs", {}, svg)));
+      const layer = el("g", {"data-type": type}, svg);
+      const defaults = Object.fromEntries(Object.entries(entry.properties).map(([key, property]) => [key, property.default]));
+      const component = {id: type, type, at: {...placement}, properties: {...defaults, ...properties}, view: {}, pin: ""};
+      const at = Object.fromEntries(Object.entries(placement).map(([terminal, spec]) => [terminal, hole(spec)]));
+      const inert = () => {};
+      const instance = renderer.create({
+        el, layer, at, hole, pitch, glow,
+        probe: (point, tag, probeOptions) => probe(layer, point, tag, probeOptions),
+        instrumentTag: (centre, text) => instrumentTag(layer, centre, text),
+        capture: inert, set: inert, floating: inert, refit: inert,
+        screen: async () => null, netLabel: () => null, wireColor: () => null, plate: () => null,
+      }, component) || {};
+      if (options.state) instance.update?.(options.state);
+      for (const focusable of svg.querySelectorAll("[tabindex]")) focusable.removeAttribute("tabindex");
+      // Measured in the document, out of sight: a detached element has no geometry.
+      svg.style.cssText = "position: fixed; left: -10000px; top: 0; visibility: hidden";
+      document.body.append(svg);
+      const box = layer.getBBox();
+      if (!(box.width > 0 && box.height > 0)) throw new Error("its module drew nothing");
+      if (options.holes) {
+        const holes = el("g", {class: "bb-preview-holes"});
+        svg.insertBefore(holes, layer);
+        const first = Math.ceil((box.x - columnX(1)) / pitch) + 1;
+        const last = Math.floor((box.x + box.width - columnX(1)) / pitch) + 1;
+        for (const [row, y] of Object.entries({...rowY, ...railY})) {
+          if (y < box.y || y > box.y + box.height) continue;
+          for (let column = first; column <= last; ++column)  // The rails have a gap every six columns
+            if (row.length === 1 || ((column - 1) % 6 + 6) % 6 !== 5) el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2}, holes);
+        }
+      }
+      const round = (value) => Math.round(value * 10) / 10;
+      const [x, y, width, height] = [round(box.x - 4), round(box.y - 4), round(box.width + 8), round(box.height + 8)];
+      svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
+      svg.setAttribute("width", width);
+      svg.setAttribute("height", height);
+      svg.prepend(el("title", {}, null, name));
+    } catch (error) {
+      console.warn(`SiliconForge.components.preview("${type}"): ${error.message}; drawn as a fallback`);
+      fallback(svg, type, name);
+    } finally {
+      svg.remove();
+      svg.removeAttribute("style");
+    }
+    svg.setAttribute("aria-label", name);
+    return svg;
+  };
+  return {
+    define(type, renderer) { types.set(type, renderer); },
+    get: (type) => types.get(type),
+    load,
+    preview,
+  };
+})();
+
+window.SiliconForgeViews = window.SiliconForgeViews || {};
+
+window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
+  const {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
+  const half = chip.pins.length / 2;
+  // Without a circuit the chip sits alone in the middle of a board long enough for it.
+  const columns = circuit ? circuit.board.columns : Math.max(30, half + 10);
+  const first = circuit ? circuit.chip.column : Math.floor((columns - half) / 2) + 1;
+  const width = left * 2 + (columns - 1) * pitch;
+  const height = 340;
+  const glow = `bb-glow-${Math.random().toString(36).slice(2, 8)}`;
 
   const svg = el("svg", {viewBox: `0 0 ${width} ${height}`, class: "breadboard", role: "img",
                          "aria-label": `${chip.name} on a breadboard${circuit ? `: ${circuit.name}` : ""}`});
@@ -140,33 +260,6 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const drawn = new Map();  // Id -> update(state) of its rendering module
   const placed = new Map();  // Id -> {component, renderer, layer, footprint}: what can be drawn again elsewhere
   let lastState = null;
-  /**
-   * Where an instrument is connected: a coloured, labelled marker on the hole and a lead of the same colour to the
-   * tag of the instrument. The symbol and the colour are those of the jack on the instrument panel (ui/devices.js):
-   * plus (red), minus (black), com (ground symbol), volt (yellow V), load (blue Ω).
-   */
-  const probe = (parent, point, tag, {kind, symbol, title}) => {
-    const group = el("g", {class: `bb-probe ${kind}`}, parent);
-    el("path", {d: `M ${point.x} ${point.y} Q ${point.x} ${tag.y + 16} ${tag.x} ${tag.y + 16}`, class: "bb-probe-lead"}, group);
-    el("circle", {cx: point.x, cy: point.y, r: 7, class: "bb-probe-dot"}, group);
-    if (symbol === "ground") {
-      el("path", {d: `M ${point.x} ${point.y - 4} v 2.5 M ${point.x - 4} ${point.y - 1.5} h 8 M ${point.x - 2.6} ${point.y + 0.8} h 5.2 M ${point.x - 1.2} ${point.y + 3} h 2.4`,
-                  class: "bb-probe-symbol"}, group);
-    } else {
-      el("text", {x: point.x, y: point.y + 3.4, class: "bb-probe-text", "text-anchor": "middle"}, group, symbol);
-    }
-    if (title) el("title", {}, group, title);
-    return group;
-  };
-  /** The tag of an instrument on the board: its name and, below it, a reading (`.reading`), centred on `centre`. */
-  const instrumentTag = (parent, centre, text) => {
-    const width = Math.max(66, text.length * 6.6 + 12);
-    const group = el("g", {class: "bb-instrument-tag"}, parent);
-    el("rect", {x: centre.x - width / 2, y: centre.y - 1, width, height: 34, rx: 4, class: "bb-tag-box"}, group);
-    el("text", {x: centre.x, y: centre.y + 13, class: "bb-tag-text", "text-anchor": "middle"}, group, text);
-    group.reading = el("text", {x: centre.x, y: centre.y + 27, class: "bb-tag-reading", "text-anchor": "middle"}, group, "");
-    return group;
-  };
   /** The layer above everything, for the plates (displays): a plate dragged over the chip or the probes stays in front. */
   const plateLayer = el("g", {class: "bb-plates"});
   /** The group of the plate of component `key` in that layer, replacing the one a redrawing left. */
@@ -245,7 +338,32 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const names = pin.labels.filter(Boolean).map((label) => label.split(":")[0]);
     legStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, names.find((name) => /^[DA]\d+$/.test(name)) ?? names[0]);
   }
-  /** The supply pins of the chip by strip of holes ("bottom13": "GND"), for the names of the nets in the inspector. */
+  // Nets: the strips of holes joined by the jumper wires (#121). A strip is the holes a to e of a column ("bottom7"), f
+  // to j ("top7"), or a whole rail ("T+"); the wires join strips into nets. Computed from the circuit, on the page.
+  const stripOf = (spec) => {
+    const match = /^([a-j])(\d+)$/.exec(spec);
+    return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : spec.replace(/\d+$/, "");
+  };
+  /** The holes of a strip drawn on the board: a column of five holes, or a rail with its gaps. */
+  const stripHoles = (key) => {
+    const match = /^(top|bottom)(\d+)$/.exec(key);
+    if (match) return [...(match[1] === "top" ? "fghij" : "abcde")].map((row) => `${row}${match[2]}`);
+    const holes = [];
+    for (let column = 1; column <= columns; ++column) if ((column - 1) % 6 !== 5) holes.push(`${key}${column}`);
+    return holes;
+  };
+  /** The strips joined to the strip of `spec` through the wires, its own first, the nearest ones before the others. */
+  const joined = (spec) => {
+    const strips = [stripOf(spec)];
+    const seen = new Set(strips);
+    const wires = circuit?.wires ?? [];
+    for (let index = 0; index < strips.length; ++index)
+      for (const wire of wires)
+        for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
+          if (stripOf(a) === strips[index] && !seen.has(stripOf(b))) { seen.add(stripOf(b)); strips.push(stripOf(b)); }
+    return strips;
+  };
+  /** The supply pins of the chip by strip of holes ("bottom13": "GND"), to name the nets they reach. */
   const supplyStrips = new Map();
   for (const pin of chip.pins) {
     if (pin.port || !pin.labels?.[0]) continue;
@@ -253,46 +371,17 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     supplyStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, pin.labels[0].split(":")[0]);
   }
   /** The name of the chip pin wired to the hole `spec` through the jumper wires ("D10"), null when none is. */
-  const netLabel = (spec) => {
-    const strip = (hole) => {
-      const match = /^([a-j])(\d+)$/.exec(hole);
-      return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : hole.replace(/\d+$/, "");  // A rail is one strip
-    };
-    const seen = new Set([strip(spec)]);
-    for (const wires = circuit?.wires ?? [], queue = [...seen]; queue.length;) {
-      const here = queue.pop();
-      if (legStrips.has(here)) return legStrips.get(here);
-      for (const wire of wires)
-        for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
-          if (strip(a) === here && !seen.has(strip(b))) { seen.add(strip(b)); queue.push(strip(b)); }
-    }
-    return null;
-  };
+  const netLabel = (spec) => joined(spec).map((key) => legStrips.get(key)).find(Boolean) ?? null;
   /**
-   * The net of the hole `spec`, for the inspector (ui/inspector.js): the holes joined to it by the strips and the jumper
-   * wires, and its name: the pin of the chip it reaches ("D13", or "GND", "VCC" for a supply pin), null when none. A
-   * rail has no name of its own: it is named by the pin it is wired to.
+   * The net of the hole `spec`: the holes of every strip joined to its own by the wires ({holes, strips}), and what it
+   * carries (`label`): the chip pin ("D13"), else "5 V" for a positive rail, "GND" for a negative one, else null.
    */
   const net = (spec) => {
-    const strip = (hole) => {
-      const match = /^([a-j])(\d+)$/.exec(hole);
-      return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : hole.replace(/\d+$/, "");
-    };
-    const seen = new Set([strip(spec)]);
-    for (const queue = [...seen]; queue.length;) {
-      const here = queue.pop();
-      for (const wire of circuit?.wires ?? [])
-        for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
-          if (strip(a) === here && !seen.has(strip(b))) { seen.add(strip(b)); queue.push(strip(b)); }
-    }
-    const pin = [...seen].map((name) => legStrips.get(name)).find(Boolean) ?? [...seen].map((name) => supplyStrips.get(name)).find(Boolean);
-    const holes = [];
-    for (const name of seen) {
-      const match = /^(top|bottom)(\d+)$/.exec(name);
-      if (match) for (const row of match[1] === "top" ? "jihgf" : "edcba") holes.push(`${row}${match[2]}`);
-      else for (let column = 1; column <= columns; ++column) if ((column - 1) % 6 !== 5) holes.push(`${name}${column}`);
-    }
-    return {label: pin ?? null, holes};
+    const strips = joined(spec);
+    const rail = strips.find((key) => /^[TB][+-]$/.test(key));
+    const label = strips.map((key) => legStrips.get(key)).find(Boolean) ?? strips.map((key) => supplyStrips.get(key)).find(Boolean)
+      ?? (rail ? (rail.endsWith("+") ? "5 V" : "GND") : null);
+    return {holes: strips.flatMap(stripHoles), strips, label};
   };
   /** The colour of a jumper wire, as the wire component draws it. */
   const wireColours = {red: "#d8312b", black: "#2b2b2b", yellow: "#e8c51c", green: "#2fa84f", blue: "#2f6fd8", orange: "#ec7a1c", white: "#e8e8e8"};
@@ -467,8 +556,9 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const signatures = new Map();  // Id -> signature of the part as drawn
   const layers = {};
   if (circuit) {
-    const wires = el("g", {class: "bb-wires"}, svg);
+    // The wires above the low parts (a resistor), below the chip that they end next to and the plates of the displays.
     const parts = el("g", {class: "bb-parts"}, svg);
+    const wires = el("g", {class: "bb-wires"}, svg);
     layers.wires = wires;
     layers.parts = parts;
     for (const [id, part] of parts_(circuit)) { signatures.set(id, signature(part)); place(part, part.type === "wire" ? wires : parts); }
@@ -547,7 +637,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
 
   const board = {
-    svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole, net,
+    svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
+    stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
     /** The length of a wire between two holes, in holes ("a13", "B-13" -> 3). */
     length: (from, to) => length(parse(from), parse(to)),
     glow,

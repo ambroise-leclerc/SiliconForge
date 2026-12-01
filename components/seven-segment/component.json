@@ -3,6 +3,15 @@
   "type": "seven-segment",
   "name": "7-segment display",
   "description": "One-digit display: eight LEDs (segments a to g and the decimal point) sharing their cathodes, or their anodes with commonAnode. Straddles the central channel like a chip.",
+  "catalog": {
+    "category": "opto/displays",
+    "keywords": ["7-segment", "seven segment", "afficheur", "afficheur 7 segments", "digit", "chiffre", "LED display"],
+    "placement": {"g": "f1", "f": "f2", "com1": "f3", "a": "f4", "b": "f5", "e": "e1", "d": "e2", "com2": "e3", "c": "e4", "dp": "e5"},
+    "presets": [
+      {"label": "Common cathode", "properties": {"commonAnode": false}},
+      {"label": "Common anode", "properties": {"commonAnode": true}}
+    ]
+  },
   "terminals": [
     {"name": "g"}, {"name": "f"}, {"name": "com1"}, {"name": "a"}, {"name": "b"},
     {"name": "e"}, {"name": "d"}, {"name": "com2"}, {"name": "c"}, {"name": "dp"}
