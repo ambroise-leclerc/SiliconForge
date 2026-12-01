@@ -22,13 +22,21 @@ namespace siliconforge::circuit {
 /// Why Circuit::set refused a value.
 enum class SetError { UnknownComponent, UnknownState, NotInteractive, OutOfRange };
 
-/// Electrical model of a circuit on a breadboard (ADR 0005): the same circuit for the interface and for the tests.
+/// Electrical model of a circuit on a breadboard (ADR 0005, ADR 0013): the same circuit for the interface and for the
+/// tests.
 ///
 /// The holes and the wires make nets. Power rails, MCU outputs and probes (force) are ideal voltage sources; resistors,
 /// potentiometers, LEDs (a threshold and a small series resistance) and the pull-ups of the MCU inputs link the nets.
-/// The node voltages are solved each time a source or a component changes, and each solution is remembered, so a PWM
-/// output that alternates between two states costs two solves, not one per edge. The model is resistive and logical,
-/// not a SPICE simulation.
+/// The node voltages are solved each time a source or a component changes. Without elements with memory each solution
+/// is remembered, so a PWM output that alternates between two states costs two solves, not one per edge.
+///
+/// Capacitors, inductors and first-order elements (#136) carry a memory from one instant to the next: the voltage of a
+/// capacitor, the current of an inductor, a value that follows its target with a time constant. They are integrated by
+/// implicit Euler, driven by events: when a source changes, the memory first reaches that instant under the sources it
+/// had, then the change applies; between the events the model schedules steps of its own on the MCU clock, a twentieth
+/// of the shortest time constant (16 cycles to 1 ms), and stops when nothing is left to move (rest) until the next event.
+/// An element faster than the clock can step is solved in steady state, and a capacitor between two rails costs nothing.
+/// It is a model of a breadboard, not a SPICE simulation: no coupling, no noise, no temperature.
 ///
 /// The circuit reads the outputs of the MCU and applies to its inputs the voltage of their net. Call update() whenever
 /// a pin drive changes (Pin::subscribeDrive) and after every change made from outside (set, force).
@@ -54,12 +62,21 @@ public:
     /// Solves the circuit for the current pin drives and applies the result to the MCU inputs.
     void update();
     /// Called with the MCU cycle after every change the circuit makes by itself, once it is solved: a signal generator
-    /// stepping. Pin changes and what a caller does through set() are not reported here, the caller knows them. What
+    /// stepping, a step of the elements with memory that changed one of them. Pin changes and what a caller does through set() are not reported here, the caller knows them. What
     /// watches the states of the components (a bounded wait of a scenario) listens here, or it would not see a voltage
     /// that crosses a threshold between two pin changes.
     void onChange(std::function<void(Cycles at)> observer) { observed = std::move(observer); }
-    /// The MCU was reset: its clock restarted, so the averages start again from now.
+    /// The MCU was reset: its clock restarted, so the averages start again from now, the capacitors are discharged and
+    /// the inductors carry no current.
     void restart();
+
+    /// What the elements with memory carry (the voltage of a capacitor, the current of an inductor, the value of a
+    /// first-order element), by component id: {"<id>": {"type", "memory": [...]}}. A model rebuilt after an edit gets it
+    /// back with remember(), into the components of the same id and type.
+    [[nodiscard]] nlohmann::json memory() const;
+    void                         remember(const nlohmann::json& carried);
+    /// Steps the elements with memory scheduled since the circuit was built: none once everything is at rest.
+    [[nodiscard]] std::uint64_t scheduledSteps() const noexcept;
 
     [[nodiscard]] const nlohmann::json& description() const noexcept { return source; }
     [[nodiscard]] double                supplyVoltage() const noexcept { return supply; }
@@ -115,6 +132,9 @@ public:
     [[nodiscard]] std::optional<double> voltageAt(std::string_view hole) const;
     /// Nets where two sources impose different voltages, described for a human.
     [[nodiscard]] const std::vector<std::string>& shorts() const noexcept { return shortCircuits; }
+    /// Elements with memory faster than the clock can step, solved in steady state: "/components/3: time constant 1.2 µs
+    /// is below what this clock can step". Known once an MCU is attached.
+    [[nodiscard]] const std::vector<std::string>& warnings() const noexcept;
 
     /// What the interface draws: the description with the properties of every component resolved, the MCU pin each
     /// component is wired to, and the descriptions of the types in use.
@@ -130,6 +150,13 @@ private:
     void reprogramAll();
     void scheduleStep(std::size_t element, std::uint64_t step, Cycles now);
     void stepGenerator(std::size_t element, std::uint64_t step);
+    /// update() for a circuit with memory: integrate up to now, apply the sources of now, schedule the next step.
+    void settle();
+    void stepMemory();
+    /// Before a source changes: the memory reaches the present instant under the sources it had.
+    void reach();
+    /// An analog input of the MCU samples: the memory reaches its instant.
+    void sample();
     struct Model;
     std::unique_ptr<Model>   model;
     nlohmann::json           source;

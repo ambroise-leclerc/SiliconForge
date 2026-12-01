@@ -460,6 +460,7 @@ private:
                 if (entry.at("interactive").get<bool>())
                     if (const auto value = circuit->state(component.at("id").get<std::string>(), name))
                         kept.emplace_back(component.at("id"), name, *value);
+        const auto carried = circuit->memory();  // The charge of a capacitor survives an edit, as on the bench.
         circuit->detach();
         std::swap(description, *moved);
         if (const auto error = plug(mcu)) {  // The chip fitted before: only a broken invariant lands here.
@@ -467,6 +468,7 @@ private:
             plug(mcu);
             throw webfront::BridgeError{std::string{error_code::invalidPlacement}, error->path + ": " + error->message};
         }
+        circuit->remember(carried);
         for (const auto& [component, name, value] : kept)
             (void)circuit->set(component, name, value);
         changed();
