@@ -401,8 +401,38 @@ select {
 .ce-toast:not(.ce-toast-at) { left: 50%; bottom: 12px; transform: translateX(-50%); }
 .ce-toast-at { transform: translate(-50%, calc(-100% - 12px)); border-color: var(--edit-invalid); max-width: 320px; white-space: normal; }
 .ce-help { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 1.4em; }
+/* Wire tool (#121): the tools top left, the strips lit under the pointer with what they carry, the wire being drawn,
+   the cursor of the keyboard on a hole, the colours of a selected wire in its pill. */
+.ce-tools { top: 8px; left: 8px; display: flex; gap: 2px; padding: 3px; }
+.ce-icon[aria-pressed="true"] { background: color-mix(in srgb, var(--edit-select) 22%, transparent); color: var(--edit-select); }
+.breadboard.ce-tool-wire, .breadboard.ce-tool-wire *, .breadboard.ce-drawing, .breadboard.ce-drawing * { cursor: crosshair !important; }
+.ce-wiring { pointer-events: none; }
+.ce-strip { fill: color-mix(in srgb, var(--edit-select) 35%, transparent); }
+.ce-strip-flash { animation: ce-strip-flash 400ms ease-out forwards; }
+@keyframes ce-strip-flash { from { opacity: 1; } to { opacity: 0; } }
+.ce-preview-outline { stroke: rgb(0 0 0 / .35); stroke-width: 5.5; fill: none; stroke-linecap: round; }
+.ce-preview-core { stroke-width: 3.8; fill: none; stroke-linecap: round; opacity: .85; }
+.ce-hole-cursor { fill: none; stroke: var(--edit-select); stroke-width: 2; }
+.ce-net-label rect { fill: var(--panel); fill: var(--edit-surface); stroke: var(--panel-edge); }
+.ce-net-label text { fill: var(--text); font: 600 10px var(--mono); }
+.ce-net-label.invalid rect { stroke: var(--edit-invalid); }
+.ce-net-label.invalid text { font: 10px var(--sans); }
+.ce-swatches { display: flex; }
+.ce-swatches[hidden] { display: none; }
+.ce-swatch {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; cursor: pointer;
+}
+.ce-swatch::before {
+  content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / .35);
+}
+.ce-swatch:hover { background: var(--panel-raised); }
+.ce-swatch[aria-pressed="true"]::before { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .35), 0 0 0 2px var(--panel), 0 0 0 3.5px var(--edit-select); }
+.ce-swatch:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .ce-pill, .ce-toast { animation: ce-fade 90ms ease-out; }
+  .ce-strip-flash { animation: none; }
   .ce-dropped, .ce-flash { animation: none; }
   .ce-returning { transition: none; }
 }
