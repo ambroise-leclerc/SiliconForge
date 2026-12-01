@@ -683,8 +683,13 @@ window.SiliconForgeCircuitEditor = (api) => {
   const fragmentOf = (ids) => {
     const circuit = board.circuit;
     const wanted = new Set(ids);
+    // The footprints of its types go with it, for a circuit that does not use them yet.
+    const footprints = {};
+    for (const part of circuit.components) if (wanted.has(part.id) && circuit.types?.[part.type]) footprints[part.type] = circuit.types[part.type].footprint;
+    if (circuit.wires.some((wire) => wanted.has(wire.id)) && circuit.types?.wire) footprints.wire = circuit.types.wire.footprint;
     return {
       siliconforge: "circuit-fragment",
+      footprints,
       components: circuit.components.filter((part) => wanted.has(part.id)).map((part) => ({
         type: part.type, at: {...part.at}, properties: {...part.properties}, ...(part.view && Object.keys(part.view).length ? {view: part.view} : {}),
         ...(part.rotation ? {rotation: part.rotation} : {}),
@@ -704,27 +709,38 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!components.length && !wires.length) return null;
     if (!components.every((part) => typeof part?.type === "string" && holes(part.at))) return null;
     if (!wires.every((wire) => holes({from: wire?.from, to: wire?.to}))) return null;
-    return {siliconforge: "circuit-fragment", components, wires};
+    const footprints = value.footprints && typeof value.footprints === "object" && !Array.isArray(value.footprints) ? value.footprints : {};
+    return {siliconforge: "circuit-fragment", components, wires, footprints};
   };
   /** The parts of a fragment as the editor moves them: a pseudo entry each, for the footprint checks. */
-  const partsOf = (fragment, footprints = {}) => [
+  const partsOf = (fragment, given = {}) => {
+    const footprints = {...fragment.footprints, ...given};
+    return [
     ...fragment.components.map((component, index) => ({id: `c${index}`, component, origin: {...component.at},
       entry: {component: {at: {}, rotation: component.rotation}, footprint: footprints[component.type] ?? board.circuit?.types?.[component.type]?.footprint}})),
     ...fragment.wires.map((wire, index) => ({id: `w${index}`, wire, origin: {from: wire.from, to: wire.to},
       entry: {component: {at: {}}, footprint: footprints.wire ?? board.circuit?.types?.wire?.footprint}})),
-  ];
+    ];
+  };
   /** The operations that put the parts of a fragment on `placed` holes, as one batch. */
   const additions = (parts, placed) => ({op: "batch", operations: parts.map((part) => part.component
     ? {op: "add", type: part.component.type, at: placed.get(part.id), ...(part.component.properties ? {properties: part.component.properties} : {}),
        ...(part.component.view ? {view: part.component.view} : {}), ...(part.component.rotation ? {rotation: part.component.rotation} : {})}
     : {op: "addWire", ...placed.get(part.id), ...(part.wire.color ? {color: part.wire.color} : {}), ...(part.wire.view ? {view: part.wire.view} : {})})});
-  /** The first place where the parts fit: to the right on their rows, then further down the board. */
+  /**
+   * The first place where the parts fit: to the right on their rows, then further down the board, then above, then to
+   * their left: the whole board is searched before it is called full.
+   */
   const firstFree = (parts, {skipOrigin = true} = {}) => {
-    for (let dr = 0; dr < board.rows.length; ++dr)
-      for (let dc = dr === 0 ? (skipOrigin ? 1 : 0) : -board.columns; dc <= board.columns; ++dc) {
-        const found = groupAt(parts, dr, dc, false);
-        if (found?.valid) return found.placed;
-      }
+    const offsets = [];
+    for (let dc = skipOrigin ? 1 : 0; dc <= board.columns; ++dc) offsets.push([0, dc]);
+    for (let dr = 1; dr < board.rows.length; ++dr) for (let dc = -board.columns; dc <= board.columns; ++dc) offsets.push([dr, dc]);
+    for (let dr = -1; dr > -board.rows.length; --dr) for (let dc = -board.columns; dc <= board.columns; ++dc) offsets.push([dr, dc]);
+    for (let dc = -1; dc >= -board.columns; --dc) offsets.push([0, dc]);
+    for (const [dr, dc] of offsets) {
+      const found = groupAt(parts, dr, dc, false);
+      if (found?.valid) return found.placed;
+    }
     return null;
   };
   const place = async (parts, placed, {select: selectIt = true, what = "Placed"} = {}) => {
@@ -770,21 +786,34 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
   };
 
-  /** Turns parts of a fragment by a quarter turn clockwise, around the first hole of a single part or the centre of several. */
+  /**
+   * Turns parts of a fragment by a quarter turn clockwise, around the first hole of a single part or the centre of
+   * several, then slides it whole onto the board when the turn took it over an edge. Null when it cannot fit at all.
+   */
   const turnFragment = (fragment, footprints = {}) => {
     const all = [...fragment.components.map((part) => part.at), ...fragment.wires.map((wire) => ({from: wire.from, to: wire.to}))];
     const points = all.flatMap((at) => Object.values(at).map((spec) => board.parse(spec))).map((where) => [where.column, board.rows.indexOf(where.row)]);
     const pivot = all.length === 1 ? points[0] : [Math.round(points.reduce((sum, p) => sum + p[0], 0) / points.length), Math.round(points.reduce((sum, p) => sum + p[1], 0) / points.length)];
-    const turn = (at) => Object.fromEntries(Object.entries(at).map(([terminal, spec]) => {
+    const turned = (spec) => {
       const where = board.parse(spec);
       const [dx, dy] = [where.column - pivot[0], board.rows.indexOf(where.row) - pivot[1]];
-      const row = board.rows[pivot[1] + dx], column = pivot[0] - dy;
-      return [terminal, row && column >= 1 ? board.format({row, column}) : spec];
+      return [pivot[0] - dy, pivot[1] + dx];  // Column, row index
+    };
+    const after = points.map(([column, row]) => turned(board.format({row: board.rows[row], column})));
+    const shift = (low, high, min, max) => (low < min ? min - low : high > max ? max - high : 0);
+    const columns = after.map((p) => p[0]), rowIndexes = after.map((p) => p[1]);
+    const dc = shift(Math.min(...columns), Math.max(...columns), 1, board.columns);
+    const dr = shift(Math.min(...rowIndexes), Math.max(...rowIndexes), 0, board.rows.length - 1);
+    if (Math.max(...columns) - Math.min(...columns) >= board.columns || Math.max(...rowIndexes) - Math.min(...rowIndexes) >= board.rows.length) return null;
+    const turn = (at) => Object.fromEntries(Object.entries(at).map(([terminal, spec]) => {
+      const [column, row] = turned(spec);
+      return [terminal, board.format({row: board.rows[row + dr], column: column + dc})];
     }));
+    const footprintOf = (type) => footprints[type] ?? fragment.footprints?.[type] ?? board.circuit?.types?.[type]?.footprint;
     return {
-      siliconforge: "circuit-fragment",
+      ...fragment,
       components: fragment.components.map((part) => {
-        const fixed = (footprints[part.type] ?? board.circuit?.types?.[part.type]?.footprint)?.kind === "fixed";
+        const fixed = footprintOf(part.type)?.kind === "fixed";
         const rotation = fixed ? ((part.rotation ?? 0) + 90) % 360 : part.rotation;
         return {...part, at: turn(part.at), ...(rotation ? {rotation} : {rotation: undefined})};
       }),
@@ -869,7 +898,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   const rotate = async () => {
     if (ghost) {
       // The same limits as the rotate operation: a dipole held in its row turns by half turns only, a display not at all.
-      const stuck = ghost.fragment.components.map((part) => [part, ghost.footprints[part.type] ?? board.circuit?.types?.[part.type]?.footprint])
+      const stuck = ghost.fragment.components.map((part) => [part, ghost.footprints[part.type] ?? ghost.fragment.footprints?.[part.type] ?? board.circuit?.types?.[part.type]?.footprint])
         .find(([, footprint]) => footprint?.kind === "span" || (footprint?.kind === "fixed" && footprint.rotatable === false));
       if (stuck) {
         const [part, footprint] = stuck;
@@ -879,7 +908,9 @@ window.SiliconForgeCircuitEditor = (api) => {
         announce(text);
         return;
       }
-      ghost.fragment = turnFragment(ghost.fragment, ghost.footprints);
+      const turned = turnFragment(ghost.fragment, ghost.footprints);
+      if (!turned) { const text = "Turned, this does not fit on the board."; toast(text); announce(text); return; }
+      ghost.fragment = turned;
       drawGhost();
       followGhost();
       return;

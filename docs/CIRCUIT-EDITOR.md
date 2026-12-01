@@ -262,7 +262,7 @@ Livré par #120.
   dans des bandes de trous qu’utilisent les membres suivent. Flèches, suppression et annulation agissent sur le
   groupe en une seule action.
 - **Fragments** : `Ctrl+C` / `Ctrl+X` gardent la sélection dans le presse-papiers de la page, et dans celui du système
-  sous forme de JSON (`{"siliconforge":"circuit-fragment","components":[…],"wires":[…]}`). `Ctrl+V` (ou un collage
+  sous forme de JSON (`{"siliconforge":"circuit-fragment","components":[…],"wires":[…],"footprints":{…}}`, les empreintes de ses types en plus, pour un circuit qui ne les emploie pas encore). `Ctrl+V` (ou un collage
   depuis un menu) arme le fragment comme un **fantôme** à 55 % sous le pointeur, accroché à la position libre la plus
   proche à moins de deux trous ; un clic le pose (un seul `batch` d’`add` et d’`addWire`), `Échap` l’abandonne. Sans
   pointeur sur la plaque, il est posé à la première place libre. Un texte du presse-papiers qui n’est pas un fragment
