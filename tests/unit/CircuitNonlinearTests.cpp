@@ -402,3 +402,24 @@ const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state
     // A circuit may fail to settle; it then says so, and nothing is lost. Most settle.
     check(unsettled < 100);
 }};
+
+const Scenario anRcChargesThroughADiodeAndDischargesWithoutIt{"An RC charges through a diode, then discharges along its exponential (#136 and #137 together)", {"circuit", "nonlinear", "transient"}, [] {
+    given("a probe on D2, a diode from it to a 10 uF capacitor in parallel with 10 kohm (tau = 100 ms)", [&] {
+        auto bench = benchWith(board({part("d", "diode", {{"anode", "b17"}, {"cathode", "b20"}}, {{"kind", "silicon"}, {"forwardVoltage", 0.72}, {"nominalCurrent", 0.01}}),
+                                      part("c", "capacitor", {{"a", "c20"}, {"b", "c22"}}, {{"capacitance", 10e-6}}), part("r", "resistor", {{"a", "d20"}, {"b", "d24"}}, {{"resistance", 10000}})},
+                                     {wire("d6", "d17"), wire("a22", "B-22"), wire("a24", "B-24")}));
+        const auto run = [&](double seconds) {
+            bench.mcu().run(static_cast<Cycles>(std::llround(seconds * 16'000'000.0)));
+            bench.circuit().update();
+        };
+        require(bench.circuit().force("D2", 5.0));
+        run(1.0);
+        const auto charged = bench.component("c").state("voltage");
+        then("it charges to the supply less a diode drop at 0.44 mA (about 4.36 V)", [&] { checkEqual(charged, approx(4.36).epsilon(0.03)); });
+        require(bench.circuit().force("D2", 0.0));
+        then("with the diode blocking, it discharges to 36.8 % in one time constant, within 5 %", [&] {
+            run(0.1);
+            checkEqual(bench.component("c").state("voltage") / charged, approx(0.368).epsilon(0.05));
+        });
+    });
+}};
