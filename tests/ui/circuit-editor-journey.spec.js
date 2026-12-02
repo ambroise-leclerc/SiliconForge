@@ -1,7 +1,7 @@
 // The journey of the recipe (#135, ADR 0013), by gestures only (pointer and keyboard events, never circuitEditor.edit to build
 // the circuit): a new circuit on the ATmega328P shows the starters; A, "led", Enter, a click places a LED; the key of the
 // resistor and a stretch place it; W draws two wires; the inspector sets 470; the circuit has no issue; undo goes back to
-// the bare board and redo restores the same circuit. Then the same on the keyboard alone, and the automatic checks of
+// the bare board and redo restores the same circuit. Then the automatic checks of
 // accessibility (a name on every control, no positive tabindex, the contrast of the tokens of the charter, the list of the
 // shortcuts). Not covered here: the firmware that blinks, the save and the ATmega2560 (see the PR).
 jasmine.getEnv().configure({random: false});
@@ -138,7 +138,7 @@ describe("Circuit editor, journey", () => {
     await until(() => editor().shortcuts.isOpen, "the list");
     const panel = document.querySelector('#breadboard [role="dialog"][aria-label="Keyboard shortcuts"]');
     expect(panel.querySelectorAll("kbd").length).toBeGreaterThan(30);
-    for (const needed of ["Ctrl+Z", "F8", "Shift+F", "Ctrl+K"]) expect(panel.textContent).withContext(needed).toContain(needed.split("+").pop());
+    for (const needed of ["Ctrl+Z", "F8", "Shift+F", "Ctrl+K"]) expect(panel.textContent).withContext(needed).toContain(needed);
     const search = panel.querySelector("input");
     search.value = "wire";
     search.dispatchEvent(new Event("input", {bubbles: true}));

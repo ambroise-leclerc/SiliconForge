@@ -10,7 +10,7 @@ window.SiliconForgeShortcuts = ({typing, board}) => {
     ["Wires", [["W", "Wire tool"], ["V", "Select tool"], ["Enter", "Start, then end, a wire at the keyboard cursor"]]],
     ["History", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo (also Ctrl+Y)"]]],
     ["Clipboard", [["Ctrl+C", "Copy the selection"], ["Ctrl+X", "Cut the selection"], ["Ctrl+V", "Paste, as a ghost under the pointer"]]],
-    ["View", [["H", "Hand tool: drag the view"], ["+ / −", "Zoom in and out by 25 points"], ["F", "Fit the whole circuit"], ["Shift+F", "Fit the selection"],
+    ["View", [["H", "Hand tool: drag the view"], ["+", "Zoom in by 25 points"], ["−", "Zoom out by 25 points"], ["F", "Fit the whole circuit"], ["Shift+F", "Fit the selection"],
               ["Ctrl+wheel", "Zoom around the pointer"], ["Wheel", "Move the view (Shift: sideways)"]]],
     ["Issues", [["F8", "Next issue of the circuit"], ["Shift+F8", "Previous issue"]]],
     ["File", [["Ctrl+S", "Save the circuit"], ["Ctrl+Shift+S", "Save the circuit under another name"]]],
