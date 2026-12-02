@@ -29,6 +29,13 @@ window.SiliconForgeAgent = (root, host) => {
       render();
       host.onActivity?.(entry);
     },
+    /** The circuit moved: only the line of the last edit can still be undone from its button. */
+    revision(revision) {
+      for (const button of root.querySelectorAll(".agent-undo")) {
+        button.disabled = button.dataset.edit !== String(revision);
+        button.title = button.disabled ? "Another edit came after this one: undo it from the history (Ctrl+Z)" : "Take this edit back";
+      }
+    },
     /** The journal was looked at: the count of unseen calls goes. */
     seen() {
       unseen = 0;
@@ -66,8 +73,24 @@ window.SiliconForgeAgent = (root, host) => {
       head.append(at, tool, args);
       const result = document.createElement("div");
       result.className = "agent-result";
-      result.textContent = entry.summary;
+      result.textContent = entry.note ?? entry.summary;
       item.append(head, result);
+      // An edit of the circuit (#134): its words, an Undo on the line, and what it made lights up on the board under the pointer.
+      if (entry.created?.length) {
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "agent-undo link";
+        undo.textContent = "Undo";
+        // The history is shared: the line takes back its edit only while it is still the last one (the circuit has not moved since).
+        undo.dataset.edit = String(entry.edit ?? "");
+        undo.disabled = entry.edit === undefined || entry.edit !== host.revision?.();
+        undo.title = undo.disabled ? "Another edit came after this one: undo it from the history (Ctrl+Z)" : "Take this edit back";
+        undo.addEventListener("click", () => host.undo?.());
+        head.append(undo);
+        item.dataset.created = entry.created.join(" ");
+        item.addEventListener("pointerenter", () => host.highlight?.(entry.created, true));
+        item.addEventListener("pointerleave", () => host.highlight?.(entry.created, false));
+      }
       return item;
     }));
     host.badge?.(unseen);

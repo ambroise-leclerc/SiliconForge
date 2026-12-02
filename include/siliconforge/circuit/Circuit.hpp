@@ -139,6 +139,9 @@ public:
     /// is below what this clock can step". Known once an MCU is attached.
     [[nodiscard]] const std::vector<std::string>& warnings() const noexcept;
 
+    /// The hole of the leg of an MCU pin ("D13", "PB5"): the top row `j` or the bottom row `a` of its column. nullopt for a name
+    /// that is no pin of the chip plugged in (#134: where the agent asks to place a part near a pin).
+    [[nodiscard]] std::optional<std::string> pinHole(std::string_view nameOrLabel) const;
     /// What the rules of diagnostics read (#128): the parts with their nets and currents, the nets with what they carry, the
     /// pins of the MCU, the shorts. Taken from the circuit as it is now, without solving anything.
     [[nodiscard]] diagnostics::Facts facts() const;

@@ -121,7 +121,7 @@ window.SiliconForgeCamera = (() => {
         const scale = from.scale * (target.scale / from.scale) ** eased;
         state = {scale, x: from.x + (target.x - from.x) * eased, y: from.y + (target.y - from.y) * eased};
         publish();
-        if (t < 1) animation = requestAnimationFrame(frame);
+        animation = t < 1 ? requestAnimationFrame(frame) : 0;
       };
       animation = requestAnimationFrame(frame);
     };
@@ -225,7 +225,7 @@ window.SiliconForgeCamera = (() => {
     let pan = null;               // {pointerId, last: {x, y}, samples: []}
     let pinch = null;             // {distance, centre, ids}: the two fingers followed
     let lastPinchCentre = null;   // Where the last pinch was centred, in view units: the scale springs back around it
-    const stopDrift = () => { cancelAnimationFrame(inertia); cancelAnimationFrame(animation); };
+    const stopDrift = () => { cancelAnimationFrame(inertia); cancelAnimationFrame(animation); inertia = 0; animation = 0; };
 
     const startPan = (event) => {
       stopDrift();
@@ -258,7 +258,7 @@ window.SiliconForgeCamera = (() => {
         const t = (now - started) / inertiaMs;
         const dt = now - before;
         before = now;
-        if (t >= 1) return;
+        if (t >= 1) { inertia = 0; return; }
         const k = pixel();
         const fade = 1 - t;
         panBy(vx * dt * fade / k, vy * dt * fade / k);
@@ -428,6 +428,8 @@ window.SiliconForgeCamera = (() => {
         pan = null;
         board.svg.classList.remove("ce-panning");
       },
+      /** Whether the person is handling the view now (a pan, a pinch, an animation): the agent's edits do not move it then. */
+      get touched() { return Boolean(pan || pinch || edge || animation || inertia); },
       /** The key of the camera: true when it was used. */
       key(event) {
         if (!board || event.altKey) return false;

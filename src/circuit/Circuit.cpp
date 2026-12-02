@@ -2187,6 +2187,16 @@ std::optional<double> Circuit::voltageAt(std::string_view hole) const {
     return model->voltage[model->net(model->node(*parsed))];
 }
 
+std::optional<std::string> Circuit::pinHole(std::string_view nameOrLabel) const {
+    for (const auto& entry : model->chip) {
+        if (entry.name != nameOrLabel && (entry.label.empty() || entry.label != nameOrLabel))
+            continue;
+        const auto columns = static_cast<int>(model->columns);
+        return entry.node < columns ? std::format("j{}", entry.node + 1) : std::format("a{}", entry.node - columns + 1);
+    }
+    return std::nullopt;
+}
+
 diagnostics::Facts Circuit::facts() const {
     using namespace diagnostics;
     const auto& m = *model;

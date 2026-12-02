@@ -1755,6 +1755,40 @@ window.SiliconForgeCircuitEditor = (api) => {
     },
     /** Whether a part is being dragged on the board, or a ghost carried over it (the dock fades under the pointer). */
     get dragging() { return Boolean(gesture?.dragging) || Boolean(ghost && hover); },
+    /**
+     * What the agent just made (#134) appears as what the person makes does: parts and wires come in one after the other,
+     * 80 ms apart (1.5 s at most for the whole), as the C++ made them all at once, each with a halo of the accent that
+     * fades in 1.2 s. The view moves to show them unless the person is handling it.
+     */
+    async showAgentEdit(ids) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await api.circuitEditor.settled().catch(() => {});
+      if (!board) return;
+      const layers = ids.map((id) => layerOf(id)).filter(Boolean);
+      if (!layers.length) return;
+      const step = reducedMotion() ? 0 : Math.min(80, 1500 / layers.length);
+      for (const layer of layers) layer.classList.add("ce-agent-pending");
+      for (const [index, layer] of layers.entries()) {
+        await new Promise((resolve) => setTimeout(resolve, index ? step : 0));
+        layer.classList.remove("ce-agent-pending");
+        layer.classList.add("ce-agent-new");
+      }
+      if (!gesture && !camera.touched) {
+        const box = layers.reduce((union, layer) => {
+          const rect = layer.getBoundingClientRect();
+          return union ? {x0: Math.min(union.x0, rect.left), y0: Math.min(union.y0, rect.top), x1: Math.max(union.x1, rect.right), y1: Math.max(union.y1, rect.bottom)}
+                       : {x0: rect.left, y0: rect.top, x1: rect.right, y1: rect.bottom};
+        }, null);
+        const view = board.svg.getBoundingClientRect();
+        // Nothing to do when what was made is in sight already.
+        if (box.x0 < view.left || box.x1 > view.right || box.y0 < view.top || box.y1 > view.bottom) camera.fit({animate: !reducedMotion()});
+      }
+      setTimeout(() => { for (const layer of layers) layer.classList.remove("ce-agent-new"); }, 1300);
+    },
+    /** Lights parts of the board while the pointer is on a line of the journal of the agent. */
+    highlight(ids, on) {
+      for (const id of ids) layerOf(id)?.classList.toggle("ce-agent-lit", Boolean(on));
+    },
     /** The camera (#127): `state` ({x, y, scale}), `percent`, `set`, `zoomAtScreen`, `fit`, `fitSelection`, `stepIn`, `stepOut`, `reset`. */
     get camera() { return camera; },
     undo,
