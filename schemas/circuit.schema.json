@@ -15,7 +15,10 @@
       "additionalProperties": false,
       "properties": {
         "type": {"const": "breadboard"},
-        "columns": {"type": "integer", "minimum": 1, "maximum": 512}
+        "columns": {"type": "integer", "minimum": 1, "maximum": 512},
+        "layout": {"description": "full (two pairs of rails, any length: the default), half (30 columns, rails) or mini (17 columns, no rails).", "enum": ["full", "half", "mini"]},
+        "rails": {"description": "Which power rails the board has: both (the default of full and half), top, bottom or none (the default of mini).", "enum": ["both", "top", "bottom", "none"]},
+        "railSplit": {"description": "The rails are cut in the middle, as on the long boards: the two halves are two nets.", "type": "boolean"}
       }
     },
     "chip": {
@@ -24,7 +27,8 @@
       "additionalProperties": false,
       "properties": {
         "mcu": {"type": "string", "minLength": 1},
-        "column": {"type": "integer", "minimum": 1, "maximum": 512}
+        "column": {"type": "integer", "minimum": 1, "maximum": 512},
+        "board": {"description": "A board of boards/ that carries the chip (breakout-soic14). Without it the chip is plugged in as its package says.", "$ref": "#/definitions/identifier"}
       }
     },
     "components": {
@@ -40,7 +44,7 @@
           "at": {
             "type": "object",
             "minProperties": 1,
-            "additionalProperties": {"$ref": "#/definitions/hole"}
+            "additionalProperties": {"$ref": "#/definitions/point"}
           },
           "properties": {
             "type": "object",
@@ -60,8 +64,8 @@
         "additionalProperties": false,
         "properties": {
           "id": {"$ref": "#/definitions/identifier"},
-          "from": {"$ref": "#/definitions/hole"},
-          "to": {"$ref": "#/definitions/hole"},
+          "from": {"$ref": "#/definitions/point"},
+          "to": {"$ref": "#/definitions/point"},
           "color": {"type": "string", "minLength": 1},
           "view": {"type": "object"}
         }
@@ -74,6 +78,11 @@
       "description": "A terminal strip hole (row a-j, then the column: \"e6\") or a power rail hole (\"T+12\", \"B-3\").",
       "type": "string",
       "pattern": "^([a-j]|[TB][+-])[1-9][0-9]{0,2}$"
+    },
+    "point": {
+      "description": "A connection point: a hole of the breadboard (\"e6\", \"T+12\") or a point of the board of the chip (\"@D13\").",
+      "type": "string",
+      "pattern": "^(([a-j]|[TB][+-])[1-9][0-9]{0,2}|@[A-Za-z0-9+_-]{1,16})$"
     }
   }
 }

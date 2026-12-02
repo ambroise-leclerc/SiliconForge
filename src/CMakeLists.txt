@@ -33,6 +33,7 @@ siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/circuit-operation.schema
 # The categories of the component catalog (ADR 0013, decision 9) and their schema.
 siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/components/catalog.json" SILICONFORGE_CATALOG_BYTES)
 siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/catalog.schema.json" SILICONFORGE_CATALOG_SCHEMA_BYTES)
+siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/board.schema.json" SILICONFORGE_BOARD_SCHEMA_BYTES)
 file(GLOB _circuit_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/circuits/*.json")
 list(SORT _circuit_files)
 set(SILICONFORGE_CIRCUIT_ARRAYS "")
@@ -79,7 +80,31 @@ foreach(_component_file IN LISTS _component_files)
         string(APPEND SILICONFORGE_RENDERER_VIEWS "    {\"${_component_type}\", view(renderer_${_component_id})},\n")
     endif()
 endforeach()
+# The boards that carry a chip (#129), like the components: boards/<id>/board.json and its render.js.
+file(GLOB _board_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/boards/*/board.json")
+list(SORT _board_files)
+set(SILICONFORGE_BOARD_ARRAYS "")
+set(SILICONFORGE_BOARD_VIEWS "")
+set(SILICONFORGE_BOARD_RENDERER_VIEWS "")
+set(_board_renderer_files "")
+foreach(_board_file IN LISTS _board_files)
+    get_filename_component(_board_dir "${_board_file}" DIRECTORY)
+    get_filename_component(_board_name "${_board_dir}" NAME)
+    string(MAKE_C_IDENTIFIER "${_board_name}" _board_id)
+    siliconforge_embed_bytes("${_board_file}" _board_bytes)
+    string(APPEND SILICONFORGE_BOARD_ARRAYS
+        "inline constexpr unsigned char board_${_board_id}[] = {\n${_board_bytes}\n};\n")
+    string(APPEND SILICONFORGE_BOARD_VIEWS "    view(board_${_board_id}),\n")
+    if(EXISTS "${_board_dir}/render.js")
+        list(APPEND _board_renderer_files "${_board_dir}/render.js")
+        siliconforge_embed_bytes("${_board_dir}/render.js" _board_renderer_bytes)
+        string(APPEND SILICONFORGE_BOARD_ARRAYS
+            "inline constexpr unsigned char board_renderer_${_board_id}[] = {\n${_board_renderer_bytes}\n};\n")
+        string(APPEND SILICONFORGE_BOARD_RENDERER_VIEWS "    {\"${_board_name}\", view(board_renderer_${_board_id})},\n")
+    endif()
+endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/schemas/board.schema.json" ${_board_files} ${_board_renderer_files}
     "${PROJECT_SOURCE_DIR}/schemas/component.schema.json" "${PROJECT_SOURCE_DIR}/schemas/circuit.schema.json"
     "${PROJECT_SOURCE_DIR}/schemas/circuit-operation.schema.json"
     "${PROJECT_SOURCE_DIR}/components/catalog.json" "${PROJECT_SOURCE_DIR}/schemas/catalog.schema.json"

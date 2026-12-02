@@ -1,0 +1,39 @@
+{
+  "formatVersion": 1,
+  "id": "breakout-soic14",
+  "name": "SOIC-14 breakout",
+  "description": "A SOIC-14 chip soldered on an adapter with two rows of pins, 0.3 in apart (the width of the channel of a breadboard).",
+  "mcu": [
+    "attiny424"
+  ],
+  "mount": "plug-in",
+  "size": [
+    7,
+    3
+  ],
+  "points": [
+    {"name": "1", "pin": 1, "at": [0, 0]},
+    {"name": "2", "pin": 2, "at": [1, 0]},
+    {"name": "3", "pin": 3, "at": [2, 0]},
+    {"name": "4", "pin": 4, "at": [3, 0]},
+    {"name": "5", "pin": 5, "at": [4, 0]},
+    {"name": "6", "pin": 6, "at": [5, 0]},
+    {"name": "7", "pin": 7, "at": [6, 0]},
+    {"name": "8", "pin": 8, "at": [6, 2]},
+    {"name": "9", "pin": 9, "at": [5, 2]},
+    {"name": "10", "pin": 10, "at": [4, 2]},
+    {"name": "11", "pin": 11, "at": [3, 2]},
+    {"name": "12", "pin": 12, "at": [2, 2]},
+    {"name": "13", "pin": 13, "at": [1, 2]},
+    {"name": "14", "pin": 14, "at": [0, 2]}
+  ],
+  "catalog": {
+    "category": "boards",
+    "keywords": [
+      "adapter",
+      "breakout",
+      "soic",
+      "soic14"
+    ]
+  }
+}

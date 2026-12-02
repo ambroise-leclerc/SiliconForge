@@ -23,13 +23,18 @@ inline constexpr unsigned char catalogBytes[] = {
 inline constexpr unsigned char catalogSchemaBytes[] = {
 @SILICONFORGE_CATALOG_SCHEMA_BYTES@
 };
-@SILICONFORGE_CIRCUIT_ARRAYS@@SILICONFORGE_COMPONENT_ARRAYS@
+inline constexpr unsigned char boardSchemaBytes[] = {
+@SILICONFORGE_BOARD_SCHEMA_BYTES@
+};
+@SILICONFORGE_CIRCUIT_ARRAYS@@SILICONFORGE_COMPONENT_ARRAYS@@SILICONFORGE_BOARD_ARRAYS@
 inline const std::string_view componentSchema = view(componentSchemaBytes);
 inline const std::string_view circuitSchema   = view(circuitSchemaBytes);
 inline const std::string_view operationSchema = view(operationSchemaBytes);
 /// components/catalog.json: the ordered categories of the component catalog.
 inline const std::string_view catalog       = view(catalogBytes);
 inline const std::string_view catalogSchema = view(catalogSchemaBytes);
+/// schemas/board.schema.json: the boards that carry a chip (#129).
+inline const std::string_view boardSchema = view(boardSchemaBytes);
 /// Every circuits/<name>.json of the source tree, by name.
 inline const std::vector<std::pair<std::string_view, std::string_view>> circuits = {
 @SILICONFORGE_CIRCUIT_VIEWS@};
@@ -39,6 +44,12 @@ inline const std::vector<std::pair<std::string_view, std::string_view>> starters
 /// Every components/<type>/render.js of the source tree, by type.
 inline const std::vector<std::pair<std::string_view, std::string_view>> renderers = {
 @SILICONFORGE_RENDERER_VIEWS@};
+/// Every boards/<id>/board.json of the source tree.
+inline const std::string_view boards[] = {
+@SILICONFORGE_BOARD_VIEWS@};
+/// Every boards/<id>/render.js of the source tree, by id.
+inline const std::vector<std::pair<std::string_view, std::string_view>> boardRenderers = {
+@SILICONFORGE_BOARD_RENDERER_VIEWS@};
 /// Every components/<type>/component.json of the source tree.
 inline const std::string_view components[] = {
 @SILICONFORGE_COMPONENT_VIEWS@};

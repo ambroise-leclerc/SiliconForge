@@ -37,6 +37,74 @@ struct Hole {
 /// Parses the hole syntax of the circuit schema. Returns nullopt for anything else.
 [[nodiscard]] std::optional<Hole> parseHole(std::string_view text);
 
+/// Where a part or a wire connects (#129): a hole of the breadboard ("e6", "T+12"), or a point of the board that carries the
+/// chip, written "@" and its name ("@D13": `points[].name` of the board, boards/<id>/board.json).
+struct Point {
+    Hole        hole{};   ///< The hole, when it is not a point of the board.
+    std::string board;    ///< The name of the point of the board, without the "@"; empty for a hole.
+
+    [[nodiscard]] bool isBoardPoint() const noexcept {
+        return !board.empty();
+    }
+    [[nodiscard]] auto operator<=>(const Point&) const = default;
+};
+
+/// Parses a hole or a point of a board ("@D13": 1 to 16 letters, digits, '+', '_' or '-'). Returns nullopt for anything else.
+[[nodiscard]] std::optional<Point> parsePoint(std::string_view text);
+
+/// What a breadboard is (#129): the `board` of a circuit with its defaults. `layout` is `full` (two pairs of rails, any
+/// length), `half` (30 columns, rails) or `mini` (17 columns, no rails); `rails` is `both`, `top`, `bottom` or `none`;
+/// `railSplit` cuts the rails in the middle (two nets each).
+struct BoardShape {
+    std::string layout{"full"};
+    unsigned    columns{30};
+    std::string rails{"both"};
+    bool        railSplit{false};
+
+    /// Whether the board has a power rail on that side ('T' or 'B').
+    [[nodiscard]] bool hasRails(char side) const noexcept;
+    /// Whether the hole exists on this board: the column is within it, and a rail hole has its rail.
+    [[nodiscard]] bool contains(const Hole& hole) const noexcept;
+    /// The rails of a split board are cut after this column.
+    [[nodiscard]] unsigned splitAfter() const noexcept {
+        return columns / 2;
+    }
+};
+
+/// The shape of the `board` object of a circuit (or of a setBoard operation), the defaults filled in.
+[[nodiscard]] BoardShape boardShape(const nlohmann::json& board);
+
+/// The boards that carry a chip (#129): `boards/<id>/board.json`, validated by `schemas/board.schema.json`.
+class BoardLibrary {
+public:
+    /// The boards embedded in the binary.
+    [[nodiscard]] static const BoardLibrary& builtin();
+
+    /// Validates a board description and adds it: the schema, then the points (no name twice, no hole twice), the pins that
+    /// each microcontroller of `mcu` has in its package, the geometry (points within `size`). A board already present is an error.
+    std::expected<void, LoadError> add(nlohmann::json board);
+
+    /// Description of a board, nullptr when it is unknown.
+    [[nodiscard]] const nlohmann::json*    find(std::string_view id) const noexcept;
+    [[nodiscard]] std::vector<std::string> ids() const;
+    /// The boards for a microcontroller, by name: `id`, `name`, `description`, `mcu`, `mount`, `size`, `catalog`.
+    [[nodiscard]] nlohmann::json catalog(std::string_view mcu = {}) const;
+    /// The rendering module of a board (`boards/<id>/render.js`), empty when it has none.
+    [[nodiscard]] std::string_view renderer(std::string_view id) const noexcept;
+    void                           setRenderer(std::string_view id, std::string script);
+
+private:
+    std::map<std::string, nlohmann::json, std::less<>> boards;
+    std::map<std::string, std::string, std::less<>>    renderers;
+};
+
+/// Schema, then consistency of a board with the microcontrollers it names.
+[[nodiscard]] std::expected<void, LoadError> validateBoard(const nlohmann::json& board);
+
+/// The hole of the breadboard that a point stands for in `circuit`: a hole itself, or a point of a plug-in board
+/// (`chip.board`), whose pins occupy holes from `chip.column`. Returns nullopt for a point the board does not have.
+[[nodiscard]] std::optional<Hole> resolve(const nlohmann::json& circuit, std::string_view point);
+
 /// Straight distance between two holes in hole pitches: columns, and rows as they lie on a real board (the rails one
 /// pitch apart and two pitches from the strips, a central channel two pitches wide). Limits the length of a wire.
 [[nodiscard]] double distance(const Hole& a, const Hole& b);
@@ -128,6 +196,9 @@ struct Edited {
 /// - {"op":"rename","id":"led-1","to":"status-led"}: changes the id of a component or a wire, refused when it is taken;
 /// - {"op":"addWire","from":"a13","to":"B-13","color":"black"}: adds a wire, named "wire-<n>" when no "id" is given;
 /// - {"op":"setChip","column":8}: slides the chip; refused when a leg would land in a hole taken by a lead or a wire;
+///   "board" puts the chip on a board of boards/ (or, null, back on the breadboard);
+/// - {"op":"setBoard","board":{"columns":17,"layout":"mini"}}: changes the format or the length of the breadboard; refused,
+///   naming every part and wire in the case, when a point of one no longer exists;
 /// - {"op":"batch","operations":[...]}: all or none, validated on the final circuit only.
 /// Never throws for a malformed operation.
 [[nodiscard]] std::expected<Edited, EditError>

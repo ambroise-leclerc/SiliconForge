@@ -65,6 +65,33 @@ window.SiliconForge.breadboardDrawing = window.SiliconForge.breadboardDrawing ||
   return {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag};
 })();
 
+/**
+ * The rendering modules of the boards that carry a chip (boards/<id>/render.js, #129), loaded on demand like those of the
+ * components: a module registers itself with SiliconForge.boards.define(id, {create(ctx, board)}), where `board` is what
+ * Circuit::view() gives as `chipBoard` and ctx.at holds the position of each point by name.
+ */
+window.SiliconForge.boards = window.SiliconForge.boards || (() => {
+  const known = new Map();
+  const loading = new Map();
+  return {
+    define(id, renderer) { known.set(id, renderer); },
+    get: (id) => known.get(id),
+    load: (id) => {
+      if (known.has(id)) return Promise.resolve(known.get(id));
+      if (!loading.has(id)) {
+        loading.set(id, new Promise((resolve) => {
+          const script = document.createElement("script");
+          script.src = `boards/${encodeURIComponent(id)}/render.js`;
+          script.onload = () => resolve(known.get(id));
+          script.onerror = () => resolve(undefined);
+          document.head.append(script);
+        }));
+      }
+      return loading.get(id);
+    },
+  };
+})();
+
 window.SiliconForge.components = window.SiliconForge.components || (() => {
   const types = new Map();    // Type -> rendering module
   const loading = new Map();  // Type -> Promise of its script
@@ -180,6 +207,14 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   // Without a circuit the chip sits alone in the middle of a board long enough for it.
   const columns = circuit ? circuit.board.columns : Math.max(30, half + 10);
   const first = circuit ? circuit.chip.column : Math.floor((columns - half) / 2) + 1;
+  // The format of the breadboard (#129): which rails it has, and whether they are cut in the middle. Without these fields,
+  // the board of every circuit written before them: two pairs of rails, whole.
+  const layout = circuit?.board.layout ?? "full";
+  const railsOf = circuit?.board.rails ?? (layout === "mini" ? "none" : "both");
+  const railSplit = Boolean(circuit?.board.railSplit);
+  const splitAfter = Math.floor(columns / 2);
+  const hasRail = (side) => railsOf === "both" || railsOf === (side === "T" ? "top" : "bottom");
+  const chipBoard = circuit?.chipBoard?.mount === "plug-in" ? circuit.chipBoard : null;
   const width = left * 2 + (columns - 1) * pitch;
   const height = 340;
   const glow = `bb-glow-${Math.random().toString(36).slice(2, 8)}`;
@@ -207,9 +242,12 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   el("rect", {x: 2, y: 2, width: width - 4, height: height - 4, rx: 10, class: "bb-board"}, world);
   el("rect", {x: 8, y: 160, width: width - 16, height: 16, rx: 3, class: "bb-channel"}, world);
   for (const [name, y] of Object.entries(railY)) {
+    if (!hasRail(name[0])) continue;
     const positive = name.endsWith("+");
     const lineY = name.startsWith("T") ? (positive ? y + 9 : y - 9) : (positive ? y - 9 : y + 9);
-    el("line", {x1: 16, x2: width - 16, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
+    // A split rail is two lines with a gap between them, as on the long boards.
+    for (const [x1, x2] of railSplit ? [[16, columnX(splitAfter) + pitch / 2 - 3], [columnX(splitAfter + 1) - pitch / 2 + 3, width - 16]] : [[16, width - 16]])
+      el("line", {x1, x2, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
     el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, world, positive ? "+" : "−");
     el("title", {}, world.lastChild, positive ? "5 V" : "GND");
     for (let column = 1; column <= columns; ++column)
@@ -252,6 +290,20 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   el("path", {d: `M ${chipLeft} ${168 - 7} a 7 7 0 0 1 0 14`, class: "bb-chip-notch"}, chipLayer);
   el("circle", {cx: columnX(first), cy: chipBottom - 7, r: 2.2, class: "bb-chip-dot"}, chipLayer);
   el("text", {x: (chipLeft + chipRight) / 2, y: 172, class: "bb-chip-name", "text-anchor": "middle"}, chipLayer, chip.name.toLowerCase());
+  // The board that carries the chip, drawn under it by its own module (boards/<id>/render.js).
+  if (circuit?.chipBoard) {
+    const boardLayer = el("g", {class: "bb-chip-board", "data-board": circuit.chipBoard.id});
+    world.insertBefore(boardLayer, chipLayer);
+    window.SiliconForge.boards.load(circuit.chipBoard.id).then((renderer) => {
+      if (!svg.isConnected || typeof renderer?.create !== "function") return;
+      const at = Object.fromEntries(circuit.chipBoard.points.map((point) => [point.name, hole(`${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}`)]));
+      try {
+        renderer.create({el, layer: boardLayer, at, hole, pitch, columnX, first}, circuit.chipBoard);
+      } catch (error) {
+        console.warn(`boards/${circuit.chipBoard.id}: ${error.message ?? error}`);
+      }
+    });
+  }
   container.append(svg);
 
   // Components: each one drawn by the module of its type ---------------------------------------------------------
@@ -344,14 +396,19 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   // to j ("top7"), or a whole rail ("T+"); the wires join strips into nets. Computed from the circuit, on the page.
   const stripOf = (spec) => {
     const match = /^([a-j])(\d+)$/.exec(spec);
-    return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : spec.replace(/\d+$/, "");
+    if (match) return `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}`;
+    const rail = spec.replace(/\d+$/, "");
+    // The two halves of a cut rail are two strips: "T+L" and "T+R".
+    return railSplit ? `${rail}${Number(spec.slice(rail.length)) > splitAfter ? "R" : "L"}` : rail;
   };
   /** The holes of a strip drawn on the board: a column of five holes, or a rail with its gaps. */
   const stripHoles = (key) => {
     const match = /^(top|bottom)(\d+)$/.exec(key);
     if (match) return [...(match[1] === "top" ? "fghij" : "abcde")].map((row) => `${row}${match[2]}`);
     const holes = [];
-    for (let column = 1; column <= columns; ++column) if ((column - 1) % 6 !== 5) holes.push(`${key}${column}`);
+    const rail = key.slice(0, 2);
+    for (let column = railSplit && key.endsWith("R") ? splitAfter + 1 : 1; column <= (railSplit && key.endsWith("L") ? splitAfter : columns); ++column)
+      if ((column - 1) % 6 !== 5) holes.push(`${rail}${column}`);
     return holes;
   };
   /** The strips joined to the strip of `spec` through the wires, its own first, the nearest ones before the others. */
@@ -380,9 +437,9 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
    */
   const net = (spec) => {
     const strips = joined(spec);
-    const rail = strips.find((key) => /^[TB][+-]$/.test(key));
+    const rail = strips.find((key) => /^[TB][+-][LR]?$/.test(key));
     const label = strips.map((key) => legStrips.get(key)).find(Boolean) ?? strips.map((key) => supplyStrips.get(key)).find(Boolean)
-      ?? (rail ? (rail.endsWith("+") ? "5 V" : "GND") : null);
+      ?? (rail ? (rail[1] === "+" ? "5 V" : "GND") : null);
     return {holes: strips.flatMap(stripHoles), strips, label};
   };
   /** The colour of a jumper wire, as the wire component draws it. */
@@ -459,14 +516,21 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const format = ({row, column}) => `${row}${column}`;
   const isRail = (row) => row.length === 2;
   /** Holes drawn on the board: the rails have a gap every six columns. */
-  const exists = ({row, column}) => rows.includes(row) && column >= 1 && column <= columns && (!isRail(row) || (column - 1) % 6 !== 5);
+  const exists = ({row, column}) => rows.includes(row) && column >= 1 && column <= columns && (!isRail(row) || ((column - 1) % 6 !== 5 && hasRail(row[0])));
   const length = (a, b) => Math.hypot(a.column - b.column, rowPitch[a.row] - rowPitch[b.row]);
   /** Holes of the leads, the wires and the chip legs, with what takes each one (":chip" for a leg). */
   let taken = new Map();
+  /** The holes under the chip: both rows of its legs, or the points of the board that carries it. */
+  const legHoles = () => {
+    if (chipBoard) return chipBoard.points.map((point) => `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}`);
+    const holes = [];
+    for (let column = first; column < first + half; ++column) holes.push(`e${column}`, `f${column}`);
+    return holes;
+  };
   const occupy = () => {
     taken = new Map();
     // The legs of the chip, on a bare board too: a part placed there must not land on them.
-    for (let column = first; column < first + half; ++column) { taken.set(`e${column}`, ":chip"); taken.set(`f${column}`, ":chip"); }
+    for (const spec of legHoles()) taken.set(spec, ":chip");
     if (!circuit) return;
     for (const component of circuit.components) for (const spec of Object.values(component.at)) taken.set(spec, component.id);
     for (const [index, wire] of circuit.wires.entries()) {
@@ -474,7 +538,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       taken.set(wire.from, id);
       taken.set(wire.to, id);
     }
-    for (let column = first; column < first + half; ++column) { taken.set(`e${column}`, ":chip"); taken.set(`f${column}`, ":chip"); }
+    for (const spec of legHoles()) taken.set(spec, ":chip");
   };
   occupy();
   /**
@@ -670,6 +734,9 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
 
   const board = {
     svg, world, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
+    shape: {layout, rails: railsOf, railSplit, columns}, hasRail,
+    /** The point of a hole, an alias of `hole` (#129): where the rest of the interface asks for a position, it asks for this. */
+    point: hole, nearest: (point) => nearestHole(point), sameConductor: (spec) => net(spec).holes,
     stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
     /** The length of a wire between two holes, in holes ("a13", "B-13" -> 3). */
     length: (from, to) => length(parse(from), parse(to)),
