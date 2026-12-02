@@ -94,7 +94,7 @@ describe("Circuit editor wiring", () => {
     await sf().waitFor((state) => (state.components?.[led]?.brightness ?? 0) > 0.5, 5000);
     await sf().waitFor((state) => (state.components?.[led]?.brightness ?? 1) < 0.1, 5000);
     await sf().waitFor((state) => (state.components?.[led]?.brightness ?? 0) > 0.5, 5000);
-  });
+  }, 40000);  // Three waits of up to 5 s: the default 5 s of Jasmine is the whole test
 
   it("offers red from a positive rail and black from a negative one", async () => {
     editor().setTool("wire");
