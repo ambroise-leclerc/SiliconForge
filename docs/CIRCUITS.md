@@ -766,4 +766,6 @@ Le `.hex` de chaque exemple est dans `firmware/prebuilt/` (sources dans `firmwar
 
 Le décodage du WS2812 se fait à chaque front de DIN, soit un tour de `Circuit::update` : mesuré sur `ws2812_rainbow` en build Release (5 s simulées, ruban remplacé par une résistance pour la référence) : 0,316 s sans ruban, 0,327 s avec, soit environ 3,5 % de plus, sous le budget de 10 %. Les indices des états des pixels sont précalculés et un réveil déjà prévu plus tôt n’est pas replanifié.
 
+Limite : la montée lente des lignes SDA et SCL du LM75 (tirage et `busCapacitance`) est simulée comme celle du DS18B20 mais n'est couverte par aucun test ni exemple (le LM75 n'est testé qu'à tensions forcées, deux capteurs sur un bus).
+
 Non livré : les captures d’écran par thème (l’environnement local n’exécute pas l’interface), la recherche de ROM 1-Wire, le mode comparateur du LM75, la régénération du signal par chaque LED du ruban.
