@@ -735,3 +735,35 @@ Un élément `switch` peut nommer son état en entier (`"state": "on3"`) et s’
 | `thermistor-ntc` | Équation bêta, R = R0·e^(B(1/T − 1/T0)), T0 = 25 °C | `temperature` (−40 à 125 °C) | Idem |
 
 Non livré : l’encodeur rotatif, le rebond des contacts, le temps de réponse des capteurs, la section « Environment » de l’inspecteur, les trois exemples et leurs scénarios.
+
+## Composants à protocole (#133)
+
+Six composants dont le comportement est un protocole daté en temps simulé : le registre à décalage 74HC595, le servomoteur, le module relais, le ruban WS2812B, le thermomètre 1-Wire DS18B20 et le capteur I2C LM75. Leur machine à états est en C++ (`include/siliconforge/circuit/Peripherals.hpp`, `src/circuit/Peripherals.cpp`), nourrie des niveaux de leurs nœuds à la date du cycle du MCU ; un composant peut dire au circuit qu’il doit se réveiller à une date (fin de conversion, fin d’une impulsion), et un changement de ce qu’il pilote (une sortie du 595, un bus qu’il tire à zéro) fait résoudre le circuit une seconde fois au même instant (`Circuit::reobserve`, au plus quatre niveaux).
+
+Les six fichiers `components/<type>/component.json` sont produits par `tools/components/lot3.py` ; les quatre circuits des exemples par `tools/components/lot3_circuits.py`.
+
+| Type | Éléments du modèle | États | Limites |
+| --- | --- | --- | --- |
+| `shift-register-74hc595` | Un élément `shift-register-74hc595` (SER, SRCLK, RCLK, OE, SRCLR, VCC, GND) et neuf alimentations `q0`…`q7`, `qhs` | `outputs`, `shift`, `powered`, `shifts`, `latches`, `q<i>.voltage/.enabled/.outputVoltage/.outputCurrent` | Une sortie est une source de tension idéale limitée à 35 mA, sans résistance de sortie : huit LED sans résistance tiennent chacune 35 mA. OE et SRCLR non reliés sont lus à bas et à haut. Ni délais de propagation, ni limite des 6 V |
+| `servo` | Un élément `servo` et une charge `load` entre VCC et GND | `angle`, `target`, `pulse`, `powered`, `moving`, `errors` ; propriété `speed` (s pour 60°, 0,15) | Impulsion de 500 à 2500 µs pour 0 à 180°, période de 5 à 30 ms ; hors limites, l’impulsion est comptée dans `errors` et ignorée. 10 mA au repos, 250 mA en mouvement. Ni couple, ni zone morte |
+| `relay-module` | Un élément `relay-module`, une bobine `relay-coil` (3,3 kΩ, IN vers GND ou VCC vers IN selon `activeLow`) et deux interrupteurs COM–NO et COM–NC sur l’état `energized` | `energized`, `powered`, `clicks` ; propriété `activeLow` (vrai) | Le contact change à l’instant, sans rebond ; 70 mA sur VCC, bobine excitée. Un IN que rien ne pilote laisse le relais au repos |
+| `ws2812-strip` | Un élément `ws2812-strip` (DIN), une alimentation `dout` et une charge | `pixel0`…`pixel63` (0xRRGGBB), `errors`, `frames`, `powered`, `current` ; propriété `count` (1 à 64) | Bits à 0,40 µs (0,25 à 0,55) ou 0,80 µs (0,65 à 0,95), verrou au-delà de 50 µs ; un temps haut entre les deux est refusé et compté. Entrée logique à 0,7 VDD : 3,3 V sur 5 V n’est pas lu. 1 mA par LED, jusqu’à 20 mA par couleur. Les bits suivants sont transmis sur DOUT sans régénération |
+| `ds18b20` | Un élément `ds18b20` (DQ, VDD, GND) | `temperature` (interactif), `errors`, `resets`, `converting`, `riseTime`, `powered` ; propriétés `busCapacitance` (50 pF), `serial` | Bus à drain ouvert : sans tirage, la ligne reste basse. Le temps de montée (1,2·R·C) est simulé : au-delà de 15 µs les lectures échouent et `errors` compte chaque relâchement. Commandes 33h, 55h, CCh, 44h (750 ms), BEh, 4Eh, avec CRC ; pas d’alimentation parasite, de Search ROM, d’alarme ni de résolution inférieure à 12 bits |
+| `lm75` | Un élément `lm75` (SDA, SCL, VCC, GND, A0–A2) | `temperature` (interactif), `errors`, `transfers`, `address`, `powered` ; propriété `busCapacitance` | Adresse 0x48 + A2A1A0, registres température, configuration, THYST, TOS ; 9 bits par pas de 0,5 °C. Pas de sortie OS ni de mode comparateur |
+
+### Exemples
+
+| Exemple | Circuit | Scénario |
+| --- | --- | --- |
+| `shift_register_chase` : SPI matériel sur un 595, une LED allumée va et vient sur huit sorties | `shift-register-chase` | `scenarios/shift-register-chase.json` |
+| `servo_sweep` : A0 règle une impulsion de 1 à 2 ms sur D9, le palonnier va de 45 à 135° | `servo-sweep` | `scenarios/servo-sweep.json` |
+| `ws2812_rainbow` : huit LED, chaque bit cadencé au cycle près (6 cycles pour un zéro, 14 pour un un) | `ws2812-rainbow` | `scenarios/ws2812-rainbow.json` |
+| `thermostat` : DS18B20 lu en 1-Wire, relais actif à bas sous 23,5 °C, température sur l’USART | `thermostat` | `scenarios/thermostat.json` |
+
+Le `.hex` de chaque exemple est dans `firmware/prebuilt/` (sources dans `firmware/src/`, `make -C firmware prebuilt`).
+
+### Coût en temps
+
+Le décodage du WS2812 se fait à chaque front de DIN, soit un tour de `Circuit::update` : voir la mesure dans la description de la PR (MESURE_WS2812).
+
+Non livré : les captures d’écran par thème (l’environnement local n’exécute pas l’interface), la recherche de ROM 1-Wire, le mode comparateur du LM75, la régénération du signal par chaque LED du ruban.

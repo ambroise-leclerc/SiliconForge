@@ -1,0 +1,149 @@
+{
+  "formatVersion": 1,
+  "name": "Thermostat",
+  "description": "An ATmega328P, a DS18B20 on D4 with its 4.7 kohm pull-up, a relay module on D5 (active low) that lights a heater LED below 23.5 degrees. With thermostat.hex the temperature goes to the serial port every second. Turn the sensor in the inspector to see the relay follow.",
+  "board": {
+    "type": "breadboard",
+    "columns": 45
+  },
+  "chip": {
+    "mcu": "atmega328p",
+    "column": 6
+  },
+  "components": [
+    {
+      "id": "sensor",
+      "type": "ds18b20",
+      "at": {
+        "gnd": "j22",
+        "dq": "j23",
+        "vdd": "j24"
+      },
+      "properties": {
+        "serial": 1
+      }
+    },
+    {
+      "id": "pullup",
+      "type": "resistor",
+      "at": {
+        "a": "h23",
+        "b": "h26"
+      },
+      "properties": {
+        "resistance": 4700
+      }
+    },
+    {
+      "id": "relay",
+      "type": "relay-module",
+      "at": {
+        "gnd": "j30",
+        "vcc": "j31",
+        "in": "j32",
+        "com": "j34",
+        "no": "j35",
+        "nc": "j36"
+      },
+      "properties": {
+        "activeLow": true
+      }
+    },
+    {
+      "id": "r-heater",
+      "type": "resistor",
+      "at": {
+        "a": "h35",
+        "b": "h38"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "heater",
+      "type": "led",
+      "at": {
+        "anode": "g38",
+        "cathode": "g39"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          -26
+        ]
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "b12",
+      "to": "B+12",
+      "color": "red"
+    },
+    {
+      "from": "a13",
+      "to": "B-13",
+      "color": "black"
+    },
+    {
+      "from": "i14",
+      "to": "T+14",
+      "color": "red"
+    },
+    {
+      "from": "j12",
+      "to": "T-12",
+      "color": "black"
+    },
+    {
+      "from": "h22",
+      "to": "T-22",
+      "color": "black"
+    },
+    {
+      "from": "h24",
+      "to": "T+24",
+      "color": "red"
+    },
+    {
+      "from": "g26",
+      "to": "T+26",
+      "color": "red"
+    },
+    {
+      "from": "b11",
+      "to": "i23",
+      "color": "yellow"
+    },
+    {
+      "from": "h30",
+      "to": "T-30",
+      "color": "black"
+    },
+    {
+      "from": "h31",
+      "to": "T+31",
+      "color": "red"
+    },
+    {
+      "from": "b16",
+      "to": "h32",
+      "color": "orange"
+    },
+    {
+      "from": "h34",
+      "to": "T+34",
+      "color": "red"
+    },
+    {
+      "from": "h39",
+      "to": "T-39",
+      "color": "black"
+    }
+  ]
+}

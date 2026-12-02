@@ -1,0 +1,82 @@
+{
+  "formatVersion": 1,
+  "name": "Thermostat",
+  "description": "The firmware reads a DS18B20 over 1-Wire every second and heats with a relay below 23.5 degrees: the temperature reaches the serial port, the relay follows the sensor and no slot of the bus is out of tolerance.",
+  "circuit": "../circuits/thermostat.json",
+  "firmware": "../firmware/prebuilt/thermostat.hex",
+  "steps": [
+    {
+      "label": "The sensor answers",
+      "waitFor": {
+        "serial": "T=25.0"
+      },
+      "timeout": "3s"
+    },
+    {
+      "label": "At 25 degrees the relay is at rest",
+      "waitFor": {
+        "component": "relay",
+        "state": "energized",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The room cools to 20 degrees",
+      "set": {
+        "component": "sensor",
+        "state": "temperature",
+        "value": 20
+      }
+    },
+    {
+      "label": "The temperature is reported",
+      "waitFor": {
+        "serial": "T=20.0"
+      },
+      "timeout": "3s"
+    },
+    {
+      "label": "The relay heats",
+      "waitFor": {
+        "component": "relay",
+        "state": "energized",
+        "above": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "Back to 26 degrees",
+      "set": {
+        "component": "sensor",
+        "state": "temperature",
+        "value": 26
+      }
+    },
+    {
+      "label": "The temperature is reported",
+      "waitFor": {
+        "serial": "T=26.0"
+      },
+      "timeout": "3s"
+    },
+    {
+      "label": "The relay lets go",
+      "waitFor": {
+        "component": "relay",
+        "state": "energized",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "No slot of the bus was out of tolerance",
+      "waitFor": {
+        "component": "sensor",
+        "state": "errors",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    }
+  ]
+}

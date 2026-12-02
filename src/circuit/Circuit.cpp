@@ -1930,7 +1930,7 @@ struct Circuit::Model {
             auto& states = components[device.component].state;
             const auto volts  = [&](const char* name) { return solution.voltage[net(device.node.at(name))]; };
             const auto driven = [&](const char* name) { return device.node.contains(name) && solution.driven[net(device.node.at(name))] != 0; };
-            const auto vcc = volts("vcc"), gnd = volts("gnd");
+            const auto vcc = volts(device.node.contains("vdd") ? "vdd" : "vcc"), gnd = volts("gnd");
             const auto put = [&](const char* name, double value) {
                 if (const auto found = device.state.find(name); found != device.state.end())
                     states[static_cast<std::size_t>(found->second)].value = value;

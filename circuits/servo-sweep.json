@@ -1,0 +1,94 @@
+{
+  "formatVersion": 1,
+  "name": "Servo and potentiometer",
+  "description": "An ATmega328P, a servo on D9 and a potentiometer on A0. With servo_sweep.hex the horn follows the potentiometer from 45 to 135 degrees (pulses of 1 to 2 ms every 20 ms).",
+  "board": {
+    "type": "breadboard",
+    "columns": 30
+  },
+  "chip": {
+    "mcu": "atmega328p",
+    "column": 6
+  },
+  "components": [
+    {
+      "id": "servo",
+      "type": "servo",
+      "at": {
+        "gnd": "j22",
+        "vcc": "j23",
+        "signal": "j24"
+      }
+    },
+    {
+      "id": "pot-a0",
+      "type": "potentiometer",
+      "at": {
+        "a": "g26",
+        "wiper": "g27",
+        "b": "g28"
+      },
+      "properties": {
+        "resistance": 10000
+      },
+      "view": {
+        "offset": [
+          0,
+          -27
+        ]
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "b12",
+      "to": "B+12",
+      "color": "red"
+    },
+    {
+      "from": "a13",
+      "to": "B-13",
+      "color": "black"
+    },
+    {
+      "from": "i14",
+      "to": "T+14",
+      "color": "red"
+    },
+    {
+      "from": "j12",
+      "to": "T-12",
+      "color": "black"
+    },
+    {
+      "from": "h22",
+      "to": "T-22",
+      "color": "black"
+    },
+    {
+      "from": "h23",
+      "to": "T+23",
+      "color": "red"
+    },
+    {
+      "from": "i19",
+      "to": "h24",
+      "color": "orange"
+    },
+    {
+      "from": "h11",
+      "to": "h27",
+      "color": "blue"
+    },
+    {
+      "from": "h26",
+      "to": "T-26",
+      "color": "black"
+    },
+    {
+      "from": "h28",
+      "to": "T+28",
+      "color": "red"
+    }
+  ]
+}

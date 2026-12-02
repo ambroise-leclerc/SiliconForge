@@ -11,6 +11,8 @@
 
 #include <webfront/testing/Bdd.hpp>
 
+#include <chrono>
+#include <filesystem>
 #include <string>
 
 using namespace webfront::bdd;
@@ -128,4 +130,32 @@ const Scenario aRelayModuleChangesOver{"A relay module changes over COM between 
             checkEqual(bench.component("k1").state("clicks"), 1.0);
         });
     });
+}};
+
+const Scenario aWeakPullUpBreaksTheOneWireBus{"A 1 Mohm pull-up makes the DS18B20 bus too slow to read, a 4.7 kohm one does not", {"circuit", "peripheral", "1-wire", "firmware"}, [] {
+    const auto firmware = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "thermostat.hex";
+    for (const double ohms : {4700.0, 1e6}) {
+        given("a thermostat whose pull-up is " + std::to_string(static_cast<long>(ohms)) + " ohm", [&] {
+            auto description = circuit::builtinDescription("thermostat");
+            for (auto& part : description.at("components"))
+                if (part.at("id") == "pullup")
+                    part["properties"]["resistance"] = ohms;
+            testing::Bench bench{mcu::create("atmega328p")};
+            bench.attach(description);
+            bench.load(firmware);
+            bench.runFor(std::chrono::milliseconds{2500});
+            const auto output = bench.serial().output();
+            if (ohms < 1e5) {
+                then("the temperature is read and no slot is out of tolerance", [&] {
+                    check(output.find("T=25.0") != std::string::npos);
+                    checkEqual(bench.component("sensor").state("errors"), 0.0);
+                });
+            } else {
+                then("the sensor is slow to release the line: errors are counted and the reading is refused", [&] {
+                    check(bench.component("sensor").state("errors") > 0.5);
+                    check(output.find("T=25.0") == std::string::npos);
+                });
+            }
+        });
+    }
 }};
