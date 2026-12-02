@@ -97,9 +97,6 @@ jobs:
           name: ui-test-reports
           path: build/tests/webfront-jasmine/*/report.json
           if-no-files-found: warn
-      - name: TEMP dump hex
-        run: |
-          for n in shift_register_chase servo_sweep ws2812_rainbow thermostat; do echo "HEX-$n-BEGIN"; base64 -w0 build/firmware/$n.hex; echo; echo "HEX-$n-END"; done
       - name: Check that firmware/prebuilt is up to date
         # CMake built firmware/src with avr-gcc into build/firmware. Every firmware listed by the Makefile (test variants
         # excluded) must have its committed .hex, identical to the compiled ones, and prebuilt/ must hold nothing else.
