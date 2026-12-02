@@ -1,0 +1,81 @@
+{
+  "title": "An NPN (beta 100) biased by 430 kohm: 10 uA of base current, 1 mA of collector current",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "bjt-linear",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "q",
+        "type": "bjt",
+        "at": {
+          "collector": "a20",
+          "base": "a21",
+          "emitter": "a22"
+        },
+        "properties": {
+          "polarity": "npn",
+          "gain": 100
+        }
+      },
+      {
+        "id": "rb",
+        "type": "resistor",
+        "at": {
+          "a": "b21",
+          "b": "b27"
+        },
+        "properties": {
+          "resistance": 430000
+        }
+      },
+      {
+        "id": "rc",
+        "type": "resistor",
+        "at": {
+          "a": "b20",
+          "b": "b26"
+        },
+        "properties": {
+          "resistance": 2000
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "b22",
+        "to": "B-22",
+        "color": "yellow"
+      },
+      {
+        "from": "a26",
+        "to": "T+26",
+        "color": "yellow"
+      },
+      {
+        "from": "a27",
+        "to": "T+27",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {},
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c20": 2.979097,
+      "c21": 0.6550593
+    },
+    "currents": {
+      "q.collectorCurrent": 0.001010452
+    }
+  }
+}

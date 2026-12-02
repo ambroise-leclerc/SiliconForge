@@ -1,0 +1,83 @@
+{
+  "title": "An N-channel MOSFET (2 V, K = 1 A/V2) with 5 V on the gate switches 50 ohm",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "mosfet-switch",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "m",
+        "type": "mosfet",
+        "at": {
+          "drain": "a20",
+          "gate": "a21",
+          "source": "a22"
+        },
+        "properties": {
+          "polarity": "n",
+          "threshold": 2,
+          "transconductance": 1
+        }
+      },
+      {
+        "id": "rd",
+        "type": "resistor",
+        "at": {
+          "a": "b20",
+          "b": "b26"
+        },
+        "properties": {
+          "resistance": 50
+        }
+      },
+      {
+        "id": "rg",
+        "type": "resistor",
+        "at": {
+          "a": "b21",
+          "b": "b17"
+        },
+        "properties": {
+          "resistance": 100
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "b22",
+        "to": "B-22",
+        "color": "yellow"
+      },
+      {
+        "from": "a26",
+        "to": "T+26",
+        "color": "yellow"
+      },
+      {
+        "from": "d6",
+        "to": "d17",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {
+    "D2": 5.0
+  },
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c20": 0.03329613
+    },
+    "currents": {
+      "m.drainCurrent": 0.09933408
+    }
+  }
+}

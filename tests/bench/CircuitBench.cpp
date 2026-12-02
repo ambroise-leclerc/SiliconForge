@@ -7,6 +7,7 @@
 // With --require-realtime, the exit status is 1 when the median of that case is below the 16 MHz of the clock.
 //
 // - demo: circuits/arduino-demo.json and the demonstration firmware (no element with memory);
+// - seven-segment: circuits/seven-segment.json with its counter firmware (#137: the budget of the non-linear model);
 // - decoupling: the same with 100 nF between the supply columns;
 // - pwm: a Timer0 PWM at 490 Hz (50 %) on D6 through 10 kohm to A0; the firmware only loops, so that the time measured
 //   is the emulation of the PWM and of the circuit;
@@ -125,7 +126,13 @@ int main(int argc, char** argv) {
     }
     auto decoupled = circuit::builtinDescription("arduino-demo");
     decoupled["components"].push_back(part("c-decoupling", "capacitor", {{"a", "c12"}, {"b", "c13"}}, {{"capacitance", 100e-9}}));
+    const auto counter = loadProgram(std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "counter.hex");  // the example of circuits/seven-segment.json
+    if (!counter) {
+        std::println(stderr, "counter.hex: {}", counter.error().message);
+        return 1;
+    }
     const std::vector<Case> cases{{"demo", circuit::builtinDescription("arduino-demo"), *demo}, {"decoupling", decoupled, *demo},
+                                  {"seven-segment", circuit::builtinDescription("seven-segment"), *counter},
                                   {"pwm", pwmFilter(false), pwmFirmware()},        {"rc-pwm", pwmFilter(true), pwmFirmware()}};
 
     std::map<std::string, std::vector<double>> mhz;

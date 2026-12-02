@@ -1,5 +1,6 @@
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Pcf8574.hpp>
+#include <siliconforge/circuit/Semiconductors.hpp>
 #include <siliconforge/circuit/Tft.hpp>
 
 #include <algorithm>
@@ -17,7 +18,14 @@ namespace {
 using Json = nlohmann::json;
 
 constexpr double pullUpResistance  = 35'000.0;  // Typical internal pull-up of an AVR input.
-constexpr double ledOnResistance   = 5.0;       // Dynamic resistance of a conducting LED.
+constexpr double ledIdeality        = 1.8;       // Ideality factor of a LED (#137).
+constexpr double ledSeriesResistance = 10.0;     // Bulk and contact resistance of a 5 mm LED: the 60 to 90 mA of one on a bare pin.
+constexpr double newtonVolts       = 1e-6;      // Convergence of the Newton iteration: 1 uV...
+constexpr double newtonAmperes     = 1e-9;      // ...and 1 nA,
+constexpr int    newtonIterations  = 50;        // in 50 iterations at most.
+constexpr double defaultOutputResistance = 25.0;  // An AVR output pin when its description says nothing (see mcus/*.json "electrical").
+constexpr double defaultPinLimit   = 0.040;       // Absolute maximum current of a pin.
+constexpr double overdrivenFactor  = 2.0;         // A LED over this many times its nominal current is overdriven.
 constexpr double leakConductance   = 1e-10;     // Keeps an unconnected net solvable; it reads 0 V.
 constexpr double stiffConductance  = 1e6;       // A supply held between two nets that no source fixes: 1 µΩ.
 constexpr double minimumResistance = 1e-3;      // A potentiometer at the end of its track.
@@ -176,7 +184,7 @@ struct Circuit::Model {
         std::vector<int>        terminals;  ///< Nodes, in the order of the type's terminals.
         std::string             pin;        ///< MCU pin the component is wired to, when there is one.
     };
-    enum class Kind { Wire, Resistor, Led, Switch, Potentiometer, Supply, Load, Meter, Display, Capacitor, Inductor, FirstOrder };
+    enum class Kind { Wire, Resistor, Led, Switch, Potentiometer, Supply, Load, Meter, Display, Capacitor, Inductor, FirstOrder, Diode, Bjt, Mosfet };
     struct Element {
         Kind        kind;
         int         nodes[3]{-1, -1, -1};
@@ -192,9 +200,15 @@ struct Circuit::Model {
         int         run{-1};           ///< Generator: index in Model::runs.
         int         screen{-1};        ///< Display: index in Model::screens.
         double      resistance{0};      ///< Also the ESR of a capacitor and the winding of an inductor.
-        double      forwardVoltage{0};
         double      nominalCurrent{1};
-        bool        conducting{false};
+        // A non-linear element (#137): a junction (LED, diode), a bipolar transistor or a MOSFET, from its data sheet.
+        semiconductor::Diode  diode;
+        semiconductor::Diode  body;  ///< MOSFET: the diode of its structure, from the source to the drain (turned for a P channel).
+        semiconductor::Bjt    bjt;
+        semiconductor::Mosfet mosfet;
+        int         detailIndex[4]{-1, -1, -1, -1};  ///< The state entries of a transistor or a diode (see detail()).
+        int         overdrivenIndex{-1};
+        [[nodiscard]] bool nonlinear() const noexcept { return kind == Kind::Led || kind == Kind::Diode || kind == Kind::Bjt || kind == Kind::Mosfet; }
         // An element with memory: what it carries from one instant to the next, integrated in time.
         int         chargeIndex{-1};  ///< Capacitor: charge.
         int         targetIndex{-1};  ///< First-order element: the value it moves towards.
@@ -227,6 +241,9 @@ struct Circuit::Model {
         std::string           name;
         std::string           label;
         Pin*                  pin{nullptr};
+        double                rHigh{defaultOutputResistance};  ///< Output resistance driving high, from the description of the MCU.
+        double                rLow{defaultOutputResistance};   ///< ...and driving low.
+        double                limit{defaultPinLimit};          ///< Absolute maximum current of the pin.
         std::optional<double> force;
         int                   applied{0};  ///< 0: nothing yet, 1: released, 2: a voltage.
         double                appliedVolts{0};
@@ -235,8 +252,11 @@ struct Circuit::Model {
     struct Solution {
         std::vector<double>      voltage;  ///< Per net.
         std::vector<char>        driven;   ///< Per net: a source reaches it through wires and components.
-        std::vector<char>        conducting;
         std::vector<double>      value;  ///< Per element: brightness or wiper voltage.
+        std::vector<std::array<double, 4>> detail;  ///< Per element: what a diode or a transistor reports (see Model::detailOf).
+        std::vector<std::array<double, 3>> flow;    ///< Per element: the current each node sends into a non-linear element.
+        std::vector<double>      pinOut;     ///< Per chip pin: the current leaving its net into the pin (negative when it sources).
+        std::vector<std::string> unconverged;  ///< The components the Newton iteration could not settle (empty when it did).
         std::vector<double>      extra;  ///< Per element: LED, load or supply current.
         std::vector<char>        mode;   ///< Per element: the mode of a supply (0 off, 1 CV, 2 CC).
         std::vector<char>        held;    ///< Per element: a supply in CV whose positive terminal another source holds above its setpoint.
@@ -299,6 +319,11 @@ struct Circuit::Model {
     std::vector<std::optional<double>>        fixed;  ///< Per net, from the last solve.
     std::vector<double>                       voltage;
     std::unordered_map<std::string, Solution> remembered;
+    std::vector<double>                       pinOut;       ///< Per chip pin, at the last solution: the current leaving its net into the pin.
+    std::vector<std::string>                  unconverged;  ///< The components the last solution could not settle.
+    int                                       iterations{0};  ///< The most iterations a Newton run took in the last solve.
+    std::vector<std::array<double, 3>>        warm;  ///< The operating point of every non-linear element at the last solution: where the next one starts.
+    semiconductor::Diode                      clampDiode = semiconductor::makeDiode(0.6, 1e-3, 1.0, 25.0);  ///< A protection diode of an input.
     bool                                      solving{false};
     // Time (#136): the elements with memory are integrated between the events, and between them on steps of their own.
     std::size_t                                          memories{0};       ///< Elements with memory.
@@ -540,8 +565,7 @@ struct Circuit::Model {
     }
 
     /// The current that leaves a net through the components that touch it, for the voltages of a solution.
-    [[nodiscard]] double currentOut(std::size_t target, const Solution& solution, const std::vector<char>& conducting, double supplyVolts,
-                                    const std::string& pins) const {
+    [[nodiscard]] double currentOut(std::size_t target, const Solution& solution, double supplyVolts, const std::string& pins) const {
         double total = 0;
         const auto flow = [&](int from, int to, double g) {
             if (net(from) == target && net(to) != target)
@@ -561,14 +585,12 @@ struct Circuit::Model {
                     break;
                 }
                 case Kind::Led:
-                    if (conducting[i]) {
-                        const auto g       = 1.0 / ledOnResistance;
-                        const auto through = g * (solution.voltage[net(element.nodes[0])] - solution.voltage[net(element.nodes[1])] - element.forwardVoltage);
-                        if (net(element.nodes[0]) == target && net(element.nodes[1]) != target)
-                            total += through;
-                        else if (net(element.nodes[1]) == target && net(element.nodes[0]) != target)
-                            total -= through;
-                    }
+                case Kind::Diode:
+                case Kind::Bjt:
+                case Kind::Mosfet:
+                    for (int n = 0; n < 3; ++n)
+                        if (element.nodes[n] >= 0 && net(element.nodes[n]) == target)
+                            total += solution.flow[i][static_cast<std::size_t>(n)];
                     break;
                 case Kind::Capacitor:
                 case Kind::Inductor: {  // Their current is known by now: from the first terminal to the second.
@@ -582,9 +604,12 @@ struct Circuit::Model {
                 default: break;
             }
         }
-        for (std::size_t k = 0; k < chip.size(); ++k)
+        for (std::size_t k = 0; k < chip.size(); ++k) {
             if (pins[k] == 'u' && net(chip[k].node) == target)
                 total += (solution.voltage[target] - supplyVolts) / pullUpResistance;
+            if (net(chip[k].node) == target && k < solution.pinOut.size())
+                total += solution.pinOut[k];  // What an output sources (negative) or an input clamp takes
+        }
         return total;
     }
 
@@ -745,9 +770,6 @@ struct Circuit::Model {
             const auto nodeIndex = 2 * static_cast<int>(columns) + rail;
             impose(net(nodeIndex), isSupplyRail(nodeIndex) ? supplyVolts : 0.0, isSupplyRail(nodeIndex) ? "the supply rail" : "the ground rail");
         }
-        for (std::size_t k = 0; k < chip.size(); ++k)
-            if (drivesOutput(pins[k]))
-                impose(net(chip[k].node), pins[k] == 'H' ? supplyVolts : 0.0, "output " + (chip[k].label.empty() ? chip[k].name : chip[k].label));
         for (const auto& entry : chip)
             if (entry.force)
                 impose(net(entry.node), *entry.force, "the probe on " + (entry.label.empty() ? entry.name : entry.label));
@@ -808,12 +830,12 @@ struct Circuit::Model {
             Sets group{netCount};
             for (std::size_t j = 0; j < elements.size(); ++j) {
                 const auto& other = elements[j];
-                const bool  links = other.kind == Kind::Resistor || other.kind == Kind::Load || other.kind == Kind::Led || other.kind == Kind::Potentiometer
+                const bool  links = other.kind == Kind::Resistor || other.kind == Kind::Load || other.nonlinear() || other.kind == Kind::Potentiometer
                                    || other.kind == Kind::Capacitor || other.kind == Kind::Inductor || (other.kind == Kind::Supply && j != i && supplyMode[j] != 0);
                 if (!links)
                     continue;
                 group.unite(static_cast<int>(net(other.nodes[0])), static_cast<int>(net(other.nodes[1])));
-                if (other.kind == Kind::Potentiometer)
+                if (other.kind == Kind::Potentiometer || other.kind == Kind::Bjt || other.kind == Kind::Mosfet)
                     group.unite(static_cast<int>(net(other.nodes[1])), static_cast<int>(net(other.nodes[2])));
             }
             bool referenced = false;
@@ -821,6 +843,8 @@ struct Circuit::Model {
             for (std::size_t k = 0; k < chip.size(); ++k)
                 if (pins[k] == 'u' && group.find(static_cast<int>(net(chip[k].node))) == group.find(static_cast<int>(net(elements[i].nodes[1]))))
                     referenced = true;
+            for (std::size_t k = 0; k < chip.size() && !referenced; ++k)  // An output is a source too
+                referenced = drivesOutput(pins[k]) && group.find(static_cast<int>(net(chip[k].node))) == group.find(static_cast<int>(net(elements[i].nodes[1])));
             for (std::size_t n = 0; n < netCount && !referenced; ++n)
                 referenced = fixed[n] && group.find(static_cast<int>(n)) == group.find(static_cast<int>(net(elements[i].nodes[1])));
             if (!referenced)
@@ -843,7 +867,7 @@ struct Circuit::Model {
                 continue;
             touch(element.nodes[0]);
             touch(element.nodes[1]);
-            if (element.kind == Kind::Potentiometer)
+            if (element.kind == Kind::Potentiometer || element.kind == Kind::Bjt || element.kind == Kind::Mosfet)
                 touch(element.nodes[2]);
         }
         for (std::size_t i = 0; i < elements.size(); ++i)
@@ -852,7 +876,7 @@ struct Circuit::Model {
                 touch(elements[i].nodes[1]);
             }
         for (std::size_t k = 0; k < chip.size(); ++k)
-            if (pins[k] == 'u')
+            if (pins[k] == 'u' || drivesOutput(pins[k]))
                 touch(chip[k].node);
 
         result.voltage.assign(netCount, 0.0);
@@ -860,16 +884,111 @@ struct Circuit::Model {
             if (fixed[i])
                 result.voltage[i] = *fixed[i];
 
-        std::vector<char> conducting(elements.size());
-        for (std::size_t i = 0; i < elements.size(); ++i)
-            conducting[i] = elements[i].conducting;
+        // The non-linear elements (#137): Newton-Raphson on the nodal system. Each iteration linearizes every junction and
+        // transistor at its operating point (the companion model: a conductance and a current source), solves, then moves the
+        // operating point to the new voltages, with the steps limited as SPICE does (`pnjlim`) so that an exponential never
+        // overflows. It starts from where the last solution left them.
+        const bool anyNonlinear = std::ranges::any_of(elements, [](const Element& element) { return element.nonlinear(); });
+        std::vector<char> clamped(chip.size(), 0);  // Inputs whose protection diodes conduct: beyond a diode drop of a rail.
+        std::vector<std::array<double, 3>> operating(elements.size(), std::array<double, 3>{0, 0, 0});
+        if (warm.size() == elements.size())
+            operating = warm;
+        std::vector<std::array<double, 2>> clampOperating(chip.size(), std::array<double, 2>{0, 0});
         std::vector<double> matrix;
         std::vector<double> right;
         std::vector<double> tau;
         std::vector<char>   instant, pinned;
         if (memories && unknowns == 0)  // Every net is held by a source: the elements with memory have nothing to move.
             classify(matrix, unknowns, row, tau, instant, pinned);
-        for (int iteration = 0; iteration < 24 && unknowns > 0; ++iteration) {
+        double gminNow = semiconductor::gmin;
+        std::vector<std::string> blamed;  // The components of the last iteration that was not settled
+
+        // What an element sends into its nodes, linearized at its operating point: i_k = sum_n g[k][n] V_n + c[k].
+        struct Companion {
+            double g[3][3]{};
+            double c[3]{};
+        };
+        const auto companion = [&](const Element& element, const std::array<double, 3>& op) {
+            Companion stamp;
+            const auto between = [&](int a, int b, double conductance) {  // A conductance between two of the nodes
+                stamp.g[a][a] += conductance;
+                stamp.g[b][b] += conductance;
+                stamp.g[a][b] -= conductance;
+                stamp.g[b][a] -= conductance;
+            };
+            switch (element.kind) {
+                case Kind::Led:
+                case Kind::Diode: {
+                    const auto branch = semiconductor::evaluate(element.diode, op[0]);
+                    between(0, 1, branch.conductance + gminNow);
+                    stamp.c[0] = branch.current - branch.conductance * op[0];
+                    stamp.c[1] = -stamp.c[0];
+                    break;
+                }
+                case Kind::Bjt: {
+                    const auto s     = element.bjt.polarity;
+                    const auto point = semiconductor::evaluate(element.bjt, op[0], op[1]);
+                    // Nodes: 0 collector, 1 base, 2 emitter. vbe = s (Vb - Ve), vbc = s (Vb - Vc).
+                    stamp.g[0][1] = point.icVbe + point.icVbc;
+                    stamp.g[0][2] = -point.icVbe;
+                    stamp.g[0][0] = -point.icVbc;
+                    stamp.g[1][1] = point.ibVbe + point.ibVbc;
+                    stamp.g[1][2] = -point.ibVbe;
+                    stamp.g[1][0] = -point.ibVbc;
+                    for (int n = 0; n < 3; ++n)
+                        stamp.g[2][n] = -stamp.g[0][n] - stamp.g[1][n];
+                    stamp.c[0] = s * point.ic - s * (point.icVbe * op[0] + point.icVbc * op[1]);
+                    stamp.c[1] = s * point.ib - s * (point.ibVbe * op[0] + point.ibVbc * op[1]);
+                    stamp.c[2] = -stamp.c[0] - stamp.c[1];
+                    between(1, 2, gminNow);
+                    between(1, 0, gminNow);
+                    break;
+                }
+                case Kind::Mosfet: {
+                    // Nodes: 0 drain, 1 gate, 2 source. vgs = s (Vg - Vs), vds = s (Vd - Vs).
+                    const auto s     = element.mosfet.polarity;
+                    const auto point = semiconductor::evaluate(element.mosfet, op[0], op[1]);
+                    stamp.g[0][1] = point.gm;
+                    stamp.g[0][0] = point.gds;
+                    stamp.g[0][2] = -point.gm - point.gds;
+                    for (int n = 0; n < 3; ++n)
+                        stamp.g[2][n] = -stamp.g[0][n];
+                    stamp.c[0] = s * point.id - s * (point.gm * op[0] + point.gds * op[1]);
+                    stamp.c[2] = -stamp.c[0];
+                    // The diode of the structure, from the source to the drain (turned for a P channel).
+                    const auto body = semiconductor::evaluate(element.body, op[2]);
+                    between(2, 0, body.conductance + gminNow);
+                    stamp.c[2] += s * (body.current - body.conductance * op[2]);
+                    stamp.c[0] -= s * (body.current - body.conductance * op[2]);
+                    break;
+                }
+                default: break;
+            }
+            return stamp;
+        };
+        // The junction voltages an element sees for the node voltages `v`.
+        const auto junctions = [&](const Element& element) {
+            std::array<double, 3> u{0, 0, 0};
+            const auto            at = [&](int n) { return result.voltage[net(element.nodes[n])]; };
+            switch (element.kind) {
+                case Kind::Led:
+                case Kind::Diode: u[0] = at(0) - at(1); break;
+                case Kind::Bjt:
+                    u[0] = element.bjt.polarity * (at(1) - at(2));
+                    u[1] = element.bjt.polarity * (at(1) - at(0));
+                    break;
+                case Kind::Mosfet:
+                    u[0] = element.mosfet.polarity * (at(1) - at(2));
+                    u[1] = element.mosfet.polarity * (at(0) - at(2));
+                    u[2] = element.mosfet.polarity * (at(2) - at(0));
+                    break;
+                default: break;
+            }
+            return u;
+        };
+
+        // One Newton iteration: stamp, solve, move the operating points. False while something is not settled.
+        const auto iterate = [&](bool first) -> bool {
             matrix.assign(unknowns * unknowns, 0.0);
             right.assign(unknowns, 0.0);
             // A conductance between two nets; `to` may be a fixed net or, as a negative value, an explicit voltage.
@@ -923,22 +1042,51 @@ struct Circuit::Model {
                         break;
                     }
                     case Kind::Led:
-                        if (conducting[i]) {  // A threshold in series with a small resistance.
-                            const auto g = 1.0 / ledOnResistance;
-                            conductance(net(element.nodes[0]), net(element.nodes[1]), g);
-                            inject(net(element.nodes[0]), g * element.forwardVoltage);
-                            inject(net(element.nodes[1]), -g * element.forwardVoltage);
+                    case Kind::Diode:
+                    case Kind::Bjt:
+                    case Kind::Mosfet: {
+                        const auto stamp = companion(element, operating[i]);
+                        const int  count = element.kind == Kind::Led || element.kind == Kind::Diode ? 2 : 3;
+                        for (int k = 0; k < count; ++k) {
+                            const auto r = row[net(element.nodes[k])];
+                            if (r < 0)
+                                continue;
+                            for (int n = 0; n < count; ++n) {
+                                const auto column = row[net(element.nodes[n])];
+                                if (column >= 0)
+                                    matrix[static_cast<std::size_t>(r) * unknowns + static_cast<std::size_t>(column)] += stamp.g[k][n];
+                                else
+                                    right[static_cast<std::size_t>(r)] -= stamp.g[k][n] * result.voltage[net(element.nodes[n])];
+                            }
+                            right[static_cast<std::size_t>(r)] -= stamp.c[k];
                         }
                         break;
+                    }
                     default: break;
                 }
             }
-            for (std::size_t k = 0; k < chip.size(); ++k)
-                if (pins[k] == 'u' && row[net(chip[k].node)] >= 0) {
-                    const auto r = static_cast<std::size_t>(row[net(chip[k].node)]);
+            for (std::size_t k = 0; k < chip.size(); ++k) {
+                const auto target = net(chip[k].node);
+                if (row[target] < 0)
+                    continue;
+                const auto r = static_cast<std::size_t>(row[target]);
+                if (pins[k] == 'u') {
                     matrix[r * unknowns + r] += 1.0 / pullUpResistance;
                     right[r] += supplyVolts / pullUpResistance;
+                } else if (drivesOutput(pins[k])) {
+                    // An output is its rail behind its output resistance (a Thevenin source), not an ideal source.
+                    const auto g = 1.0 / (pins[k] == 'H' ? chip[k].rHigh : chip[k].rLow);
+                    matrix[r * unknowns + r] += g;
+                    right[r] += g * (pins[k] == 'H' ? supplyVolts : 0.0);
                 }
+                if (clamped[k]) {  // The protection diodes of an input, towards the supply and the ground
+                    const auto up   = semiconductor::evaluate(clampDiode, clampOperating[k][0]);
+                    const auto down = semiconductor::evaluate(clampDiode, clampOperating[k][1]);
+                    matrix[r * unknowns + r] += up.conductance + down.conductance + 2.0 * gminNow;
+                    right[r] -= (up.current - up.conductance * (clampOperating[k][0] + supplyVolts)) + gminNow * -supplyVolts;
+                    right[r] -= -down.current + down.conductance * clampOperating[k][1];
+                }
+            }
             if (memories) {
                 classify(matrix, unknowns, row, tau, instant, pinned);
                 for (std::size_t i = 0; i < elements.size(); ++i) {
@@ -964,27 +1112,162 @@ struct Circuit::Model {
                     }
                 }
             }
-            if (transient)
+            const auto previous = result.voltage;
+            if (transient && !anyNonlinear && !std::ranges::any_of(clamped, [](char c) { return c != 0; }))
                 solveFactorized(matrix, right);
             else
                 solveLinear(matrix, right);
+            // Never a NaN in the state: a solution that is not a number is dropped and the iteration is not settled.
+            if (!std::ranges::all_of(right, [](double v) { return std::isfinite(v); }))
+                return false;
+            double shift = 0;
             for (std::size_t i = 0; i < netCount; ++i)
-                if (row[i] >= 0)
+                if (row[i] >= 0) {
                     result.voltage[i] = right[static_cast<std::size_t>(row[i])];
-            bool changed = false;
+                    shift             = std::max(shift, std::abs(result.voltage[i] - previous[i]));
+                }
+            if (!anyNonlinear && !std::ranges::any_of(clamped, [](char c) { return c != 0; }))
+                return true;  // Linear: one iteration is the solution.
+            // Move the operating points to the new voltages, limited, and see whether anything is left to settle.
+            bool settled = !first && shift <= newtonVolts;
+            blamed.clear();
+            const auto note = [&](const Element& element, bool unsettled) {
+                if (unsettled && std::ranges::find(blamed, components[element.component].id) == blamed.end())
+                    blamed.push_back(components[element.component].id);
+            };
+            const auto limited = [&](double next, double previous, const semiconductor::Diode& diode) {
+                bool changed = false;
+                const auto value = semiconductor::limitJunction(next, previous, diode.nvt(), diode.critical(), changed);
+                return std::pair{value, changed};
+            };
             for (std::size_t i = 0; i < elements.size(); ++i) {
-                if (elements[i].kind != Kind::Led)
+                const auto& element = elements[i];
+                if (!element.nonlinear())
                     continue;
-                const auto across = result.voltage[net(elements[i].nodes[0])] - result.voltage[net(elements[i].nodes[1])];
-                const char now    = across > elements[i].forwardVoltage + 1e-9;
-                if (now != conducting[i]) {
-                    conducting[i] = now;
-                    changed       = true;
+                const auto            u = junctions(element);
+                std::array<double, 3> next = operating[i];
+                bool                  unsettled = false;
+                double                currentBefore = 0, currentAfter = 0;
+                switch (element.kind) {
+                    case Kind::Led:
+                    case Kind::Diode: {
+                        const auto [value, changed] = limited(u[0], operating[i][0], element.diode);
+                        next[0]                     = value;
+                        currentBefore               = semiconductor::evaluate(element.diode, operating[i][0]).current;
+                        currentAfter                = semiconductor::evaluate(element.diode, u[0]).current;
+                        unsettled                   = changed;
+                        break;
+                    }
+                    case Kind::Bjt: {
+                        bool one = false, two = false;
+                        const auto critical = element.bjt.critical();
+                        next[0]             = semiconductor::limitJunction(u[0], operating[i][0], semiconductor::thermalVoltage, critical, one);
+                        next[1]             = semiconductor::limitJunction(u[1], operating[i][1], semiconductor::thermalVoltage, critical, two);
+                        const auto old      = semiconductor::evaluate(element.bjt, operating[i][0], operating[i][1]);
+                        const auto now      = semiconductor::evaluate(element.bjt, u[0], u[1]);
+                        currentBefore       = old.ic + old.ib;
+                        currentAfter        = now.ic + now.ib;
+                        unsettled           = one || two;
+                        break;
+                    }
+                    case Kind::Mosfet: {
+                        // The controlling voltages move by a few volts at a time; the diode of the structure as any junction.
+                        next[0] = operating[i][0] + std::clamp(u[0] - operating[i][0], -2.0, 2.0);
+                        next[1] = operating[i][1] + std::clamp(u[1] - operating[i][1], -3.0, 3.0);
+                        const auto [value, changed] = limited(u[2], operating[i][2], element.body);
+                        next[2]                     = value;
+                        const auto old              = semiconductor::evaluate(element.mosfet, operating[i][0], operating[i][1]);
+                        const auto now              = semiconductor::evaluate(element.mosfet, u[0], u[1]);
+                        currentBefore = old.id + semiconductor::evaluate(element.body, operating[i][2]).current;
+                        currentAfter  = now.id + semiconductor::evaluate(element.body, u[2]).current;
+                        unsettled     = changed || next[0] != u[0] || next[1] != u[1];
+                        break;
+                    }
+                    default: break;
+                }
+                unsettled = unsettled || std::abs(currentAfter - currentBefore) > newtonAmperes + 1e-6 * std::abs(currentAfter);
+                for (std::size_t j = 0; j < 3; ++j)
+                    unsettled = unsettled || std::abs(u[j] - operating[i][j]) > newtonVolts;
+                operating[i] = next;
+                if (unsettled)
+                    settled = false;
+                note(element, unsettled);
+            }
+            for (std::size_t k = 0; k < chip.size(); ++k) {
+                if (!clamped[k])
+                    continue;
+                const auto volts = result.voltage[net(chip[k].node)];
+                const std::array<double, 2> u{volts - supplyVolts, -volts};
+                for (std::size_t j = 0; j < 2; ++j) {
+                    const auto [value, changed] = limited(u[j], clampOperating[k][j], clampDiode);
+                    const auto old              = semiconductor::evaluate(clampDiode, clampOperating[k][j]).current;
+                    const auto now              = semiconductor::evaluate(clampDiode, u[j]).current;
+                    const bool unsettled = changed || std::abs(now - old) > newtonAmperes || std::abs(u[j] - clampOperating[k][j]) > newtonVolts;
+                    clampOperating[k][j] = value;
+                    if (unsettled)
+                        settled = false;
                 }
             }
-            if (!changed)
-                break;
+            return settled;
+        };
+        int used = 0;
+        const auto newton = [&](int limit) {
+            for (int iteration = 0; iteration < limit; ++iteration) {
+                const auto saved   = result.voltage;
+                const bool settled = iterate(iteration == 0);
+                used               = std::max(used, iteration + 1);
+                if (!std::ranges::all_of(right, [](double v) { return std::isfinite(v); })) {
+                    result.voltage = saved;  // Never a NaN in the state
+                    return false;
+                }
+                if (settled)
+                    return true;
+            }
+            return false;
+        };
+        bool converged = unknowns == 0;
+        if (unknowns > 0) {
+            for (int round = 0; round < 4; ++round) {
+                converged = newton(anyNonlinear || round > 0 ? newtonIterations : 1);
+                if (!converged && anyNonlinear) {
+                    // A second chance: gmin stepping. A large conductance across every junction makes the problem almost linear;
+                    // it is lowered by decades from where the previous solution stands, down to 1 pS.
+                    std::ranges::fill(operating, std::array<double, 3>{0, 0, 0});
+                    std::ranges::fill(clampOperating, std::array<double, 2>{0, 0});
+                    for (const auto level : {1e-3, 1e-5, 1e-7, 1e-9, semiconductor::gmin}) {
+                        gminNow   = level;
+                        converged = newton(newtonIterations);
+                        if (!converged)
+                            break;
+                    }
+                    gminNow = semiconductor::gmin;
+                }
+                // The input pins whose voltage goes beyond a diode drop of a rail are clamped by their protection diodes.
+                bool added = false;
+                for (std::size_t k = 0; k < chip.size(); ++k) {
+                    const auto target = net(chip[k].node);
+                    if (clamped[k] || drivesOutput(pins[k]) || row[target] < 0)
+                        continue;
+                    const auto volts = result.voltage[target];
+                    if (volts > supplyVolts + 0.4 || volts < -0.4) {
+                        clamped[k] = 1;
+                        added      = true;
+                    }
+                }
+                if (!added)
+                    break;
+            }
         }
+        if (!converged) {
+            // The last solution stands, and the components in cause are named: never an exception, never a NaN.
+            for (auto& value : result.voltage)
+                if (!std::isfinite(value))
+                    value = 0.0;
+            result.unconverged = blamed;
+        }
+        if (anyNonlinear)
+            warm = operating;
+        iterations = anyNonlinear || std::ranges::any_of(clamped, [](char c) { return c != 0; }) ? used : 0;
 
         // A net is driven when a source reaches it through wires and components; a pull-up alone does not count,
         // so that an input left to its pull-up stays "released" for the MCU.
@@ -995,6 +1278,10 @@ struct Circuit::Model {
                 continue;  // A voltmeter or a display draws no current: it joins nothing. A first-order element is not electrical.
             if (element.kind == Kind::Supply && !active[static_cast<std::size_t>(&element - elements.data())])
                 continue;  // An output that is off is an open circuit.
+            if (element.kind == Kind::Bjt || element.kind == Kind::Mosfet) {  // The channel joins its two ends; the base or the gate joins nothing.
+                reach.unite(static_cast<int>(net(element.nodes[0])), static_cast<int>(net(element.nodes[2])));
+                continue;
+            }
             reach.unite(static_cast<int>(net(element.nodes[0])), static_cast<int>(net(element.nodes[1])));
             if (element.kind == Kind::Potentiometer)
                 reach.unite(static_cast<int>(net(element.nodes[1])), static_cast<int>(net(element.nodes[2])));
@@ -1003,24 +1290,53 @@ struct Circuit::Model {
         for (std::size_t i = 0; i < netCount; ++i)
             if (fixed[i])
                 sourced[static_cast<std::size_t>(reach.find(static_cast<int>(i)))] = 1;
+        for (std::size_t k = 0; k < chip.size(); ++k)  // An output is a source behind its resistance
+            if (drivesOutput(pins[k]))
+                sourced[static_cast<std::size_t>(reach.find(static_cast<int>(net(chip[k].node))))] = 1;
         result.driven.assign(netCount, 0);
         for (std::size_t i = 0; i < netCount; ++i)
             result.driven[i] = sourced[static_cast<std::size_t>(reach.find(static_cast<int>(i)))];
 
-        result.conducting = conducting;
         result.value.assign(elements.size(), 0.0);
         result.extra.assign(elements.size(), 0.0);
+        result.detail.assign(elements.size(), std::array<double, 4>{});
+        result.flow.assign(elements.size(), std::array<double, 3>{});
+        result.pinOut.assign(chip.size(), 0.0);
         if (memories)
             result.memory.assign(elements.size(), 0.0);
         for (std::size_t i = 0; i < elements.size(); ++i) {
             const auto& element = elements[i];
-            if (element.kind == Kind::Led && conducting[i]) {
-                const auto across  = result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[1])];
-                auto current = std::max(0.0, (across - element.forwardVoltage) / ledOnResistance);
-                if (current < 1e-7)
-                    current = 0.0;  // What leaks through a floating net is not light.
-                result.extra[i]    = current;
-                result.value[i]    = std::min(1.0, current / element.nominalCurrent);
+            if (element.kind == Kind::Led || element.kind == Kind::Diode) {
+                const auto u       = junctions(element);
+                const auto current = semiconductor::evaluate(element.diode, u[0]).current;
+                result.flow[i]     = {current, -current, 0.0};
+                if (element.kind == Kind::Led) {
+                    auto shown = std::max(0.0, current);
+                    if (shown < 1e-7)
+                        shown = 0.0;  // What leaks through a floating net is not light.
+                    result.extra[i]     = shown;
+                    result.value[i]     = std::min(1.0, shown / element.nominalCurrent);
+                    result.detail[i][0] = shown > overdrivenFactor * element.nominalCurrent ? 1.0 : 0.0;
+                } else {
+                    result.extra[i]     = current;
+                    result.detail[i][0] = u[0];
+                }
+            } else if (element.kind == Kind::Bjt) {
+                const auto  u     = junctions(element);
+                const auto  s     = element.bjt.polarity;
+                const auto  point = semiconductor::evaluate(element.bjt, u[0], u[1]);
+                result.flow[i]    = {s * point.ic, s * point.ib, -s * (point.ic + point.ib)};
+                result.extra[i]   = point.ic;
+                result.detail[i]  = {point.ib, s * (result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[2])]),
+                                     u[0] < 0.4 ? 0.0 : u[1] > 0.4 ? 2.0 : 1.0, 0.0};
+            } else if (element.kind == Kind::Mosfet) {
+                const auto  u     = junctions(element);
+                const auto  s     = element.mosfet.polarity;
+                const auto  point = semiconductor::evaluate(element.mosfet, u[0], u[1]);
+                const auto  body  = semiconductor::evaluate(element.body, u[2]).current;
+                result.flow[i]    = {s * point.id - s * body, 0.0, -s * point.id + s * body};
+                result.extra[i]   = point.id;
+                result.detail[i]  = {u[0], u[1], static_cast<double>(point.region), 0.0};
             } else if (element.kind == Kind::Potentiometer) {
                 result.value[i] = result.voltage[net(element.nodes[1])];
             } else if (element.kind == Kind::Meter) {
@@ -1031,6 +1347,39 @@ struct Circuit::Model {
             } else if (element.remembers()) {
                 integrate(i, result, step, instant[i] != 0, steadyProbe && isolated(i, tau[i]));
             }
+        }
+        // What each pin gives or takes, and the short circuits: two sources that disagree on a net, so that a pin carries more
+        // than its absolute maximum. An output into a LED without a resistor is overloaded, not short-circuited.
+        for (std::size_t k = 0; k < chip.size(); ++k) {
+            const auto target = net(chip[k].node);
+            if (drivesOutput(pins[k])) {
+                const auto driven = pins[k] == 'H' ? supplyVolts : 0.0;
+                result.pinOut[k]  = (result.voltage[target] - driven) / (pins[k] == 'H' ? chip[k].rHigh : chip[k].rLow);
+            } else if (clamped[k]) {
+                const auto volts = result.voltage[target];
+                result.pinOut[k] = semiconductor::evaluate(clampDiode, volts - supplyVolts).current - semiconductor::evaluate(clampDiode, -volts).current;
+            }
+        }
+        for (std::size_t k = 0; k < chip.size(); ++k) {
+            if (!drivesOutput(pins[k]) || std::abs(result.pinOut[k]) <= chip[k].limit)
+                continue;
+            const auto target = net(chip[k].node);
+            const auto name   = [&](std::size_t pin) { return "output " + (chip[pin].label.empty() ? chip[pin].name : chip[pin].label); };
+            const auto level  = pins[k] == 'H' ? supplyVolts : 0.0;
+            std::string other;
+            double      otherVolts = 0;
+            if (fixed[target] && std::abs(*fixed[target] - level) > shortTolerance) {
+                other      = origin[target];
+                otherVolts = *fixed[target];
+            }
+            for (std::size_t j = k + 1; j < chip.size() && other.empty(); ++j)
+                if (drivesOutput(pins[j]) && net(chip[j].node) == target && pins[j] != pins[k]) {
+                    other      = name(j);
+                    otherVolts = pins[j] == 'H' ? supplyVolts : 0.0;
+                }
+            if (!other.empty())
+                result.shorts.push_back(std::format("Short circuit: {} ({:.3g} V) and {} ({:.3g} V) are connected together; {} carries {:.3g} A",
+                                                    name(k), level, other, otherVolts, name(k), std::abs(result.pinOut[k])));
         }
         if (memories) {
             result.tau     = std::move(tau);
@@ -1056,7 +1405,7 @@ struct Circuit::Model {
                 const auto positive = net(elements[i].nodes[0]);
                 if (positive == net(elements[i].nodes[1]))
                     continue;  // Its terminals are together: whatever leaves one enters the other.
-                auto       current  = currentOut(positive, result, conducting, supplyVolts, pins);
+                auto       current  = currentOut(positive, result, supplyVolts, pins);
                 for (std::size_t j = 0; j < elements.size(); ++j) {
                     if (j == i || elements[j].kind != Kind::Supply || !active[j])
                         continue;
@@ -1115,10 +1464,11 @@ struct Circuit::Model {
     }
 
     void apply(const Solution& solution) {
-        voltage = solution.voltage;
+        voltage     = solution.voltage;
+        pinOut      = solution.pinOut;
+        unconverged = solution.unconverged;
         for (std::size_t i = 0; i < elements.size(); ++i) {
             auto& element      = elements[i];
-            element.conducting = solution.conducting[i];
             auto& states       = components[element.component].state;
             if (element.buzzer)
                 listen(element, solution.voltage[net(element.nodes[0])] - solution.voltage[net(element.nodes[1])]);
@@ -1126,6 +1476,14 @@ struct Circuit::Model {
                 states[static_cast<std::size_t>(element.stateIndex)].value = solution.value[i];
                 if (element.extraIndex >= 0)
                     states[static_cast<std::size_t>(element.extraIndex)].value = solution.extra[i];
+                if (element.overdrivenIndex >= 0)
+                    states[static_cast<std::size_t>(element.overdrivenIndex)].value = solution.detail[i][0];
+            } else if (element.kind == Kind::Diode || element.kind == Kind::Bjt || element.kind == Kind::Mosfet) {
+                if (element.extraIndex >= 0)
+                    states[static_cast<std::size_t>(element.extraIndex)].value = solution.extra[i];
+                for (std::size_t k = 0; k < 4; ++k)
+                    if (element.detailIndex[k] >= 0)
+                        states[static_cast<std::size_t>(element.detailIndex[k])].value = solution.detail[i][k];
             } else if (element.kind == Kind::Potentiometer && element.extraIndex >= 0) {
                 states[static_cast<std::size_t>(element.extraIndex)].value = solution.value[i];
             } else if (element.kind == Kind::Meter) {
@@ -1621,12 +1979,37 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 element.resistance = number("resistance");
             } else if (kind == "led") {
                 element.kind           = Model::Kind::Led;
-                element.forwardVoltage = number("forwardVoltage");
                 element.nominalCurrent = number("nominalCurrent");
+                element.diode          = semiconductor::makeDiode(number("forwardVoltage"), element.nominalCurrent, ledIdeality, ledSeriesResistance);
                 element.stateIndex     = stateIndex(prefix + "brightness");
                 element.extraIndex     = stateIndex(prefix + "current");
+                element.overdrivenIndex = stateIndex(prefix + "overdriven");
                 if (described.contains("swapWhen") && component.properties.at(described.at("swapWhen").get<std::string>()).get<bool>())
                     std::swap(element.nodes[0], element.nodes[1]);
+            } else if (kind == "diode") {
+                // A diode by its family: the ideality and the series resistance of a silicon, a Schottky or a Zener part.
+                const auto family   = component.properties.at("kind").get<std::string>();
+                element.kind        = Model::Kind::Diode;
+                element.diode       = semiconductor::makeDiode(number("forwardVoltage"), number("nominalCurrent"), family == "schottky" ? 1.05 : 1.0,
+                                                               family == "schottky" ? 0.2 : family == "zener" ? 5.0 : 0.5, family == "zener" ? number("breakdownVoltage") : 0.0);
+                element.extraIndex  = stateIndex(prefix + "current");
+                element.detailIndex[0] = stateIndex(prefix + "voltage");
+            } else if (kind == "bjt") {
+                element.kind       = Model::Kind::Bjt;
+                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), component.properties.at("polarity").get<std::string>() == "pnp");
+                element.extraIndex = stateIndex(prefix + "collectorCurrent");
+                element.detailIndex[0] = stateIndex(prefix + "baseCurrent");
+                element.detailIndex[1] = stateIndex(prefix + "vce");
+                element.detailIndex[2] = stateIndex(prefix + "region");
+            } else if (kind == "mosfet") {
+                element.kind       = Model::Kind::Mosfet;
+                const bool p       = component.properties.at("polarity").get<std::string>() == "p";
+                element.mosfet     = {number("threshold"), number("transconductance"), p ? -1.0 : 1.0};
+                element.body       = semiconductor::makeDiode(0.75, 1.0, 1.0, 0.05);
+                element.extraIndex = stateIndex(prefix + "drainCurrent");
+                element.detailIndex[0] = stateIndex(prefix + "vgs");
+                element.detailIndex[1] = stateIndex(prefix + "vds");
+                element.detailIndex[2] = stateIndex(prefix + "region");
             } else if (kind == "buzzer") {
                 element.kind          = Model::Kind::Resistor;
                 element.resistance    = number("resistance");
@@ -1742,6 +2125,12 @@ std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
         entry.number      = described.at("n").get<unsigned>();
         const auto bottom = entry.number <= half;
         entry.node        = model->node(Hole{bottom ? 'e' : 'f', 0, bottom ? model->chipColumn + entry.number - 1 : model->chipColumn + count - entry.number});
+        if (package.contains("electrical")) {  // The pin drivers of the data sheet (mcus/*.json "electrical")
+            const auto& electrical = package.at("electrical");
+            entry.rHigh            = electrical.value("outputResistanceHigh", defaultOutputResistance);
+            entry.rLow             = electrical.value("outputResistanceLow", defaultOutputResistance);
+            entry.limit            = electrical.value("pinCurrentLimit", defaultPinLimit);
+        }
         if (described.contains("port") && described.at("port").is_string()) {
             entry.name  = described.at("port");
             entry.label = described.value("label", std::string{});
@@ -2299,6 +2688,17 @@ std::optional<double> Circuit::forced(std::string_view pin) const {
     return entry ? entry->force : std::nullopt;
 }
 
+int Circuit::solverIterations() const noexcept {
+    return model->iterations;
+}
+
+double Circuit::pinCurrent(std::string_view pin) const {
+    for (std::size_t k = 0; k < model->chip.size() && k < model->pinOut.size(); ++k)
+        if (model->chip[k].pin && model->chip[k].pin->isOutput() && (model->chip[k].name == pin || model->chip[k].label == pin))
+            return -model->pinOut[k];
+    return 0.0;
+}
+
 std::optional<double> Circuit::voltageAt(std::string_view hole) const {
     const auto parsed = parseHole(hole);
     if (!parsed || (!parsed->isRail() && parsed->column > model->columns))
@@ -2323,6 +2723,7 @@ diagnostics::Facts Circuit::facts() const {
     facts.description = source;
     facts.columns     = m.columns;
     facts.shorts      = shortCircuits;
+    facts.unconverged = m.unconverged;
     // The nets as the strips and the wires make them: a closed switch does not join its sides here, a diagnostic is about
     // the circuit as it is built, not as a button press changes it.
     Sets sets{m.nodeCount()};
@@ -2403,7 +2804,9 @@ diagnostics::Facts Circuit::facts() const {
             continue;
         const auto label = entry.label.empty() ? entry.name : entry.label;
         netAt(entry.node).pins.push_back(label);
-        facts.pins.push_back({label, netOfNode[static_cast<std::size_t>(entry.node)], entry.pin->isOutput(), entry.pin->hasPullUp()});
+        const auto k = static_cast<std::size_t>(&entry - m.chip.data());
+        facts.pins.push_back({label, netOfNode[static_cast<std::size_t>(entry.node)], entry.pin->isOutput(), entry.pin->hasPullUp(),
+                              entry.pin->isOutput() && k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0});
     }
     // Which nets a source reaches, through what conducts always (not through an open switch, nor a capacitor).
     for (auto& net : facts.nets)
@@ -2419,7 +2822,7 @@ diagnostics::Facts Circuit::facts() const {
     for (bool grown = true; grown;) {
         grown = false;
         for (const auto& element : m.elements) {
-            const bool passes = element.kind == Model::Kind::Resistor || element.kind == Model::Kind::Led || element.kind == Model::Kind::Potentiometer
+            const bool passes = element.kind == Model::Kind::Resistor || element.kind == Model::Kind::Led || element.kind == Model::Kind::Diode || element.kind == Model::Kind::Potentiometer
                                 || element.kind == Model::Kind::Load || element.kind == Model::Kind::Inductor
                                 || (element.kind == Model::Kind::Switch && ((m.components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0) != element.invert));
             if (!passes)

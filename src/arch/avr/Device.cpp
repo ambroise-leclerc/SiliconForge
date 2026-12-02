@@ -55,6 +55,8 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
     auto view       = description->at("package");
     view["package"] = view.value("name", std::string{});  // "PDIP28": the name of the package, which the device name replaces
     view["name"]    = deviceName;
+    if (description->contains("electrical"))
+        view["electrical"] = description->at("electrical");  // The pin drivers: the circuit model reads them (#137)
     chip = view.dump();
     for (const auto& p : description->at("peripherals"))
         if (p.contains("pins"))

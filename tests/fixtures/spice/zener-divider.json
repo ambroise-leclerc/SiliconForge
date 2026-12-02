@@ -1,0 +1,76 @@
+{
+  "title": "A 3.3 V Zener across the lower resistor of a divider fed with 5 V",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "zener-divider",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "r1",
+        "type": "resistor",
+        "at": {
+          "a": "a6",
+          "b": "a18"
+        },
+        "properties": {
+          "resistance": 220
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "at": {
+          "a": "b18",
+          "b": "b22"
+        },
+        "properties": {
+          "resistance": 1000
+        }
+      },
+      {
+        "id": "z",
+        "type": "diode",
+        "at": {
+          "anode": "c22",
+          "cathode": "c19"
+        },
+        "properties": {
+          "kind": "zener",
+          "forwardVoltage": 0.72,
+          "nominalCurrent": 0.01,
+          "breakdownVoltage": 3.3
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "a22",
+        "to": "B-22",
+        "color": "yellow"
+      },
+      {
+        "from": "a19",
+        "to": "d18",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {
+    "D2": 5.0
+  },
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c18": 3.305471
+    },
+    "currents": {}
+  }
+}

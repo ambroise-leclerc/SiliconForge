@@ -17,6 +17,13 @@
       ]
     },
     {
+      "id": "semiconductors", "label": "Semiconductors", "description": "Diodes and transistors: parts whose current is not proportional to their voltage.",
+      "subcategories": [
+        {"id": "diodes", "label": "Diodes", "description": "Signal, Schottky and Zener diodes."},
+        {"id": "transistors", "label": "Transistors", "description": "Bipolar and MOS transistors, to amplify or switch a load."}
+      ]
+    },
+    {
       "id": "inputs", "label": "Inputs", "description": "What a person or the world does to the circuit.",
       "subcategories": [
         {"id": "buttons", "label": "Buttons", "description": "Push buttons and switches."},

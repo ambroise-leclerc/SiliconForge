@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "type": "mosfet",
+  "name": "MOSFET",
+  "description": "An N- or P-channel enhancement MOSFET (Shichman-Hodges level 1): cut-off, ohmic region and saturation, with the diode of its structure between source and drain. Not simulated: the channel-length modulation, the capacitances, the temperature.",
+  "catalog": {
+    "category": "semiconductors/transistors",
+    "keywords": ["nmos", "pmos", "n-channel", "p-channel", "irlz44n", "2n7000", "bs170", "irf540", "switch", "power", "mos"],
+    "placement": {"drain": "f1", "gate": "f2", "source": "f3"},
+    "presets": [
+      {"label": "N channel", "properties": {"polarity": "n"}},
+      {"label": "P channel", "properties": {"polarity": "p"}}
+    ]
+  },
+  "terminals": [{"name": "drain"}, {"name": "gate"}, {"name": "source"}],
+  "properties": {
+    "polarity": {"type": "string", "default": "n", "enum": ["n", "p"]},
+    "threshold": {"type": "number", "unit": "V", "default": 2.0, "minimum": 0.1, "maximum": 10, "description": "Gate threshold voltage (the magnitude, for a P channel)."},
+    "transconductance": {"type": "number", "unit": "A/V²", "default": 1.0, "minimum": 0.001, "maximum": 100, "description": "K: the saturation current is K/2 times the square of the overdrive."}
+  },
+  "footprint": {"kind": "fixed", "offsets": {"drain": [0, 0], "gate": [1, 0], "source": [2, 0]}},
+  "model": {"elements": [{"type": "mosfet", "between": ["drain", "gate", "source"]}]},
+  "state": {
+    "drainCurrent": {"type": "number", "default": 0, "description": "Drain current in the direction of normal operation, in amperes."},
+    "vgs": {"type": "number", "default": 0, "description": "Gate-source voltage in the direction of normal operation, in volts."},
+    "vds": {"type": "number", "default": 0, "description": "Drain-source voltage in the direction of normal operation, in volts."},
+    "region": {"type": "number", "default": 0, "minimum": 0, "maximum": 2, "description": "0 cut-off, 1 ohmic, 2 saturation."}
+  }
+}

@@ -263,17 +263,18 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
     for (const auto& pin : facts.pins) {
         if (!pin.output)
             continue;
-        double total = 0;
+        double parts = 0;
         std::vector<std::string> who;
         std::vector<std::string> holes;
         for (const auto& part : facts.parts) {
             if (part.pin != pin.label || part.current <= 0)
                 continue;
-            total += part.current;
+            parts += part.current;
             who.push_back(part.id);
             if (!part.terminals.empty())
                 holes.push_back(part.terminals.front().hole);
         }
+        const auto total = std::max(parts, pin.current);  // What the solution says the pin carries, or what the parts wired to it draw
         if (total <= pinWarningAmps)
             continue;
         const bool error = total > pinErrorAmps;
@@ -281,6 +282,18 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
                          std::format("{} carries {} (the limit of a pin is {}).", pin.label, milliamps(total), milliamps(error ? pinErrorAmps : pinWarningAmps)),
                          nullptr});
     }
+    return found;
+}
+
+std::vector<Diagnostic> notConverged(const Facts& facts) {
+    std::vector<Diagnostic> found;
+    if (facts.unconverged.empty())
+        return found;
+    std::string names;
+    for (const auto& id : facts.unconverged)
+        names += (names.empty() ? "" : ", ") + id;
+    found.push_back({"not-converged", "warning", facts.unconverged, {},
+                     std::format("The solution did not settle around {}: the last one is shown.", names), nullptr});
     return found;
 }
 
@@ -353,7 +366,7 @@ std::vector<Diagnostic> capacitorStress(const Facts& facts) {
 std::vector<Diagnostic> all(const Facts& facts) {
     std::vector<Diagnostic> found;
     for (auto&& rule : {shortCircuit(facts), ledWithoutResistor(facts), ledReversed(facts), pinOvercurrent(facts), floatingInput(facts),
-                        unconnectedTerminal(facts), bothEndsSameNet(facts), capacitorStress(facts)})
+                        unconnectedTerminal(facts), bothEndsSameNet(facts), capacitorStress(facts), notConverged(facts)})
         found.insert(found.end(), rule.begin(), rule.end());
     // What a part has asked to ignore (view.ignored of the component) is left out.
     std::erase_if(found, [&](const Diagnostic& diagnostic) {

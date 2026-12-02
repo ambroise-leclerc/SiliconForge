@@ -1,0 +1,74 @@
+{
+  "title": "9 V through 10 kohm into an input: the protection diodes clip it a diode drop above the supply",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "input-clamp",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "psu",
+        "type": "bench-supply",
+        "at": {
+          "positive": "a22",
+          "negative": "a24"
+        },
+        "properties": {}
+      },
+      {
+        "id": "r",
+        "type": "resistor",
+        "at": {
+          "a": "b22",
+          "b": "b17"
+        },
+        "properties": {
+          "resistance": 10000
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "b24",
+        "to": "B-24",
+        "color": "yellow"
+      },
+      {
+        "from": "d6",
+        "to": "d17",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {},
+  "outputs": {},
+  "set": [
+    [
+      "psu",
+      "voltage",
+      9.0
+    ],
+    [
+      "psu",
+      "currentLimit",
+      0.1
+    ],
+    [
+      "psu",
+      "enabled",
+      1.0
+    ]
+  ],
+  "expect": {
+    "nodes": {
+      "c6": 5.556052
+    },
+    "currents": {}
+  }
+}

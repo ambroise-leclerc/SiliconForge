@@ -1,0 +1,159 @@
+{
+  "title": "An H bridge of two P and two N channel MOSFET driving 100 ohm: left side high, right side low",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "h-bridge",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "mpl",
+        "type": "mosfet",
+        "at": {
+          "drain": "a18",
+          "gate": "a19",
+          "source": "a20"
+        },
+        "properties": {
+          "polarity": "p",
+          "threshold": 2,
+          "transconductance": 1
+        }
+      },
+      {
+        "id": "mnl",
+        "type": "mosfet",
+        "at": {
+          "drain": "a22",
+          "gate": "a23",
+          "source": "a24"
+        },
+        "properties": {
+          "polarity": "n",
+          "threshold": 2,
+          "transconductance": 1
+        }
+      },
+      {
+        "id": "mpr",
+        "type": "mosfet",
+        "at": {
+          "drain": "f18",
+          "gate": "f19",
+          "source": "f20"
+        },
+        "properties": {
+          "polarity": "p",
+          "threshold": 2,
+          "transconductance": 1
+        }
+      },
+      {
+        "id": "mnr",
+        "type": "mosfet",
+        "at": {
+          "drain": "f22",
+          "gate": "f23",
+          "source": "f24"
+        },
+        "properties": {
+          "polarity": "n",
+          "threshold": 2,
+          "transconductance": 1
+        }
+      },
+      {
+        "id": "load",
+        "type": "resistor",
+        "at": {
+          "a": "b27",
+          "b": "b29"
+        },
+        "properties": {
+          "resistance": 100
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "b20",
+        "to": "T+20",
+        "color": "yellow"
+      },
+      {
+        "from": "b24",
+        "to": "B-24",
+        "color": "yellow"
+      },
+      {
+        "from": "c18",
+        "to": "c22",
+        "color": "yellow"
+      },
+      {
+        "from": "c19",
+        "to": "c23",
+        "color": "yellow"
+      },
+      {
+        "from": "d19",
+        "to": "d6",
+        "color": "yellow"
+      },
+      {
+        "from": "g20",
+        "to": "T+21",
+        "color": "yellow"
+      },
+      {
+        "from": "g24",
+        "to": "B-25",
+        "color": "yellow"
+      },
+      {
+        "from": "h18",
+        "to": "h22",
+        "color": "yellow"
+      },
+      {
+        "from": "h19",
+        "to": "h23",
+        "color": "yellow"
+      },
+      {
+        "from": "i19",
+        "to": "d7",
+        "color": "yellow"
+      },
+      {
+        "from": "d18",
+        "to": "c27",
+        "color": "yellow"
+      },
+      {
+        "from": "i18",
+        "to": "c29",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {
+    "D2": 0.0,
+    "D3": 5.0
+  },
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c18": 4.983398,
+      "i18": 0.01660192
+    },
+    "currents": {}
+  }
+}

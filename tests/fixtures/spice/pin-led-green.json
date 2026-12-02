@@ -1,0 +1,61 @@
+{
+  "title": "D7 high through 220 ohm into a green LED (2.1 V at 10 mA)",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "pin-led-green",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "r",
+        "type": "resistor",
+        "at": {
+          "a": "a15",
+          "b": "a18"
+        },
+        "properties": {
+          "resistance": 220
+        }
+      },
+      {
+        "id": "led",
+        "type": "led",
+        "at": {
+          "anode": "b18",
+          "cathode": "b20"
+        },
+        "properties": {
+          "forwardVoltage": 2.1,
+          "nominalCurrent": 0.01
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "a20",
+        "to": "B-20",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {},
+  "outputs": {
+    "D7": true
+  },
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c15": 4.706612,
+      "c18": 2.124801
+    },
+    "currents": {
+      "led.current": 0.0117355
+    }
+  }
+}

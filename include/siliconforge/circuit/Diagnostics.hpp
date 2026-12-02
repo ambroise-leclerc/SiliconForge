@@ -84,6 +84,7 @@ struct Pin {
     int         net{-1};
     bool        output{false};
     bool        pullUp{false};
+    double      current{0};  ///< Amperes the pin gives or takes, as the solution of the circuit has it (an output only).
 };
 struct Wire {
     std::string id;
@@ -98,6 +99,7 @@ struct Facts {
     std::vector<Net>         nets;
     std::vector<Pin>         pins;
     std::vector<std::string> shorts;       ///< As Circuit::shorts().
+    std::vector<std::string> unconverged;  ///< The components the last solution could not settle (#137).
     std::vector<char>        stripUsed;    ///< Per strip (`columns` of rows f-j, then `columns` of rows a-e): something arrives on it.
     unsigned                 columns{0};
 };
@@ -112,6 +114,8 @@ struct Facts {
 [[nodiscard]] std::vector<Diagnostic> bothEndsSameNet(const Facts&);
 /// A polarized capacitor mounted the wrong way round, and a capacitor beyond its rated voltage (#131).
 [[nodiscard]] std::vector<Diagnostic> capacitorStress(const Facts&);
+/// The non-linear solution did not settle (#137): the components in cause are named.
+[[nodiscard]] std::vector<Diagnostic> notConverged(const Facts&);
 
 /// Every rule, the diagnostics that a part ignores left out, errors first.
 [[nodiscard]] std::vector<Diagnostic> all(const Facts&);

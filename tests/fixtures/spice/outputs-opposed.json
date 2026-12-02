@@ -1,0 +1,35 @@
+{
+  "title": "D6 high and D7 low joined by a wire: 100 mA between two 25 ohm outputs",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "outputs-opposed",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [],
+    "wires": [
+      {
+        "from": "a14",
+        "to": "a15",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {},
+  "outputs": {
+    "D6": true,
+    "D7": false
+  },
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c14": 2.5
+    },
+    "currents": {}
+  }
+}
