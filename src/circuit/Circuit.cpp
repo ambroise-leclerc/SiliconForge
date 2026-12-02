@@ -305,6 +305,9 @@ struct Circuit::Model {
     std::map<std::size_t, double>    busDrive;  ///< Net -> volts: what a character LCD drives during a read cycle.
     unsigned                         columns{0};
     unsigned                         chipColumn{0};
+    bool                             railSplit{false};  ///< The rails are cut in the middle: two nets each (#129).
+    unsigned                         splitAfter{0};     ///< The last column of the left half of a split rail.
+    std::string                      chipBoard;         ///< The board that carries the chip (boards/), empty when the chip is plugged in as its package says.
     std::vector<Component>           components;
     std::vector<Element>             elements;
     std::vector<std::pair<int, int>> wires;
@@ -346,12 +349,13 @@ struct Circuit::Model {
     Cycles                                    lastAt{0};
     Cycles                                    frameStart{0};
 
-    [[nodiscard]] std::size_t nodeCount() const { return 2 * static_cast<std::size_t>(columns) + 4; }
+    [[nodiscard]] int         railNodes() const { return railSplit ? 8 : 4; }
+    [[nodiscard]] std::size_t nodeCount() const { return 2 * static_cast<std::size_t>(columns) + static_cast<std::size_t>(railNodes()); }
 
     [[nodiscard]] int node(const Hole& hole) const {
         const auto strip = static_cast<int>(columns);
         if (hole.isRail())
-            return 2 * strip + (hole.row == 'T' ? 0 : 2) + (hole.polarity == '+' ? 0 : 1);
+            return 2 * strip + (hole.row == 'T' ? 0 : 2) + (hole.polarity == '+' ? 0 : 1) + (railSplit && hole.column > splitAfter ? 4 : 0);
         return (hole.row >= 'f' ? 0 : strip) + static_cast<int>(hole.column) - 1;
     }
     [[nodiscard]] bool isRail(int nodeIndex) const { return nodeIndex >= 2 * static_cast<int>(columns); }
@@ -386,7 +390,7 @@ struct Circuit::Model {
             if (!element.remembers())
                 continue;
             const auto onRail = [&](int nodeIndex) {
-                for (int rail = 0; rail < 4; ++rail)
+                for (int rail = 0; rail < railNodes(); ++rail)
                     if (net(nodeIndex) == net(2 * static_cast<int>(columns) + rail))
                         return true;
                 return false;
@@ -767,7 +771,7 @@ struct Circuit::Model {
                                                     *fixed[target], what, volts));
             }
         };
-        for (int rail = 0; rail < 4; ++rail) {
+        for (int rail = 0; rail < railNodes(); ++rail) {
             const auto nodeIndex = 2 * static_cast<int>(columns) + rail;
             impose(net(nodeIndex), isSupplyRail(nodeIndex) ? supplyVolts : 0.0, isSupplyRail(nodeIndex) ? "the supply rail" : "the ground rail");
         }
@@ -1894,9 +1898,13 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
     circuit->model  = std::make_unique<Model>();
     auto& model     = *circuit->model;
     model.owner     = circuit.get();
-    model.columns    = description.at("board").at("columns").get<unsigned>();
+    const auto shape = boardShape(description.at("board"));
+    model.columns    = shape.columns;
+    model.railSplit  = shape.railSplit;
+    model.splitAfter = shape.splitAfter();
     model.chipColumn = description.at("chip").at("column").get<unsigned>();
-    const auto node  = [&](const Json& hole) { return model.node(*parseHole(hole.get<std::string>())); };
+    model.chipBoard  = description.at("chip").value("board", std::string{});
+    const auto node  = [&](const Json& hole) { return model.node(*resolve(description, hole.get<std::string>())); };
 
     for (const auto& wire : description.at("wires"))
         model.wires.emplace_back(node(wire.at("from")), node(wire.at("to")));
@@ -2121,7 +2129,9 @@ std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
         return std::unexpected(LoadError{"/chip/mcu", "This microcontroller has no package description"});
     const auto count = static_cast<unsigned>(package.at("pins").size());
     const auto half  = count / 2;
-    if (model->chipColumn + half - 1 > model->columns)
+    const auto* carrier = model->chipBoard.empty() ? nullptr : BoardLibrary::builtin().find(model->chipBoard);
+    const auto  width   = carrier ? carrier->at("size").at(0).get<unsigned>() : half;  // Columns it takes, the board's or the package's
+    if (model->chipColumn + width - 1 > model->columns)
         return std::unexpected(LoadError{"/chip/column", std::format("A {}-pin package does not fit on the board from column {}", count, model->chipColumn)});
     // A generator set before there was a clock may ask for steps this one cannot keep: refused before anything is attached.
     for (const auto& element : model->elements) {
@@ -2133,11 +2143,23 @@ std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
                                           model->number(element, element.periodIndex), run.samples.size(), &mcu))
             return std::unexpected(LoadError{std::format("/components/{}", element.component), *problem});
     }
+    // A chip on a board: its pins are where the points of the board put them. Otherwise the package says: the first half of
+    // the pins along row e, the others back along row f.
+    const Json* board = model->chipBoard.empty() ? nullptr : BoardLibrary::builtin().find(model->chipBoard);
+    if (!model->chipBoard.empty() && !board)
+        return std::unexpected(LoadError{"/chip/board", "Unknown board: " + model->chipBoard});
     for (const auto& described : package.at("pins")) {
         Model::ChipPin entry;
         entry.number      = described.at("n").get<unsigned>();
         const auto bottom = entry.number <= half;
-        entry.node        = model->node(Hole{bottom ? 'e' : 'f', 0, bottom ? model->chipColumn + entry.number - 1 : model->chipColumn + count - entry.number});
+        auto       hole   = Hole{bottom ? 'e' : 'f', 0, bottom ? model->chipColumn + entry.number - 1 : model->chipColumn + count - entry.number};
+        if (board) {
+            const auto point = std::ranges::find_if(board->at("points"), [&](const Json& p) { return p.contains("pin") && p.at("pin").get<unsigned>() == entry.number; });
+            if (point == board->at("points").end())
+                return std::unexpected(LoadError{"/chip/board", std::format("The board {} has no point for pin {}", model->chipBoard, entry.number)});
+            hole = Hole{point->at("at").at(1).get<int>() == 0 ? 'e' : 'f', 0, model->chipColumn + point->at("at").at(0).get<unsigned>()};
+        }
+        entry.node        = model->node(hole);
         if (package.contains("electrical")) {  // The pin drivers of the data sheet (mcus/*.json "electrical")
             const auto& electrical = package.at("electrical");
             entry.rHigh            = electrical.value("outputResistanceHigh", defaultOutputResistance);
@@ -2919,6 +2941,11 @@ Json Circuit::view() const {
             result["components"].back()["rotation"] = placed.at("rotation");
     }
     result["types"] = model->types;
+    if (!model->chipBoard.empty())
+        if (const auto* board = BoardLibrary::builtin().find(model->chipBoard)) {  // What the view draws under the chip (#129)
+            result["chipBoard"] = {{"id", board->at("id")}, {"name", board->at("name")}, {"mount", board->at("mount")}, {"size", board->at("size")},
+                                   {"points", board->at("points")}};
+        }
     if (!model->warnings.empty())
         result["warnings"] = model->warnings;
     return result;

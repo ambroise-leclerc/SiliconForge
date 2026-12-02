@@ -9,7 +9,7 @@
       "description": "Any operation: \"op\" names it, and the definition of that name gives its fields.",
       "type": "object",
       "required": ["op"],
-      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "rename", "addWire", "setChip", "setName", "batch"]}},
+      "properties": {"op": {"enum": ["add", "remove", "move", "rotate", "setProperty", "setView", "rename", "addWire", "setChip", "setBoard", "setName", "batch"]}},
       "allOf": [
         {"if": {"properties": {"op": {"const": "add"}}}, "then": {"$ref": "#/definitions/add"}},
         {"if": {"properties": {"op": {"const": "remove"}}}, "then": {"$ref": "#/definitions/remove"}},
@@ -20,12 +20,13 @@
         {"if": {"properties": {"op": {"const": "rename"}}}, "then": {"$ref": "#/definitions/rename"}},
         {"if": {"properties": {"op": {"const": "addWire"}}}, "then": {"$ref": "#/definitions/addWire"}},
         {"if": {"properties": {"op": {"const": "setChip"}}}, "then": {"$ref": "#/definitions/setChip"}},
+        {"if": {"properties": {"op": {"const": "setBoard"}}}, "then": {"$ref": "#/definitions/setBoard"}},
         {"if": {"properties": {"op": {"const": "setName"}}}, "then": {"$ref": "#/definitions/setName"}},
         {"if": {"properties": {"op": {"const": "batch"}}}, "then": {"$ref": "#/definitions/batch"}}
       ]
     },
     "identifier": {"type": "string", "pattern": "^[a-z][a-zA-Z0-9-]*$", "maxLength": 64},
-    "hole": {"type": "string", "pattern": "^([a-j]|[TB][+-])[1-9][0-9]{0,2}$"},
+    "hole": {"type": "string", "pattern": "^(([a-j]|[TB][+-])[1-9][0-9]{0,2}|@[A-Za-z0-9+_-]{1,16})$"},
     "holes": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/definitions/hole"}},
     "add": {
       "description": "Adds a component. Without an id it gets <type>-<n>, the smallest n not taken.",
@@ -129,7 +130,28 @@
       "additionalProperties": false,
       "properties": {
         "op": {"const": "setChip"},
-        "column": {"type": "integer", "minimum": 1, "maximum": 512}
+        "column": {"type": "integer", "minimum": 1, "maximum": 512},
+        "board": {"description": "The board that carries the chip (boards/); null puts the chip back on the breadboard as its package says.", "anyOf": [{"$ref": "#/definitions/identifier"}, {"type": "null"}]}
+      }
+    },
+    "setBoard": {
+      "description": "Changes the format or the length of the breadboard. Refused, naming every one of them, when a part or a wire has a point that no longer exists.",
+      "type": "object",
+      "required": ["op", "board"],
+      "additionalProperties": false,
+      "properties": {
+        "op": {"const": "setBoard"},
+        "board": {
+          "type": "object",
+          "required": ["columns"],
+          "additionalProperties": false,
+          "properties": {
+            "columns": {"type": "integer", "minimum": 1, "maximum": 512},
+            "layout": {"enum": ["full", "half", "mini"]},
+            "rails": {"enum": ["both", "top", "bottom", "none"]},
+            "railSplit": {"type": "boolean"}
+          }
+        }
       }
     },
     "setName": {

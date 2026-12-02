@@ -183,6 +183,7 @@ circuit qui en résulte.
 | `rename` | `{"op":"rename","id":"led-1","to":"status-led"}` | Change l’identifiant d’un composant ou d’un fil. Refusé sur `/to` si un autre composant ou fil le porte (« The id r-d13 is taken »), ou s’il ne suit pas le motif `^[a-z][a-zA-Z0-9-]*$`. Rien d’autre dans le fichier ne désigne un identifiant (les bornes désignent des trous) : rien d’autre ne change. Les scénarios de banc et l’agent, qui désignent les composants par leur identifiant, doivent employer le nouveau (#122) |
 | `addWire` | `{"op":"addWire","from":"a13","to":"B-13","color":"black"}` | Ajoute un fil ; sans `id`, il reçoit le plus petit `wire-<n>` libre |
 | `setChip` | `{"op":"setChip","column":8}` | Fait glisser la puce ; les composants ne suivent pas. Refusé si une patte tombe dans un trou occupé ou hors de la plaque, sur `/chip/column` (#119) |
+| `setBoard` | `{"op":"setBoard","board":{"columns":17,"layout":"mini"}}` | Change le format (`full`, `half`, `mini`, `rails`, `railSplit`) ou la longueur de la plaque. Refusé, sur `/board`, avec **tous** les composants et fils dont un point n'existe plus (#129). `setChip` accepte aussi `"board":"breakout-soic14"` (ou `null`) |
 | `setName` | `{"op":"setName","name":"Night light"}` | Change le nom du circuit, celui que montre la barre du haut (#126) |
 | `batch` | `{"op":"batch","operations":[…]}` | Applique plusieurs opérations, tout ou rien, validées sur l’état final seulement |
 
@@ -190,8 +191,7 @@ circuit qui en résulte.
 `UnknownComponent`, `UnknownType`, `UnknownOperation` ou `Invalid`, avec un pointeur JSON et la règle enfreinte. Une
 règle du circuit (trou occupé, valeur hors bornes) est signalée **dans le circuit résultant** (`/components/3/at/b`),
 comme `validateCircuit` ; une opération mal formée, un identifiant ou un type inconnu, **dans l’opération**
-(`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle
-(`setBoard`) s’ajoute par une entrée de la table `operations()` de
+(`/operations/2/id`). `apply` ne lève jamais d’exception pour une opération mal formée. Une opération nouvelle s’ajoute par une entrée de la table `operations()` de
 `src/circuit/Description.cpp` et une définition du schéma.
 
 ### Pont, historique et automatisation

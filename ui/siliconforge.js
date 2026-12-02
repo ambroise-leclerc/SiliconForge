@@ -57,6 +57,8 @@
     /** The circuit the chip is plugged in, with the MCU pin of each component; null for a bare board. */
     circuit: async () => JSON.parse(await call("sf.circuit")),
     circuits: () => call("sf.circuits"),
+    /** The boards that carry a chip (boards/), for the microcontroller `mcu` (all of them when omitted): [{id, name, description, mcu, mount, size, points, catalog}]. */
+    boards: async (mcu = "") => JSON.parse(await call("sf.boards", mcu)),
     selectCircuit: (name) => call("sf.selectCircuit", name),
     loadCircuit: (name, text) => call("sf.loadCircuit", name, text),
     examples: async () => JSON.parse(await call("sf.examples")),

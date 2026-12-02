@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://siliconforge.dev/schemas/board-v1.schema.json",
+  "title": "SiliconForge board description v1",
+  "description": "A board that carries a microcontroller (ADR 0013, #129): an adapter plugged in the breadboard, or, later, a board of its own.",
+  "type": "object",
+  "required": ["formatVersion", "id", "name", "mcu", "mount", "size", "points"],
+  "additionalProperties": false,
+  "properties": {
+    "formatVersion": {"const": 1},
+    "id": {"$ref": "#/definitions/identifier"},
+    "name": {"type": "string", "minLength": 1},
+    "description": {"type": "string"},
+    "mcu": {
+      "description": "The microcontrollers the board carries (the names of mcus/*.json).",
+      "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}
+    },
+    "mount": {
+      "description": "plug-in: its points occupy holes of the breadboard from chip.column; standalone: it lies beside the breadboard and is wired to it.",
+      "enum": ["plug-in", "standalone"]
+    },
+    "size": {
+      "description": "Width and height in steps of 2.54 mm.",
+      "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1, "maximum": 200}
+    },
+    "points": {
+      "type": "array", "minItems": 1, "maxItems": 400,
+      "items": {
+        "type": "object",
+        "required": ["name", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9+_-]{1,16}$"},
+          "pin": {"description": "The pin of the package that the point is wired to.", "type": "integer", "minimum": 1},
+          "net": {"description": "A fixed potential.", "enum": ["5V", "3V3", "GND"]},
+          "at": {
+            "description": "Column and row in steps of 2.54 mm from the top left corner of the board. On a plug-in board, the column is the offset from chip.column and the row is 0 (row e of the breadboard) or 2 (row f).",
+            "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 199}
+          }
+        }
+      }
+    },
+    "components": {
+      "description": "The components soldered on the board (a LED on D13, a crystal), described as in a circuit: not editable.",
+      "type": "array", "items": {"type": "object"}
+    },
+    "catalog": {
+      "type": "object",
+      "required": ["category"],
+      "additionalProperties": false,
+      "properties": {
+        "category": {"type": "string", "pattern": "^[a-z][a-z0-9-]*(/[a-z][a-z0-9-]*)?$"},
+        "keywords": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+      }
+    }
+  },
+  "definitions": {
+    "identifier": {"type": "string", "pattern": "^[a-z][a-zA-Z0-9-]*$", "maxLength": 64}
+  }
+}

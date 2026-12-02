@@ -697,13 +697,25 @@ private:
             return std::pair{mcuId.value_or(std::string{mcu.name()}), pins};
         });
         const auto mcu     = parsed.contains("mcu") && parsed.at("mcu").is_string() ? parsed.at("mcu").get<std::string>() : current;
-        const auto columns = parsed.contains("columns") && parsed.at("columns").is_number_integer() ? parsed.at("columns").get<long long>() : 30;
+        const auto layout  = parsed.contains("layout") && parsed.at("layout").is_string() ? parsed.at("layout").get<std::string>() : std::string{};
+        const auto support = parsed.contains("board") && parsed.at("board").is_string() ? parsed.at("board").get<std::string>() : std::string{};
+        // A half board has 30 columns and a mini one 17: the format says the length.
+        const auto columns = layout == "mini" ? 17LL : layout == "half" ? 30LL
+            : parsed.contains("columns") && parsed.at("columns").is_number_integer() ? parsed.at("columns").get<long long>() : 30;
         const auto name    = parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").get<std::string>() : std::string{"Untitled circuit"};
         if (columns < 1 || columns > 512)
             throw webfront::BridgeError{std::string{error_code::invalidCircuit}, std::format("/board/columns: A board has 1 to 512 columns, not {}", columns)};
         auto made = circuit::empty(mcu, static_cast<unsigned>(columns), name, mcu == current ? described : std::nullopt);
         if (!made)
             throw webfront::BridgeError{std::string{error_code::invalidCircuit}, made.error().path + ": " + made.error().message};
+        // The support the person chose (#129): a format of breadboard, or a board that carries the chip.
+        if (!layout.empty() && layout != "full")
+            (*made)["board"]["layout"] = layout;
+        if (!support.empty())
+            (*made)["chip"]["board"] = support;
+        if (!layout.empty() || !support.empty())
+            if (auto valid = circuit::validateCircuit(*made); !valid)
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, valid.error().path + ": " + valid.error().message};
         auto clean = *made;
         useCircuit(std::move(*made), std::string{}, Document{"new", {}, {}, std::move(clean)});
         reset();
@@ -990,6 +1002,27 @@ private:
     /// are embedded in the binary and not files of the interface directory.
     void serveRenderers() {
         if constexpr (requires { app.addRoute(std::string{}, webfront::http::RouteHandler{}); }) {
+            // boards/<id>/render.js, the same way (#129).
+            boardRenderers.emplace(app.addRoute("/boards/", [](const webfront::http::RouteRequest& request) {
+                webfront::http::RouteReply reply;
+                auto                       path = request.path.substr(std::string_view{"/boards/"}.size());
+                const std::string_view     file = "/render.js";
+                const auto script = path.ends_with(file) ? circuit::BoardLibrary::builtin().renderer(path.substr(0, path.size() - file.size())) : std::string_view{};
+                if (script.empty()) {
+                    reply.status        = webfront::http::Response::notFound;
+                    reply.contentLength = 0;
+                    return reply;
+                }
+                reply.headers       = {{"Content-Type", "text/javascript; charset=utf-8"}, {"Cache-Control", "no-cache"}};
+                reply.contentLength = script.size();
+                reply.body          = [script, sent = std::size_t{0}](std::span<char> buffer) mutable {
+                    const auto count = std::min(buffer.size(), script.size() - sent);
+                    std::copy_n(script.data() + sent, count, buffer.data());
+                    sent += count;
+                    return count;
+                };
+                return reply;
+            }));
             renderers.emplace(app.addRoute("/components/", [](const webfront::http::RouteRequest& request) {
                 webfront::http::RouteReply reply;
                 auto                       path = request.path.substr(std::string_view{"/components/"}.size());
@@ -1658,6 +1691,8 @@ private:
                 entry["usedIn"] = uses[entry.value("type", std::string{})];
             return catalog.dump();
         });
+        // The boards that carry a chip (#129), for the microcontroller named (all of them when it is empty).
+        app.cppFunction("sf.boards", [](std::string mcu) { return circuit::BoardLibrary::builtin().catalog(mcu).dump(); });
         app.cppFunction("sf.selectCircuit", [this](std::string name) {
             const auto names = circuit::builtinNames();
             if (std::ranges::find(names, name) == names.end())
@@ -2139,6 +2174,7 @@ private:
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
     std::optional<webfront::http::RouteTable::Registration> renderers;
+    std::optional<webfront::http::RouteTable::Registration> boardRenderers;  ///< boards/<id>/render.js (#129)
     mcp::Server                        agent{std::string{agentInstructions}};
     std::optional<terminal::AgentServer> agentServer;  // Set when the MCP server is served (loopback only).
     std::atomic<bool>                  agentDrives{true};  // False: the person keeps the controls (sf.agent.drive).
