@@ -175,3 +175,74 @@ const Scenario aRestartOfTheMcuBringsTheDevicesBack{"After the MCU restarts, the
         });
     });
 }};
+
+const Scenario twoShiftRegistersChainedThroughTheirCarry{"Two 74HC595 chained by QH' hold the 16 bits sent in a circuit, through the rounds of the solver", {"circuit", "peripheral", "595", "chain"}, [] {
+    const auto at = [](int first) {
+        return Json{{"qb", "f" + std::to_string(first)}, {"qc", "f" + std::to_string(first + 1)}, {"qd", "f" + std::to_string(first + 2)}, {"qe", "f" + std::to_string(first + 3)},
+                    {"qf", "f" + std::to_string(first + 4)}, {"qg", "f" + std::to_string(first + 5)}, {"qh", "f" + std::to_string(first + 6)}, {"gnd", "f" + std::to_string(first + 7)},
+                    {"vcc", "e" + std::to_string(first)}, {"qa", "e" + std::to_string(first + 1)}, {"ser", "e" + std::to_string(first + 2)}, {"oe", "e" + std::to_string(first + 3)},
+                    {"rclk", "e" + std::to_string(first + 4)}, {"srclk", "e" + std::to_string(first + 5)}, {"srclr", "e" + std::to_string(first + 6)}, {"qhs", "e" + std::to_string(first + 7)}};
+    };
+    const Json parts = Json::array({{{"id", "u1"}, {"type", "shift-register-74hc595"}, {"at", at(1)}}, {{"id", "u2"}, {"type", "shift-register-74hc595"}, {"at", at(11)}}});
+    const Json wires = Json::array({wire("@5V", "T+1"), wire("@GND", "T-1"), wire("a1", "T+2"), wire("a11", "T+12"), wire("j8", "T-8"), wire("j18", "T-18"),
+                                    wire("a4", "T-4"), wire("a14", "T-14"), wire("a7", "T+7"), wire("a17", "T+17"), wire("a8", "a13"), wire("@D2", "a3"),
+                                    wire("@D3", "a6"), wire("b6", "a16"), wire("@D4", "a5"), wire("b5", "a15")});
+    const auto description = onTheMega(parts, wires);
+    const auto valid       = circuit::validateCircuit(description);
+    checkEqual(valid ? std::string{} : valid.error().path + ": " + valid.error().message, std::string{});
+    require(valid);
+    given("two registers on the same clocks, the carry of the first on the data of the second", [&] {
+        testing::Bench bench{mcu::create("atmega2560")};
+        bench.attach(description);
+        // 0xA53C, most significant bit first: the first byte ends in the second register
+        for (int bit = 15; bit >= 0; --bit)
+            sendBit(bench, (0xA53Cu >> bit) & 1u);
+        pulse(bench, rclk);
+        then("the first register holds the last byte and the second the first one", [&] {
+            checkEqual(bench.component("u1").state("outputs"), 0x3C * 1.0);
+            checkEqual(bench.component("u2").state("outputs"), 0xA5 * 1.0);
+        });
+    });
+}};
+
+const Scenario twoLm75OnTheSameBusAnswerAtTheirOwnAddress{"Two LM75 on one I2C bus, one with A0 tied to VCC, answer at 0x48 and 0x49", {"circuit", "peripheral", "lm75"}, [] {
+    const Json parts = Json::array({
+        {{"id", "t1"}, {"type", "lm75"}, {"at", {{"vcc", "f2"}, {"gnd", "f3"}, {"sda", "f4"}, {"scl", "f5"}, {"a0", "f6"}, {"a1", "f7"}, {"a2", "f8"}}}},
+        {{"id", "t2"}, {"type", "lm75"}, {"at", {{"vcc", "f12"}, {"gnd", "f13"}, {"sda", "f14"}, {"scl", "f15"}, {"a0", "f16"}, {"a1", "f17"}, {"a2", "f18"}}}},
+    });
+    const Json wires = Json::array({wire("@5V", "T+1"), wire("@GND", "T-1"), wire("j2", "T+2"), wire("j12", "T+12"), wire("j3", "T-3"), wire("j13", "T-13"),
+                                    wire("j6", "T-6"), wire("j7", "T-7"), wire("j8", "T-8"), wire("j16", "T+16"), wire("j17", "T-17"), wire("j18", "T-18"),
+                                    wire("j4", "j14"), wire("j5", "j15"), wire("@D2", "h4"), wire("@D3", "h5")});
+    const auto description = onTheMega(parts, wires);
+    const auto valid       = circuit::validateCircuit(description);
+    checkEqual(valid ? std::string{} : valid.error().path + ": " + valid.error().message, std::string{});
+    require(valid);
+    given("a master that writes the address 0x49, bit by bit, and reads the acknowledge", [&] {
+        testing::Bench bench{mcu::create("atmega2560")};
+        bench.attach(description);
+        const auto sda = [&](bool high) { level(bench, "PE4", high); };
+        const auto scl = [&](bool high) { level(bench, "PE5", high); };
+        sda(true);
+        scl(true);
+        sda(false);  // START
+        scl(false);
+        const unsigned byte = 0x49u << 1;  // Write
+        for (int bit = 7; bit >= 0; --bit) {
+            sda((byte >> bit) & 1u);
+            scl(true);
+            scl(false);
+        }
+        sda(true);  // The master lets go of SDA for the acknowledge
+        scl(true);
+        scl(false);
+        sda(false);
+        scl(true);
+        sda(true);  // STOP
+        then("only the sensor with A0 high answered", [&] {
+            checkEqual(bench.component("t1").state("transfers"), 0.0);
+            checkEqual(bench.component("t2").state("transfers"), 1.0);
+            checkEqual(bench.component("t2").state("address"), 73.0);
+            checkEqual(bench.component("t1").state("address"), 72.0);
+        });
+    });
+}};

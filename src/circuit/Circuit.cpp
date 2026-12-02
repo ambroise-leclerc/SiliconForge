@@ -1944,6 +1944,14 @@ struct Circuit::Model {
             if (at > seconds && (!deviceWake || at < *deviceWake))
                 deviceWake = at;
         };
+        // Who holds each I2C line low before any device of this pass writes: the backpack of an LCD (it wrote busDrive earlier) and
+        // the sensors that acknowledge. A device then sees the others whatever the order of the vector, and not the slow rise of the
+        // line, which is written below for the microcontroller only.
+        const auto                     backpackHeld = busDrive;
+        std::map<std::size_t, int>     pullers;
+        for (const auto& other : devices)
+            if (other.type == Device::Type::Lm75 && other.sensor.pullsSda())
+                ++pullers[net(other.node.at("sda"))];
         for (auto& device : devices) {
             auto& states = components[device.component].state;
             const auto volts  = [&](const char* name) { return solution.voltage[net(device.node.at(name))]; };
@@ -2081,7 +2089,8 @@ struct Circuit::Model {
                     device.sensor.setAddressPins(static_cast<std::uint8_t>((high("a2") ? 4 : 0) | (high("a1") ? 2 : 0) | (high("a0") ? 1 : 0)));
                     device.sensor.setTemperature(get("temperature", 25));
                     const auto sda = net(device.node.at("sda")), scl = net(device.node.at("scl"));
-                    const bool held = busDrive.contains(sda) && busDrive.at(sda) <= gnd + 0.1;  // Another device holds SDA low
+                    const auto others = pullers.contains(sda) ? pullers.at(sda) - (device.sensor.pullsSda() ? 1 : 0) : 0;
+                    const bool held   = others > 0 || (backpackHeld.contains(sda) && backpackHeld.at(sda) <= gnd + 0.1);  // Another device holds SDA low
                     device.sensor.bus(high("scl"), high("sda") && !held);
                     if (powered) {
                         for (const auto& [name, target] : {std::pair<const char*, std::size_t>{"sda", sda}, {"scl", scl}}) {

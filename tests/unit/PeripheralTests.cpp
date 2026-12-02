@@ -265,6 +265,17 @@ const Scenario aServoFollowsThePulseWidth{"A servo follows the width of the puls
             });
         }
     });
+    given("a servo that is switched off for a second and on again", [&] {
+        Servo servo;
+        servo.power(true, 0);
+        Pulses wire{servo};
+        wire.pulse(1500);
+        servo.power(false, wire.now);
+        wire.now += 1.0;
+        servo.power(true, wire.now);
+        wire.pulse(1500);
+        then("its first pulse after the power cycle is not judged against the last one before it", [&] { checkEqual(servo.errors(), 0u); });
+    });
     given("a servo at 90 degrees asked for 135", [&] {
         Servo servo;
         servo.power(true, 0);

@@ -41,6 +41,10 @@ void ShiftRegister595::lines(bool ser, bool srclk, bool rclk, bool oe, bool srcl
 
 void Servo::power(bool on, double now) {
     advance(now);
+    if (on && !supplied) {  // A part that was off has no memory of the pulses before
+        lastRise  = -1;
+        periodBad = false;
+    }
     supplied = on;
     if (on)
         lastAdvance = now;
