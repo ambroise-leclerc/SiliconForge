@@ -631,6 +631,9 @@ const Scenario anLm75AnswersOnAnI2cBus{"An LM75 answers at its address on an I2C
             check(std::abs(readWord(3) - 25.5) < 0.01);
             check(std::abs(readWord(2) - 75.0) < 0.01);
         });
+        device.power(false);
+        device.power(true);
+        then("a power cycle brings the limits back to their values at power on", [&] { check(std::abs(readWord(3) - 80.0) < 0.01); });
     });
     given("an unpowered sensor", [&] {
         Lm75 device{0};

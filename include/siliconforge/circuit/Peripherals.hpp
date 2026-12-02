@@ -152,6 +152,15 @@ private:
 class Lm75 : public I2cSlave {
 public:
     explicit Lm75(std::uint8_t a210 = 0) : base(static_cast<std::uint8_t>(0x48 | (a210 & 7))) {}
+    /// The registers are volatile: they come back to their values at power on when the supply returns.
+    void                       power(bool on) {
+        if (on && !supplied) {
+            pointer = config = 0;
+            limits[0] = 0x4B00;
+            limits[1] = 0x5000;
+        }
+        I2cSlave::power(on);
+    }
     void                       setAddressPins(std::uint8_t a210) { base = static_cast<std::uint8_t>(0x48 | (a210 & 7)); }
     void                       setTemperature(double celsius) { degrees = celsius; }
     [[nodiscard]] double       temperature() const noexcept { return degrees; }

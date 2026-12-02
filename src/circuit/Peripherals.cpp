@@ -316,6 +316,10 @@ void Ds18b20::power(bool on, double now) {
     if (on == supplied)
         return;
     supplied = on;
+    if (on) {  // The temperature bytes of the scratchpad are volatile: 85 degrees at power on (TH, TL and the configuration are in EEPROM)
+        scratchpad[0] = 0x50;
+        scratchpad[1] = 0x05;
+    }
     phase    = Phase::Idle;
     sampling = false;
     presenceFrom = presenceTo = holdFrom = holdUntil = 0;
