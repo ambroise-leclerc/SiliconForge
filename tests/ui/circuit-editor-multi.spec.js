@@ -184,6 +184,53 @@ describe("Circuit editor, several parts", () => {
     expect(warnings.slice(count)).toEqual([]);
   });
 
+  it("pastes the fragment of the page over other text after a copy the system clipboard refused, and only then (#153)", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const holding = {text: "hello"};
+    const refuse = (before) => Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+      writeText: async () => { throw new DOMException("refused", "NotAllowedError"); }, readText: async () => before}});
+    const pasteText = (text) => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", text);
+      document.body.dispatchEvent(new ClipboardEvent("paste", {clipboardData: transfer, bubbles: true, cancelable: true}));
+    };
+    try {
+      // The copy is refused while the system clipboard holds "hello": pasting does something.
+      refuse(holding.text);
+      editor().select("led-d13");
+      key("c", {ctrlKey: true});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      pointer(board(), "pointermove", screenOf("h18"));
+      pasteText("hello");
+      await until(() => editor().armed, "the ghost of the fragment of the page");
+      editor().disarm();
+      // Something else was copied elsewhere since: that text is not the one of the refusal, and nothing happens.
+      pasteText("another text");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(editor().armed).toBe(false);
+      // Refused, and the clipboard cannot be read either: what is there cannot be compared, the fragment of the page is pasted.
+      Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+        writeText: async () => { throw new DOMException("refused", "NotAllowedError"); }, readText: async () => { throw new DOMException("refused", "NotAllowedError"); }}});
+      key("c", {ctrlKey: true});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      pasteText("whatever was there");
+      await until(() => editor().armed, "the ghost of the fragment of the page, the clipboard being unreadable");
+      editor().disarm();
+      // A copy that reached the system clipboard leaves other text alone, as before.
+      Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async () => {}, readText: async () => ""}});
+      key("c", {ctrlKey: true});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      pasteText("hello");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(editor().armed).toBe(false);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async () => {}, readText: async () => ""}});
+      editor().disarm();
+      key("Escape");
+    }
+  });
+
   it("duplicates an LED ten times without overlap, then says when the board is full", async () => {
     const original = await sf().circuit();
     editor().select("led-d13");

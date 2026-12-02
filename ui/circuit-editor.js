@@ -15,6 +15,11 @@ window.SiliconForgeCircuitEditor = (api) => {
   let lastHint = "";
   let undoToast = null;   // The message of the last deletion, whose Undo button takes it back
   let clipboard = null;   // The fragment copied in this page (Ctrl+C), kept from one circuit to the next
+  // Whether the last copy reached the system clipboard (#153), and what that clipboard held when it did not (undefined
+  // while unknown: it could not be read either). A paste of this page's fragment over other text depends on them.
+  let clipboardSynced = false;
+  let clipboardPending = false;  // The write is not settled yet: a refusal is not known, nothing is pasted in its place
+  let clipboardBefore;
   let arming = 0;         // Counts the calls of arm and disarm: a ghost still loading its modules is dropped by a later one
   let ghost = null;       // A fragment armed under the pointer (Ctrl+V, the dock): {fragment, layer, holes, valid, sticky}
   let hover = null;       // Where the pointer is on the board ({x, y} in board units), null when it is elsewhere
@@ -817,17 +822,37 @@ window.SiliconForgeCircuitEditor = (api) => {
   const copy = (cut = false) => {
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
-    clipboard = fragmentOf(ids);
-    navigator.clipboard?.writeText?.(JSON.stringify(clipboard)).catch(() => {});
+    const fragment = fragmentOf(ids);
+    clipboard = fragment;
+    clipboardSynced = false;
+    clipboardPending = true;
+    clipboardBefore = undefined;
+    // A copy refused by the system clipboard leaves this page's fragment as the one to paste, unless another copy
+    // changes the text there: what it held at the time is kept to tell the two apart.
+    // The copy is pending until the write is settled and, when it was refused, until what the clipboard held is known (or
+    // known to be unreadable): a paste in between does not guess.
+    const settled = () => { if (clipboard === fragment) clipboardPending = false; };
+    const remember = () => {
+      const read = navigator.clipboard?.readText?.();
+      if (!read) { settled(); return; }
+      read.then((text) => { if (clipboard === fragment) clipboardBefore = text; settled(); }, settled);
+    };
+    const written = navigator.clipboard?.writeText?.(JSON.stringify(fragment));
+    if (written) written.then(() => { if (clipboard === fragment) clipboardSynced = true; settled(); }, remember);
+    else remember();
     announce(`${cut ? "Cut" : "Copied"} ${ids.length} part${ids.length === 1 ? "" : "s"}`);
     if (cut) remove(ids).catch(() => {});
   };
-  /** Pastes the text of the system clipboard when it is a fragment, the fragment of this page when there is no text. */
+  /**
+   * Pastes the text of the system clipboard when it is a fragment, the fragment of this page when there is no text.
+   * Other text pastes nothing, without an error, except after a copy the system clipboard refused (#153): the fragment
+   * of this page is pasted while that text is what was there then, or cannot be compared. Copying in the page and
+   * pasting never does nothing silently.
+   */
   const paste = (text) => {
     if (!board?.circuit) return;
-    // Any other text: nothing happens, and no error. The fragment of this page is pasted when the system clipboard gives
-    // no text (unavailable, refused, or empty: a copy that could not reach it).
-    const fragment = text ? parseFragment(text) : clipboard;
+    let fragment = text ? parseFragment(text) : clipboard;
+    if (!fragment && text && clipboard && !clipboardSynced && !clipboardPending && (clipboardBefore === undefined || text === clipboardBefore)) fragment = clipboard;
     if (!fragment) return;
     if (hover) arm(fragment).catch(() => {});
     else {
