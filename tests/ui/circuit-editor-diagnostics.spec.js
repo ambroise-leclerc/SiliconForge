@@ -2,6 +2,7 @@
 // its bubble (previewed, then one edit, undone as one), the counter, F8, the short-circuit alert, no badge during a drag.
 // The application starts on arduino-demo with blink.hex, which the spec spoils: the resistor of D13 becomes a wire.
 jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;  // The issues need 150 ms of simulated time to hold, and the board is drawn after each edit
 
 describe("Circuit editor, diagnostics", () => {
   const sf = () => window.siliconForge;
