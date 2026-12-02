@@ -160,7 +160,7 @@ const Scenario aWeakPullUpBreaksTheOneWireBus{"A 1 Mohm pull-up makes the DS18B2
     }
 }};
 
-const Scenario aRestartOfTheMcuBringsTheDevicesBack{"After the MCU restarts, the 1-Wire sensor and the servo work again from their first instant", {"circuit", "peripheral", "restart", "firmware"}, [] {
+const Scenario aRestartOfTheMcuBringsTheDevicesBack{"After the MCU restarts, the 1-Wire sensor of the thermostat works again from its first instant", {"circuit", "peripheral", "restart", "firmware"}, [] {
     given("a thermostat that ran for two seconds and is loaded again", [&] {
         testing::Bench bench{mcu::create("atmega328p")};
         bench.attach(circuit::builtinDescription("thermostat"));

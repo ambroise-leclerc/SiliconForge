@@ -2048,8 +2048,9 @@ struct Circuit::Model {
                         if (device.pixelState[i] >= 0)
                             states[static_cast<std::size_t>(device.pixelState[i])].value = static_cast<double>(pixel.r << 16 | pixel.g << 8 | pixel.b);
                     }
-                    drive("dout.voltage", vcc - gnd);
-                    drive("dout.enabled", device.strip.dout() ? 1.0 : 0.0);
+                    // DOUT is driven low as well as high while the strip is powered (as QH' of the 595): only the level follows the bits
+                    drive("dout.voltage", device.strip.dout() ? vcc - gnd : 0.0);
+                    drive("dout.enabled", powered ? 1.0 : 0.0);
                     put("errors", static_cast<double>(device.strip.errors()));
                     put("frames", static_cast<double>(device.strip.frames()));
                     put("powered", powered ? 1 : 0);
