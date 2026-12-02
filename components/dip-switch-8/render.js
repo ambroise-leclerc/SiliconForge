@@ -32,7 +32,8 @@ SiliconForge.components.define("dip-switch-8", {
       levers.push(lever);
     }
     let dragged = new Set();
-    ctx.layer.addEventListener("pointerdown", (event) => { ctx.capture(ctx.layer, event); dragged = new Set(); });
+    // No capture of the pointer: it would send the click to the whole part instead of the lever under it.
+    ctx.layer.addEventListener("pointerdown", () => { dragged = new Set(); });
     ctx.layer.addEventListener("pointermove", (event) => {
       if (!(event.buttons & 1)) return;
       const lever = document.elementFromPoint(event.clientX, event.clientY)?.closest?.(".bb-dip-lever");
