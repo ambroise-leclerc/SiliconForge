@@ -1,0 +1,423 @@
+// The palette of the catalog (#125, docs/CIRCUIT-EDITOR.md, "La palette du catalogue"): find any part in three keystrokes,
+// or browse a catalog set in order. A dialog over the breadboard with the search field, the categories, the list and the
+// preview of the part in light; choosing arms the part under the pointer as the dock does (ui/catalog.js).
+// The search is a pure function (ui/palette-search.js).
+"use strict";
+
+window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) => {
+  const Search = window.SiliconForgePaletteSearch;
+  const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const $make = (tag, className, text) => {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  };
+
+  let catalog = null;
+  let results = [];            // The rows of the list, in order: {type, name, label, properties, marks}
+  let category = "";           // The category chosen in the column ("" = All)
+  let active = -1;             // The row in the light
+  let opener = null;           // What had the focus before
+  let recents = [];
+  let previewTimer = 0;
+  let previewToken = 0;
+  let opened = false;
+  const thumbnails = new Map();   // Key -> the <svg> markup drawn, kept
+
+  // The structure ----------------------------------------------------------------------------------------------------------
+  const veil = $make("div", "pal-veil");
+  veil.hidden = true;
+  const panel = $make("div", "pal-panel");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-label", "Component catalog");
+  const head = $make("div", "pal-head");
+  const field = $make("input", "pal-search");
+  field.type = "text";
+  field.placeholder = "Search components…";
+  field.setAttribute("role", "combobox");
+  field.setAttribute("aria-label", "Search components");
+  field.setAttribute("aria-controls", "pal-list");
+  field.setAttribute("aria-expanded", "true");
+  field.setAttribute("aria-autocomplete", "list");
+  field.autocomplete = "off";
+  field.spellcheck = false;
+  const escape = $make("kbd", "pal-esc", "Esc");
+  head.append($make("span", "pal-glass", "⌕"), field, escape);
+  const body = $make("div", "pal-body");
+  const categories = $make("div", "pal-categories");
+  categories.setAttribute("role", "listbox");
+  categories.setAttribute("aria-label", "Categories");
+  const list = $make("div", "pal-list");
+  list.id = "pal-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Components");
+  const preview = $make("div", "pal-preview");
+  const live = $make("div", "visually-hidden");
+  live.setAttribute("aria-live", "polite");
+  live.setAttribute("role", "status");
+  const foot = $make("div", "pal-foot");
+  foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> place</span><span><kbd>⇥</kbd> category</span><span><kbd>Shift</kbd>+<kbd>↵</kbd> place several</span>";
+  body.append(categories, list, preview);
+  panel.append(head, body, foot, live);
+  veil.append(panel);
+
+  // Drawing a type in a shadow root with the style sheet of the page: the parts it draws are not parts of the board.
+  const thumbnail = async (host, type, properties, {state = {}} = {}) => {
+    const key = `${type}:${JSON.stringify(properties)}:${JSON.stringify(state)}`;
+    let markup = thumbnails.get(key);
+    if (!markup) {
+      try {
+        const svg = await window.SiliconForge.components.preview(type, properties, {state});
+        svg.removeAttribute("width");
+        svg.removeAttribute("height");
+        markup = svg.outerHTML;
+      } catch {
+        // A type that cannot be drawn: its initials on a rounded square, as the preview of the page falls back.
+        markup = '<svg viewBox="0 0 48 48" data-fallback="true"><rect x="1" y="1" width="46" height="46" rx="10" fill="none" stroke="currentColor"/><text x="24" y="29" text-anchor="middle" fill="currentColor">'
+          + type.split("-").map((word) => word[0]?.toUpperCase() ?? "").join("").slice(0, 2) + "</text></svg>";
+      }
+      thumbnails.set(key, markup);
+    }
+    let root = host.shadowRoot;
+    if (!root) {
+      root = host.attachShadow({mode: "open"});
+      const sheet = document.createElement("link");
+      sheet.rel = "stylesheet";
+      sheet.href = "style.css";
+      const fit = document.createElement("style");
+      fit.textContent = `svg { width: 100%; height: 100%; display: block; }`;
+      root.append(sheet, fit);
+    }
+    for (const old of root.querySelectorAll("svg")) old.remove();
+    if (markup) {
+      // A shadow root has no insertAdjacentHTML: the markup is parsed in a template.
+      const parsed = document.createElement("template");
+      parsed.innerHTML = markup;
+      root.append(parsed.content);
+    }
+  };
+  const lazy = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      lazy.unobserve(entry.target);
+      const {type, properties} = entry.target.__thumb;
+      thumbnail(entry.target, type, properties).catch(() => {});
+    }
+  }, {root: list}) : null;
+
+  // The list ---------------------------------------------------------------------------------------------------------------
+  const entryOf = (type) => catalog.types.find((entry) => entry.type === type);
+  const pathOf = (type) => entryOf(type)?.catalog?.category ?? "";
+  const inCategory = (type, id) => !id || pathOf(type) === id || pathOf(type).startsWith(`${id}/`);
+  const categoryLabel = (path) => {
+    const [top, sub] = path.split("/");
+    const found = catalog.categories.find((item) => item.id === top);
+    return sub ? found?.subcategories?.find((item) => item.id === sub)?.label ?? found?.label ?? path : found?.label ?? path;
+  };
+  const marked = (name, marks) => {
+    const element = $make("span", "pal-name");
+    const set = new Set(marks);
+    for (let i = 0; i < name.length;) {
+      if (set.has(i)) {
+        let end = i;
+        while (set.has(end)) ++end;
+        element.append(Object.assign(document.createElement("mark"), {textContent: name.slice(i, end)}));
+        i = end;
+      } else {
+        let end = i;
+        while (end < name.length && !set.has(end)) ++end;
+        element.append(name.slice(i, end));
+        i = end;
+      }
+    }
+    return element;
+  };
+  const rowFor = (result, index) => {
+    const entry = entryOf(result.type);
+    const row = $make("div", "pal-row");
+    row.id = `pal-row-${index}`;
+    row.setAttribute("role", "option");
+    row.dataset.type = result.type;
+    row.setAttribute("aria-selected", String(index === active));
+    row.draggable = false;
+    const thumb = $make("span", "pal-thumb");
+    thumb.__thumb = {type: result.type, properties: result.properties};
+    const text = $make("span", "pal-text");
+    const name = result.label === result.name ? marked(result.name, result.marks) : $make("span", "pal-name", result.label);
+    const description = $make("span", "pal-description", (entry.description || "").split(/(?<=\.)\s/)[0]);
+    text.append(name, description);
+    row.append(thumb, text);
+    row.setAttribute("aria-label", `${result.label}. ${description.textContent}`);
+    row.addEventListener("pointermove", () => { if (active !== index) light(index, {scroll: false}); });
+    row.addEventListener("click", () => choose(result.type, result.properties));
+    // A drag from a row carries the part: the palette closes at once and the ghost takes over.
+    row.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      const start = {x: event.clientX, y: event.clientY};
+      const move = (e) => {
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+        stop();
+        close({restore: false});
+        arm(result.type, result.properties, {dragged: true});
+        onChoose(result.type);
+      };
+      const stop = () => { document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", stop, true); };
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", stop, true);
+    });
+    if (lazy) lazy.observe(thumb); else thumbnail(thumb, result.type, result.properties).catch(() => {});
+    return row;
+  };
+  const renderCategories = (all) => {
+    const rows = Search.countByCategory(catalog, all);
+    categories.replaceChildren(...rows.map((row) => {
+      const item = $make("button", `pal-category${row.depth ? " sub" : ""}${row.id === category ? " current" : ""}${row.count ? "" : " empty"}`);
+      item.type = "button";
+      item.tabIndex = -1;
+      item.dataset.category = row.id;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(row.id === category));
+      item.append($make("span", "pal-category-label", row.label), $make("span", "pal-count", String(row.count)));
+      item.setAttribute("aria-label", `${row.label}, ${row.count}`);
+      item.addEventListener("click", () => { category = row.id; refresh(); field.focus(); });
+      return item;
+    }));
+  };
+  const refresh = () => {
+    if (!catalog) return;
+    const query = field.value;
+    const all = Search.search(catalog, query, {recents});
+    renderCategories(all);
+    results = all.filter((result) => inCategory(result.type, category));
+    lazy?.disconnect();  // The rows about to go are not observed any more
+    list.replaceChildren();
+    if (!results.length) {
+      const nothing = $make("div", "pal-none");
+      nothing.append($make("p", "", `No component matches “${query}”.`));
+      const near = Search.nearest(catalog, query).map(entryOf);
+      if (near.length) {
+        nothing.append($make("p", "pal-near-title", "Nearest:"));
+        for (const entry of near) {
+          const button = $make("button", "pal-near", entry.name);
+          button.type = "button";
+          button.addEventListener("click", () => { field.value = entry.name; refresh(); field.focus(); });
+          nothing.append(button);
+        }
+      }
+      const link = $make("a", "pal-doc", "How to add a component type");
+      link.href = "docs/CIRCUITS.md#ajouter-un-type-de-composant";
+      link.target = "_blank";
+      link.rel = "noopener";
+      nothing.append(link);
+      list.append(nothing);
+      active = -1;
+      field.removeAttribute("aria-activedescendant");
+      showPreview(null);
+    } else {
+      let group = null;
+      const grouped = !query.trim() && !category;
+      // Sticky headings, the common parts first under "Common".
+      const frame = document.createDocumentFragment();
+      let index = 0;
+      const commons = grouped ? results.filter((result) => Number.isInteger(entryOf(result.type)?.catalog?.common))
+        .sort((a, b) => entryOf(a.type).catalog.common - entryOf(b.type).catalog.common) : [];
+      const heading = (text) => { const h = $make("div", "pal-heading", text); h.setAttribute("role", "presentation"); frame.append(h); };
+      const ordered = [];
+      if (commons.length) { heading("Common"); for (const result of commons) { ordered.push(result); frame.append(rowFor(result, index++)); } }
+      for (const result of results) {
+        if (commons.includes(result)) continue;  // Listed already, under "Common"
+        if (grouped) {
+          const label = categoryLabel(pathOf(result.type));
+          if (label !== group) { group = label; heading(label); }
+        }
+        ordered.push(result);
+        frame.append(rowFor(result, index++));
+      }
+      list.append(frame);
+      results = ordered;
+      active = Math.min(Math.max(active, 0), results.length - 1);
+      light(active, {scroll: false});
+    }
+    live.textContent = results.length ? `${results.length} component${results.length === 1 ? "" : "s"}` : "No component matches";
+  };
+  const light = (index, {scroll = true} = {}) => {
+    active = index;
+    for (const row of list.querySelectorAll(".pal-row")) row.setAttribute("aria-selected", String(Number(row.id.slice(8)) === index));
+    const row = list.querySelector(`#pal-row-${index}`);
+    if (row) {
+      field.setAttribute("aria-activedescendant", row.id);
+      if (scroll) row.scrollIntoView({block: "nearest"});
+    }
+    showPreview(results[index] ?? null);
+  };
+
+  // The preview, drawn live ----------------------------------------------------------------------------------------------
+  /** The states a part runs through in a loop of 2 s: a number or a boolean of its state that a person turns, lights or presses. */
+  const cycleOf = (entry) => {
+    const states = entry.state ?? {};
+    for (const name of ["brightness", "pressed", "position", "lit", "level"]) {
+      const schema = states[name];
+      if (!schema) continue;
+      return {name, boolean: schema.type === "boolean", low: schema.minimum ?? 0, high: schema.maximum ?? 1};
+    }
+    return null;
+  };
+  const showPreview = (result) => {
+    clearInterval(previewTimer);
+    const token = ++previewToken;
+    preview.replaceChildren();
+    if (!result) return;
+    const entry = entryOf(result.type);
+    const big = $make("div", "pal-big");
+    preview.append(big, $make("h3", "pal-title", result.label), $make("p", "pal-about", entry.description));
+    const pins = $make("p", "pal-pins");
+    pins.append($make("span", "pal-pins-label", "Pins "), ...entry.terminals.flatMap((terminal, at) => [at ? " ─ " : "", $make("code", "", terminal.name)]));
+    preview.append(pins);
+    const shown = Object.entries(entry.properties ?? {}).filter(([, schema]) => schema.unit || schema.enum).slice(0, 4);
+    if (shown.length) {
+      const table = $make("dl", "pal-properties");
+      for (const [name, schema] of shown) {
+        table.append($make("dt", "", name), $make("dd", "", [result.properties?.[name] ?? schema.default, schema.unit].filter((part) => part !== undefined).join(" ")));
+      }
+      preview.append(table);
+    }
+    const presets = entry.catalog?.presets ?? [];
+    if (presets.length) {
+      const bar = $make("div", "pal-presets");
+      for (const preset of presets) {
+        const pill = $make("button", "pal-preset", preset.label);
+        pill.type = "button";
+        pill.addEventListener("click", () => choose(result.type, preset.properties ?? {}));
+        bar.append(pill);
+      }
+      preview.append(bar);
+    }
+    const used = entry.usedIn ?? [];
+    if (used.length) {
+      const where = $make("p", "pal-used");
+      where.append("Used in: ");
+      used.forEach((name, at) => {
+        const link = $make("button", "pal-used-link", name);
+        link.type = "button";
+        link.addEventListener("click", () => { close({restore: false}); api.selectCircuit(name).catch(() => {}); });
+        where.append(at ? ", " : "", link);
+      });
+      preview.append(where);
+    }
+    // 2 s loop, in steps: the part lights and goes out, the button is pressed, the knob turns.
+    const cycle = cycleOf(entry);
+    const draw = (phase) => {
+      const value = cycle ? (cycle.boolean ? phase >= 0.5 : cycle.low + (cycle.high - cycle.low) * (0.5 - 0.5 * Math.cos(phase * 2 * Math.PI))) : null;
+      const state = cycle ? {[cycle.name]: cycle.boolean ? Number(value) : value} : {};
+      if (token === previewToken) thumbnail(big, result.type, result.properties, {state}).catch(() => {});
+    };
+    draw(0);
+    if (cycle && !reduced()) {
+      const started = performance.now();
+      previewTimer = setInterval(() => draw(((performance.now() - started) % 2000) / 2000), 250);
+    }
+  };
+
+  // Choosing ---------------------------------------------------------------------------------------------------------------
+  const choose = (type, properties = {}, {several = false} = {}) => {
+    if (!entryOf(type)) return;
+    close({restore: false});
+    arm(type, properties, {several});  // Enter places once, Shift+Enter keeps the part armed for several places
+    onChoose(type, properties);
+  };
+
+  // Opening and closing --------------------------------------------------------------------------------------------------
+  const focusables = () => [...panel.querySelectorAll("button, input, a[href]")].filter((element) => !element.disabled && element.offsetParent !== null && element.tabIndex >= 0);
+  const open = async () => {
+    if (opened) { field.focus(); return; }
+    opener = document.activeElement;
+    catalog ??= await api.catalog();
+    opened = true;
+    board().container.append(veil);
+    veil.hidden = false;
+    panel.classList.remove("pal-in");
+    void panel.offsetWidth;
+    if (!reduced()) panel.classList.add("pal-in");
+    field.value = "";
+    category = "";
+    active = 0;
+    refresh();
+    field.focus();
+  };
+  const close = ({restore = true} = {}) => {
+    if (!opened) return;
+    opened = false;
+    clearInterval(previewTimer);
+    veil.hidden = true;
+    veil.remove();
+    if (restore && opener?.isConnected) opener.focus({preventScroll: true});
+  };
+  veil.addEventListener("pointerdown", (event) => { if (event.target === veil) close(); });
+  field.addEventListener("input", () => { active = 0; refresh(); });
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (field.value) { field.value = ""; active = 0; refresh(); } else close();
+      return;
+    }
+    if (event.key === "Tab") {
+      // Tab and Shift+Tab pass from one category to the next; the focus stays in the dialog.
+      if (document.activeElement === field || document.activeElement?.closest?.(".pal-categories")) {
+        event.preventDefault();
+        const rows = Search.countByCategory(catalog, Search.search(catalog, field.value, {recents}));
+        const at = rows.findIndex((row) => row.id === category);
+        category = rows[(at + (event.shiftKey ? -1 : 1) + rows.length) % rows.length].id;
+        refresh();
+        return;
+      }
+      const items = focusables();
+      if (!items.length) return;
+      const at = items.indexOf(document.activeElement);
+      const next = items[(at + (event.shiftKey ? -1 : 1) + items.length) % items.length];
+      event.preventDefault();
+      next.focus();
+      return;
+    }
+    if (event.target.closest?.(".pal-preview, .pal-near, .pal-doc") && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (results.length) light((active + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
+    } else if (event.key === "Enter" && results[active]) {
+      event.preventDefault();
+      choose(results[active].type, results[active].properties, {several: event.shiftKey});
+    }
+  });
+  // The shortcuts: A and Ctrl+K open it from the board, wherever the focus is not a text field.
+  document.addEventListener("keydown", (event) => {
+    if (opened || !board()?.svg.isConnected || typing(event)) return;
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
+    const command = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k";
+    if (!plain && !command) return;
+    const focus = document.activeElement;
+    if (plain && focus && focus !== document.body && !board().container.contains(focus) && focus.matches?.("button, a[href], input, select, textarea, [role=tab], [tabindex]:not([tabindex='-1'])")) return;
+    event.preventDefault();
+    open();
+  });
+
+  return {
+    open,
+    close: () => close(),
+    get isOpen() { return opened; },
+    get element() { return panel; },
+    get field() { return field; },
+    /** The results of a query, as the list shows them: `[{type, name, label, properties, marks}]`. */
+    search: async (text) => { catalog ??= await api.catalog(); return Search.search(catalog, text, {recents}); },
+    /** Arms a type as a click on its row does. */
+    choose: async (type, properties = {}) => { catalog ??= await api.catalog(); choose(type, properties); },
+    /** The rows of the list now, in order (types). */
+    get rows() { return results.map((result) => result.type); },
+    get active() { return results[active]?.type ?? null; },
+    /** Lets the dock tell the types placed lately, the latest first, for the ties of the ranking. */
+    setRecents(types) { recents = [...types]; },
+    /** Replaces the catalog (a spec injects one of 500 types). */
+    useCatalog(next) { catalog = next; },
+  };
+};

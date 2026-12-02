@@ -34,10 +34,9 @@ window.SiliconForgeCatalog = (api, editor) => {
   const catalogButton = document.createElement("button");
   catalogButton.type = "button";
   catalogButton.className = "ce-dock-catalog";
-  catalogButton.disabled = true;  // The palette of the catalog comes with #125
   catalogButton.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg><span>Catalog</span><kbd>A</kbd>';
   catalogButton.setAttribute("aria-label", "Catalog, key A");
-  catalogButton.title = "The catalog of every part (coming soon)";
+  catalogButton.title = "Browse the catalog of every part (A, Ctrl+K)";
   dock.append(commons, separator, recentGroup, catalogButton);
   const tooltip = document.createElement("div");
   tooltip.className = "ce-dock-tip ce-floating";
@@ -63,7 +62,7 @@ window.SiliconForgeCatalog = (api, editor) => {
     armedTile = null;
   };
   /** Arms the part of a tile (with a variant's properties): its ghost follows the pointer, a click places it. */
-  const arm = async (type, tile, properties = variantOf(type)?.properties ?? {}, {dragged = false} = {}) => {
+  const arm = async (type, tile, properties = variantOf(type)?.properties ?? {}, {dragged = false, sticky = true} = {}) => {
     const entry = entryOf(type);
     if (!entry) return;
     hideTip();
@@ -82,7 +81,7 @@ window.SiliconForgeCatalog = (api, editor) => {
       ? {siliconforge: "circuit-fragment", components: [], wires: [{from: placement.from, to: placement.to, ...(properties.color ? {color: properties.color} : {})}]}
       : {siliconforge: "circuit-fragment", components: [{type, at: {...placement}, properties: {...properties}}], wires: []};
     await editor.arm(fragment,
-                     {sticky: true, footprints: footprints(), onPlaced: () => note(type), onDisarm: disarmTile});
+                     {sticky, footprints: footprints(), onPlaced: () => note(type), onDisarm: disarmTile});
     if (call !== arming || !editor.armed) return;  // Another tile, or the Wire tool, came meanwhile
     armedTile = tile ?? null;
     armedTile?.classList.add("armed");
@@ -94,6 +93,7 @@ window.SiliconForgeCatalog = (api, editor) => {
     if (!entryOf(type) || Number.isInteger(entryOf(type)?.catalog.common)) return;
     recents = [type, ...recents.filter((other) => other !== type)].slice(0, 3);
     storage.set("recents", recents);
+    palette?.setRecents(recents);
     renderRecents();
   };
 
@@ -282,6 +282,20 @@ window.SiliconForgeCatalog = (api, editor) => {
     arm(entry.type, commons.querySelector(`[data-type="${CSS.escape(entry.type)}"]`)).catch(() => {});
   });
 
+  // The palette of the catalog (#125, ui/palette.js): the button of the dock, A and Ctrl+K open it. What it chooses is armed
+  // as a tile arms it, and goes to the recents.
+  const palette = window.SiliconForgePalette({
+    api, typing, board: () => board,
+    arm: (type, properties, {several = false, dragged = false} = {}) =>
+      // No properties chosen: the variant last used for this type applies, as when its tile is clicked.
+      arm(type, dock.querySelector(`.ce-dock-tile[data-type="${CSS.escape(type)}"]`), properties && Object.keys(properties).length ? properties : undefined,
+          {dragged, sticky: several || dragged}).then(() => {  // It goes to the recents when it is placed (onPlaced), not when it is chosen
+        if (!dragged) board?.svg.focus({preventScroll: true});
+      }),
+  });
+  palette.setRecents(recents);
+  catalogButton.addEventListener("click", () => { palette.open(); });
+
   const load = async () => {
     catalog = await api.catalog();
     renderCommons();
@@ -307,6 +321,8 @@ window.SiliconForgeCatalog = (api, editor) => {
     /** Arms a type as its tile does (`properties`: a variant). */
     arm: async (type, properties) => { await ready; return arm(type, dock.querySelector(`.ce-dock-tile[data-type="${CSS.escape(type)}"]`), properties); },
     get element() { return dock; },
+    /** The palette of the whole catalog (ui/palette.js): `open()`, `close()`, `search(text)`, `choose(type, properties)`. */
+    get palette() { return palette; },
     get ready() { return ready; },
     /** The types of the tiles: the common ones in order, then the recent ones. */
     get tiles() { return [...dock.querySelectorAll(".ce-dock-tile")].map((tile) => tile.dataset.type); },

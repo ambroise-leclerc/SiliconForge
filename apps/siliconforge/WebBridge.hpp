@@ -1463,7 +1463,18 @@ private:
         app.cppFunction("sf.circuit", [this] { return simulation.access([this](Mcu&) { return circuitView; }); });
         app.cppFunction("sf.circuits", [] { return circuit::builtinNames(); });
         // The component catalog of the editor as JSON (circuit::Library::catalog): categories, and every type to offer.
-        app.cppFunction("sf.catalog", [] { return circuit::Library::builtin().catalog().dump(); });
+        // Each type also says which built-in circuits use it (`usedIn`), for the palette of the catalog (#125).
+        app.cppFunction("sf.catalog", [] {
+            auto catalog = circuit::Library::builtin().catalog();
+            std::map<std::string, std::set<std::string>> uses;
+            for (const auto& name : circuit::builtinNames())
+                for (const auto& part : circuit::builtinDescription(name).value("components", nlohmann::json::array()))
+                    if (part.is_object() && part.contains("type") && part.at("type").is_string())
+                        uses[part.at("type").get<std::string>()].insert(name);
+            for (auto& entry : catalog["types"])
+                entry["usedIn"] = uses[entry.value("type", std::string{})];
+            return catalog.dump();
+        });
         app.cppFunction("sf.selectCircuit", [this](std::string name) {
             const auto names = circuit::builtinNames();
             if (std::ranges::find(names, name) == names.end())
