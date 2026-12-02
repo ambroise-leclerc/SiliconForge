@@ -634,13 +634,13 @@ window.SiliconForgeInspector = (api, editor) => {
   // The support of the chip (#129): a format of breadboard, or a board that carries it. A change that leaves parts or wires
   // without their holes lists them, and offers to remove them and switch in one operation, which is undone in one step.
   const supportField = (section) => {
-    const circuit = context.board.circuit;
+    const circuit0 = context.board.circuit;
     const row = make("div", {class: "ins-field ins-support"}, section);
     const id = "ins-support";
     make("label", {class: "ins-label", for: id}, row, "Support");
     const select = make("select", {id, class: "ins-input", "data-field": "support"}, row);
     const problem = make("div", {class: "ins-error ins-support-problem", role: "alert", hidden: ""}, section);
-    const current = circuit.chip.board ? `board:${circuit.chip.board}` : (circuit.board.layout ?? "full");
+    const current = circuit0.chip.board ? `board:${circuit0.chip.board}` : (circuit0.board.layout ?? "full");
     const choices = [["full", "Breadboard"], ["half", "Half breadboard, 30 columns"], ["mini", "Mini breadboard, 17 columns"]];
     for (const [value, text] of choices) select.append(new Option(text, value, false, value === current));
     let known = [];
@@ -651,6 +651,7 @@ window.SiliconForgeInspector = (api, editor) => {
     }).catch(() => {});
     select.value = current;
     const operations = (choice) => {
+      const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
       if (choice.startsWith("board:")) {
         // The chip slides back when the adapter is wider than what is left of the board from its column.
         const width = known.find((board) => board.id === choice.slice(6))?.size?.[0] ?? 1;

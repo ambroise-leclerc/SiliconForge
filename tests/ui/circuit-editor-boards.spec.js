@@ -30,6 +30,7 @@ describe("Circuit editor, support of the circuit", () => {
   };
   /** Selects the chip and waits for its inspector, then sets its support. */
   const chooseSupport = async (value) => {
+    editor().select([]);  // The card of the chip is built again for the circuit as it is now
     editor().select([":chip"]);
     await until(() => inspector().visible && inspector().element.querySelector("[data-field=support]"), "the support of the chip");
     const select = inspector().element.querySelector("[data-field=support]");
