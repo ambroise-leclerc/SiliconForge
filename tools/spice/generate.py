@@ -10,7 +10,8 @@ beside the circuit as `tests/fixtures/spice/<name>.json`, with the netlist as `<
 
 ngspice is NOT a dependency of the build or of the CI: the tables are committed and the tests only read them. You need
 ngspice (`brew install ngspice`, `apt install ngspice`) only to run this script, when the model changes.
-The device parameters follow from the data-sheet values the way `include/siliconforge/circuit/Semiconductors.hpp` does.
+The diode and body-diode parameters follow from the data-sheet values the way `include/siliconforge/circuit/Semiconductors.hpp`
+does (`diode()` below); the Zener model is an approximation written by hand (its breakdown knee is measured in reverse only).
 """
 import json
 import math
@@ -45,6 +46,7 @@ MODELS = {
     "clamp": f".model DCL D(IS={CLAMP:.6e} N=1 RS=25)",
     "zener": ".model DZ D(IS=1e-14 N=1 RS=2 BV=3.3 IBV=5m NBV=1)",
     "npn": ".model QN NPN(IS=1e-14 BF=100 BR=1)",
+    "pnp": ".model QP PNP(IS=1e-14 BF=100 BR=1)",
     "nmos": f".model MN NMOS(LEVEL=1 VTO=2 KP=1 LAMBDA=0 IS={BODY:.6e} N=1 CBD=0 CBS=0 PB=0.8)",
     "pmos": f".model MP PMOS(LEVEL=1 VTO=-2 KP=1 LAMBDA=0 IS={BODY:.6e} N=1 CBD=0 CBS=0 PB=0.8)",
 }
@@ -97,6 +99,14 @@ CIRCUITS = {
                part("rc", "resistor", {"a": "b20", "b": "b26"}, resistance=1000)],
         wires=[wire("b22", "B-22"), wire("a26", "T+26"), wire("d6", "d17")], probes={"D2": 5.0},
         net="V1 n1 0 DC 5\nVcc nc 0 DC 5\nRb n1 nb 1k\nRc nc nco 1k\nVic nco ncol 0\nQ1 ncol nb 0 QN", models=["npn"],
+        nodes={"ncol": "c20", "nb": "c21"}, currents={"Vic": ["q", "collectorCurrent"]}),
+    "pnp-switch": dict(
+        title="A PNP (beta 100) saturated by 1 kohm of base resistor to a pin at 0 V, emitter on the 5 V rail, 1 kohm of collector load",
+        parts=[part("q", "bjt", {"collector": "a20", "base": "a21", "emitter": "a22"}, polarity="pnp", gain=100),
+               part("rb", "resistor", {"a": "b21", "b": "b17"}, resistance=1000),
+               part("rc", "resistor", {"a": "b20", "b": "b26"}, resistance=1000)],
+        wires=[wire("b22", "T+22"), wire("a26", "B-26"), wire("d6", "d17")], probes={"D2": 0.0},
+        net="V1 n1 0 DC 0\nVcc ne 0 DC 5\nRb n1 nb 1k\nQ1 ncol nb ne QP\nVic ncol nr 0\nRc nr 0 1k", models=["pnp"],
         nodes={"ncol": "c20", "nb": "c21"}, currents={"Vic": ["q", "collectorCurrent"]}),
     "bjt-linear": dict(
         title="An NPN (beta 100) biased by 430 kohm: 10 uA of base current, 1 mA of collector current",
@@ -190,9 +200,14 @@ def run_ngspice(name, spec):
         path = pathlib.Path(folder) / f"{name}.cir"
         path.write_text(netlist)
         done = subprocess.run(["ngspice", "-b", str(path)], capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise SystemExit(f"{name}: ngspice failed ({done.returncode}):\n{done.stderr or done.stdout}")
     values = {}
     for match in re.finditer(r"^(v\(\w+\)|i\(\w+\))\s*=\s*(\S+)", done.stdout, re.MULTILINE | re.IGNORECASE):
         values[match.group(1).lower()] = float(match.group(2))
+    missing = [w for w in wanted if w not in values]
+    if missing:
+        raise SystemExit(f"{name}: ngspice printed no value for {', '.join(missing)}:\n{done.stdout[-800:]}")
     return netlist, values
 
 

@@ -17,7 +17,7 @@ namespace siliconforge::circuit::semiconductor {
 
 inline constexpr double thermalVoltage = 0.025852;  ///< kT/q at 300 K.
 inline constexpr double gmin           = 1e-12;     ///< Conductance in parallel with every junction (1 pS).
-inline constexpr double exponentLimit  = 100.0;     ///< Beyond it the exponential goes on as its tangent: no overflow, still convex (e^100 is 2.7e43; a 5 V LED stays below).
+inline constexpr double exponentLimit  = 100.0;     ///< Beyond it the exponential goes on as its tangent: no overflow, still convex (e^100 is 2.7e43; with n = 1.8 a LED stays below it up to about 4.65 V, beyond which the data-sheet point itself lies on the tangent, consistently).
 
 /// exp(x) for the junction equations: the exponential up to `exponentLimit`, its tangent beyond. Returns the value and the derivative.
 struct Exponential {
@@ -51,7 +51,7 @@ struct Diode {
 
     [[nodiscard]] double nvt() const noexcept { return n * thermalVoltage; }
     /// The voltage above which the exponential is steep: where `pnjlim` starts to limit the steps.
-    [[nodiscard]] double critical() const noexcept { return nvt() * std::log(nvt() / (std::numbers::sqrt2 * is)); }
+    [[nodiscard]] double critical() const noexcept { return std::max(0.0, nvt() * std::log(nvt() / (std::numbers::sqrt2 * is))); }
 };
 
 /// The current of a junction `is`, `nvt` through a series resistance `rs`, for the voltage `v` across the two. The
@@ -93,10 +93,11 @@ struct Diode {
 /// the series resistance, and the breakdown voltage of a Zener diode (0 for none, then measured at 5 mA).
 [[nodiscard]] inline Diode makeDiode(double forwardVoltage, double current, double ideality, double seriesResistance, double breakdownVoltage = 0.0) noexcept {
     Diode diode;
-    diode.n  = ideality;
-    diode.rs = seriesResistance;
+    diode.n = ideality;
+    // The series resistance never takes more than 30 % of the forward voltage at the data-sheet current: a power part keeps a real saturation current.
+    diode.rs = current > 0.0 ? std::min(seriesResistance, 0.3 * forwardVoltage / current) : seriesResistance;
     // The internal voltage at that current is what the series resistance leaves of the forward voltage.
-    const auto internal = std::max(0.05, forwardVoltage - current * seriesResistance);
+    const auto internal = std::max(0.05, forwardVoltage - current * diode.rs);
     diode.is            = current / (limitedExp(internal / diode.nvt()).value - 1.0);
     if (breakdownVoltage > 0.0) {
         constexpr auto kneeCurrent = 0.005;
@@ -116,7 +117,7 @@ struct Diode {
             const auto arg = (next - previous) / nvt;
             return arg > 0.0 ? previous + nvt * (2.0 + std::log(arg - 2.0)) : previous - nvt * (2.0 + std::log(2.0 - arg));
         }
-        return nvt * std::log(next / nvt);
+        return next > nvt ? nvt * std::log(next / nvt) : next;
     }
     return next;
 }
@@ -128,7 +129,7 @@ struct Bjt {
     double betaF{100.0};
     double betaR{1.0};
     double polarity{1.0};
-    [[nodiscard]] double critical() const noexcept { return thermalVoltage * std::log(thermalVoltage / (std::numbers::sqrt2 * is)); }
+    [[nodiscard]] double critical() const noexcept { return std::max(0.0, thermalVoltage * std::log(thermalVoltage / (std::numbers::sqrt2 * is))); }
 };
 
 /// Collector and base current into the transistor for the junction voltages `vbe` and `vbc`, and their four derivatives.

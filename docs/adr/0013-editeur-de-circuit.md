@@ -261,8 +261,8 @@ Ce que la décision 8 a livré, story par story.
 - **Robustesse.** La progression de la tension d’une jonction est limitée comme dans SPICE (`pnjlim` : au-delà de la
   tension critique, le pas devient logarithmique), l’exponentielle se prolonge par sa tangente au-delà de 100 (aucun
   débordement), une conductance `gmin` de 1 pS est en parallèle de chaque jonction. Convergence à 1 µV et 1 nA, 50
-  itérations au plus. Sinon : une seconde tentative par **relèvement progressif de `gmin`** (de 1 mS à 1 pS par
-  décades), puis, si elle échoue aussi, la dernière solution est gardée et le diagnostic `not-converged` nomme les
+  itérations au plus. Sinon : une seconde tentative par **gmin stepping** (`gmin` est porté à 1 mS puis ramené à 1 pS par
+  paliers de deux décades), puis, si elle échoue aussi, la dernière solution est gardée et le diagnostic `not-converged` nomme les
   composants en cause. Jamais d’exception ; une solution qui n’est pas un nombre est écartée.
 - **Éléments.** `led` et `diode` : équation de Shockley `I = Is (exp(V / nVt) − 1)` avec résistance série, résolue
   localement (Newton sur la tension interne, monotone). `Is` se déduit du `forwardVoltage` donné à `nominalCurrent` :
@@ -275,15 +275,15 @@ Ce que la décision 8 a livré, story par story.
 - **Broches du microcontrôleur.** Une sortie est son rail derrière une résistance de sortie (champ `electrical` de
   `mcus/*.json`, 25 Ω par défaut) : plus de source idéale, plus de net fixé. Le courant de chaque broche est calculé
   (`Circuit::pinCurrent`, `pin-overcurrent`). Un **court-circuit** est un courant au-delà de la limite absolue de la
-  broche (40 mA) alors qu’une autre source tient le même net à une autre tension : deux sorties opposées reliées
+  broche (40 mA) alors qu’un rail, une sonde ou une autre sortie tient le même net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`) : deux sorties opposées reliées
   directement donnent environ 100 mA et sont signalées, par 1 kΩ non. Une LED sans résistance sur une broche est en
-  surcharge (60 à 90 mA, `overdriven`), pas en court-circuit. Les entrées ont leurs **diodes de protection** vers les
+  surcharge (91 mA d'après ngspice, `overdriven`), pas en court-circuit. Les entrées ont leurs **diodes de protection** vers les
   rails, ajoutées à la résolution seulement quand la tension d’une entrée dépasse un rail de 0,4 V : 9 V à travers
   10 kΩ se lit un seuil de diode au-dessus du rail. Les rails de la plaque et l’alimentation de laboratoire restent des
   sources idéales.
-- **Références.** `tests/fixtures/spice/<montage>.cir` et `.json` : quatorze montages (LED et résistance, diode en
-  inverse et en direct, Zener, émetteur commun en commutation et en linéaire, miroir de courant, MOSFET en commutation
-  et en saturation, pont en H, sortie chargée par une LED avec et sans résistance, deux sorties opposées, écrêtage d’une
+- **Références.** `tests/fixtures/spice/<montage>.cir` et `.json` : quinze montages (LED et résistance, diode en
+  inverse et en direct, Zener, émetteur commun NPN et PNP en commutation, NPN en linéaire, miroir de courant, MOSFET en commutation
+  et en saturation, pont en H, sortie chargée par une LED rouge ou verte avec résistance, ou sans, deux sorties opposées, écrêtage d’une
   entrée) dont les points de fonctionnement viennent de ngspice 47. `tools/spice/generate.py` les régénère ; ngspice
   n’est pas une dépendance de la construction ni de la CI. Les tests comparent à 2 % (1 mV ou 1 µA près en absolu).
 

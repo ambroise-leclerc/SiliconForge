@@ -84,6 +84,20 @@ const Scenario theConversionOfADataSheetIsRight{"A diode takes the forward volta
             checkEqual(sc::evaluate(led, 5.0).current, approx((5.0 - 1.9) / 10.0).epsilon(0.05));
         });
     });
+    given("a 1 W power LED (3.2 V at 350 mA)", [&] {
+        const auto power = sc::makeDiode(3.2, 0.35, 1.8, 10.0);
+        then("it still has a real saturation current and a threshold", [&] {
+            check(power.is < 1e-9);
+            checkEqual(sc::evaluate(power, 3.2).current, approx(0.35).epsilon(1e-4));
+            check(std::abs(sc::evaluate(power, -5.0).current) < 1e-6);
+            check(sc::evaluate(power, 1.0).current < 1e-3);
+        });
+        then("its critical voltage is never negative and pnjlim gives a number from a negative step", [&] {
+            check(power.critical() >= 0.0);
+            bool limited = false;
+            check(std::isfinite(sc::limitJunction(-0.05, -0.2, power.nvt(), power.critical(), limited)));
+        });
+    });
     given("a 3.3 V Zener diode", [&] {
         const auto zener = sc::makeDiode(0.72, 0.01, 1.0, 5.0, 3.3);
         then("it carries 5 mA at its breakdown voltage in reverse, and nothing short of it", [&] {
@@ -163,7 +177,7 @@ const Scenario theCanonicalCircuitsMatchNgspice{"The canonical circuits match th
             for (const auto& setting : fixture.at("set"))
                 require(bench.circuit().set(setting[0].get<std::string>(), setting[1].get<std::string>(), setting[2].get<double>()));
             bench.circuit().update();
-            then("every node and every current is within 2 % of the table (5 % and 1 mV close to a knee)", [&] {
+            then("every node is within 2 % or 1 mV of the table and every current within 2 % or 1 uA", [&] {
                 for (const auto& [hole, volts] : fixture.at("expect").at("nodes").items()) {
                     const auto note = info(path.stem().string(), " at ", hole);
                     const auto got  = bench.circuit().voltageAt(hole);
@@ -178,7 +192,7 @@ const Scenario theCanonicalCircuitsMatchNgspice{"The canonical circuits match th
                 }
             });
             then("the solution settled", [&] {
-                check(bench.circuit().solverIterations() <= 50);
+                check(bench.circuit().solverIterations() <= 25);
                 check(bench.circuit().diagnose().empty() || std::ranges::none_of(bench.circuit().diagnose(), [](const auto& d) { return d.rule == "not-converged"; }));
             });
         });

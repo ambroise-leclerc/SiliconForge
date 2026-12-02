@@ -11,6 +11,7 @@
 #include <numeric>
 #include <queue>
 #include <set>
+#include <span>
 #include <utility>
 
 namespace siliconforge::circuit {
@@ -19,7 +20,7 @@ using Json = nlohmann::json;
 
 constexpr double pullUpResistance  = 35'000.0;  // Typical internal pull-up of an AVR input.
 constexpr double ledIdeality        = 1.8;       // Ideality factor of a LED (#137).
-constexpr double ledSeriesResistance = 10.0;     // Bulk and contact resistance of a 5 mm LED: the 60 to 90 mA of one on a bare pin.
+constexpr double ledSeriesResistance = 10.0;     // Bulk and contact resistance of a 5 mm LED: the 91 mA of one on a bare pin (ngspice).
 constexpr double newtonVolts       = 1e-6;      // Convergence of the Newton iteration: 1 uV...
 constexpr double newtonAmperes     = 1e-9;      // ...and 1 nA,
 constexpr int    newtonIterations  = 50;        // in 50 iterations at most.
@@ -1112,7 +1113,8 @@ struct Circuit::Model {
                     }
                 }
             }
-            const auto previous = result.voltage;
+            const bool iterative = anyNonlinear || std::ranges::any_of(clamped, [](char c) { return c != 0; });
+            const auto previous  = iterative ? result.voltage : std::vector<double>{};  // Only a Newton iteration measures a shift.
             if (transient && !anyNonlinear && !std::ranges::any_of(clamped, [](char c) { return c != 0; }))
                 solveFactorized(matrix, right);
             else
@@ -1124,9 +1126,10 @@ struct Circuit::Model {
             for (std::size_t i = 0; i < netCount; ++i)
                 if (row[i] >= 0) {
                     result.voltage[i] = right[static_cast<std::size_t>(row[i])];
-                    shift             = std::max(shift, std::abs(result.voltage[i] - previous[i]));
+                    if (iterative)
+                        shift = std::max(shift, std::abs(result.voltage[i] - previous[i]));
                 }
-            if (!anyNonlinear && !std::ranges::any_of(clamped, [](char c) { return c != 0; }))
+            if (!iterative)
                 return true;  // Linear: one iteration is the solution.
             // Move the operating points to the new voltages, limited, and see whether anything is left to settle.
             bool settled = !first && shift <= newtonVolts;
@@ -1213,13 +1216,10 @@ struct Circuit::Model {
         int used = 0;
         const auto newton = [&](int limit) {
             for (int iteration = 0; iteration < limit; ++iteration) {
-                const auto saved   = result.voltage;
                 const bool settled = iterate(iteration == 0);
                 used               = std::max(used, iteration + 1);
-                if (!std::ranges::all_of(right, [](double v) { return std::isfinite(v); })) {
-                    result.voltage = saved;  // Never a NaN in the state
-                    return false;
-                }
+                if (!std::ranges::all_of(right, [](double v) { return std::isfinite(v); }))
+                    return false;  // iterate() left the voltages as they were: never a NaN in the state.
                 if (settled)
                     return true;
             }
@@ -1231,7 +1231,7 @@ struct Circuit::Model {
                 converged = newton(anyNonlinear || round > 0 ? newtonIterations : 1);
                 if (!converged && anyNonlinear) {
                     // A second chance: gmin stepping. A large conductance across every junction makes the problem almost linear;
-                    // it is lowered by decades from where the previous solution stands, down to 1 pS.
+                    // it starts at 1 mS and is lowered two decades at a time, down to 1 pS, each level starting from the previous solution.
                     std::ranges::fill(operating, std::array<double, 3>{0, 0, 0});
                     std::ranges::fill(clampOperating, std::array<double, 2>{0, 0});
                     for (const auto level : {1e-3, 1e-5, 1e-7, 1e-9, semiconductor::gmin}) {
@@ -2825,14 +2825,18 @@ diagnostics::Facts Circuit::facts() const {
             const bool passes = element.kind == Model::Kind::Resistor || element.kind == Model::Kind::Led || element.kind == Model::Kind::Diode || element.kind == Model::Kind::Potentiometer
                                 || element.kind == Model::Kind::Load || element.kind == Model::Kind::Inductor
                                 || (element.kind == Model::Kind::Switch && ((m.components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0) != element.invert));
-            if (!passes)
+            // The channel of a transistor joins its two ends (nodes 0 and 2); its base or gate joins nothing.
+            const bool channel = element.kind == Model::Kind::Bjt || element.kind == Model::Kind::Mosfet;
+            if (!passes && !channel)
                 continue;
+            const std::array<int, 2> ends{element.nodes[0], element.nodes[2]};
+            const std::span<const int> span = channel ? std::span<const int>{ends} : std::span<const int>{element.nodes};
             bool any = false;
-            for (const auto node : element.nodes)
+            for (const auto node : span)
                 any = any || (node >= 0 && netAt(node).driven);
             if (!any)
                 continue;
-            for (const auto node : element.nodes)
+            for (const auto node : span)
                 if (node >= 0 && !netAt(node).driven) {
                     netAt(node).driven = true;
                     grown              = true;

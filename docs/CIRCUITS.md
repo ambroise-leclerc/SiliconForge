@@ -262,7 +262,7 @@ avertissement dans la console.
 - Entre les nets : résistances, deux moitiés de potentiomètre, résistance de rappel de 35 kΩ d'une entrée qui
   l'active, et les éléments non linéaires (LED, diodes, transistors).
 - **Éléments non linéaires** (#137). Le système est résolu par Newton-Raphson (1 µV, 1 nA, 50 itérations au plus,
-  `gmin` de 1 pS par jonction, relèvement progressif de `gmin` en cas d'échec, diagnostic `not-converged` si rien
+  `gmin` de 1 pS par jonction, gmin stepping en cas d'échec (`gmin` à 1 mS, ramené à 1 pS par paliers de deux décades), diagnostic `not-converged` si rien
   n'y fait). `led` et `diode` suivent l'équation de Shockley avec leur résistance série ; `forwardVoltage` est la tension
   directe **au courant `nominalCurrent`** (le courant d'une LED n'est donc plus `(V − Vf) / R` : une LED rouge de
   1,8 V à 10 mA derrière 220 Ω sur une broche à 25 Ω prend 12,9 mA, pas 14,2). La famille d'une diode (`kind` :
@@ -275,7 +275,7 @@ avertissement dans la console.
 - **Broches du MCU** (#137). Une sortie est une source de Thévenin : son rail derrière `outputResistanceHigh` ou
   `outputResistanceLow` (champ facultatif `electrical` de `mcus/*.json`, 25 Ω sans lui). Le courant de chaque broche
   se lit par `circuit.pinCurrent("D13")` et alimente le diagnostic `pin-overcurrent` (20 mA, 40 mA). Un court-circuit est
-  un courant au-delà de `pinCurrentLimit` (40 mA) alors qu'une autre source tient le net à une autre tension. Les entrées
+  un courant au-delà de `pinCurrentLimit` (40 mA) alors qu'un rail, une sonde ou une autre sortie tient le net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`). Les entrées
   ont des **diodes de protection** vers les rails, prises en compte dès qu'une tension dépasse un rail de 0,4 V : 9 V à
   travers 10 kΩ se lit un seuil de diode au-dessus de 5 V. Les valeurs de résistance de sortie (25 Ω pour l'ATmega328P et
   l'ATmega2560, 30 Ω à l'état haut pour l'ATtiny424) sont des ordres de grandeur lus sur les courbes « I/O Pin Output
