@@ -1,0 +1,191 @@
+{
+  "formatVersion": 1,
+  "name": "74HC595 chaser",
+  "description": "The hardware SPI of the ATmega328P shifts one byte into a 74HC595 and RCLK latches it: a single lit LED walks from QA to QH and back every 100 ms.",
+  "circuit": "../circuits/shift-register-chase.json",
+  "firmware": "../firmware/prebuilt/shift_register_chase.hex",
+  "steps": [
+    {
+      "label": "The first output is latched",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 0.5,
+        "below": 1.5
+      },
+      "timeout": "50ms"
+    },
+    {
+      "label": "LED 1 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q0.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QB",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 1.5,
+        "below": 2.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 2 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q1.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QC",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 3.5,
+        "below": 4.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 3 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q2.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QD",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 7.5,
+        "below": 8.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 4 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q3.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QE",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 15.5,
+        "below": 16.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 5 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q4.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QF",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 31.5,
+        "below": 32.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 6 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q5.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QG",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 63.5,
+        "below": 64.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 7 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q6.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The lit output moves to QH",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 127.5,
+        "below": 128.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "LED 8 is lit through its resistor",
+      "waitFor": {
+        "component": "u1",
+        "state": "q7.outputCurrent",
+        "above": 0.003
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "Then it walks back through QG",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 63.5,
+        "below": 64.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "And QF",
+      "waitFor": {
+        "component": "u1",
+        "state": "outputs",
+        "above": 31.5,
+        "below": 32.5
+      },
+      "timeout": "150ms"
+    },
+    {
+      "label": "No clock edge was lost on the way: ten bytes of eight bits",
+      "waitFor": {
+        "component": "u1",
+        "state": "shifts",
+        "above": 79.5,
+        "below": 80.5
+      },
+      "timeout": "1ms"
+    }
+  ]
+}

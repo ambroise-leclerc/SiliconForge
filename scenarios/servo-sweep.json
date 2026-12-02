@@ -1,0 +1,104 @@
+{
+  "formatVersion": 1,
+  "name": "Servo and potentiometer",
+  "description": "A0 sets the pulse on D9 between 1 and 2 ms, every 20 ms: the horn of the servo goes to 45, 90 and 135 degrees at its own speed, and no pulse is refused.",
+  "circuit": "../circuits/servo-sweep.json",
+  "firmware": "../firmware/prebuilt/servo_sweep.hex",
+  "steps": [
+    {
+      "label": "Potentiometer at the middle",
+      "set": {
+        "component": "pot-a0",
+        "state": "position",
+        "value": 0.5
+      }
+    },
+    {
+      "label": "The servo is powered",
+      "waitFor": {
+        "component": "servo",
+        "state": "powered",
+        "above": 0.5
+      },
+      "timeout": "50ms"
+    },
+    {
+      "label": "The pulse is 1500 us",
+      "waitFor": {
+        "component": "servo",
+        "state": "pulse",
+        "above": 1490,
+        "below": 1510
+      },
+      "timeout": "100ms"
+    },
+    {
+      "label": "The horn is at 90 degrees",
+      "waitFor": {
+        "component": "servo",
+        "state": "angle",
+        "above": 89,
+        "below": 91
+      },
+      "timeout": "600ms"
+    },
+    {
+      "label": "Potentiometer fully down",
+      "set": {
+        "component": "pot-a0",
+        "state": "position",
+        "value": 0
+      }
+    },
+    {
+      "label": "The horn goes to 45 degrees",
+      "waitFor": {
+        "component": "servo",
+        "state": "angle",
+        "above": 44,
+        "below": 46
+      },
+      "timeout": "600ms"
+    },
+    {
+      "label": "Potentiometer fully up",
+      "set": {
+        "component": "pot-a0",
+        "state": "position",
+        "value": 1
+      }
+    },
+    {
+      "label": "The horn goes to 135 degrees",
+      "waitFor": {
+        "component": "servo",
+        "state": "angle",
+        "above": 134,
+        "below": 136
+      },
+      "timeout": "800ms"
+    },
+    {
+      "label": "No pulse was refused",
+      "waitFor": {
+        "component": "servo",
+        "state": "errors",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The period is that of a servo: 50 Hz",
+      "measure": {
+        "id": "period",
+        "pin": "D9",
+        "quantity": "period",
+        "window": "100ms",
+        "expect": {
+          "min": 0.018,
+          "max": 0.022
+        }
+      }
+    }
+  ]
+}

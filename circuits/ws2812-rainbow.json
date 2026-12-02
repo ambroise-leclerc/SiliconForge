@@ -1,0 +1,65 @@
+{
+  "formatVersion": 1,
+  "name": "WS2812 rainbow",
+  "description": "An ATmega328P and a strip of eight WS2812B LEDs on D6. With ws2812_rainbow.hex the colours go round the strip, a step every 50 ms.",
+  "board": {
+    "type": "breadboard",
+    "columns": 30
+  },
+  "chip": {
+    "mcu": "atmega328p",
+    "column": 6
+  },
+  "components": [
+    {
+      "id": "strip",
+      "type": "ws2812-strip",
+      "at": {
+        "gnd": "j22",
+        "vcc": "j23",
+        "din": "j24",
+        "dout": "j25"
+      },
+      "properties": {
+        "count": 8
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "b12",
+      "to": "B+12",
+      "color": "red"
+    },
+    {
+      "from": "a13",
+      "to": "B-13",
+      "color": "black"
+    },
+    {
+      "from": "i14",
+      "to": "T+14",
+      "color": "red"
+    },
+    {
+      "from": "j12",
+      "to": "T-12",
+      "color": "black"
+    },
+    {
+      "from": "h22",
+      "to": "T-22",
+      "color": "black"
+    },
+    {
+      "from": "h23",
+      "to": "T+23",
+      "color": "red"
+    },
+    {
+      "from": "b17",
+      "to": "h24",
+      "color": "green"
+    }
+  ]
+}

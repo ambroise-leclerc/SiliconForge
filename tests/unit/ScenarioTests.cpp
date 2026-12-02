@@ -972,3 +972,16 @@ const Scenario theExamplesOfTheFirstBatchOfComponentsPass{"The scenarios of the 
         });
     }
 }};
+
+const Scenario theExamplesOfTheProtocolPartsPass{"The scenarios of the 74HC595 chaser, the servo, the WS2812 strip and the thermostat pass on their committed firmware", {"scenario", "components", "peripheral"}, [] {
+    for (const auto* file : {"shift-register-chase.json", "servo-sweep.json", "ws2812-rainbow.json", "thermostat.json"}) {
+        given(std::string{"scenarios/"} + file, [&] {
+            const auto report = scenario::run(scenarioDir / file);
+            const auto note = info(scenario::toJson(report).dump(2));
+            then("it passes on the ATmega328P of its circuit", [&] {
+                checkEqual(report.verdict, scenario::Verdict::Pass);
+                checkEqual(report.mcu, "ATmega328P");
+            });
+        });
+    }
+}};

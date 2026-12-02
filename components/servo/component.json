@@ -1,0 +1,152 @@
+{
+  "formatVersion": 1,
+  "type": "servo",
+  "name": "Servo motor (SG90)",
+  "description": "A hobby servo: the width of the pulse on SIGNAL sets the angle (500 to 2500 us for 0 to 180 degrees, 1500 us the middle), repeated every 20 ms (5 to 30 ms tolerated). The horn follows at a finite speed (`speed`: seconds for 60 degrees, 0.15 for an SG90 at 4.8 V) and does not move unpowered. A pulse out of range or a period out of tolerance is counted in `errors` and ignored. It draws 10 mA at rest and 250 mA while moving between VCC and GND: powered from a microcontroller pin instead of the rail it overloads it. Not simulated: the load torque, the dead band, the jitter and the noise of the motor.",
+  "catalog": {
+    "category": "outputs/motion",
+    "keywords": [
+      "servo",
+      "servomoteur",
+      "SG90",
+      "PWM",
+      "motor",
+      "moteur",
+      "horn",
+      "palonnier"
+    ],
+    "placement": {
+      "gnd": "j1",
+      "vcc": "j2",
+      "signal": "j3"
+    },
+    "presets": [
+      {
+        "label": "SG90, 0.15 s per 60°",
+        "properties": {
+          "speed": 0.15
+        }
+      },
+      {
+        "label": "Slow servo, 0.30 s per 60°",
+        "properties": {
+          "speed": 0.3
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "gnd"
+    },
+    {
+      "name": "vcc"
+    },
+    {
+      "name": "signal"
+    }
+  ],
+  "properties": {
+    "speed": {
+      "type": "number",
+      "unit": "s",
+      "default": 0.15,
+      "minimum": 0.02,
+      "maximum": 2,
+      "description": "Seconds for 60 degrees of travel."
+    }
+  },
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "description": "Three pins, 2.54 mm apart, in one row: brown, red, orange.",
+    "offsets": {
+      "gnd": [
+        0,
+        0
+      ],
+      "vcc": [
+        1,
+        0
+      ],
+      "signal": [
+        2,
+        0
+      ]
+    }
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "servo",
+        "name": "chip",
+        "between": [
+          "signal",
+          "vcc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "variable-resistor",
+        "name": "load",
+        "between": [
+          "vcc",
+          "gnd"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "angle": {
+      "type": "number",
+      "default": 90,
+      "minimum": 0,
+      "maximum": 180,
+      "description": "The angle of the horn now, in degrees."
+    },
+    "target": {
+      "type": "number",
+      "default": 90,
+      "minimum": 0,
+      "maximum": 180,
+      "description": "The angle the last valid pulse asks for."
+    },
+    "pulse": {
+      "type": "number",
+      "default": 0,
+      "description": "The last valid pulse, in microseconds."
+    },
+    "powered": {
+      "type": "boolean",
+      "default": false,
+      "description": "VCC is at least 4 V above GND."
+    },
+    "moving": {
+      "type": "boolean",
+      "default": false,
+      "description": "The horn is on its way to the target."
+    },
+    "errors": {
+      "type": "number",
+      "default": 0,
+      "description": "Pulses refused: outside 500 to 2500 us, or after a period outside 5 to 30 ms."
+    },
+    "load.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 1000000000.0,
+      "description": "The supply current of the device as a load between VCC and GND: its resistance, written by the device."
+    },
+    "load.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply voltage seen by the device."
+    },
+    "load.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply current of the device, in amperes."
+    }
+  }
+}

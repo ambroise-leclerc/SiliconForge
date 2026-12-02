@@ -1,0 +1,134 @@
+{
+  "formatVersion": 1,
+  "type": "ds18b20",
+  "name": "DS18B20 temperature sensor",
+  "description": "A 1-Wire digital thermometer (TO-92), 12 bits, powered by VDD. The bus is open drain: it needs a pull-up resistor from DQ to VDD (4.7 kohm), without which the line stays low. It answers a reset (480 us or more) with a presence pulse, the ROM commands Read ROM (33h), Match ROM (55h) and Skip ROM (CCh) and the function commands Convert T (44h, 750 ms), Write Scratchpad (4Eh) and Read Scratchpad (BEh), with its CRC. The rise time of the bus, from the pull-up and `busCapacitance`, is simulated: slower than 15 us, the reads fail and `errors` counts every release. Not simulated: parasite power, Search ROM and the alarm commands, the resolutions below 12 bits, the EEPROM.",
+  "catalog": {
+    "category": "inputs/sensors",
+    "keywords": [
+      "DS18B20",
+      "1-Wire",
+      "OneWire",
+      "Dallas",
+      "thermomètre",
+      "temperature sensor",
+      "capteur de température",
+      "digital",
+      "TO-92"
+    ],
+    "placement": {
+      "gnd": "j1",
+      "dq": "j2",
+      "vdd": "j3"
+    },
+    "presets": [
+      {
+        "label": "Serial 1",
+        "properties": {
+          "serial": 1
+        }
+      },
+      {
+        "label": "Serial 2",
+        "properties": {
+          "serial": 2
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "gnd"
+    },
+    {
+      "name": "dq"
+    },
+    {
+      "name": "vdd"
+    }
+  ],
+  "properties": {
+    "busCapacitance": {
+      "type": "number",
+      "unit": "pF",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 5000,
+      "description": "Capacitance of the bus seen by the pull-up."
+    },
+    "serial": {
+      "type": "number",
+      "default": 1,
+      "minimum": 1,
+      "maximum": 281474976710655,
+      "description": "The 48-bit serial number of the ROM code: two sensors on a bus need two numbers."
+    }
+  },
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "description": "Three legs, 2.54 mm apart, flat side towards you: GND, DQ, VDD.",
+    "offsets": {
+      "gnd": [
+        0,
+        0
+      ],
+      "dq": [
+        1,
+        0
+      ],
+      "vdd": [
+        2,
+        0
+      ]
+    }
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "ds18b20",
+        "name": "chip",
+        "between": [
+          "dq",
+          "vdd",
+          "gnd"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "temperature": {
+      "type": "number",
+      "minimum": -55,
+      "maximum": 125,
+      "default": 25,
+      "interactive": true,
+      "description": "The temperature, in degrees Celsius (read at the end of a conversion, in steps of 0.0625 degree)."
+    },
+    "errors": {
+      "type": "number",
+      "default": 0,
+      "description": "Slots out of tolerance, unsupported ROM commands, and releases slower than 15 us (a pull-up too weak for the bus)."
+    },
+    "resets": {
+      "type": "number",
+      "default": 0,
+      "description": "Reset pulses of at least 480 us seen."
+    },
+    "converting": {
+      "type": "boolean",
+      "default": false,
+      "description": "A conversion is under way (750 ms at 12 bits)."
+    },
+    "powered": {
+      "type": "boolean",
+      "default": false,
+      "description": "VDD is at least 3 V above GND."
+    },
+    "riseTime": {
+      "type": "number",
+      "default": 0,
+      "description": "Rise time of the bus, in microseconds: 1.2 times the pull-up resistance times the capacitance of the bus."
+    }
+  }
+}

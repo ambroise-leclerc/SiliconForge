@@ -1,0 +1,184 @@
+{
+  "formatVersion": 1,
+  "type": "relay-module",
+  "name": "Relay module",
+  "description": "A one-channel relay module: IN drives the LED of an opto-coupler (3.3 kohm, about 1 mA) that turns the relay on, active low by default as on the usual blue modules (`activeLow`). Energized, COM is joined to NO; at rest COM is joined to NC. An IN that nothing drives leaves the relay at rest. The coil takes 70 mA from VCC when energized. Not simulated: the contact bounce, the switching time (the contact changes at once), the flyback diode as a component (the module has its own), the contact rating.",
+  "catalog": {
+    "category": "outputs/motion",
+    "keywords": [
+      "relay",
+      "relais",
+      "module relais",
+      "5V relay",
+      "SRD-05VDC",
+      "opto",
+      "switch",
+      "COM",
+      "NO",
+      "NC"
+    ],
+    "placement": {
+      "gnd": "j1",
+      "vcc": "j2",
+      "in": "j3",
+      "com": "j5",
+      "no": "j6",
+      "nc": "j7"
+    },
+    "presets": [
+      {
+        "label": "Active low",
+        "properties": {
+          "activeLow": true
+        }
+      },
+      {
+        "label": "Active high",
+        "properties": {
+          "activeLow": false
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "gnd"
+    },
+    {
+      "name": "vcc"
+    },
+    {
+      "name": "in"
+    },
+    {
+      "name": "com"
+    },
+    {
+      "name": "no"
+    },
+    {
+      "name": "nc"
+    }
+  ],
+  "properties": {
+    "activeLow": {
+      "type": "boolean",
+      "default": true,
+      "description": "IN low energizes the relay (the usual module); false: IN high does."
+    }
+  },
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "description": "The three pins of the header, then the three screw terminals, 2.54 mm apart.",
+    "offsets": {
+      "gnd": [
+        0,
+        0
+      ],
+      "vcc": [
+        1,
+        0
+      ],
+      "in": [
+        2,
+        0
+      ],
+      "com": [
+        4,
+        0
+      ],
+      "no": [
+        5,
+        0
+      ],
+      "nc": [
+        6,
+        0
+      ]
+    }
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "relay-module",
+        "name": "chip",
+        "between": [
+          "in",
+          "vcc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "relay-coil",
+        "name": "coil",
+        "between": [
+          "in",
+          "vcc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "variable-resistor",
+        "name": "load",
+        "between": [
+          "vcc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "switch",
+        "name": "no",
+        "between": [
+          "com",
+          "no"
+        ],
+        "state": "energized"
+      },
+      {
+        "type": "switch",
+        "name": "nc",
+        "between": [
+          "com",
+          "nc"
+        ],
+        "state": "energized",
+        "invert": true
+      }
+    ]
+  },
+  "state": {
+    "energized": {
+      "type": "boolean",
+      "default": false,
+      "description": "The coil is energized: COM is joined to NO, not to NC."
+    },
+    "powered": {
+      "type": "boolean",
+      "default": false,
+      "description": "VCC is at least 3 V above GND."
+    },
+    "clicks": {
+      "type": "number",
+      "default": 0,
+      "description": "Times the relay changed over."
+    },
+    "load.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 1000000000.0,
+      "description": "The supply current of the device as a load between VCC and GND: its resistance, written by the device."
+    },
+    "load.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply voltage seen by the device."
+    },
+    "load.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply current of the device, in amperes."
+    }
+  }
+}

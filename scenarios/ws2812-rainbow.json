@@ -1,0 +1,77 @@
+{
+  "formatVersion": 1,
+  "name": "WS2812 rainbow",
+  "description": "The firmware times each bit of the strip to the cycle on D6: the strip decodes every frame without refusing a bit, and the colours go round.",
+  "circuit": "../circuits/ws2812-rainbow.json",
+  "firmware": "../firmware/prebuilt/ws2812_rainbow.hex",
+  "steps": [
+    {
+      "label": "The strip is powered",
+      "waitFor": {
+        "component": "strip",
+        "state": "powered",
+        "above": 0.5
+      },
+      "timeout": "10ms"
+    },
+    {
+      "label": "A frame is latched",
+      "waitFor": {
+        "component": "strip",
+        "state": "frames",
+        "above": 0.5
+      },
+      "timeout": "100ms"
+    },
+    {
+      "label": "Every bit was understood",
+      "waitFor": {
+        "component": "strip",
+        "state": "errors",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The first LED is red",
+      "waitFor": {
+        "component": "strip",
+        "state": "pixel0",
+        "above": 3145000,
+        "below": 3146000
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "Frames keep coming",
+      "wait": "500ms"
+    },
+    {
+      "label": "Still no bit refused",
+      "waitFor": {
+        "component": "strip",
+        "state": "errors",
+        "below": 0.5
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "Frames keep latching, about one every 50 ms",
+      "waitFor": {
+        "component": "strip",
+        "state": "frames",
+        "above": 8
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "The strip draws its LEDs' current",
+      "waitFor": {
+        "component": "strip",
+        "state": "current",
+        "above": 0.008
+      },
+      "timeout": "1ms"
+    }
+  ]
+}

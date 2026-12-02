@@ -1,0 +1,406 @@
+{
+  "formatVersion": 1,
+  "name": "74HC595 chaser",
+  "description": "An ATmega328P and a 74HC595 on a breadboard: SER on D11, SRCLK on D13, RCLK on D10, eight LEDs on QA to QH through 330 ohm resistors. With shift_register_chase.hex the hardware SPI walks one lit LED up and down the outputs every 100 ms.",
+  "board": {
+    "type": "breadboard",
+    "columns": 54
+  },
+  "chip": {
+    "mcu": "atmega328p",
+    "column": 6
+  },
+  "components": [
+    {
+      "id": "u1",
+      "type": "shift-register-74hc595",
+      "at": {
+        "qb": "f22",
+        "qc": "f23",
+        "qd": "f24",
+        "qe": "f25",
+        "qf": "f26",
+        "qg": "f27",
+        "qh": "f28",
+        "gnd": "f29",
+        "vcc": "e22",
+        "qa": "e23",
+        "ser": "e24",
+        "oe": "e25",
+        "rclk": "e26",
+        "srclk": "e27",
+        "srclr": "e28",
+        "qhs": "e29"
+      }
+    },
+    {
+      "id": "r0",
+      "type": "resistor",
+      "at": {
+        "a": "h30",
+        "b": "h32"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led0",
+      "type": "led",
+      "at": {
+        "anode": "i32",
+        "cathode": "i33"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          -26
+        ]
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "at": {
+        "a": "c33",
+        "b": "c35"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led",
+      "at": {
+        "anode": "b35",
+        "cathode": "b36"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          26
+        ]
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "at": {
+        "a": "h36",
+        "b": "h38"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led",
+      "at": {
+        "anode": "i38",
+        "cathode": "i39"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          -26
+        ]
+      }
+    },
+    {
+      "id": "r3",
+      "type": "resistor",
+      "at": {
+        "a": "c39",
+        "b": "c41"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led3",
+      "type": "led",
+      "at": {
+        "anode": "b41",
+        "cathode": "b42"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          26
+        ]
+      }
+    },
+    {
+      "id": "r4",
+      "type": "resistor",
+      "at": {
+        "a": "h42",
+        "b": "h44"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led4",
+      "type": "led",
+      "at": {
+        "anode": "i44",
+        "cathode": "i45"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          -26
+        ]
+      }
+    },
+    {
+      "id": "r5",
+      "type": "resistor",
+      "at": {
+        "a": "c45",
+        "b": "c47"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led5",
+      "type": "led",
+      "at": {
+        "anode": "b47",
+        "cathode": "b48"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          26
+        ]
+      }
+    },
+    {
+      "id": "r6",
+      "type": "resistor",
+      "at": {
+        "a": "h48",
+        "b": "h50"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led6",
+      "type": "led",
+      "at": {
+        "anode": "i50",
+        "cathode": "i51"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          -26
+        ]
+      }
+    },
+    {
+      "id": "r7",
+      "type": "resistor",
+      "at": {
+        "a": "c51",
+        "b": "c53"
+      },
+      "properties": {
+        "resistance": 330
+      }
+    },
+    {
+      "id": "led7",
+      "type": "led",
+      "at": {
+        "anode": "b53",
+        "cathode": "b54"
+      },
+      "properties": {
+        "color": "red",
+        "forwardVoltage": 1.8
+      },
+      "view": {
+        "offset": [
+          0,
+          26
+        ]
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "b12",
+      "to": "B+12",
+      "color": "red"
+    },
+    {
+      "from": "a13",
+      "to": "B-13",
+      "color": "black"
+    },
+    {
+      "from": "i14",
+      "to": "T+14",
+      "color": "red"
+    },
+    {
+      "from": "j12",
+      "to": "T-12",
+      "color": "black"
+    },
+    {
+      "from": "a22",
+      "to": "B+22",
+      "color": "red"
+    },
+    {
+      "from": "j29",
+      "to": "T-29",
+      "color": "black"
+    },
+    {
+      "from": "a25",
+      "to": "B-25",
+      "color": "black"
+    },
+    {
+      "from": "a28",
+      "to": "B+28",
+      "color": "red"
+    },
+    {
+      "from": "i17",
+      "to": "a24",
+      "color": "blue"
+    },
+    {
+      "from": "i15",
+      "to": "a27",
+      "color": "green"
+    },
+    {
+      "from": "i18",
+      "to": "a26",
+      "color": "yellow"
+    },
+    {
+      "from": "d23",
+      "to": "g30",
+      "color": "yellow"
+    },
+    {
+      "from": "j33",
+      "to": "T-33",
+      "color": "black"
+    },
+    {
+      "from": "g22",
+      "to": "d33",
+      "color": "yellow"
+    },
+    {
+      "from": "a36",
+      "to": "B-36",
+      "color": "black"
+    },
+    {
+      "from": "g23",
+      "to": "g36",
+      "color": "yellow"
+    },
+    {
+      "from": "j39",
+      "to": "T-39",
+      "color": "black"
+    },
+    {
+      "from": "g24",
+      "to": "d39",
+      "color": "yellow"
+    },
+    {
+      "from": "a42",
+      "to": "B-42",
+      "color": "black"
+    },
+    {
+      "from": "g25",
+      "to": "g42",
+      "color": "yellow"
+    },
+    {
+      "from": "j45",
+      "to": "T-45",
+      "color": "black"
+    },
+    {
+      "from": "g26",
+      "to": "d45",
+      "color": "yellow"
+    },
+    {
+      "from": "a48",
+      "to": "B-48",
+      "color": "black"
+    },
+    {
+      "from": "g27",
+      "to": "g48",
+      "color": "yellow"
+    },
+    {
+      "from": "j51",
+      "to": "T-51",
+      "color": "black"
+    },
+    {
+      "from": "g28",
+      "to": "d51",
+      "color": "yellow"
+    },
+    {
+      "from": "a54",
+      "to": "B-54",
+      "color": "black"
+    }
+  ]
+}

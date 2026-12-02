@@ -543,3 +543,6 @@ Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui d�
 
 Cette étape demande des personnes : elle revient à la personne qui pilote le projet.
 
+## Composants à protocole (#133)
+
+Le catalogue compte six pièces de plus : le registre à décalage 74HC595 (Logic), le servomoteur (Outputs / Motion), le module relais (Outputs / Motion), le ruban WS2812B (Opto / LEDs), le DS18B20 et le LM75 (Inputs / Sensors). Le servo et le ruban se dessinent sur une plaque flottante qu’on tire hors de la plaque d’essai, comme l’afficheur LCD ; le palonnier du servo suit l’angle du modèle, par saut avec `prefers-reduced-motion`. Les deux capteurs de température se règlent comme la thermistance : flèches, molette (0,5 °C, 5 °C avec Maj) ou curseur de l’inspecteur. Le détail des modèles et de leurs limites est dans [CIRCUITS.md](CIRCUITS.md#composants-à-protocole-133).
