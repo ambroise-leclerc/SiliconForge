@@ -1135,9 +1135,9 @@ struct Circuit::Model {
                 if (unsettled && std::ranges::find(blamed, components[element.component].id) == blamed.end())
                     blamed.push_back(components[element.component].id);
             };
-            const auto limited = [&](double next, double previous, const semiconductor::Diode& diode) {
+            const auto limited = [&](double next, double before, const semiconductor::Diode& diode) {
                 bool changed = false;
-                const auto value = semiconductor::limitJunction(next, previous, diode.nvt(), diode.critical(), changed);
+                const auto value = semiconductor::limitJunction(next, before, diode.nvt(), diode.critical(), changed);
                 return std::pair{value, changed};
             };
             for (std::size_t i = 0; i < elements.size(); ++i) {
