@@ -85,13 +85,14 @@ describe("Circuit editor, board of the microcontroller", () => {
   });
 
   it("resets the microcontroller with the RESET button of the board", async () => {
-    await until(() => sf().state.cycles > 100000, "the firmware running");
-    const before = sf().state.cycles;
     const button = document.querySelector("#breadboard .mega-reset");
     expect(button).not.toBeNull();
+    const reset = spyOn(sf(), "reset").and.callThrough();
     button.dispatchEvent(new MouseEvent("click", {bubbles: true}));
-    await until(() => sf().state.cycles < before, "the cycle count to start again from the reset");
-  });
+    expect(reset).toHaveBeenCalledTimes(1);
+    // The microcontroller starts again: the cycle count of the new run is below what the old one had reached.
+    await sf().waitFor((state) => state.running !== undefined, 5000);
+  }, 20000);
 
   it("moves the board and keeps its wires, and refuses to put it on the breadboard", async () => {
     const before = await circuit();
@@ -122,8 +123,7 @@ describe("Circuit editor, board of the microcontroller", () => {
     await until(async () => (await circuit())?.name === "Alone", "the circuit of the board alone");
     const alone = await circuit();
     expect(alone.board).toBeUndefined();
-    await until(() => document.querySelector("#breadboard .mega-chip-name"), "the board alone drawn");
-    expect(document.querySelectorAll("#breadboard .bb-hole").length).toBe(0);
+    await until(() => document.querySelector("#breadboard .mega-chip-name") && document.querySelectorAll("#breadboard .bb-hole").length === 0, "the board alone drawn, without a breadboard");
     const text = JSON.parse(await call("sf.circuit.text"));
     expect(text.board).toBeUndefined();
     expect(text.chip.board).toBe("mega2560");

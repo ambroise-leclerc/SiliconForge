@@ -855,9 +855,9 @@ struct Circuit::Model {
             Sets group{netCount};
             for (std::size_t j = 0; j < elements.size(); ++j) {
                 const auto& other = elements[j];
-                const bool  links = other.kind == Kind::Resistor || other.kind == Kind::Load || other.nonlinear() || other.kind == Kind::Potentiometer
+                const bool  joined = other.kind == Kind::Resistor || other.kind == Kind::Load || other.nonlinear() || other.kind == Kind::Potentiometer
                                    || other.kind == Kind::Capacitor || other.kind == Kind::Inductor || (other.kind == Kind::Supply && j != i && supplyMode[j] != 0);
-                if (!links)
+                if (!joined)
                     continue;
                 group.unite(static_cast<int>(net(other.nodes[0])), static_cast<int>(net(other.nodes[1])));
                 if (other.kind == Kind::Potentiometer || other.kind == Kind::Bjt || other.kind == Kind::Mosfet)
