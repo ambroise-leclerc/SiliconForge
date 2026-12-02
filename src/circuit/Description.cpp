@@ -85,6 +85,20 @@ ElementRule ruleFor(std::string_view type) {
         return {16, {"columns", "rows"}, "revision", "number"};
     if (type == "hd44780-i2c")
         return {4, {"columns", "rows", "address"}, "revision", "number", {{"trimmer", "number"}}};
+    // The peripherals that speak a protocol (#133): the element is the decoder, the rest of the model (supplies, switches, a
+    // load) is what it drives, in the state entries it writes.
+    if (type == "shift-register-74hc595")
+        return {7, {}, "", ""};
+    if (type == "servo")
+        return {3, {"speed"}, "", ""};
+    if (type == "relay-module" || type == "relay-coil")
+        return {3, {}, "", ""};
+    if (type == "ws2812-strip")
+        return {3, {"count"}, "", ""};
+    if (type == "ds18b20")
+        return {3, {"busCapacitance", "serial"}, "", ""};
+    if (type == "lm75")
+        return {7, {"busCapacitance"}, "", ""};
     if (type == "variable-resistor")
         return {2, {}, "resistance", "number", {{"voltage", "number"}, {"current", "number"}}};
     if (type == "capacitor")

@@ -1,5 +1,6 @@
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Pcf8574.hpp>
+#include <siliconforge/circuit/Peripherals.hpp>
 #include <siliconforge/circuit/Semiconductors.hpp>
 #include <siliconforge/circuit/Tft.hpp>
 
@@ -292,6 +293,27 @@ struct Circuit::Model {
         std::optional<Pcf8574>     backpack;
     };
 
+    /// A peripheral that speaks a protocol (#133): the nets of its terminals and the machine that decodes them. What it
+    /// drives is written into the state entries of the supplies, the switches and the loads that its component models
+    /// beside it, and the page reads what it decodes from its own state entries.
+    struct Device {
+        enum class Type { Shift595, Servo, Relay, Ws2812, Ds18b20, Lm75 };
+        Type                       type{Type::Shift595};
+        std::size_t                component{0};
+        std::map<std::string, int> node;   ///< Terminal name -> node.
+        std::map<std::string, int> state;  ///< State entry name -> index in the component.
+        ShiftRegister595           shift;
+        Servo                      servo;
+        Ws2812Strip                strip;
+        Ds18b20                    wire;
+        Lm75                       sensor;
+        bool                       activeLow{false};
+        double                     capacitance{50e-12};  ///< Of the bus the device is on (F).
+        std::map<std::string, double> lastLow;           ///< Per bus terminal: the last date at which it was low (s).
+        bool                       wasEnergized{false};
+        std::size_t                clicks{0};
+    };
+
     /// A generator running: where its wave started, the call scheduled for its next step, its arbitrary samples.
     struct Run {
         Cycles             origin{0};
@@ -302,6 +324,12 @@ struct Circuit::Model {
     std::vector<Run>                 runs;
     std::vector<Screen>              screens;
     std::vector<Lcd>                 lcds;
+    std::vector<Device>              devices;
+    bool                             devicesChanged{false};  ///< A device changed what it drives: the circuit is solved again at this instant.
+    bool                             forceSolve{false};
+    int                              deviceDepth{0};
+    std::optional<double>            deviceWake;             ///< Seconds: the next date at which a device acts by itself.
+    Scheduler::EventId               deviceEvent{0};
     std::map<std::size_t, double>    busDrive;  ///< Net -> volts: what a character LCD drives during a read cycle.
     unsigned                         columns{0};
     unsigned                         chipColumn{0};
@@ -1872,6 +1900,191 @@ struct Circuit::Model {
         }
     }
 
+    /// The pull-up that raises the net of a bus: the resistors between it and the net of `supply` (35 kohm, the internal
+    /// pull-up of an AVR, when only the microcontroller pulls it).
+    [[nodiscard]] double pullUpOhms(std::size_t target, std::size_t supply) const {
+        double conductance = 0;
+        for (const auto& element : elements) {
+            if (element.kind != Kind::Resistor || element.resistance <= 0)
+                continue;
+            const auto a = net(element.nodes[0]), b = net(element.nodes[1]);
+            if ((a == target && b == supply) || (b == target && a == supply))
+                conductance += 1.0 / element.resistance;
+        }
+        return conductance > 0 ? 1.0 / conductance : pullUpResistance;
+    }
+
+    /// Feeds the peripherals that speak a protocol with the levels of their nets, at the present cycle of the MCU, and
+    /// writes what they decode and what they drive into their state entries. A change of what they drive solves the
+    /// circuit again at the same instant (`devicesChanged`).
+    void observeDevices(const Solution& solution) {
+        deviceWake.reset();
+        if (devices.empty())
+            return;
+        const auto seconds = mcu ? static_cast<double>(mcu->cycles()) / static_cast<double>(mcu->clockHz()) : 0.0;
+        const auto wake    = [&](double at) {
+            if (at > seconds && (!deviceWake || at < *deviceWake))
+                deviceWake = at;
+        };
+        for (auto& device : devices) {
+            auto& states = components[device.component].state;
+            const auto volts  = [&](const char* name) { return solution.voltage[net(device.node.at(name))]; };
+            const auto driven = [&](const char* name) { return device.node.contains(name) && solution.driven[net(device.node.at(name))] != 0; };
+            const auto vcc = volts("vcc"), gnd = volts("gnd");
+            const auto put = [&](const char* name, double value) {
+                if (const auto found = device.state.find(name); found != device.state.end())
+                    states[static_cast<std::size_t>(found->second)].value = value;
+            };
+            // What the circuit solves from: written, and the circuit solved again when it moved.
+            const auto drive = [&](const std::string& name, double value) {
+                const auto found = device.state.find(name);
+                if (found == device.state.end())
+                    return;
+                auto& entry = states[static_cast<std::size_t>(found->second)];
+                if (entry.value != value) {
+                    entry.value    = value;
+                    devicesChanged = true;
+                }
+            };
+            const auto get = [&](const char* name, double otherwise) {
+                const auto found = device.state.find(name);
+                return found == device.state.end() ? otherwise : states[static_cast<std::size_t>(found->second)].value;
+            };
+            const auto above = [&](const char* name, double fraction) {
+                return driven(name) && volts(name) > gnd + (vcc - gnd) * fraction;
+            };
+            const auto high = [&](const char* name) { return above(name, 0.5); };
+            const auto load = [&](double amperes, bool powered) {  // The supply current, as a load between VCC and GND
+                drive("load.resistance", powered && amperes > 1e-6 ? std::max(1.0, (vcc - gnd) / amperes) : 1e9);
+            };
+            switch (device.type) {
+                case Device::Type::Shift595: {
+                    const bool powered = vcc - gnd >= 2.0 && std::abs(gnd) < 0.5;
+                    device.shift.power(powered);
+                    // Left unconnected, OE is low (outputs on) and SRCLR high (not clearing): a module ties them.
+                    device.shift.lines(high("ser"), high("srclk"), high("rclk"), driven("oe") && high("oe"), !driven("srclr") || high("srclr"));
+                    const auto latched = device.shift.latched();
+                    for (unsigned bit = 0; bit < 8; ++bit) {
+                        drive(std::format("q{}.voltage", bit), (latched >> bit) & 1u ? vcc - gnd : 0.0);
+                        drive(std::format("q{}.enabled", bit), device.shift.outputsEnabled() ? 1.0 : 0.0);
+                    }
+                    drive("qhs.voltage", device.shift.serialOut() ? vcc - gnd : 0.0);
+                    drive("qhs.enabled", powered ? 1.0 : 0.0);
+                    put("outputs", latched);
+                    put("shift", device.shift.shifted());
+                    put("powered", powered ? 1 : 0);
+                    put("shifts", static_cast<double>(device.shift.shifts()));
+                    put("latches", static_cast<double>(device.shift.latches()));
+                    break;
+                }
+                case Device::Type::Servo: {
+                    const bool powered = vcc - gnd >= 4.0 && std::abs(gnd) < 0.5;
+                    device.servo.power(powered, seconds);
+                    device.servo.signal(high("signal"), seconds);
+                    device.servo.advance(seconds);
+                    put("angle", device.servo.angle());
+                    put("target", device.servo.target());
+                    put("pulse", device.servo.pulse());
+                    put("powered", powered ? 1 : 0);
+                    put("errors", static_cast<double>(device.servo.errors()));
+                    put("moving", device.servo.moving() ? 1 : 0);
+                    // 10 mA at rest, about 250 mA while the horn moves (SG90 at 5 V).
+                    load(device.servo.moving() ? 0.250 : 0.010, powered);
+                    if (device.servo.moving())
+                        wake(seconds + 0.005);
+                    break;
+                }
+                case Device::Type::Relay: {
+                    const bool powered = vcc - gnd >= 3.0 && std::abs(gnd) < 0.5;
+                    // An input nothing drives is inactive: the module holds it so (an opto-coupler with a pull).
+                    const bool energized = powered && driven("in") && (device.activeLow ? !high("in") : high("in"));
+                    if (energized != device.wasEnergized) {
+                        ++device.clicks;
+                        device.wasEnergized = energized;
+                    }
+                    drive("energized", energized ? 1.0 : 0.0);
+                    if (devicesChanged)
+                        topologyDirty = true;  // Its contacts join nets: the nets are worked out again
+                    put("powered", powered ? 1 : 0);
+                    put("clicks", static_cast<double>(device.clicks));
+                    load(energized ? 0.070 : 0.0, powered);  // The coil: 70 mA through the transistor of the module
+                    break;
+                }
+                case Device::Type::Ws2812: {
+                    const bool powered = vcc - gnd >= 3.5 && std::abs(gnd) < 0.5;
+                    device.strip.power(powered);
+                    device.strip.line(above("din", 0.7), seconds);  // VIH of the data sheet: 0.7 VDD
+                    device.strip.advance(seconds);
+                    if (const auto at = device.strip.wake())
+                        wake(*at);
+                    for (std::size_t i = 0; i < device.strip.pixels().size(); ++i) {
+                        const auto& pixel = device.strip.pixels()[i];
+                        put(std::format("pixel{}", i).c_str(), static_cast<double>(pixel.r << 16 | pixel.g << 8 | pixel.b));
+                    }
+                    drive("dout.voltage", vcc - gnd);
+                    drive("dout.enabled", device.strip.dout() ? 1.0 : 0.0);
+                    put("errors", static_cast<double>(device.strip.errors()));
+                    put("frames", static_cast<double>(device.strip.frames()));
+                    put("powered", powered ? 1 : 0);
+                    put("current", device.strip.current());
+                    load(device.strip.current(), powered);
+                    break;
+                }
+                case Device::Type::Ds18b20: {
+                    const bool powered = vcc - gnd >= 3.0 && std::abs(gnd) < 0.5;
+                    const auto target  = net(device.node.at("dq"));
+                    // 1.2 RC to reach 0.7 VDD, with the pull-up of the bus and its capacitance.
+                    const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vdd"))) * device.capacitance;
+                    device.wire.setRiseDelay(rise);
+                    device.wire.setTemperature(get("temperature", 25));
+                    device.wire.power(powered, seconds);
+                    device.wire.line(high("dq"), seconds);
+                    if (powered) {
+                        // What the microcontroller sees: the line low while the part holds it and while it rises slowly.
+                        busDrive[target] = device.wire.busHigh(seconds) ? vcc : gnd;
+                        if (const auto at = device.wire.wake(seconds))
+                            wake(*at);
+                    }
+                    put("errors", static_cast<double>(device.wire.errors()));
+                    put("resets", static_cast<double>(device.wire.resets()));
+                    put("converting", device.wire.converting(seconds) ? 1 : 0);
+                    put("powered", powered ? 1 : 0);
+                    put("riseTime", rise * 1e6);
+                    break;
+                }
+                case Device::Type::Lm75: {
+                    const bool powered = vcc - gnd >= 2.8 && std::abs(gnd) < 0.5;
+                    device.sensor.power(powered);
+                    device.sensor.setAddressPins(static_cast<std::uint8_t>((high("a2") ? 4 : 0) | (high("a1") ? 2 : 0) | (high("a0") ? 1 : 0)));
+                    device.sensor.setTemperature(get("temperature", 25));
+                    const auto sda = net(device.node.at("sda")), scl = net(device.node.at("scl"));
+                    const bool held = busDrive.contains(sda) && busDrive.at(sda) <= gnd + 0.1;  // Another device holds SDA low
+                    device.sensor.bus(high("scl"), high("sda") && !held);
+                    if (powered) {
+                        const auto rise = 1.2 * pullUpOhms(sda, net(device.node.at("vcc"))) * device.capacitance;
+                        for (const auto& [name, target] : {std::pair<const char*, std::size_t>{"sda", sda}, {"scl", scl}}) {
+                            auto& last   = device.lastLow[name];
+                            const bool pulled = std::string_view{name} == "sda" && device.sensor.pullsSda();
+                            if (!high(name) || pulled)
+                                last = seconds;
+                            if (pulled)
+                                busDrive[target] = gnd;
+                            else if (high(name) && seconds - last < rise) {  // Released, and still rising
+                                busDrive[target] = gnd;
+                                wake(last + rise);
+                            }
+                        }
+                    }
+                    put("errors", static_cast<double>(device.sensor.errors()));
+                    put("transfers", static_cast<double>(device.sensor.transfers()));
+                    put("address", device.sensor.address());
+                    put("powered", powered ? 1 : 0);
+                    break;
+                }
+            }
+        }
+    }
+
     void drivePins(const Solution& solution, double supplyVolts) {
         for (auto& entry : chip) {
             if (!entry.pin || entry.pin->isOutput())
@@ -1900,6 +2113,8 @@ Circuit::~Circuit() {
                 model->mcu->cancel(run.event);
         if (model->stepEvent)
             model->mcu->cancel(model->stepEvent);
+        if (model->deviceEvent)
+            model->mcu->cancel(model->deviceEvent);
         for (auto& element : model->elements)
             if (element.quiet_)
                 model->mcu->cancel(element.quiet_);
@@ -2008,6 +2223,38 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
         const auto number = [&](const char* name) { return component.properties.at(name).get<double>(); };
         for (const auto& described : type.at("model").at("elements")) {
             const std::string kind   = described.at("type");
+            if (kind == "shift-register-74hc595" || kind == "servo" || kind == "relay-module" || kind == "ws2812-strip" || kind == "ds18b20" || kind == "lm75") {
+                Model::Device device;
+                device.component = model.components.size();
+                device.type = kind == "shift-register-74hc595" ? Model::Device::Type::Shift595
+                            : kind == "servo"                  ? Model::Device::Type::Servo
+                            : kind == "relay-module"           ? Model::Device::Type::Relay
+                            : kind == "ws2812-strip"           ? Model::Device::Type::Ws2812
+                            : kind == "ds18b20"                ? Model::Device::Type::Ds18b20
+                                                               : Model::Device::Type::Lm75;
+                for (const auto& name : described.at("between"))
+                    device.node[name.get<std::string>()] = terminals.at(name.get<std::string>());
+                for (std::size_t i = 0; i < component.state.size(); ++i)
+                    device.state[component.state[i].name] = static_cast<int>(i);
+                const auto property = [&](const char* name, double otherwise) {
+                    const auto found = component.properties.find(name);
+                    return found != component.properties.end() && found->is_number() ? found->get<double>() : otherwise;
+                };
+                device.capacitance = property("busCapacitance", 50.0) * 1e-12;
+                device.activeLow   = component.properties.value("activeLow", false);
+                if (device.type == Model::Device::Type::Servo)
+                    device.servo = Servo{property("speed", 0.15)};
+                else if (device.type == Model::Device::Type::Ws2812)
+                    device.strip = Ws2812Strip{static_cast<unsigned>(std::clamp(property("count", 8), 1.0, 64.0))};
+                else if (device.type == Model::Device::Type::Ds18b20)
+                    device.wire = Ds18b20{static_cast<std::uint64_t>(property("serial", 1))};
+                Model::Element element;
+                element.kind      = Model::Kind::Display;
+                element.component = model.components.size();
+                model.devices.push_back(std::move(device));
+                model.elements.push_back(element);
+                continue;
+            }
             if (kind == "tft-spi" || kind == "tft-parallel") {
                 Model::Screen screen;
                 screen.component = model.components.size();
@@ -2051,6 +2298,17 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             if (kind == "resistor") {
                 element.kind       = Model::Kind::Resistor;
                 element.resistance = number("resistance");
+            } else if (kind == "relay-coil") {
+                // The input of a relay module: the LED of its opto-coupler, 3.3 kohm to ground (active high) or from VCC (active low).
+                element.kind       = Model::Kind::Resistor;
+                element.resistance = 3300;
+                if (component.properties.value("activeLow", false)) {
+                    element.nodes[0] = terminals.at("vcc");
+                    element.nodes[1] = terminals.at("in");
+                } else {
+                    element.nodes[0] = terminals.at("in");
+                    element.nodes[1] = terminals.at("gnd");
+                }
             } else if (kind == "led") {
                 element.kind           = Model::Kind::Led;
                 element.nominalCurrent = number("nominalCurrent");
@@ -2324,6 +2582,7 @@ void Circuit::update() {
     if (model->transient) {
         settle();
         model->solving = false;
+        reobserve();
         return;
     }
     if (model->memories) {  // Only inert capacitors: they keep no time, but the time path may start from here.
@@ -2341,9 +2600,36 @@ void Circuit::update() {
     model->apply(solution);
     model->observeScreens(solution);
     model->observeLcds(solution);
+    model->observeDevices(solution);
     shortCircuits = solution.shorts;
     model->drivePins(solution, supply);
     model->solving = false;
+    reobserve();
+}
+
+void Circuit::reobserve() {
+    // A peripheral changed what it drives: the circuit is solved again at the same instant, so that the LEDs on its outputs
+    // and the next device of a chain see it (a few rounds at most: each round is one device further along a chain).
+    if (model->devicesChanged && model->deviceDepth < 4) {
+        model->devicesChanged = false;
+        model->forceSolve     = true;
+        model->remembered.clear();
+        ++model->deviceDepth;
+        update();
+        --model->deviceDepth;
+        model->forceSolve = false;
+    }
+    if (model->deviceDepth == 0 && model->mcu) {
+        if (model->deviceEvent)
+            model->mcu->cancel(std::exchange(model->deviceEvent, 0));
+        if (model->deviceWake) {
+            const auto at = static_cast<Cycles>(std::ceil(*model->deviceWake * static_cast<double>(model->mcu->clockHz())));
+            model->deviceEvent = model->mcu->schedule(std::max(at, model->mcu->cycles() + 1), [this](Cycles) {
+                model->deviceEvent = 0;
+                update();
+            });
+        }
+    }
 }
 
 void Circuit::settle() {
@@ -2361,7 +2647,7 @@ void Circuit::settle() {
     if (now > m.stepAt && m.drives.size() == m.chip.size())
         reached = m.advance(supply, now);
     m.moved            = reached && m.moved;
-    const bool changed = !reached || drives != m.drives;
+    const bool changed = !reached || drives != m.drives || m.forceSolve;
     if (changed) {
         for (auto& entry : m.chip)
             entry.slope = 0;  // What the inputs did is no guide to what they do under other sources.
@@ -2377,6 +2663,7 @@ void Circuit::settle() {
     m.apply(solution);
     m.observeScreens(solution);
     m.observeLcds(solution);
+    m.observeDevices(solution);
     shortCircuits = solution.shorts;
     m.drivePins(solution, supply);
     // The next step: a regular one, or where an input crosses its threshold. None at rest, until the next event.

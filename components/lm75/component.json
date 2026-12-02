@@ -1,0 +1,149 @@
+{
+  "formatVersion": 1,
+  "type": "lm75",
+  "name": "LM75 temperature sensor",
+  "description": "An I2C digital thermometer at 0x48 plus A2 A1 A0 (the three address pins, tied to VCC or GND). A write sets the pointer register (0 temperature, 1 configuration, 2 THYST, 3 TOS); the temperature is read as two bytes, 9 bits in steps of 0.5 degree. A pointer above 3 is not acknowledged and counted in `errors`. SDA and SCL are open drain and need pull-up resistors: their rise time, from the pull-up and `busCapacitance`, is simulated. Not simulated: the over-temperature output (OS), the comparator and interrupt modes, the shutdown mode.",
+  "catalog": {
+    "category": "inputs/sensors",
+    "keywords": [
+      "LM75",
+      "I2C",
+      "TWI",
+      "temperature sensor",
+      "capteur de température",
+      "thermomètre",
+      "digital",
+      "0x48"
+    ],
+    "placement": {
+      "vcc": "j1",
+      "gnd": "j2",
+      "sda": "j3",
+      "scl": "j4",
+      "a0": "j5",
+      "a1": "j6",
+      "a2": "j7"
+    },
+    "presets": [
+      {
+        "label": "0x48 (A2 A1 A0 low)",
+        "properties": {}
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "vcc"
+    },
+    {
+      "name": "gnd"
+    },
+    {
+      "name": "sda"
+    },
+    {
+      "name": "scl"
+    },
+    {
+      "name": "a0"
+    },
+    {
+      "name": "a1"
+    },
+    {
+      "name": "a2"
+    }
+  ],
+  "properties": {
+    "busCapacitance": {
+      "type": "number",
+      "unit": "pF",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 5000,
+      "description": "Capacitance of the bus seen by the pull-up."
+    }
+  },
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "description": "The 7 pins of the module, 2.54 mm apart, in one row.",
+    "offsets": {
+      "vcc": [
+        0,
+        0
+      ],
+      "gnd": [
+        1,
+        0
+      ],
+      "sda": [
+        2,
+        0
+      ],
+      "scl": [
+        3,
+        0
+      ],
+      "a0": [
+        4,
+        0
+      ],
+      "a1": [
+        5,
+        0
+      ],
+      "a2": [
+        6,
+        0
+      ]
+    }
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "lm75",
+        "name": "chip",
+        "between": [
+          "sda",
+          "scl",
+          "vcc",
+          "gnd",
+          "a0",
+          "a1",
+          "a2"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "temperature": {
+      "type": "number",
+      "minimum": -55,
+      "maximum": 125,
+      "default": 25,
+      "interactive": true,
+      "description": "The temperature, in degrees Celsius (read in steps of 0.5 degree)."
+    },
+    "errors": {
+      "type": "number",
+      "default": 0,
+      "description": "Bytes not acknowledged: a pointer that is not a register."
+    },
+    "transfers": {
+      "type": "number",
+      "default": 0,
+      "description": "Times the address of the sensor was acknowledged."
+    },
+    "address": {
+      "type": "number",
+      "default": 72,
+      "description": "The 7-bit address now: 0x48 plus A2 A1 A0."
+    },
+    "powered": {
+      "type": "boolean",
+      "default": false,
+      "description": "VCC is at least 2.8 V above GND."
+    }
+  }
+}

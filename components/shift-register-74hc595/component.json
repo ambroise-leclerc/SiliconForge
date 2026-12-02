@@ -1,0 +1,552 @@
+{
+  "formatVersion": 1,
+  "type": "shift-register-74hc595",
+  "name": "74HC595 shift register",
+  "description": "An 8-bit serial-in, parallel-out shift register with output latches (DIP-16). SER is shifted into the register on the rising edge of SRCLK, the register is copied to the outputs on the rising edge of RCLK, SRCLR low clears the register at once and OE high puts the outputs in high impedance; QH' (QHS) chains a second register. Each output is a voltage source on its net, limited to 35 mA. Not simulated: the propagation delays and the output resistance (an output is an ideal source up to its current limit, so eight LEDs with no resistor are held at 35 mA each), the 6 V limit of the supply, an OE or SRCLR left floating (read as OE low and SRCLR high).",
+  "catalog": {
+    "category": "logic",
+    "keywords": [
+      "74HC595",
+      "595",
+      "shift register",
+      "registre à décalage",
+      "SIPO",
+      "serial",
+      "SPI",
+      "latch",
+      "chenillard",
+      "output expander"
+    ],
+    "placement": {
+      "qb": "f1",
+      "qc": "f2",
+      "qd": "f3",
+      "qe": "f4",
+      "qf": "f5",
+      "qg": "f6",
+      "qh": "f7",
+      "gnd": "f8",
+      "vcc": "e1",
+      "qa": "e2",
+      "ser": "e3",
+      "oe": "e4",
+      "rclk": "e5",
+      "srclk": "e6",
+      "srclr": "e7",
+      "qhs": "e8"
+    },
+    "presets": []
+  },
+  "terminals": [
+    {
+      "name": "qb"
+    },
+    {
+      "name": "qc"
+    },
+    {
+      "name": "qd"
+    },
+    {
+      "name": "qe"
+    },
+    {
+      "name": "qf"
+    },
+    {
+      "name": "qg"
+    },
+    {
+      "name": "qh"
+    },
+    {
+      "name": "gnd"
+    },
+    {
+      "name": "vcc"
+    },
+    {
+      "name": "qa"
+    },
+    {
+      "name": "ser"
+    },
+    {
+      "name": "oe"
+    },
+    {
+      "name": "rclk"
+    },
+    {
+      "name": "srclk"
+    },
+    {
+      "name": "srclr"
+    },
+    {
+      "name": "qhs"
+    }
+  ],
+  "properties": {},
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "description": "A DIP-16 across the channel: pins 1 to 8 in row f, pins 16 to 9 in row e.",
+    "offsets": {
+      "qb": [
+        0,
+        0
+      ],
+      "qc": [
+        1,
+        0
+      ],
+      "qd": [
+        2,
+        0
+      ],
+      "qe": [
+        3,
+        0
+      ],
+      "qf": [
+        4,
+        0
+      ],
+      "qg": [
+        5,
+        0
+      ],
+      "qh": [
+        6,
+        0
+      ],
+      "gnd": [
+        7,
+        0
+      ],
+      "vcc": [
+        0,
+        1
+      ],
+      "qa": [
+        1,
+        1
+      ],
+      "ser": [
+        2,
+        1
+      ],
+      "oe": [
+        3,
+        1
+      ],
+      "rclk": [
+        4,
+        1
+      ],
+      "srclk": [
+        5,
+        1
+      ],
+      "srclr": [
+        6,
+        1
+      ],
+      "qhs": [
+        7,
+        1
+      ]
+    }
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "shift-register-74hc595",
+        "name": "chip",
+        "between": [
+          "ser",
+          "srclk",
+          "rclk",
+          "oe",
+          "srclr",
+          "vcc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q0",
+        "between": [
+          "qa",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q1",
+        "between": [
+          "qb",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q2",
+        "between": [
+          "qc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q3",
+        "between": [
+          "qd",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q4",
+        "between": [
+          "qe",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q5",
+        "between": [
+          "qf",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q6",
+        "between": [
+          "qg",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "q7",
+        "between": [
+          "qh",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "qhs",
+        "between": [
+          "qhs",
+          "gnd"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "outputs": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "description": "The storage register: the byte on QA (bit 0) to QH (bit 7)."
+    },
+    "shift": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 255,
+      "description": "The shift register, whose bit 7 is on QH' (QHS)."
+    },
+    "powered": {
+      "type": "boolean",
+      "default": false,
+      "description": "VCC is at least 2 V above GND."
+    },
+    "shifts": {
+      "type": "number",
+      "default": 0,
+      "description": "Rising edges of SRCLK acted on."
+    },
+    "latches": {
+      "type": "number",
+      "default": 0,
+      "description": "Rising edges of RCLK acted on."
+    },
+    "q0.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q0, in volts: written by the device."
+    },
+    "q0.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q0.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q0.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q0.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q0.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q1.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q1, in volts: written by the device."
+    },
+    "q1.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q1.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q1.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q1.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q1.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q2.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q2, in volts: written by the device."
+    },
+    "q2.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q2.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q2.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q2.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q2.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q3.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q3, in volts: written by the device."
+    },
+    "q3.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q3.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q3.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q3.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q3.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q4.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q4, in volts: written by the device."
+    },
+    "q4.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q4.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q4.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q4.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q4.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q5.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q5, in volts: written by the device."
+    },
+    "q5.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q5.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q5.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q5.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q5.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q6.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q6, in volts: written by the device."
+    },
+    "q6.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q6.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q6.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q6.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q6.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "q7.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output q7, in volts: written by the device."
+    },
+    "q7.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "q7.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "q7.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "q7.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "q7.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "qhs.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output qhs, in volts: written by the device."
+    },
+    "qhs.currentLimit": {
+      "type": "number",
+      "default": 0.035,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "qhs.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "qhs.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "qhs.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "qhs.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    }
+  }
+}

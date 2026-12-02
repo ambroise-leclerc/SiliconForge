@@ -44,6 +44,7 @@ add_executable(siliconforge_tests
     unit/TftTests.cpp
     unit/Hd44780Tests.cpp
     unit/PeripheralTests.cpp
+    unit/CircuitPeripheralTests.cpp
     unit/SpiTests.cpp
     unit/TwiTests.cpp
     unit/SignalRecorderTests.cpp

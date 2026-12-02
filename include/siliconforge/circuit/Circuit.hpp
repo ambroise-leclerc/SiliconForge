@@ -169,6 +169,7 @@ private:
     void stepGenerator(std::size_t element, std::uint64_t step);
     /// update() for a circuit with memory: integrate up to now, apply the sources of now, schedule the next step.
     void settle();
+    void reobserve();
     void stepMemory();
     /// Before a source changes: the memory reaches the present instant under the sources it had.
     void reach();

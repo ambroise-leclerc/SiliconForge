@@ -194,6 +194,9 @@ public:
     /// Acts on what is due by `now` (a sample, the end of a pulse it held, a rise that completed).
     void advance(double now);
     [[nodiscard]] bool pullsLow(double now) const;
+    /// The level the bus has for the others at `now`: high when nothing holds it low, this device included, and the pull-up
+    /// had the time to raise it.
+    [[nodiscard]] bool busHigh(double now) const { return supplied && effective(now) && !pullsLow(now); }
     /// The date of the next change this device makes by itself after `now`, if any.
     [[nodiscard]] std::optional<double> wake(double now) const;
     void                                setRiseDelay(double seconds) { riseDelay = seconds; }

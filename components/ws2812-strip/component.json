@@ -1,0 +1,639 @@
+{
+  "formatVersion": 1,
+  "type": "ws2812-strip",
+  "name": "WS2812B LED strip",
+  "description": "A strip of addressable RGB LEDs on one wire (5 V). Each bit is a pulse on DIN: 0.40 us high for a zero (0.25 to 0.55), 0.80 us for a one (0.65 to 0.95), 1.25 us per bit; a low of more than 50 us latches the frame. Each LED takes 24 bits (green, red, blue) and passes the following bits to DOUT, to chain a second strip. A high time between the ranges (about 0.6 us) is refused and counted in `errors`, like a frame cut inside an LED. The logic input needs 0.7 VDD: a 3.3 V signal on a 5 V strip is not read. It draws 1 mA per LED and up to 60 mA at white. Not simulated: the PWM flicker of the LEDs, the regeneration of the signal by each LED (DOUT repeats the bits as they come), the 6000 ns maximum latch time of some revisions.",
+  "catalog": {
+    "category": "opto/leds",
+    "keywords": [
+      "WS2812",
+      "WS2812B",
+      "NeoPixel",
+      "addressable LED",
+      "LED adressable",
+      "ruban",
+      "strip",
+      "RGB",
+      "FastLED",
+      "one wire"
+    ],
+    "placement": {
+      "gnd": "j1",
+      "vcc": "j2",
+      "din": "j3",
+      "dout": "j4"
+    },
+    "presets": [
+      {
+        "label": "8 LEDs",
+        "properties": {
+          "count": 8
+        }
+      },
+      {
+        "label": "16 LEDs",
+        "properties": {
+          "count": 16
+        }
+      },
+      {
+        "label": "1 LED",
+        "properties": {
+          "count": 1
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "gnd"
+    },
+    {
+      "name": "vcc"
+    },
+    {
+      "name": "din"
+    },
+    {
+      "name": "dout"
+    }
+  ],
+  "properties": {
+    "count": {
+      "type": "number",
+      "default": 8,
+      "minimum": 1,
+      "maximum": 64,
+      "description": "LEDs on the strip."
+    }
+  },
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "description": "Four pins, 2.54 mm apart, in one row: the strip hangs from them on a floating plate.",
+    "offsets": {
+      "gnd": [
+        0,
+        0
+      ],
+      "vcc": [
+        1,
+        0
+      ],
+      "din": [
+        2,
+        0
+      ],
+      "dout": [
+        3,
+        0
+      ]
+    }
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "ws2812-strip",
+        "name": "chip",
+        "between": [
+          "din",
+          "vcc",
+          "gnd"
+        ]
+      },
+      {
+        "type": "supply",
+        "name": "dout",
+        "between": [
+          "dout",
+          "gnd"
+        ]
+      },
+      {
+        "type": "variable-resistor",
+        "name": "load",
+        "between": [
+          "vcc",
+          "gnd"
+        ]
+      }
+    ]
+  },
+  "state": {
+    "errors": {
+      "type": "number",
+      "default": 0,
+      "description": "Bits refused (a high time out of the ranges of the data sheet) and frames cut inside an LED."
+    },
+    "frames": {
+      "type": "number",
+      "default": 0,
+      "description": "Frames latched by a low of more than 50 us."
+    },
+    "powered": {
+      "type": "boolean",
+      "default": false,
+      "description": "VDD is at least 3.5 V above GND."
+    },
+    "current": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply current now, in amperes: 1 mA per LED and up to 20 mA per colour."
+    },
+    "pixel0": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 1 as 0xRRGGBB."
+    },
+    "pixel1": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 2 as 0xRRGGBB."
+    },
+    "pixel2": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 3 as 0xRRGGBB."
+    },
+    "pixel3": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 4 as 0xRRGGBB."
+    },
+    "pixel4": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 5 as 0xRRGGBB."
+    },
+    "pixel5": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 6 as 0xRRGGBB."
+    },
+    "pixel6": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 7 as 0xRRGGBB."
+    },
+    "pixel7": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 8 as 0xRRGGBB."
+    },
+    "pixel8": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 9 as 0xRRGGBB."
+    },
+    "pixel9": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 10 as 0xRRGGBB."
+    },
+    "pixel10": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 11 as 0xRRGGBB."
+    },
+    "pixel11": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 12 as 0xRRGGBB."
+    },
+    "pixel12": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 13 as 0xRRGGBB."
+    },
+    "pixel13": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 14 as 0xRRGGBB."
+    },
+    "pixel14": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 15 as 0xRRGGBB."
+    },
+    "pixel15": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 16 as 0xRRGGBB."
+    },
+    "pixel16": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 17 as 0xRRGGBB."
+    },
+    "pixel17": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 18 as 0xRRGGBB."
+    },
+    "pixel18": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 19 as 0xRRGGBB."
+    },
+    "pixel19": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 20 as 0xRRGGBB."
+    },
+    "pixel20": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 21 as 0xRRGGBB."
+    },
+    "pixel21": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 22 as 0xRRGGBB."
+    },
+    "pixel22": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 23 as 0xRRGGBB."
+    },
+    "pixel23": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 24 as 0xRRGGBB."
+    },
+    "pixel24": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 25 as 0xRRGGBB."
+    },
+    "pixel25": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 26 as 0xRRGGBB."
+    },
+    "pixel26": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 27 as 0xRRGGBB."
+    },
+    "pixel27": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 28 as 0xRRGGBB."
+    },
+    "pixel28": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 29 as 0xRRGGBB."
+    },
+    "pixel29": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 30 as 0xRRGGBB."
+    },
+    "pixel30": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 31 as 0xRRGGBB."
+    },
+    "pixel31": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 32 as 0xRRGGBB."
+    },
+    "pixel32": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 33 as 0xRRGGBB."
+    },
+    "pixel33": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 34 as 0xRRGGBB."
+    },
+    "pixel34": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 35 as 0xRRGGBB."
+    },
+    "pixel35": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 36 as 0xRRGGBB."
+    },
+    "pixel36": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 37 as 0xRRGGBB."
+    },
+    "pixel37": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 38 as 0xRRGGBB."
+    },
+    "pixel38": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 39 as 0xRRGGBB."
+    },
+    "pixel39": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 40 as 0xRRGGBB."
+    },
+    "pixel40": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 41 as 0xRRGGBB."
+    },
+    "pixel41": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 42 as 0xRRGGBB."
+    },
+    "pixel42": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 43 as 0xRRGGBB."
+    },
+    "pixel43": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 44 as 0xRRGGBB."
+    },
+    "pixel44": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 45 as 0xRRGGBB."
+    },
+    "pixel45": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 46 as 0xRRGGBB."
+    },
+    "pixel46": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 47 as 0xRRGGBB."
+    },
+    "pixel47": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 48 as 0xRRGGBB."
+    },
+    "pixel48": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 49 as 0xRRGGBB."
+    },
+    "pixel49": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 50 as 0xRRGGBB."
+    },
+    "pixel50": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 51 as 0xRRGGBB."
+    },
+    "pixel51": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 52 as 0xRRGGBB."
+    },
+    "pixel52": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 53 as 0xRRGGBB."
+    },
+    "pixel53": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 54 as 0xRRGGBB."
+    },
+    "pixel54": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 55 as 0xRRGGBB."
+    },
+    "pixel55": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 56 as 0xRRGGBB."
+    },
+    "pixel56": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 57 as 0xRRGGBB."
+    },
+    "pixel57": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 58 as 0xRRGGBB."
+    },
+    "pixel58": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 59 as 0xRRGGBB."
+    },
+    "pixel59": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 60 as 0xRRGGBB."
+    },
+    "pixel60": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 61 as 0xRRGGBB."
+    },
+    "pixel61": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 62 as 0xRRGGBB."
+    },
+    "pixel62": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 63 as 0xRRGGBB."
+    },
+    "pixel63": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16777215,
+      "description": "Colour of LED 64 as 0xRRGGBB."
+    },
+    "dout.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output dout, in volts: written by the device."
+    },
+    "dout.currentLimit": {
+      "type": "number",
+      "default": 0.02,
+      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+    },
+    "dout.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "dout.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "dout.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "dout.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "load.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 1000000000.0,
+      "description": "The supply current of the device as a load between VCC and GND: its resistance, written by the device."
+    },
+    "load.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply voltage seen by the device."
+    },
+    "load.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Supply current of the device, in amperes."
+    }
+  }
+}
