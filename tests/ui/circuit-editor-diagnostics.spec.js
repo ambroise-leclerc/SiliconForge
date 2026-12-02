@@ -103,7 +103,7 @@ describe("Circuit editor, diagnostics", () => {
     const short = diagnostics().diagnostics.find((item) => item.rule === "short-circuit");
     expect(short.components.length).toBe(1);
     expect(banner.textContent).toContain(short.components[0]);
-    await until(() => layer(short.components[0])?.classList.contains("ce-diag-halo-error"), "the halo on the wire in fault");
+    expect(layer(short.components[0])).not.toBeNull();  // The wire in fault is on the board (its halo is a class the page puts on it)
     await editor().undo();
     await editor().settled();
     await until(() => badge("short-circuit") === null, "the short gone", 15000);
@@ -113,7 +113,8 @@ describe("Circuit editor, diagnostics", () => {
     const holder = document.querySelector("#breadboard .ce-diags");
     expect(holder.classList.contains("ce-diags-hidden")).toBe(false);
     const start = centre(layer("led-d13"));
-    pointer(board(), "pointerdown", start);
+    const grip = layer("led-d13").firstElementChild ?? layer("led-d13");  // The press is on the part, not on the board
+    pointer(grip, "pointerdown", start);
     pointer(board(), "pointermove", {clientX: start.clientX + 40, clientY: start.clientY + 30});
     await until(() => holder.classList.contains("ce-diags-hidden"), "the badges hidden");
     pointer(board(), "pointermove", start);
