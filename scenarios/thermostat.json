@@ -70,6 +70,16 @@
       "timeout": "1ms"
     },
     {
+      "label": "The relay changed over exactly twice",
+      "waitFor": {
+        "component": "relay",
+        "state": "clicks",
+        "above": 1.5,
+        "below": 2.5
+      },
+      "timeout": "1ms"
+    },
+    {
       "label": "No slot of the bus was out of tolerance",
       "waitFor": {
         "component": "sensor",

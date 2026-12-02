@@ -159,3 +159,19 @@ const Scenario aWeakPullUpBreaksTheOneWireBus{"A 1 Mohm pull-up makes the DS18B2
         });
     }
 }};
+
+const Scenario aRestartOfTheMcuBringsTheDevicesBack{"After the MCU restarts, the 1-Wire sensor and the servo work again from their first instant", {"circuit", "peripheral", "restart", "firmware"}, [] {
+    given("a thermostat that ran for two seconds and is loaded again", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(circuit::builtinDescription("thermostat"));
+        bench.load(std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "thermostat.hex");
+        bench.runFor(std::chrono::milliseconds{2000});
+        bench.load(std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "thermostat.hex");  // The clock goes back to zero
+        bench.serial().clearOutput();
+        bench.runFor(std::chrono::milliseconds{2000});
+        then("the sensor answers again, with no slot out of tolerance", [&] {
+            check(bench.serial().output().find("T=25.0") != std::string::npos);
+            checkEqual(bench.component("sensor").state("errors"), 0.0);
+        });
+    });
+}};

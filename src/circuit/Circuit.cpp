@@ -326,6 +326,7 @@ struct Circuit::Model {
     std::vector<Screen>              screens;
     std::vector<Lcd>                 lcds;
     std::vector<Device>              devices;
+    std::vector<Device>              deviceInitial;  ///< Each device as it was built: what a restart of the MCU brings it back to.
     bool                             devicesChanged{false};  ///< A device changed what it drives: the circuit is solved again at this instant.
     bool                             forceSolve{false};
     int                              deviceDepth{0};
@@ -1524,6 +1525,19 @@ struct Circuit::Model {
 
     void resetAverages(Cycles now) {
         lastAt = frameStart = now;
+        // The dates of the devices are those of the clock that restarts: they begin again, as their machines were built.
+        for (std::size_t i = 0; i < devices.size() && i < deviceInitial.size(); ++i) {
+            auto& device         = devices[i];
+            const auto& initial  = deviceInitial[i];
+            device.shift = initial.shift; device.servo = initial.servo; device.strip = initial.strip;
+            device.wire = initial.wire; device.sensor = initial.sensor;
+            device.lastLow.clear();
+            device.wasEnergized = false;
+            device.clicks       = 0;
+        }
+        deviceEvent   = 0;  // The MCU forgot its scheduled calls when it reset
+        deviceWake.reset();
+        devicesChanged = false;
         for (auto& component : components)
             for (auto& entry : component.state)
                 entry.integral = 0;
@@ -2259,6 +2273,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 Model::Element element;
                 element.kind      = Model::Kind::Display;
                 element.component = model.components.size();
+                model.deviceInitial.push_back(device);
                 model.devices.push_back(std::move(device));
                 model.elements.push_back(element);
                 continue;
@@ -2561,6 +2576,8 @@ void Circuit::detach() {
             model->mcu->cancel(std::exchange(run.event, 0));
     if (model->stepEvent)
         model->mcu->cancel(std::exchange(model->stepEvent, 0));
+    if (model->deviceEvent)
+        model->mcu->cancel(std::exchange(model->deviceEvent, 0));
     for (auto& entry : model->chip)
         if (entry.pin) {
             entry.pin->releaseSample(this);
@@ -2618,6 +2635,8 @@ void Circuit::update() {
 void Circuit::reobserve() {
     // A peripheral changed what it drives: the circuit is solved again at the same instant, so that the LEDs on its outputs
     // and the next device of a chain see it (a few rounds at most: each round is one device further along a chain).
+    if (model->devicesChanged && model->deviceDepth >= 4)
+        model->devicesChanged = false;  // The chain is longer than the rounds allowed: the flag does not carry over to an unrelated instant
     if (model->devicesChanged && model->deviceDepth < 4) {
         model->devicesChanged = false;
         model->forceSolve     = true;
@@ -2726,7 +2745,7 @@ void Circuit::restart() {
         model->stepAt    = model->mcu ? model->mcu->cycles() : Cycles{0};
         model->drives.clear();
     }
-    if (!model->runs.empty() || model->memories) {  // The MCU forgot every scheduled call when it reset: the waves start again.
+    if (!model->runs.empty() || model->memories || !model->devices.empty()) {  // The MCU forgot every scheduled call when it reset: the waves start again.
         reprogramAll();
         model->remembered.clear();
         update();

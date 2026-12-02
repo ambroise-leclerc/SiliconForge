@@ -56,6 +56,15 @@
       "timeout": "1ms"
     },
     {
+      "label": "Frames keep latching, about one every 50 ms",
+      "waitFor": {
+        "component": "strip",
+        "state": "frames",
+        "above": 8
+      },
+      "timeout": "1ms"
+    },
+    {
       "label": "The strip draws its LEDs' current",
       "waitFor": {
         "component": "strip",
