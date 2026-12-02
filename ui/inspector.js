@@ -649,10 +649,13 @@ window.SiliconForgeInspector = (api, editor) => {
     }).catch(() => {});
     select.value = current;
     const operations = (choice) => {
-      const column = circuit.chip.column;
-      if (choice.startsWith("board:")) return [{op: "setChip", column, board: choice.slice(6)}];
+      if (choice.startsWith("board:")) return [{op: "setChip", column: circuit.chip.column, board: choice.slice(6)}];
       const columns = choice === "half" ? 30 : choice === "mini" ? 17 : circuit.board.columns;
-      return [...(circuit.chip.board ? [{op: "setChip", column, board: null}] : []), {op: "setBoard", board: {columns, layout: choice}}];
+      // The chip slides back when the board becomes too short for it (its legs go to the last columns at most).
+      const column = Math.max(1, Math.min(circuit.chip.column, columns - context.board.chip.half + 1));
+      // The rails of a full breadboard, and their cut, stay as they were: only the format and the length are changed here.
+      const kept = choice === "full" ? Object.fromEntries(["rails", "railSplit"].filter((key) => key in circuit.board).map((key) => [key, circuit.board[key]])) : {};
+      return [...(circuit.chip.board || column !== circuit.chip.column ? [{op: "setChip", column, board: circuit.chip.board ? null : undefined}] : []), {op: "setBoard", board: {columns, layout: choice, ...kept}}];
     };
     const apply = (choice, remove = []) => {
       const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...operations(choice)];

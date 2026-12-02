@@ -81,7 +81,7 @@ const Scenario aPointIsAHoleOrAPointOfTheBoard{"A connection point is a hole of 
 
 const Scenario aMiniBoardHasNoRails{"A mini board has 17 columns and no rails: a rail hole is refused with its pointer", {"circuit", "board"}, [] {
     given("a mini board", [&] {
-        check(circuit::validateCircuit(support(breadboard(17, "mini"), Json::array({led("led-1", "f10", "f11")}))).has_value());
+        check(circuit::validateCircuit(support(breadboard(17, "mini"), Json::array({led("led-1", "a10", "a11")}))).has_value());
         const auto onRail = circuit::validateCircuit(support(breadboard(17, "mini"), Json::array(), Json::array({wire("w", "a10", "T+5")})));
         require(!onRail);
         checkEqual(onRail.error().path, "/wires/0/to");
@@ -106,7 +106,7 @@ const Scenario aMiniBoardHasNoRails{"A mini board has 17 columns and no rails: a
 }};
 
 const Scenario setBoardChangesTheFormat{"setBoard changes the format, and names every part and wire that no longer fits", {"circuit", "board", "edit"}, [] {
-    const auto parts = Json::array({led("led-1", "f10", "f11"), led("led-2", "f25", "f26"), led("led-3", "a28", "a29")});
+    const auto parts = Json::array({led("led-1", "a10", "a11"), led("led-2", "a25", "a26"), led("led-3", "a28", "a29")});
     const auto wires = Json::array({wire("wire-a", "a8", "B+8"), wire("wire-b", "b28", "T+27"), wire("wire-c", "a12", "a13")});
     given("a board of 30 columns with parts as far as column 29", [&] {
         const auto start = support(breadboard(30), parts, wires);
@@ -142,10 +142,21 @@ const Scenario setBoardChangesTheFormat{"setBoard changes the format, and names 
         check(edited->circuit.at("board").at("railSplit").get<bool>());
         checkEqual(edited->circuit.at("board").at("columns"), 60);
     });
+    given("a chip that the shrunk board would leave hanging", [&] {
+        auto description = support(breadboard(30));
+        description["chip"]["column"] = 9;  // Its legs go to column 22
+        const auto refused = circuit::apply(description, Json::parse(R"({"op":"setBoard","board":{"columns":17,"layout":"mini"}})"));
+        require(!refused);
+        checkEqual(refused.error().error.path, "/chip/column");
+        check(refused.error().error.message.contains("does not fit"));
+        const auto moved = circuit::apply(description, Json::parse(R"({"op":"batch","operations":[
+            {"op":"setChip","column":1},{"op":"setBoard","board":{"columns":17,"layout":"mini"}}]})"));
+        check(moved.has_value());
+    });
     given("a batch that moves a part and then shrinks the board", [&] {
-        const auto edited = circuit::apply(support(breadboard(30), Json::array({led("led-1", "f25", "f26")})),
+        const auto edited = circuit::apply(support(breadboard(30), Json::array({led("led-1", "a25", "a26")})),
                                            Json::parse(R"({"op":"batch","operations":[
-            {"op":"move","id":"led-1","holes":{"anode":"f10","cathode":"f11"}},
+            {"op":"move","id":"led-1","holes":{"anode":"a10","cathode":"a11"}},
             {"op":"setBoard","board":{"columns":17,"layout":"mini"}}]})"));
         require(edited);
         checkEqual(edited->circuit.at("board").at("columns"), 17);
@@ -154,8 +165,8 @@ const Scenario setBoardChangesTheFormat{"setBoard changes the format, and names 
 
 const Scenario theRailsOfALongBoardMayBeCut{"The rails of a long board are cut in the middle when railSplit says so", {"circuit", "board"}, [] {
     given("a board of 40 columns with cut rails, and a LED between the two halves of the supply rail and the ground rail", [&] {
-        auto description = support(breadboard(40), Json::array({led("led-1", "f25", "f26")}),
-                                   Json::array({wire("w1", "j25", "T+30"), wire("w2", "j26", "B-30"), wire("w3", "a5", "T+5")}));
+        auto description = support(breadboard(40), Json::array({led("led-1", "a25", "a26")}),
+                                   Json::array({wire("w1", "e25", "T+30"), wire("w2", "e26", "B-30"), wire("w3", "a5", "T+5")}));
         description["board"]["railSplit"] = true;
         auto created = circuit::Circuit::create(description);
         require(created);
@@ -166,6 +177,14 @@ const Scenario theRailsOfALongBoardMayBeCut{"The rails of a long board are cut i
             checkEqual(*(*created)->voltageAt("B-30"), 0.0);
         });
         then("and a LED across the cut rails lights", [&] { check((*created)->state("led-1", "current").value_or(0.0) > 0.001); });
+        then("the cut makes four more nets, which the simulator holds at the potential of their rail all the same", [&] {
+            auto whole = description;
+            whole["board"].erase("railSplit");
+            auto uncut = circuit::Circuit::create(whole);
+            require(uncut);
+            (*uncut)->update();
+            checkEqual((*created)->facts().nets.size(), (*uncut)->facts().nets.size() + 4);
+        });
     });
 }};
 
@@ -203,6 +222,18 @@ const Scenario aBoardIsValidatedAgainstItsMicrocontroller{"A board whose pin is 
         board = breakout;
         board["mcu"] = Json::array({"z80"});
         checkEqual(circuit::validateBoard(board).error().path, "/mcu/0");
+    });
+    given("a point with a pin and a net, a point off the rows of the legs, and a fixed net on a board that plugs in", [&] {
+        auto both = breakout;
+        both["points"][2]["net"] = "GND";
+        checkEqual(circuit::validateBoard(both).error().path, "/points/2");
+        auto off = breakout;
+        off["points"][2]["at"] = Json::array({2, 1});
+        checkEqual(circuit::validateBoard(off).error().path, "/points/2/at");
+        auto fixed = breakout;
+        fixed["points"][2].erase("pin");
+        fixed["points"][2]["net"] = "GND";
+        checkEqual(circuit::validateBoard(fixed).error().path, "/points/2/net");
     });
     given("a point that is neither a pin nor a net", [&] {
         auto board = breakout;

@@ -27,8 +27,15 @@ window.SiliconForge.breadboardDrawing = window.SiliconForge.breadboardDrawing ||
     return element;
   };
   const columnX = (column) => left + (column - 1) * pitch;
+  /** "@D13" -> the hole of the plug-in board that carries the chip, which the point stands for; any other spec as it is. */
+  const plain = (spec) => {
+    if (typeof spec !== "string" || !spec.startsWith("@")) return spec;
+    const point = chipBoard?.points.find((candidate) => candidate.name === spec.slice(1));
+    return point ? `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}` : spec;
+  };
   /** "e6" -> hole coordinates, "T+12" -> rail hole coordinates. */
   const hole = (spec) => {
+    spec = plain(spec);
     const rail = /^([TB][+-])(\d+)$/.exec(spec);
     if (rail) return {x: columnX(Number(rail[2])), y: railY[rail[1]]};
     const match = /^([a-j])(\d+)$/.exec(spec);
@@ -388,13 +395,20 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const legStrips = new Map();
   for (const pin of chip.pins) {
     if (!pin.port) continue;
-    const bottom = pin.n <= half;
     const names = pin.labels.filter(Boolean).map((label) => label.split(":")[0]);
-    legStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, names.find((name) => /^[DA]\d+$/.test(name)) ?? names[0]);
+    const named = names.find((name) => /^[DA]\d+$/.test(name)) ?? names[0];
+    if (chipBoard) {  // The strip that the point of the board for this pin is on, wherever the board puts it
+      const point = chipBoard.points.find((candidate) => candidate.pin === pin.n);
+      if (point) legStrips.set(`${point.at[1] === 0 ? "bottom" : "top"}${first + point.at[0]}`, named);
+      continue;
+    }
+    const bottom = pin.n <= half;
+    legStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, named);
   }
   // Nets: the strips of holes joined by the jumper wires (#121). A strip is the holes a to e of a column ("bottom7"), f
   // to j ("top7"), or a whole rail ("T+"); the wires join strips into nets. Computed from the circuit, on the page.
   const stripOf = (spec) => {
+    spec = plain(spec);
     const match = /^([a-j])(\d+)$/.exec(spec);
     if (match) return `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}`;
     const rail = spec.replace(/\d+$/, "");
@@ -510,7 +524,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const rows = ["T-", "T+", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a", "B+", "B-"];
   const rowPitch = {"T-": 0, "T+": 1, j: 3, i: 4, h: 5, g: 6, f: 7, e: 9, d: 10, c: 11, b: 12, a: 13, "B+": 15, "B-": 16};
   const parse = (spec) => {
-    const match = /^([TB][+-]|[a-j])(\d+)$/.exec(spec);
+    const match = /^([TB][+-]|[a-j])(\d+)$/.exec(plain(spec));
     return match ? {row: match[1], column: Number(match[2])} : null;
   };
   const format = ({row, column}) => `${row}${column}`;
@@ -532,11 +546,11 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     // The legs of the chip, on a bare board too: a part placed there must not land on them.
     for (const spec of legHoles()) taken.set(spec, ":chip");
     if (!circuit) return;
-    for (const component of circuit.components) for (const spec of Object.values(component.at)) taken.set(spec, component.id);
+    for (const component of circuit.components) for (const spec of Object.values(component.at)) taken.set(plain(spec), component.id);
     for (const [index, wire] of circuit.wires.entries()) {
       const id = wire.id ?? `wire-${index + 1}`;
-      taken.set(wire.from, id);
-      taken.set(wire.to, id);
+      taken.set(plain(wire.from), id);
+      taken.set(plain(wire.to), id);
     }
     for (const spec of legHoles()) taken.set(spec, ":chip");
   };

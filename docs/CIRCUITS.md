@@ -55,11 +55,12 @@ leurs propres nœuds.
 | --- | --- | --- |
 | `layout` | `full` (défaut), `half`, `mini` | `full` : deux paires de rails, toute longueur ; `half` : 30 colonnes et rails ; `mini` : 17 colonnes, sans rails |
 | `rails` | `both`, `top`, `bottom`, `none` | Les rails qui existent (`both` par défaut, `none` pour `mini`) ; seule une plaque `full` les choisit |
-| `railSplit` | booléen | Les rails sont coupés au milieu, comme sur les longues plaques : deux nets chacun |
+| `railSplit` | booléen | Les rails sont coupés au milieu, comme sur les longues plaques : deux nets chacun, dessinés et étiquetés séparément. **Le simulateur impose le potentiel des deux moitiés** (les rails sont l'alimentation) : une moitié non reliée n'est pas « morte » comme sur une vraie plaque |
 
 Un trou de rail sur une plaque qui n'a pas ce rail est refusé avec son pointeur (`/wires/0/to`, « The board has no rail
 there »). `{"op":"setBoard","board":{"columns":17,"layout":"mini"}}` change le format ou la longueur : l'opération est
-refusée si un composant ou un fil a un point qui n'existe plus, et l'erreur les **nomme tous** (« 4 parts do not fit :
+refusée si un composant ou un fil a un point qui n'existe plus, ou si la puce ne tient plus (`/chip/column`) ;
+l'inspecteur la fait glisser jusqu'à la dernière colonne où elle tient, et l'erreur les **nomme tous** (« 4 parts do not fit :
 led-2, led-3, wire-a, wire-b »). Dans une carte `New circuit`, le support se choisit après le microcontrôleur ; l'inspecteur de la puce
 le change, liste les pièces qui ne tiennent plus et propose **Remove them and switch** (un `batch`, annulé d'un seul
 geste).

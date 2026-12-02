@@ -2128,7 +2128,9 @@ std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
         return std::unexpected(LoadError{"/chip/mcu", "This microcontroller has no package description"});
     const auto count = static_cast<unsigned>(package.at("pins").size());
     const auto half  = count / 2;
-    if (model->chipColumn + half - 1 > model->columns)
+    const auto* carrier = model->chipBoard.empty() ? nullptr : BoardLibrary::builtin().find(model->chipBoard);
+    const auto  width   = carrier ? carrier->at("size").at(0).get<unsigned>() : half;  // Columns it takes, the board's or the package's
+    if (model->chipColumn + width - 1 > model->columns)
         return std::unexpected(LoadError{"/chip/column", std::format("A {}-pin package does not fit on the board from column {}", count, model->chipColumn)});
     // A generator set before there was a clock may ask for steps this one cannot keep: refused before anything is attached.
     for (const auto& element : model->elements) {

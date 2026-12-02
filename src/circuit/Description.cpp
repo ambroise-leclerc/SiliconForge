@@ -503,7 +503,7 @@ std::optional<Point> parsePoint(std::string_view text) {
         return std::nullopt;
     }
     text.remove_prefix(1);
-    const auto allowed = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '+' || c == '_' || c == '-'; };
+    const auto allowed = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '_' || c == '-'; };
     if (text.empty() || text.size() > 16 || !std::ranges::all_of(text, allowed))
         return std::nullopt;
     return Point{Hole{}, std::string{text}};
@@ -600,6 +600,8 @@ std::expected<void, LoadError> validateCircuit(const Json& circuit, const Librar
             const auto  mcu  = targetMcu(circuit);
             if (std::ranges::find(mcus, Json(mcu)) == mcus.end())
                 fail("/chip/board", "The board " + id + " does not carry the " + mcu);
+            if (board->at("mount") != "plug-in")
+                fail("/chip/board", "The board " + id + " stands beside the breadboard: not supported yet");
             if (circuit.at("chip").at("column").get<unsigned>() + board->at("size").at(0).get<unsigned>() - 1 > columns)
                 fail("/chip/column", "The board " + id + " does not fit on the board from column " + std::to_string(circuit.at("chip").at("column").get<unsigned>()));
         }
@@ -1091,7 +1093,8 @@ void setChip(Json& circuit, const Json& operation, const std::string&, EditConte
 
 /// Changes the format or the length of the breadboard. Every part and wire with a point that the new board does not have
 /// is named in the refusal, not only the first one.
-void setBoard(Json& circuit, const Json& operation, const std::string&, EditContext&) {
+void setBoard(Json& circuit, const Json& operation, const std::string&, EditContext& context) {
+    context.chipMoved = true;  // A board that shrinks under the chip is refused as a chip that slides off it
     Json board = operation.at("board");
     board["type"] = "breadboard";
     const auto shape = boardShape(board);
@@ -1389,6 +1392,8 @@ std::expected<void, LoadError> validateBoard(const Json& board) {
                 fail(path + "/at", "Two points at the same place");
             if (point.contains("pin") == point.contains("net"))
                 fail(path, "A point is a pin of the package or a fixed net, not both and not none");
+            if (mounts == "plug-in" && point.contains("net"))
+                fail(path + "/net", "A point of a plug-in board is a pin of the package: a fixed net is for a board of its own");
             if (point.contains("pin")) {
                 const auto pin = point.at("pin").get<int>();
                 if (!pinsUsed.insert(pin).second)
