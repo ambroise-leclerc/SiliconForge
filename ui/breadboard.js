@@ -27,15 +27,8 @@ window.SiliconForge.breadboardDrawing = window.SiliconForge.breadboardDrawing ||
     return element;
   };
   const columnX = (column) => left + (column - 1) * pitch;
-  /** "@D13" -> the hole of the plug-in board that carries the chip, which the point stands for; any other spec as it is. */
-  const plain = (spec) => {
-    if (typeof spec !== "string" || !spec.startsWith("@")) return spec;
-    const point = chipBoard?.points.find((candidate) => candidate.name === spec.slice(1));
-    return point ? `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}` : spec;
-  };
   /** "e6" -> hole coordinates, "T+12" -> rail hole coordinates. */
   const hole = (spec) => {
-    spec = plain(spec);
     const rail = /^([TB][+-])(\d+)$/.exec(spec);
     if (rail) return {x: columnX(Number(rail[2])), y: railY[rail[1]]};
     const match = /^([a-j])(\d+)$/.exec(spec);
@@ -209,7 +202,7 @@ window.SiliconForge.components = window.SiliconForge.components || (() => {
 window.SiliconForgeViews = window.SiliconForgeViews || {};
 
 window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
-  const {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
+  const {pitch, left, rowY, railY, el, columnX, hole: holeOf, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
   const half = chip.pins.length / 2;
   // Without a circuit the chip sits alone in the middle of a board long enough for it.
   const columns = circuit ? circuit.board.columns : Math.max(30, half + 10);
@@ -222,6 +215,14 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const splitAfter = Math.floor(columns / 2);
   const hasRail = (side) => railsOf === "both" || railsOf === (side === "T" ? "top" : "bottom");
   const chipBoard = circuit?.chipBoard?.mount === "plug-in" ? circuit.chipBoard : null;
+  /** "@D13" -> the hole of the plug-in board that carries the chip, which the point stands for; any other spec as it is. */
+  const plain = (spec) => {
+    if (typeof spec !== "string" || !spec.startsWith("@")) return spec;
+    const point = chipBoard?.points.find((candidate) => candidate.name === spec.slice(1));
+    return point ? `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}` : spec;
+  };
+  /** The coordinates of a hole or of a point of the board that carries the chip. */
+  const hole = (spec) => holeOf(plain(spec));
   const width = left * 2 + (columns - 1) * pitch;
   const height = 340;
   const glow = `bb-glow-${Math.random().toString(36).slice(2, 8)}`;
