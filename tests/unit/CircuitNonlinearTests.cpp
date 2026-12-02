@@ -99,10 +99,13 @@ const Scenario theConversionOfADataSheetIsRight{"A diode takes the forward volta
             check(hard.nvt() * std::log(hard.nvt() / (std::numbers::sqrt2 * hard.is)) < 0.0);
             checkEqual(hard.critical(), 0.0);
         });
-        then("pnjlim gives a finite number from a negative step, and never goes below a small positive voltage", [&] {
+        then("pnjlim gives a finite number from a negative step, and a logarithmic one from a step above nvt", [&] {
             bool limited = false;
             check(std::isfinite(sc::limitJunction(-0.05, -0.5, hard.nvt(), hard.critical(), limited)));
-            check(sc::limitJunction(1e-4, -0.5, hard.nvt(), hard.critical(), limited) >= 0.0);
+            limited = false;
+            const auto up = sc::limitJunction(0.05, -0.5, hard.nvt(), hard.critical(), limited);
+            check(limited);
+            checkEqual(up, approx(hard.nvt() * std::log(0.05 / hard.nvt())).epsilon(1e-12));
         });
     });
     given("a 3.3 V Zener diode", [&] {
@@ -416,7 +419,9 @@ const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state
                 if (const auto volts = bench.circuit().voltageAt(std::string{row} + std::to_string(c)))
                     check(std::isfinite(*volts));
         for (const auto& id : bench.circuit().componentIds())
-            check(std::isfinite(bench.circuit().state(id, "current").value_or(0.0)));
+            for (const auto* name : {"current", "voltage", "collectorCurrent", "baseCurrent", "vce", "drainCurrent", "vgs", "vds", "region"})
+                if (const auto value = bench.circuit().state(id, name))
+                    check(std::isfinite(*value));
     }
     checkEqual(solved, 1000);
     // A circuit may fail to settle; it then says so, and nothing is lost. Most settle.

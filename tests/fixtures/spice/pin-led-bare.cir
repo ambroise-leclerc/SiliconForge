@@ -5,7 +5,7 @@ Vpin n0 0 DC 5
 Rpin n0 n1 25
 Vled n1 n3 0
 D1 n3 0 DLED
-.model DLED D(IS=1.361544e-18 N=1.8 RS=10)
+.model DLED D(IS=1.361544e-18 N=1.8 RS=1.000000e+01)
 .op
 .control
 run

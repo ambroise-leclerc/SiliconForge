@@ -37,14 +37,13 @@ LED, LED_RS = diode(1.8, 0.01, 1.8, 10.0)
 GREEN, GREEN_RS = diode(2.1, 0.01, 1.8, 10.0)
 SILICON, SILICON_RS = diode(0.72, 0.01, 1.0, 0.5)
 CLAMP, CLAMP_RS = diode(0.6, 1e-3, 1.0, 25.0)
-BODY, BODY_RS = diode(0.75, 1.0, 1.0, 0.05)
-ZENER_IS = 0.005 / (math.exp(0.6 / VT) - 1.0)
+BODY, BODY_RS = diode(0.75, 1.0, 1.0, 0.05)  # ngspice level 1 has no series resistance for the body diode: BODY_RS stays on the model side
 
 MODELS = {
-    "led": f".model DLED D(IS={LED:.6e} N=1.8 RS={LED_RS:g})",
-    "green": f".model DGRN D(IS={GREEN:.6e} N=1.8 RS={GREEN_RS:g})",
-    "silicon": f".model DSI D(IS={SILICON:.6e} N=1 RS={SILICON_RS:g})",
-    "clamp": f".model DCL D(IS={CLAMP:.6e} N=1 RS={CLAMP_RS:g})",
+    "led": f".model DLED D(IS={LED:.6e} N=1.8 RS={LED_RS:.6e})",
+    "green": f".model DGRN D(IS={GREEN:.6e} N=1.8 RS={GREEN_RS:.6e})",
+    "silicon": f".model DSI D(IS={SILICON:.6e} N=1 RS={SILICON_RS:.6e})",
+    "clamp": f".model DCL D(IS={CLAMP:.6e} N=1 RS={CLAMP_RS:.6e})",
     "zener": ".model DZ D(IS=1e-14 N=1 RS=2 BV=3.3 IBV=5m NBV=1)",
     "npn": ".model QN NPN(IS=1e-14 BF=100 BR=1)",
     "pnp": ".model QP PNP(IS=1e-14 BF=100 BR=1)",

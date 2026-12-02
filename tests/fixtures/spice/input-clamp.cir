@@ -6,7 +6,7 @@ R1 n1 n2 10k
 Vcc vcc 0 DC 5
 Dup n2 vcc DCL
 Ddn 0 n2 DCL
-.model DCL D(IS=2.189905e-13 N=1 RS=25)
+.model DCL D(IS=2.189905e-13 N=1 RS=2.500000e+01)
 .op
 .control
 run

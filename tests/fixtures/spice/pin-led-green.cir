@@ -6,7 +6,7 @@ Rpin n0 n1 25
 R1 n1 n2 220
 Vled n2 n3 0
 D1 n3 0 DGRN
-.model DGRN D(IS=2.158515e-21 N=1.8 RS=10)
+.model DGRN D(IS=2.158515e-21 N=1.8 RS=1.000000e+01)
 .op
 .control
 run

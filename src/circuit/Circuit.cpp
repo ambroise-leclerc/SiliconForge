@@ -1229,7 +1229,7 @@ struct Circuit::Model {
         if (unknowns > 0) {
             for (int round = 0; round < 4; ++round) {
                 converged = newton(anyNonlinear || round > 0 ? newtonIterations : 1);
-                if (!converged && anyNonlinear) {
+                if (!converged && (anyNonlinear || round > 0)) {  // Round > 0: the protection diodes of a clamped input are junctions too.
                     // A second chance: gmin stepping. A large conductance across every junction makes the problem almost linear;
                     // it starts at 1 mS and is lowered two decades at a time, down to 1 pS, each level starting from the previous solution.
                     std::ranges::fill(operating, std::array<double, 3>{0, 0, 0});
@@ -2699,7 +2699,7 @@ int Circuit::solverIterations() const noexcept {
 
 double Circuit::pinCurrent(std::string_view pin) const {
     for (std::size_t k = 0; k < model->chip.size() && k < model->pinOut.size(); ++k)
-        if (model->chip[k].pin && model->chip[k].pin->isOutput() && (model->chip[k].name == pin || model->chip[k].label == pin))
+        if (model->chip[k].pin && (model->chip[k].name == pin || model->chip[k].label == pin))
             return -model->pinOut[k];
     return 0.0;
 }
@@ -2811,7 +2811,7 @@ diagnostics::Facts Circuit::facts() const {
         netAt(entry.node).pins.push_back(label);
         const auto k = static_cast<std::size_t>(&entry - m.chip.data());
         facts.pins.push_back({label, netOfNode[static_cast<std::size_t>(entry.node)], entry.pin->isOutput(), entry.pin->hasPullUp(),
-                              entry.pin->isOutput() && k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0});
+                              k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0});
     }
     // Which nets a source reaches, through what conducts always (not through an open switch, nor a capacitor).
     for (auto& net : facts.nets)

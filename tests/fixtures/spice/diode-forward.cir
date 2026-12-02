@@ -5,7 +5,7 @@ V1 n1 0 DC 5
 R1 n1 n2 470
 Vd n2 n3 0
 D1 n3 0 DSI
-.model DSI D(IS=9.739323e-15 N=1 RS=0.5)
+.model DSI D(IS=9.739323e-15 N=1 RS=5.000000e-01)
 .op
 .control
 run
