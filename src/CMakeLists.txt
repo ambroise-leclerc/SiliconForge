@@ -154,6 +154,7 @@ add_library(SiliconForge_circuit STATIC
     circuit/Tft.cpp
     circuit/Hd44780.cpp
     circuit/Pcf8574.cpp
+    circuit/Peripherals.cpp
     circuit/Circuit.cpp)
 add_library(SiliconForge::circuit ALIAS SiliconForge_circuit)
 target_link_libraries(SiliconForge_circuit PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options nlohmann_json_schema_validator)
