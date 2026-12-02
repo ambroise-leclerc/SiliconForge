@@ -127,8 +127,16 @@
             "required": ["type", "between"],
             "additionalProperties": false,
             "properties": {
-              "type": {"enum": ["wire", "resistor", "led", "switch", "potentiometer", "supply", "generator", "variable-resistor", "meter", "tft-spi", "tft-parallel", "hd44780", "hd44780-i2c", "capacitor", "inductor", "first-order", "buzzer"]},
+              "type": {"enum": ["wire", "resistor", "led", "switch", "potentiometer", "supply", "generator", "variable-resistor", "meter", "tft-spi", "tft-parallel", "hd44780", "hd44780-i2c", "capacitor", "inductor", "first-order", "buzzer", "photoresistor", "thermistor"]},
               "name": {"$ref": "#/definitions/identifier"},
+              "state": {
+                "description": "A switch only: the full name of the boolean state entry that closes it, instead of <name>.pressed (a part of several switches each with a state of its own: a DIP switch, a keypad).",
+                "$ref": "#/definitions/identifier"
+              },
+              "invert": {
+                "description": "A switch only: it is closed while its state is false (the other contact of a changeover switch).",
+                "type": "boolean"
+              },
               "swapWhen": {
                 "description": "A led only: name of a boolean property that, when true, reverses the anode and the cathode.",
                 "$ref": "#/definitions/identifier"

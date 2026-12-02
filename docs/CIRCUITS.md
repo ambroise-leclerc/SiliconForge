@@ -141,6 +141,10 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `inductor` | `span` | 2 à 8 trous | Inductance axiale (#136) |
   | `rgb-led` | `fixed` | 4 colonnes | LED RGB : trois LED à borne commune (#131) |
   | `buzzer` | `span` | 3 à 4 trous | Buzzer actif ou passif (#131) |
+  | `slide-switch` | `fixed` | 3 colonnes | Inverseur à glissière (#132) |
+  | `dip-switch-2`, `dip-switch-4`, `dip-switch-8` | `fixed` | 2, 4 ou 8 colonnes sur deux rangées | Interrupteurs DIP, un dessin pour les trois (#132) |
+  | `keypad-4x4` | `fixed` | 8 colonnes | Clavier matriciel de 16 touches (#132) |
+  | `photoresistor`, `thermistor-ntc` | `span` | 1 à 3 trous | Capteurs de lumière et de température (#132) |
   | `tft-kmrtm28028` | `fixed` | 9 colonnes | Module TFT 2,8" 240 × 320, ILI9341, SPI (#64) |
   | `tft-mcufriend` | `fixed` | 15 colonnes | Shield TFT 3,5" 320 × 480, ILI9481, bus parallèle 8 bits (#64) |
 
@@ -602,3 +606,17 @@ Chacun est dans `components/<type>/` (`component.json`, `render.js`) ; les compo
 | `buzzer` | Une résistance (`resistance`) qui écoute sa tension. Actif : sonne au-dessus de 3 V, à `resonance`. Passif : sa fréquence est celle du signal appliqué, mesurée sur les fronts montants datés au cycle près (et un silence au bout de 40 ms sans front, sans coût sans buzzer dans le circuit). `frequency`, `sounding`, `level` ; la page écrit la note la plus proche (« 440 Hz · A4 ») et fait onduler des ondes à un rythme borné | Le son lui-même (et un bouton « Sound » de l’inspecteur : voir la PR), les harmoniques, la bobine comme inductance |
 
 Exemples (`sf.examples()`) avec firmware dans `firmware/src/`, binaire dans `firmware/prebuilt/` et scénario de banc dans `scenarios/` : `rgb_fade` (trois PWM, dont un logiciel : le seul timer à sorties de l’ATmega328P émulé est Timer0) et `buzzer_melody` (Timer0 en CTC, une mélodie sur un buzzer passif).
+
+## Entrées et capteurs (#132)
+
+Un élément `switch` peut nommer son état en entier (`"state": "on3"`) et s’inverser (`"invert": true`, fermé tant que l’état est faux) : c’est ce qui fait l’inverseur (`slide-switch` : deux contacts sur l’état `position`) et les interrupteurs et touches d’un composant qui en a plusieurs. Deux éléments de capteur, `photoresistor` et `thermistor`, sont des résistances dont la valeur suit un état.
+
+| Type | Modèle | États interactifs | Limites |
+| --- | --- | --- | --- |
+| `slide-switch` | `common` relié à `a` (`position` faux) ou à `b` | `position` | Pas de rebond (la propriété `bounce` n’est pas livrée) |
+| `dip-switch-2/4/8` | N interrupteurs indépendants `a<i>`–`b<i>` | `on1`…`onN` | Idem ; les trois types partagent un même dessin (généré) |
+| `keypad-4x4` | 16 interrupteurs entre une ligne et une colonne | `key0`…`key9`, `keyA`…`keyD`, `keyStar`, `keyHash` | Un état par touche (l’état `key` unique de la story demanderait un état texte) ; la plaque n’est pas flottante |
+| `photoresistor` | Résistance de `darkResistance` à `lightResistance`, **en échelle logarithmique**, selon `light` (0 à 1) | `light` | Réponse instantanée (pas de `responseTime`) ; pas d’auto-échauffement ni de tolérance |
+| `thermistor-ntc` | Équation bêta, R = R0·e^(B(1/T − 1/T0)), T0 = 25 °C | `temperature` (−40 à 125 °C) | Idem |
+
+Non livré : l’encodeur rotatif, le rebond des contacts, le temps de réponse des capteurs, la section « Environment » de l’inspecteur, les trois exemples et leurs scénarios.

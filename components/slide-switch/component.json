@@ -1,0 +1,86 @@
+{
+  "formatVersion": 1,
+  "type": "slide-switch",
+  "name": "Slide switch",
+  "description": "A changeover slide switch: the common lead is joined to a (position 0) or to b (position 1). Interactive: slide it on the board, or set position. Not simulated: the contact resistance, the bounce (not yet).",
+  "catalog": {
+    "category": "inputs/buttons",
+    "keywords": [
+      "switch",
+      "slide",
+      "toggle",
+      "SPDT",
+      "inverseur",
+      "interrupteur",
+      "commutateur",
+      "curseur"
+    ],
+    "placement": {
+      "a": "f1",
+      "common": "f2",
+      "b": "f3"
+    },
+    "presets": []
+  },
+  "terminals": [
+    {
+      "name": "a"
+    },
+    {
+      "name": "common"
+    },
+    {
+      "name": "b"
+    }
+  ],
+  "properties": {},
+  "footprint": {
+    "kind": "fixed",
+    "offsets": {
+      "a": [
+        0,
+        0
+      ],
+      "common": [
+        1,
+        0
+      ],
+      "b": [
+        2,
+        0
+      ]
+    },
+    "description": "Three legs in a row, 2.54 mm apart."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "switch",
+        "name": "toA",
+        "between": [
+          "common",
+          "a"
+        ],
+        "state": "position",
+        "invert": true
+      },
+      {
+        "type": "switch",
+        "name": "toB",
+        "between": [
+          "common",
+          "b"
+        ],
+        "state": "position"
+      }
+    ]
+  },
+  "state": {
+    "position": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "false: the common lead is joined to a. true: to b."
+    }
+  }
+}

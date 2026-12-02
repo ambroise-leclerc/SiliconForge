@@ -1,0 +1,161 @@
+{
+  "formatVersion": 1,
+  "type": "dip-switch-4",
+  "name": "DIP switch ×4",
+  "description": "4 independent levers in a dual in-line package: lever k joins a-k to b-k when it is on. The three DIP types (2, 4 and 8 levers) share one drawing. Not simulated: the contact resistance, the bounce (not yet).",
+  "catalog": {
+    "category": "inputs/buttons",
+    "keywords": [
+      "dip",
+      "switch",
+      "dipswitch",
+      "interrupteur",
+      "micro-interrupteur",
+      "configuration",
+      "4 positions"
+    ],
+    "placement": {
+      "a1": "f1",
+      "a2": "f2",
+      "a3": "f3",
+      "a4": "f4",
+      "b1": "e1",
+      "b2": "e2",
+      "b3": "e3",
+      "b4": "e4"
+    },
+    "presets": []
+  },
+  "terminals": [
+    {
+      "name": "a1"
+    },
+    {
+      "name": "a2"
+    },
+    {
+      "name": "a3"
+    },
+    {
+      "name": "a4"
+    },
+    {
+      "name": "b1"
+    },
+    {
+      "name": "b2"
+    },
+    {
+      "name": "b3"
+    },
+    {
+      "name": "b4"
+    }
+  ],
+  "properties": {},
+  "footprint": {
+    "kind": "fixed",
+    "rotatable": false,
+    "offsets": {
+      "a1": [
+        0,
+        0
+      ],
+      "a2": [
+        1,
+        0
+      ],
+      "a3": [
+        2,
+        0
+      ],
+      "a4": [
+        3,
+        0
+      ],
+      "b1": [
+        0,
+        1
+      ],
+      "b2": [
+        1,
+        1
+      ],
+      "b3": [
+        2,
+        1
+      ],
+      "b4": [
+        3,
+        1
+      ]
+    },
+    "description": "4 columns over the channel, 2.54 mm apart."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "switch",
+        "name": "s1",
+        "between": [
+          "a1",
+          "b1"
+        ],
+        "state": "on1"
+      },
+      {
+        "type": "switch",
+        "name": "s2",
+        "between": [
+          "a2",
+          "b2"
+        ],
+        "state": "on2"
+      },
+      {
+        "type": "switch",
+        "name": "s3",
+        "between": [
+          "a3",
+          "b3"
+        ],
+        "state": "on3"
+      },
+      {
+        "type": "switch",
+        "name": "s4",
+        "between": [
+          "a4",
+          "b4"
+        ],
+        "state": "on4"
+      }
+    ]
+  },
+  "state": {
+    "on1": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 1: on joins a1 to b1."
+    },
+    "on2": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 2: on joins a2 to b2."
+    },
+    "on3": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 3: on joins a3 to b3."
+    },
+    "on4": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "Lever 4: on joins a4 to b4."
+    }
+  }
+}

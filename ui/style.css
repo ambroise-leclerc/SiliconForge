@@ -988,3 +988,21 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-buzzer-wave { fill: none; stroke: var(--accent); stroke-width: 1.4; pointer-events: none; }
 .bb-buzzer-note { fill: var(--text); font: 600 8px var(--mono); paint-order: stroke; stroke: var(--panel); stroke-width: 2px; }
 @media (prefers-reduced-motion: reduce) { .bb-inductor-flow { animation: none; } }
+
+/* Inputs and sensors (#132): slide and DIP switches, the keypad, the photoresistor and the thermistor. */
+.bb-slide-body { fill: #2c3138; stroke: #12151a; }
+.bb-slide-track { fill: #0e1115; }
+.bb-slide-handle { fill: #dfe3ea; stroke: #8b94a3; }
+.bb-dip-body { fill: #c8332b; stroke: #7d1d17; }
+.bb-dip-slot { fill: #8f1f19; }
+.bb-dip-knob { fill: #f4f4f1; transition: y 90ms ease-out; }
+.bb-dip-lever.on .bb-dip-slot { fill: #5b1511; }
+.bb-dip-number { fill: #fff; font: 600 6px var(--mono); }
+.bb-keypad-body { fill: #2a2f37; stroke: #14171c; }
+.bb-keypad-cap { fill: #d9dde4; stroke: #8b94a3; transition: transform 60ms; }
+.bb-keypad-label { fill: #1b1f26; font: 600 10px var(--mono); pointer-events: none; }
+.bb-keypad-key.down .bb-keypad-cap { fill: var(--accent); transform: translateY(2px); }
+.bb-photoresistor-body { fill: #c9a227; stroke: #6d5710; }
+.bb-ldr-track { fill: none; stroke: #6d5710; stroke-width: 1; }
+.bb-thermistor-ntc-body { fill: #1f2530; stroke: #3b82f6; stroke-width: 1.6; }
+@media (prefers-reduced-motion: reduce) { .bb-dip-knob, .bb-keypad-cap { transition: none; } }
