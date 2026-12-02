@@ -1227,7 +1227,8 @@ struct Circuit::Model {
         };
         bool converged = unknowns == 0;
         if (unknowns > 0) {
-            for (int round = 0; round < 4; ++round) {
+            constexpr int clampRounds = 4;  // Solutions tried while pins get clamped: each one may clamp more
+            for (int round = 0; round < clampRounds; ++round) {
                 converged = newton(anyNonlinear || round > 0 ? newtonIterations : 1);
                 if (!converged && (anyNonlinear || round > 0)) {  // Round > 0: the protection diodes of a clamped input are junctions too.
                     // A second chance: gmin stepping. A large conductance across every junction makes the problem almost linear;
@@ -1256,7 +1257,7 @@ struct Circuit::Model {
                 }
                 if (!added)
                     break;
-                if (round == 3)
+                if (round == clampRounds - 1)
                     converged = false;  // A pin clamped on the last round was never solved with its diodes: the solution does not stand.
             }
         }
