@@ -359,6 +359,8 @@ void Ds18b20::edge(bool high, double at) {
     }
     if (!high) {
         fellAt = at;
+        // A slot is armed on the falling edge, before the length of the low tells whether it is a reset. Whatever it touches (the
+        // bit position, the byte under way) is taken back by the reset that the rising edge confirms: keep it that way.
         writeSlot = expectsWrite();
         if (expectsWrite()) {
             sampling = true;

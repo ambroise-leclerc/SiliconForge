@@ -101,7 +101,7 @@ const Scenario aShiftRegisterLightsLedsThroughTheirResistors{"A 74HC595 in a cir
     });
 }};
 
-const Scenario aRelayModuleChangesOver{"A relay module changes over COM between NC and NO when IN energizes it, active low by default", {"circuit", "peripheral", "relay"}, [] {
+const Scenario aRelayModuleChangesOver{"A relay module changes over COM between NC and NO when IN energizes it, active low or active high", {"circuit", "peripheral", "relay"}, [] {
     const Json parts = Json::array({
         {{"id", "k1"}, {"type", "relay-module"}, {"at", {{"gnd", "f1"}, {"vcc", "f2"}, {"in", "f3"}, {"com", "f5"}, {"no", "f6"}, {"nc", "f7"}}}},
         {{"id", "r-no"}, {"type", "resistor"}, {"at", {{"a", "h6"}, {"b", "h12"}}}, {"properties", {{"resistance", 1000}}}},
@@ -109,27 +109,30 @@ const Scenario aRelayModuleChangesOver{"A relay module changes over COM between 
     });
     const Json wires = Json::array({wire("@5V", "T+1"), wire("@GND", "T-1"), wire("j2", "T+2"), wire("j1", "T-2"), wire("j5", "T+5"), wire("j12", "T-12"),
                                     wire("j13", "T-13"), wire("@D2", "j3")});
-    const auto description = onTheMega(parts, wires);
-    given("an active-low relay on the supply, its COM at 5 V and NO and NC each to ground through 1 kohm", [&] {
-        const auto valid = circuit::validateCircuit(description);
-        checkEqual(valid ? std::string{} : valid.error().path + ": " + valid.error().message, std::string{});
-        require(valid);
-        testing::Bench bench{mcu::create("atmega2560")};
-        bench.attach(description);
-        level(bench, ser, true);  // IN high: not energized
-        then("at rest COM is joined to NC", [&] {
-            check(!(bench.component("k1").state("energized") > 0.5));
-            check(bench.circuit().voltageAt("h7").value_or(0) > 4.0);
-            check(bench.circuit().voltageAt("h6").value_or(5) < 1.0);
+    for (const bool activeLow : {true, false}) {
+        auto description = onTheMega(parts, wires);
+        description["components"][0]["properties"] = {{"activeLow", activeLow}};
+        given(std::string{"an active-"} + (activeLow ? "low" : "high") + " relay on the supply, its COM at 5 V and NO and NC each to ground through 1 kohm", [&] {
+            const auto valid = circuit::validateCircuit(description);
+            checkEqual(valid ? std::string{} : valid.error().path + ": " + valid.error().message, std::string{});
+            require(valid);
+            testing::Bench bench{mcu::create("atmega2560")};
+            bench.attach(description);
+            level(bench, ser, activeLow);  // The level that does not energize
+            then("at rest COM is joined to NC", [&] {
+                check(!(bench.component("k1").state("energized") > 0.5));
+                check(bench.circuit().voltageAt("h7").value_or(0) > 4.0);
+                check(bench.circuit().voltageAt("h6").value_or(5) < 1.0);
+            });
+            level(bench, ser, !activeLow);
+            then("the other level energizes it: COM is joined to NO", [&] {
+                check(bench.component("k1").state("energized") > 0.5);
+                check(bench.circuit().voltageAt("h6").value_or(0) > 4.0);
+                check(bench.circuit().voltageAt("h7").value_or(5) < 1.0);
+                checkEqual(bench.component("k1").state("clicks"), 1.0);
+            });
         });
-        level(bench, ser, false);
-        then("IN low energizes it: COM is joined to NO", [&] {
-            check(bench.component("k1").state("energized") > 0.5);
-            check(bench.circuit().voltageAt("h6").value_or(0) > 4.0);
-            check(bench.circuit().voltageAt("h7").value_or(5) < 1.0);
-            checkEqual(bench.component("k1").state("clicks"), 1.0);
-        });
-    });
+    }
 }};
 
 const Scenario aWeakPullUpBreaksTheOneWireBus{"A 1 Mohm pull-up makes the DS18B20 bus too slow to read, a 4.7 kohm one does not", {"circuit", "peripheral", "1-wire", "firmware"}, [] {
