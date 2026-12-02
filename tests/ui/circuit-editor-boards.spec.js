@@ -63,7 +63,7 @@ describe("Circuit editor, support of the circuit", () => {
 
   it("changes a mini breadboard for a half one: the LED keeps its holes", async () => {
     await create({name: "Mini", layout: "mini"});
-    await editor().edit({op: "add", type: "led", at: {anode: "f12", cathode: "f13"}});
+    await editor().edit({op: "add", type: "led", at: {anode: "f15", cathode: "f16"}});
     await until(async () => (await sf().circuit()).components.some((part) => part.id === "led-1"), "the LED");
     await chooseSupport("half");
     await until(async () => (await sf().circuit()).board.layout === "half" || inspector().element.querySelector(".ins-support-problem:not([hidden])"),
@@ -73,7 +73,7 @@ describe("Circuit editor, support of the circuit", () => {
     expect((await sf().circuit()).board.layout).toBe("half");
     const circuit = await sf().circuit();
     expect(circuit.board.columns).toBe(30);
-    expect(circuit.components.find((part) => part.id === "led-1").at).toEqual({anode: "f12", cathode: "f13"});
+    expect(circuit.components.find((part) => part.id === "led-1").at).toEqual({anode: "f15", cathode: "f16"});
     await until(() => document.querySelectorAll("#breadboard .bb-rail-plus").length > 0, "the rails of a half board");
   }, 30000);
 
