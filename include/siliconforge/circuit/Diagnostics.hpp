@@ -84,7 +84,7 @@ struct Pin {
     int         net{-1};
     bool        output{false};
     bool        pullUp{false};
-    double      current{0};  ///< Amperes the pin gives or takes, as the solution of the circuit has it (an output only).
+    double      current{0};  ///< Amperes the pin gives or takes, as the solution of the circuit has it (an output, or an input clipped by its protection diodes).
 };
 struct Wire {
     std::string id;

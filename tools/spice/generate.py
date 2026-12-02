@@ -37,7 +37,7 @@ LED, LED_RS = diode(1.8, 0.01, 1.8, 10.0)
 GREEN, GREEN_RS = diode(2.1, 0.01, 1.8, 10.0)
 SILICON, SILICON_RS = diode(0.72, 0.01, 1.0, 0.5)
 CLAMP, CLAMP_RS = diode(0.6, 1e-3, 1.0, 25.0)
-BODY, BODY_RS = diode(0.75, 1.0, 1.0, 0.05)  # ngspice level 1 has no series resistance for the body diode: BODY_RS stays on the model side
+BODY, BODY_RS = diode(0.75, 1.0, 1.0, 0.0)  # No series resistance: ngspice level 1 has none for the body diode, and the model's has none either
 
 MODELS = {
     "led": f".model DLED D(IS={LED:.6e} N=1.8 RS={LED_RS:.6e})",

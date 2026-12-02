@@ -115,7 +115,8 @@ struct Diode {
         limited = true;
         if (previous > 0.0) {
             const auto arg = (next - previous) / nvt;
-            return arg > 0.0 ? previous + nvt * (2.0 + std::log(arg - 2.0)) : previous - nvt * (2.0 + std::log(2.0 - arg));
+            // Never behind the previous voltage on the way up (the logarithm alone falls back just above 2 nvt).
+            return arg > 0.0 ? std::max(previous, previous + nvt * (2.0 + std::log(arg - 2.0))) : previous - nvt * (2.0 + std::log(2.0 - arg));
         }
         return next > nvt ? nvt * std::log(next / nvt) : next;
     }

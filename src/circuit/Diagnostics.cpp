@@ -261,13 +261,11 @@ std::vector<Diagnostic> ledReversed(const Facts& facts) {
 std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
     std::vector<Diagnostic> found;
     for (const auto& pin : facts.pins) {
-        if (!pin.output)
-            continue;
         double parts = 0;
         std::vector<std::string> who;
         std::vector<std::string> holes;
         for (const auto& part : facts.parts) {
-            if (part.pin != pin.label || part.current <= 0)
+            if (!pin.output || part.pin != pin.label || part.current <= 0)  // An input gives nothing to what is wired to it: only its protection diodes carry a current.
                 continue;
             parts += part.current;
             who.push_back(part.id);

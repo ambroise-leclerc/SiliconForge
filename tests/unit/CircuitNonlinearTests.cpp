@@ -129,6 +129,13 @@ const Scenario pnjlimBringsAJumpBackToALogarithm{"pnjlim limits the jump of a ju
         check(limited);
         check(next > 0.6 && next < 0.6 + 10 * diode.nvt());
     });
+    then("a step just above two thermal voltages never falls back behind the previous voltage", [&] {
+        for (const auto factor : {2.0001, 2.001, 2.01, 2.5, 3.0}) {
+            limited = false;
+            const auto previous = 0.75, next = previous + factor * diode.nvt();
+            check(sc::limitJunction(next, previous, diode.nvt(), diode.critical(), limited) >= previous);
+        }
+    });
     then("a jump from zero starts the logarithm", [&] {
         limited = false;
         const auto next = sc::limitJunction(5.0, 0.0, diode.nvt(), diode.critical(), limited);
@@ -271,6 +278,11 @@ const Scenario anInputIsClippedByItsProtectionDiodes{"9 V on an input through 10
         then("the pin reads between the supply and the supply plus a diode drop, not 9 V", [&] {
             const auto volts = *bench.circuit().voltageAt("c6");
             check(volts > 5.0 && volts < 5.9);
+        });
+        then("the diodes' current is the pin's (hundreds of microamperes through 10 kohm), far from any limit", [&] {
+            const auto amperes = bench.circuit().pinCurrent("D2");
+            check(amperes < -1e-4 && amperes > -1e-3);
+            check(std::ranges::none_of(bench.circuit().diagnose(), [](const auto& d) { return d.rule == "pin-overcurrent"; }));
         });
     });
 }};
@@ -425,7 +437,7 @@ const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state
     }
     checkEqual(solved, 1000);
     // A circuit may fail to settle; it then says so, and nothing is lost. Most settle.
-    check(unsettled < 100);
+    check(unsettled <= 5);
 }};
 
 const Scenario anRcChargesThroughADiodeAndDischargesWithoutIt{"An RC charges through a diode, then discharges along its exponential (#136 and #137 together)", {"circuit", "nonlinear", "transient"}, [] {

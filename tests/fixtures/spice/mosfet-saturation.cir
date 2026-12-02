@@ -7,7 +7,7 @@ Rg n1 ng 100
 Rd nc nd 20
 Vid nd nd2 0
 M1 nd2 ng 0 0 MN
-.model MN NMOS(LEVEL=1 VTO=2 KP=1 LAMBDA=0 IS=1.739873e-12 N=1 CBD=0 CBS=0 PB=0.8)
+.model MN NMOS(LEVEL=1 VTO=2 KP=1 LAMBDA=0 IS=2.515096e-13 N=1 CBD=0 CBS=0 PB=0.8)
 .op
 .control
 run

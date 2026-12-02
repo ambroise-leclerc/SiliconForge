@@ -135,7 +135,7 @@ public:
     [[nodiscard]] std::optional<double> voltageAt(std::string_view hole) const;
     /// The most iterations a Newton-Raphson run took in the last solve of the non-linear elements (#137); 0 for a circuit without any.
     [[nodiscard]] int solverIterations() const noexcept;
-    /// What the pin gives (positive) or takes (negative) in the last solution, in amperes, for an output pin; 0 otherwise.
+    /// What the pin gives (positive) or takes (negative) in the last solution, in amperes: an output, or an input clipped by its protection diodes; 0 otherwise.
     [[nodiscard]] double pinCurrent(std::string_view pin) const;
     /// Nets where two sources impose different voltages, described for a human.
     [[nodiscard]] const std::vector<std::string>& shorts() const noexcept { return shortCircuits; }

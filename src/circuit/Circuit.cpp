@@ -1993,7 +1993,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                     std::swap(element.nodes[0], element.nodes[1]);
             } else if (kind == "diode") {
                 // A diode by its family: the ideality and the series resistance of a silicon, a Schottky or a Zener part.
-                const auto family   = component.properties.at("kind").get<std::string>();
+                const auto family   = component.properties.value("kind", std::string{"silicon"});
                 element.kind        = Model::Kind::Diode;
                 element.diode       = semiconductor::makeDiode(number("forwardVoltage"), number("nominalCurrent"), family == "schottky" ? 1.05 : 1.0,
                                                                family == "schottky" ? 0.2 : family == "zener" ? 5.0 : 0.5, family == "zener" ? number("breakdownVoltage") : 0.0);
@@ -2001,16 +2001,16 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 element.detailIndex[0] = stateIndex(prefix + "voltage");
             } else if (kind == "bjt") {
                 element.kind       = Model::Kind::Bjt;
-                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), component.properties.at("polarity").get<std::string>() == "pnp");
+                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), component.properties.value("polarity", std::string{"npn"}) == "pnp");
                 element.extraIndex = stateIndex(prefix + "collectorCurrent");
                 element.detailIndex[0] = stateIndex(prefix + "baseCurrent");
                 element.detailIndex[1] = stateIndex(prefix + "vce");
                 element.detailIndex[2] = stateIndex(prefix + "region");
             } else if (kind == "mosfet") {
                 element.kind       = Model::Kind::Mosfet;
-                const bool p       = component.properties.at("polarity").get<std::string>() == "p";
+                const bool p       = component.properties.value("polarity", std::string{"n"}) == "p";
                 element.mosfet     = {number("threshold"), number("transconductance"), p ? -1.0 : 1.0};
-                element.body       = semiconductor::makeDiode(0.75, 1.0, 1.0, 0.05);
+                element.body       = semiconductor::makeDiode(0.75, 1.0, 1.0, 0.0);  // Same as the body diode of the ngspice references (level 1 has no series resistance for it).
                 element.extraIndex = stateIndex(prefix + "drainCurrent");
                 element.detailIndex[0] = stateIndex(prefix + "vgs");
                 element.detailIndex[1] = stateIndex(prefix + "vds");
