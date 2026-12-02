@@ -461,3 +461,17 @@ Livré par #126, dans `ui/circuit-files.js` (la page) et `WebBridge` (le C++, qu
 - Automatisation : `siliconForge.circuitEditor.files`, décrit dans [`tests/ui/README.md`](../tests/ui/README.md) ; spec
   `UI-CircuitEditorFiles` (`tests/ui/circuit-editor-files.spec.js`), dans un projet refait avant chaque exécution
   (`tests/CircuitFilesProject.cmake`), et un cas de `UI-Saas`.
+
+## Naviguer dans le montage
+
+Zoomer sur une patte pour brancher un fil, reculer pour voir tout le montage (#127). Le code est `ui/camera.js`.
+
+- **La caméra** est un état unique `{x, y, scale}`, appliqué par `transform` au groupe racine du SVG (`board.world`), jamais au `viewBox` : le zoom est une transformation que le navigateur compose, aucun composant n’est redessiné. Toutes les conversions écran ↔ plaque passent par `world.getScreenCTM()` (`board.pointIn`). Échelle de 25 % à 800 % ; au-delà, un geste continu résiste puis revient (160 ms) ; la vue garde au moins 20 % de la plaque en vue.
+- **Gestes** : `Ctrl` + molette ou pincement du pavé tactile : zoom centré sur le pointeur (le point sous le pointeur ne bouge pas). Molette : déplacement vertical, `Maj` + molette : horizontal ; quand la vue tient entière dans le canevas, la molette défile la page comme avant. Outil **Main** (`H`, `Échap` pour en sortir) ou bouton du milieu : glisser la vue, avec une inertie de 200 ms au plus. Glisser une pièce ou un fil à moins de 32 px d’un bord fait défiler la vue, d’autant plus vite que le pointeur est près du bord. Un doigt dans le vide déplace la vue, deux doigts zooment et déplacent ; un doigt sur une pièce la sélectionne et la déplace.
+- **Clavier** : `+` et `-` (pavé numérique compris) ou `Ctrl` + `=` zooment par pas de 25 points, centrés sur la sélection sinon sur le centre ; `F` ajuste au montage entier (marge de 24 px) ; `Maj+F` à la sélection ; un double clic dans le vide ajuste au montage. Les transitions du clavier et des boutons durent 220 ms (instantanées sous `prefers-reduced-motion`) ; celles d’un geste continu ne sont pas animées.
+- **Commandes** : en bas à droite du canevas, `−`, le pourcentage (un clic revient à 100 %), `+` et **Fit**, chacun avec son raccourci en infobulle.
+- **Lisibilité** : au-delà de 300 %, la classe `bb-zoom-near` affiche le nom de chaque trou (« e6 », `var(--mono)`) ; en dessous de 60 %, `bb-zoom-far` efface les étiquettes secondaires. Les poignées de sélection gardent la taille qu’elles ont à 100 % (contre-échelle CSS) avec une zone sensible de 44 unités ; les rayons du filtre de contour suivent l’échelle.
+- **Mémoire** : la vue est gardée par circuit et par personne (`localStorage`, repli silencieux). Un circuit jamais vu s’ouvre ajusté à son montage ; comme la plaque tient déjà dans le canevas, cet ajustement est l’identité.
+- **Automatisation** : `circuitEditor.camera` : `state` (`{x, y, scale}`), `percent`, `set(state, {animate})`, `zoomAtScreen(clientX, clientY, factor)`, `stepIn()`, `stepOut()`, `fit()`, `fitSelection()`, `reset()`, `panBy(dx, dy)`.
+
+Choix que la story ne tranchait pas : le pas du clavier est additif (25 points d’échelle, soit 100 → 125 %), les pattes de la puce n’affichent pas leur fonction complète (leur titre la porte déjà), et le défilement au bord redistribue un `pointermove` synthétique pour que la pièce suive la vue.

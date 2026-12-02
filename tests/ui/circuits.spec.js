@@ -243,7 +243,7 @@ describe("Circuits", () => {
     // What each terminal is wired to on the chip, followed through the jumper wires
     expect([pinOf("cs"), pinOf("reset"), pinOf("dc"), pinOf("sdi"), pinOf("sck")]).toEqual(["D10", "D8", "D9", "D11", "D13"]);
     expect(pinOf("vcc")).toBe("");
-    expect(document.querySelector("#breadboard svg.breadboard").lastElementChild.classList.contains("bb-plates")).toBe(true);  // In front of the chip and the probes
+    expect(document.querySelector("#breadboard svg.breadboard .bb-world").lastElementChild.classList.contains("bb-plates")).toBe(true);  // In front of the chip and the probes
     expect(document.querySelectorAll("#breadboard .bb-plates .bb-tft-leads path").length).toBe(18);  // A lead (outline and core) per terminal
     const frame = visible().getBoundingClientRect();
     expect(frame.width).toBeGreaterThan(frame.height);  // Landscape

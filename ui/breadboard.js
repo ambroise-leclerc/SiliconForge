@@ -187,6 +187,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const svg = el("svg", {viewBox: `0 0 ${width} ${height}`, class: "breadboard", role: "img",
                          "aria-label": `${chip.name} on a breadboard${circuit ? `: ${circuit.name}` : ""}`});
   const defs = el("defs", {}, svg);
+  // Everything drawn is in this group: the camera (ui/camera.js, #127) moves and scales it, never the viewBox.
+  const world = el("g", {class: "bb-world"}, svg);
   el("feGaussianBlur", {stdDeviation: 5}, el("filter", {id: glow, x: "-100%", y: "-100%", width: "300%", height: "300%"}, defs));
   // The outline of a part selected in the circuit editor: a 1.5 px line 3 px around its silhouette, faint on hover.
   for (const [id, opacity] of [["ce-outline", 1], ["ce-outline-hover", 0.4]]) {
@@ -202,31 +204,31 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   }
 
   // Board, rails and holes ----------------------------------------------------------------------------------------
-  el("rect", {x: 2, y: 2, width: width - 4, height: height - 4, rx: 10, class: "bb-board"}, svg);
-  el("rect", {x: 8, y: 160, width: width - 16, height: 16, rx: 3, class: "bb-channel"}, svg);
+  el("rect", {x: 2, y: 2, width: width - 4, height: height - 4, rx: 10, class: "bb-board"}, world);
+  el("rect", {x: 8, y: 160, width: width - 16, height: 16, rx: 3, class: "bb-channel"}, world);
   for (const [name, y] of Object.entries(railY)) {
     const positive = name.endsWith("+");
     const lineY = name.startsWith("T") ? (positive ? y + 9 : y - 9) : (positive ? y - 9 : y + 9);
-    el("line", {x1: 16, x2: width - 16, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, svg);
-    el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, svg, positive ? "+" : "−");
-    el("title", {}, svg.lastChild, positive ? "5 V" : "GND");
+    el("line", {x1: 16, x2: width - 16, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
+    el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, world, positive ? "+" : "−");
+    el("title", {}, world.lastChild, positive ? "5 V" : "GND");
     for (let column = 1; column <= columns; ++column)
-      if ((column - 1) % 6 !== 5) el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, svg);
+      if ((column - 1) % 6 !== 5) el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
   }
   for (const [row, y] of Object.entries(rowY)) {
-    el("text", {x: 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, svg, row);
-    el("text", {x: width - 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, svg, row);
+    el("text", {x: 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
+    el("text", {x: width - 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
     for (let column = 1; column <= columns; ++column)
-      el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, svg);
+      el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
   }
   for (let column = 1; column <= columns; column += column === 1 ? 4 : 5) {
-    el("text", {x: columnX(column), y: rowY.j - 12, class: "bb-label", "text-anchor": "middle"}, svg, column);
-    el("text", {x: columnX(column), y: rowY.a + 18, class: "bb-label", "text-anchor": "middle"}, svg, column);
+    el("text", {x: columnX(column), y: rowY.j - 12, class: "bb-label", "text-anchor": "middle"}, world, column);
+    el("text", {x: columnX(column), y: rowY.a + 18, class: "bb-label", "text-anchor": "middle"}, world, column);
   }
 
   // Chip -----------------------------------------------------------------------------------------------------------
   const pinCount = chip.pins.length;
-  const chipLayer = el("g", {class: "bb-chip", tabindex: "0", role: "img", "aria-label": `Chip ${chip.name}`}, svg);
+  const chipLayer = el("g", {class: "bb-chip", tabindex: "0", role: "img", "aria-label": `Chip ${chip.name}`}, world);
   const chipLeft = columnX(first) - 10;
   const chipRight = columnX(first + half - 1) + 10;
   const chipTop = rowY.f - 6;
@@ -271,7 +273,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const growToFit = () => {
     try {
       svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-      const box = svg.getBBox();
+      const box = world.getBBox();
       const top = Math.floor(box.y) - 4;
       if (top < 0) svg.setAttribute("viewBox", `0 ${top} ${width} ${height - top}`);
     } catch { /* Not rendered yet: the board keeps its size */ }
@@ -303,7 +305,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     plate.style.cursor = "grab";
     plate.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
-      const toBoard = svg.getScreenCTM()?.inverse();
+      const toBoard = world.getScreenCTM()?.inverse();
       if (!toBoard) return;
       const point = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(toBoard);
       const start = point(event), origin = {dx, dy};
@@ -535,7 +537,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     return name;
   };
   const pointIn = (event) => {
-    const matrix = svg.getScreenCTM();
+    const matrix = world.getScreenCTM();
     if (!matrix) return null;
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
   };
@@ -564,17 +566,17 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const layers = {};
   if (circuit) {
     // The wires above the low parts (a resistor), below the chip that they end next to and the plates of the displays.
-    const parts = el("g", {class: "bb-parts"}, svg);
-    const wires = el("g", {class: "bb-wires"}, svg);
+    const parts = el("g", {class: "bb-parts"}, world);
+    const wires = el("g", {class: "bb-wires"}, world);
     layers.wires = wires;
     layers.parts = parts;
     for (const [id, part] of parts_(circuit)) { signatures.set(id, signature(part)); place(part, part.type === "wire" ? wires : parts); }
-    svg.append(chipLayer);  // Above the wires that end next to it
-    svg.append(overlay);    // The handles above everything
+    world.append(chipLayer);  // Above the wires that end next to it
+    world.append(overlay);    // The handles above everything
   }
 
   // The channels of the logic analyser and the oscilloscope: a ring in the colour of the trace around the leg of the pin.
-  const channelLayer = el("g", {class: "bb-channels"}, svg);
+  const channelLayer = el("g", {class: "bb-channels"}, world);
   let channelKey = "";
   const markChannels = () => {
     const channels = ctx.channels?.() ?? [];
@@ -595,8 +597,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       el("title", {}, group, `${ctx.channelName?.() ?? "Instrument"} channel ${row + 1}: ${channel.pin}`);
     });
   };
-  svg.append(channelLayer);
-  svg.append(plateLayer);
+  world.append(channelLayer);
+  world.append(plateLayer);
 
   /** Removes the drawing of a part, its plate included. */
   const erase = (id) => {
@@ -667,7 +669,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
 
   const board = {
-    svg, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
+    svg, world, container, el, overlay, pitch, columns, rows, hole, parse, format, exists, accepts, limits, describePart, pointIn, nearestHole,
     stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
     /** The length of a wire between two holes, in holes ("a13", "B-13" -> 3). */
     length: (from, to) => length(parse(from), parse(to)),

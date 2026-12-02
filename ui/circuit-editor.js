@@ -47,6 +47,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     duplicate: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1"/>',
     delete: '<path d="M2.5 4.5h11"/><path d="M6 4.5V3h4v1.5"/><path d="M4 4.5l.8 9h6.4l.8-9"/>',
     select: '<path d="M3.5 2.5 12.5 8l-4.2 1-2 4.5z"/>',
+    hand: '<path d="M6 8V3.5a1 1 0 0 1 2 0V7m0-1.5a1 1 0 0 1 2 0V7m0-.5a1 1 0 0 1 2 0V10c0 2.5-1.5 4-4 4-2 0-3-1-4-3L2.8 8.6a1 1 0 0 1 1.7-1L6 9.5"/>',
     wire: '<circle cx="3.5" cy="12.5" r="1.5"/><circle cx="12.5" cy="3.5" r="1.5"/><path d="M4.6 11.4C6 6.5 10 9.5 11.4 4.6"/>',
   };
   const icon = (name) => `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${icons[name]}</svg>`;
@@ -72,7 +73,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   toolbar.className = "ce-tools ce-floating";
   toolbar.setAttribute("role", "toolbar");
   toolbar.setAttribute("aria-label", "Tools");
-  const toolButtons = [["select", "Select (V)"], ["wire", "Wire (W)"]].map(([name, label]) => {
+  const toolButtons = [["select", "Select (V)"], ["wire", "Wire (W)"], ["hand", "Hand: drag the view (H)"]].map(([name, label]) => {
     const element = button(name, label, () => setTool(name));
     element.dataset.tool = name;
     element.setAttribute("aria-pressed", String(name === tool));
@@ -101,6 +102,47 @@ window.SiliconForgeCircuitEditor = (api) => {
   const help = document.createElement("div");
   help.className = "ce-help";
   const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
+
+  // The camera (#127, ui/camera.js): zoom, pan and fit of the board, and its controls at the bottom right.
+  /** The box of the selection in board units, null when nothing is selected. */
+  const selectionBox = () => {
+    if (!board || !selection.length) return null;
+    let box = null;
+    for (const id of selection) {
+      const layer = layerOf(id);
+      if (!layer) continue;
+      const rect = layer.getBoundingClientRect();
+      const a = board.pointIn({clientX: rect.left, clientY: rect.top});
+      const b = board.pointIn({clientX: rect.right, clientY: rect.bottom});
+      if (!a || !b) continue;
+      box = box ? {x0: Math.min(box.x0, a.x), y0: Math.min(box.y0, a.y), x1: Math.max(box.x1, b.x), y1: Math.max(box.y1, b.y)} : {x0: a.x, y0: a.y, x1: b.x, y1: b.y};
+    }
+    return box ? {x: box.x0, y: box.y0, width: box.x1 - box.x0, height: box.y1 - box.y0} : null;
+  };
+  const zoomControls = document.createElement("div");
+  zoomControls.className = "ce-zoom ce-floating";
+  zoomControls.setAttribute("role", "group");
+  zoomControls.setAttribute("aria-label", "Zoom");
+  const zoomButton = (label, title, onClick, className = "ce-zoom-button") => {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.className = className;
+    element.textContent = label;
+    element.title = title;
+    element.setAttribute("aria-label", title);
+    element.addEventListener("click", (event) => { event.stopPropagation(); onClick(); });
+    return element;
+  };
+  const zoomPercent = zoomButton("100%", "Back to 100%", () => camera.reset({animate: true}), "ce-zoom-button ce-zoom-percent");
+  zoomControls.append(zoomButton("−", "Zoom out (−)", () => camera.stepOut()), zoomPercent,
+                      zoomButton("+", "Zoom in (+)", () => camera.stepIn()), zoomButton("Fit", "Fit to the circuit (F)", () => camera.fit({animate: true}), "ce-zoom-button ce-zoom-fit"));
+  const camera = window.SiliconForgeCamera.create({
+    tool: () => tool,
+    dragging: () => Boolean(gesture?.dragging) || Boolean(drawing?.drag),
+    selectionBox,
+    announce: (text) => announce(text),
+    onChange: (state) => { zoomPercent.textContent = `${Math.round(state.scale * 100)}%`; },
+  });
 
   /** A message that fades away: at the point of a gesture (a refusal), or at the bottom centre (a deletion, with Undo). */
   const toast = (text, {at = null, undoable = false, duration = 4000} = {}) => {
@@ -160,6 +202,9 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (entry && Object.keys(holes).length === 2 && entry.footprint) {
       for (const [terminal, spec] of Object.entries(holes)) {
         const {x, y} = board.hole(spec);
+        // A hit area of 44 units around the handle (a finger), the size of which does not follow the scale either (#127).
+        const hit = board.el("rect", {x: x - 22, y: y - 22, width: 44, height: 44, class: "bb-handle-hit", "data-terminal": terminal}, board.overlay);
+        board.el("title", {}, hit, `${id} ${terminal}: ${spec}. Drag to move this end only.`);
         const handle = board.el("rect", {x: x - 4, y: y - 4, width: 8, height: 8, rx: 1.5, class: "bb-handle", "data-terminal": terminal}, board.overlay);
         board.el("title", {}, handle, `${id} ${terminal}: ${spec}. Drag to move this end only.`);
       }
@@ -442,7 +487,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     if (!board.circuit) return;
     if (gesture) return;
-    const handle = event.target.closest?.(".bb-handle");
+    const handle = event.target.closest?.(".bb-handle, .bb-handle-hit");
     if (handle && selection.length === 1) {
       const entry = board.entry(selection[0]);
       if (!entry) return;
@@ -538,7 +583,7 @@ window.SiliconForgeCircuitEditor = (api) => {
         gesture.dragging = true;
         gesture.kind = "lasso";
         gesture.base = event.shiftKey ? [...selection] : [];
-        gesture.rect = board.el("rect", {class: "ce-lasso"}, board.svg);
+        gesture.rect = board.el("rect", {class: "ce-lasso"}, board.world);
         try { board.svg.setPointerCapture(event.pointerId); } catch { /* Synthetic pointer */ }
       } else { gesture = null; return; }
     }
@@ -916,7 +961,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   const drawGhost = () => {
     ghost.layer?.remove();
-    ghost.layer = board.el("g", {class: "ce-ghost", "aria-hidden": "true"}, board.svg);
+    ghost.layer = board.el("g", {class: "ce-ghost", "aria-hidden": "true"}, board.world);
     ghost.parts = partsOf(ghost.fragment, ghost.footprints);
     for (const part of ghost.parts)
       part.sketch = board.sketch(part.component ?? {type: "wire", properties: {color: part.wire.color ?? "red"}, view: part.wire.view ?? {}}, part.origin, ghost.layer,
@@ -950,7 +995,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   const placeGhost = async (keep) => {
     if (!ghost) return;
     if (!ghost.valid || !ghost.placed) {
-      const at = hover && board.svg.getScreenCTM() ? new DOMPoint(hover.x, hover.y).matrixTransform(board.svg.getScreenCTM()) : null;
+      const at = hover && board.world.getScreenCTM() ? new DOMPoint(hover.x, hover.y).matrixTransform(board.world.getScreenCTM()) : null;
       const text = "This place is taken. Move to free holes.";
       toast(text, at ? {at: {x: at.x, y: at.y}} : {});
       announce(text);
@@ -1068,6 +1113,8 @@ window.SiliconForgeCircuitEditor = (api) => {
   const onKey = (event) => {
     if (!board?.svg.isConnected || typing(event)) return;
     if (wiringKey(event)) return;
+    // Not while a part or a wire is dragged: the part followed would jump when the pointer moves again.
+    if (onBoard() && !gesture?.dragging && !drawing?.drag && camera.key(event)) return;
     const command = event.ctrlKey || event.metaKey;
     const letter = event.key.length === 1 ? event.key.toLowerCase() : "";
     if (command && !event.altKey) {
@@ -1175,7 +1222,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!wiringLayer || wiringLayer.ownerSVGElement !== board.svg) {
       wiringLayer = board.el("g", {class: "ce-wiring", "aria-hidden": "true"});
       for (const group of ["ce-halo", "ce-flashes", "ce-preview", "ce-cursor", "ce-tag"]) board.el("g", {class: group}, wiringLayer);
-      if (board.overlay.parentNode) board.overlay.before(wiringLayer); else board.svg.append(wiringLayer);
+      if (board.overlay.parentNode) board.overlay.before(wiringLayer); else board.world.append(wiringLayer);
     }
     return wiringLayer.querySelector(`:scope > .${name}`);
   };
@@ -1366,18 +1413,20 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
   };
   const setTool = (name) => {
-    if (name !== "select" && name !== "wire") throw new Error(`Unknown tool: ${name}`);
+    if (name !== "select" && name !== "wire" && name !== "hand") throw new Error(`Unknown tool: ${name}`);
     cancelDrawing();
     const changed = tool !== name;
     tool = name;
     for (const element of toolButtons) element.setAttribute("aria-pressed", String(element.dataset.tool === name));
     board?.svg.classList.toggle("ce-tool-wire", name === "wire");
+    board?.svg.classList.toggle("ce-tool-hand", name === "hand");
+    camera.cancelPan();  // A change of tool in the middle of a drag of the view ends it
     if (name === "wire") select([]);
     else cursorShown = false;
     clearWiring();
     drawCursor();
     setHelp();
-    if (changed) announce(name === "wire" ? "Wire tool" : "Select tool");
+    if (changed) announce(name === "wire" ? "Wire tool" : name === "hand" ? "Hand tool" : "Select tool");
     return tool;
   };
 
@@ -1408,7 +1457,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     // The Select tool: a drag from a free hole or a leg of the chip draws a wire; a click stays a click.
     const leg = event.target.closest?.(".bb-leg");
-    if (!leg && event.target.closest?.(".bb-handle, [data-id], [data-plate], .bb-chip")) return;
+    if (!leg && event.target.closest?.(".bb-handle, .bb-handle-hit, [data-id], [data-plate], .bb-chip")) return;
     const spec = aimed(point, event.target);
     if (!spec || board.taken.has(spec)) return;
     pending = {from: spec, pointerId: event.pointerId, screen: {x: event.clientX, y: event.clientY}};
@@ -1548,6 +1597,8 @@ window.SiliconForgeCircuitEditor = (api) => {
   const wiringKey = (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || gesture?.dragging) return false;
     const letter = event.key?.length === 1 ? event.key.toLowerCase() : "";
+    if (letter === "h") { event.preventDefault(); setTool("hand"); return true; }
+    if (event.key === "Escape" && tool === "hand") { setTool("select"); event.preventDefault(); return true; }
     if (letter === "w" || letter === "v") {
       event.preventDefault();
       if (letter === "v" || tool !== "wire") setTool(letter === "w" ? "wire" : "select");
@@ -1594,6 +1645,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     hovered = null;
     if (!board.parse(cursor) || !board.exists(board.parse(cursor))) cursor = "a1";  // A smaller board may not have it
     board.svg.classList.toggle("ce-tool-wire", tool === "wire");
+    board.svg.classList.toggle("ce-tool-hand", tool === "hand");
     board.svg.addEventListener("pointerdown", wiringDown, true);
     board.svg.addEventListener("pointermove", wiringMove);
     board.svg.addEventListener("pointerup", wiringUp);
@@ -1613,7 +1665,8 @@ window.SiliconForgeCircuitEditor = (api) => {
       board = next;
       drawn(revision);
       gesture = null;
-      for (const element of [toolbar, tools, pill, live, help]) board.container.append(element);
+      for (const element of [toolbar, tools, pill, live, help, zoomControls]) board.container.append(element);
+      camera.bind(board, board.circuit?.id ?? "bare");
       attachWiring();  // Before the gestures: a press on a free hole may become a wire
       board.svg.addEventListener("pointerdown", onPointerDown, true);
       board.svg.addEventListener("pointermove", onPointerMove);
@@ -1702,6 +1755,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     },
     /** Whether a part is being dragged on the board, or a ghost carried over it (the dock fades under the pointer). */
     get dragging() { return Boolean(gesture?.dragging) || Boolean(ghost && hover); },
+    /** The camera (#127): `state` ({x, y, scale}), `percent`, `set`, `zoomAtScreen`, `fit`, `fitSelection`, `stepIn`, `stepOut`, `reset`. */
+    get camera() { return camera; },
     undo,
     redo,
   };
