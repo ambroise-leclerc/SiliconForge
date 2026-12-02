@@ -1,0 +1,49 @@
+{
+  "title": "D7 high straight into a red LED with no resistor: the output resistance alone limits the current",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "pin-led-bare",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "led",
+        "type": "led",
+        "at": {
+          "anode": "a15",
+          "cathode": "a17"
+        },
+        "properties": {
+          "forwardVoltage": 1.8,
+          "nominalCurrent": 0.01
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "b17",
+        "to": "B-17",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {},
+  "outputs": {
+    "D7": true
+  },
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c15": 2.716382
+    },
+    "currents": {
+      "led.current": 0.09134473
+    }
+  }
+}

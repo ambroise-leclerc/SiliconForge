@@ -127,7 +127,7 @@
             "required": ["type", "between"],
             "additionalProperties": false,
             "properties": {
-              "type": {"enum": ["wire", "resistor", "led", "switch", "potentiometer", "supply", "generator", "variable-resistor", "meter", "tft-spi", "tft-parallel", "hd44780", "hd44780-i2c", "capacitor", "inductor", "first-order", "buzzer", "photoresistor", "thermistor"]},
+              "type": {"enum": ["wire", "resistor", "led", "switch", "potentiometer", "supply", "generator", "variable-resistor", "meter", "tft-spi", "tft-parallel", "hd44780", "hd44780-i2c", "capacitor", "inductor", "first-order", "buzzer", "photoresistor", "thermistor", "diode", "bjt", "mosfet"]},
               "name": {"$ref": "#/definitions/identifier"},
               "state": {
                 "description": "A switch only: the full name of the boolean state entry that closes it, instead of <name>.pressed (a part of several switches each with a state of its own: a DIP switch, a keypad).",

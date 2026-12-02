@@ -1,0 +1,61 @@
+{
+  "title": "A silicon diode (0.72 V at 10 mA) behind 470 ohm",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "diode-forward",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "r",
+        "type": "resistor",
+        "at": {
+          "a": "a6",
+          "b": "a18"
+        },
+        "properties": {
+          "resistance": 470
+        }
+      },
+      {
+        "id": "d",
+        "type": "diode",
+        "at": {
+          "anode": "b18",
+          "cathode": "b21"
+        },
+        "properties": {
+          "kind": "silicon",
+          "forwardVoltage": 0.72,
+          "nominalCurrent": 0.01
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "a21",
+        "to": "B-21",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {
+    "D2": 5.0
+  },
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c18": 0.7171532
+    },
+    "currents": {
+      "d.current": 0.00911244
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "title": "An NPN (beta 100) saturated by 1 kohm of base resistor, 1 kohm of collector load",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "bjt-switch",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "q",
+        "type": "bjt",
+        "at": {
+          "collector": "a20",
+          "base": "a21",
+          "emitter": "a22"
+        },
+        "properties": {
+          "polarity": "npn",
+          "gain": 100
+        }
+      },
+      {
+        "id": "rb",
+        "type": "resistor",
+        "at": {
+          "a": "b21",
+          "b": "b17"
+        },
+        "properties": {
+          "resistance": 1000
+        }
+      },
+      {
+        "id": "rc",
+        "type": "resistor",
+        "at": {
+          "a": "b20",
+          "b": "b26"
+        },
+        "properties": {
+          "resistance": 1000
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "b22",
+        "to": "B-22",
+        "color": "yellow"
+      },
+      {
+        "from": "a26",
+        "to": "T+26",
+        "color": "yellow"
+      },
+      {
+        "from": "d6",
+        "to": "d17",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {
+    "D2": 5.0
+  },
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c20": 0.03006005,
+      "c21": 0.7216144
+    },
+    "currents": {
+      "q.collectorCurrent": 0.00496994
+    }
+  }
+}

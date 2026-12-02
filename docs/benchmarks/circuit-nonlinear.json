@@ -1,0 +1,113 @@
+{
+  "description": "Emulated MHz of an ATmega328P at 16 MHz in a circuit (#137): tests/bench/CircuitBench.cpp, Release builds (AppleClang) of develop (189b502) and of the branch, run alternately six times each (3 rounds of 1.5 s per case, cases interleaved), on a laptop shared with other work: the spread between runs is that of the machine. demo: circuits/arduino-demo.json with demo.hex; seven-segment: circuits/seven-segment.json with counter.hex; the others as in circuit-transient.json. The budget of the story: no more than 3 % lost on demo and seven-segment.",
+  "machine": "Apple Silicon laptop (macOS)",
+  "median_MHz": {
+    "develop": {
+      "decoupling": 385.0,
+      "demo": 385.2,
+      "pwm": 372.8,
+      "rc-pwm": 342.0,
+      "seven-segment": 254.4
+    },
+    "branch": {
+      "decoupling": 382.4,
+      "demo": 382.1,
+      "pwm": 371.5,
+      "rc-pwm": 330.3,
+      "seven-segment": 252.5
+    }
+  },
+  "change_percent": {
+    "decoupling": -0.68,
+    "demo": -0.8,
+    "pwm": -0.35,
+    "rc-pwm": -3.42,
+    "seven-segment": -0.75
+  },
+  "runs_MHz": {
+    "develop": {
+      "decoupling": [
+        383.35162665998445,
+        386.43220429382535,
+        385.4134436801999,
+        385.4443927324395,
+        384.55170556452566,
+        382.4805364021787
+      ],
+      "demo": [
+        385.3680566009333,
+        385.87225216751676,
+        385.07925083409367,
+        386.20497706859675,
+        384.6816558942446,
+        383.5177862126123
+      ],
+      "pwm": [
+        371.96230589786376,
+        373.64577925524236,
+        374.5622771588552,
+        372.4765701761456,
+        373.14254886492137,
+        372.46307831702
+      ],
+      "rc-pwm": [
+        338.1293697057218,
+        342.219553606818,
+        342.95594846589586,
+        332.67164942263173,
+        342.7722675469515,
+        341.74484151113074
+      ],
+      "seven-segment": [
+        253.84591903867874,
+        255.55306698925412,
+        252.8966785561825,
+        253.69654899121372,
+        255.00356032783387,
+        258.30569587952687
+      ]
+    },
+    "branch": {
+      "decoupling": [
+        383.29218505404185,
+        382.7489193243742,
+        381.5415962450838,
+        378.56307708687825,
+        384.238479917992,
+        382.0249311061811
+      ],
+      "demo": [
+        383.53796868479606,
+        382.09234436435526,
+        381.63640059437967,
+        376.4073577036291,
+        383.17795759858103,
+        382.15774895455576
+      ],
+      "pwm": [
+        371.19836039209565,
+        372.8370093923236,
+        372.1932846251219,
+        369.3654910317135,
+        371.3242324136318,
+        371.5788618074989
+      ],
+      "rc-pwm": [
+        330.79873960718226,
+        330.03962043133373,
+        329.2898144829207,
+        330.4791228489217,
+        329.671651979703,
+        333.7072105493525
+      ],
+      "seven-segment": [
+        252.32447350264482,
+        251.65904917444036,
+        252.62526331578553,
+        251.350793199742,
+        259.61054718471996,
+        252.83395789290623
+      ]
+    }
+  }
+}

@@ -5,6 +5,11 @@
   "core": "avr:AVRe+",
   "clockHz": 16000000,
   "supplyVoltage": 5.0,
+  "electrical": {
+    "outputResistanceHigh": 25,
+    "outputResistanceLow": 25,
+    "pinCurrentLimit": 0.04
+  },
   "memories": {
     "flash": {
       "start": 0,

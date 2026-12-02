@@ -12,3 +12,4 @@ compile_commands.json
 
 # Evidence kept by siliconforge bench run
 .siliconforge/
+__pycache__/

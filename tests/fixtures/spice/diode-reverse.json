@@ -1,0 +1,64 @@
+{
+  "title": "A silicon diode turned round behind 1 kohm: it blocks",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "diode-reverse",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "r",
+        "type": "resistor",
+        "at": {
+          "a": "a6",
+          "b": "a18"
+        },
+        "properties": {
+          "resistance": 1000
+        }
+      },
+      {
+        "id": "d",
+        "type": "diode",
+        "at": {
+          "anode": "b22",
+          "cathode": "b19"
+        },
+        "properties": {
+          "kind": "silicon",
+          "forwardVoltage": 0.72,
+          "nominalCurrent": 0.01
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "a22",
+        "to": "B-22",
+        "color": "yellow"
+      },
+      {
+        "from": "a19",
+        "to": "e18",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {
+    "D2": 5.0
+  },
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c18": 5.0
+    },
+    "currents": {}
+  }
+}

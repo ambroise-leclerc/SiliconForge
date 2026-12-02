@@ -5,6 +5,11 @@
   "core": "avr:AVRxt",
   "clockHz": 3333333,
   "supplyVoltage": 5.0,
+  "electrical": {
+    "outputResistanceHigh": 30,
+    "outputResistanceLow": 25,
+    "pinCurrentLimit": 0.04
+  },
   "memories": {
     "flash": {
       "start": 0,

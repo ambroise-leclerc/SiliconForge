@@ -251,6 +251,46 @@ Ce que la décision 8 a livré, story par story.
   avant). Quand la pente du dernier pas fait franchir un seuil avant le pas suivant, le modèle planifie un pas à
   l’instant estimé : une rampe lente donne un seul front, daté au cycle près.
 
+### Semi-conducteurs non linéaires (#137)
+
+- **Newton-Raphson sur le système nodal.** Chaque jonction et chaque transistor est linéarisé à son point de
+  fonctionnement (conductance dynamique et source de courant : le modèle compagnon), le système est résolu, puis le
+  point de fonctionnement passe aux nouvelles tensions. La solution précédente sert de départ. Un circuit sans élément
+  non linéaire se résout en une seule itération, comme avant : la mémoire des solutions et la factorisation du régime
+  transitoire servent encore (une matrice qui change à chaque itération n’est pas mémorisée).
+- **Robustesse.** La progression de la tension d’une jonction est limitée comme dans SPICE (`pnjlim` : au-delà de la
+  tension critique, le pas devient logarithmique), l’exponentielle se prolonge par sa tangente au-delà de 100 (aucun
+  débordement), une conductance `gmin` de 1 pS est en parallèle de chaque jonction. Convergence à 1 µV et 1 nA, 50
+  itérations au plus. Sinon : une seconde tentative par **gmin stepping** (`gmin` est porté à 1 mS puis ramené à 1 pS par
+  paliers de deux décades, puis directement à 1 pS), puis, si elle échoue aussi, la dernière solution est gardée et le diagnostic `not-converged` nomme les
+  composants en cause. Jamais d’exception ; une solution qui n’est pas un nombre est écartée.
+- **Éléments.** `led` et `diode` : équation de Shockley `I = Is (exp(V / nVt) − 1)` avec résistance série, résolue
+  localement (Newton sur la tension interne, monotone). `Is` se déduit du `forwardVoltage` donné à `nominalCurrent` :
+  `Is = I / (exp((Vf − I·Rs) / nVt) − 1)`, où `Rs` est ramenée à 30 % de `Vf / I` au plus (une pièce de puissance garde un vrai courant de saturation) et la tension interne `Vf − I·Rs` plancher à 0,05 V. Familles : LED n = 1,8 et Rs = 10 Ω ; silicium n = 1, Rs = 0,5 Ω ;
+  Schottky n = 1,05, Rs = 0,2 Ω ; Zener : branche inverse décalée qui conduit 5 mA à `breakdownVoltage`, Rs = 5 Ω.
+  `bjt` : modèle de transport d’Ebers-Moll (`gain` βF, `reverseGain` βR, `saturationCurrent` Is, `polarity`), le
+  blocage, le régime linéaire et la saturation (`VCE(sat)`) en découlent. `mosfet` : niveau 1 de Shichman-Hodges
+  (`threshold`, `transconductance` K : courant de saturation K/2·(Vgs − Vth)²), zone ohmique symétrique, diode de
+  structure de la source au drain.
+- **Broches du microcontrôleur.** Une sortie est son rail derrière une résistance de sortie (champ `electrical` de
+  `mcus/*.json`, 25 Ω par défaut) : plus de source idéale, plus de net fixé. Le courant de chaque broche est calculé
+  (`Circuit::pinCurrent`, `pin-overcurrent`). Un **court-circuit** est un courant au-delà de la limite absolue de la
+  broche (40 mA) alors qu’un rail, une sonde ou une autre sortie tient le même net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`) : deux sorties opposées reliées
+  directement donnent environ 100 mA et sont signalées, par 1 kΩ non. Une LED sans résistance sur une broche est en
+  surcharge (91 mA d'après ngspice, `overdriven`), pas en court-circuit. Les entrées ont leurs **diodes de protection** vers les
+  rails, ajoutées à la résolution seulement quand la tension d’une entrée dépasse un rail de 0,4 V (pas quand une source idéale tient le net de la broche : sa tension est imposée et le courant des diodes n'est pas calculé) : 9 V à travers
+  10 kΩ se lit un seuil de diode au-dessus du rail. Les rails de la plaque et l’alimentation de laboratoire restent des
+  sources idéales.
+- **Références.** `tests/fixtures/spice/<montage>.cir` et `.json` : seize montages (LED et résistance, diode en
+  inverse et en direct, Zener, émetteur commun NPN et PNP en commutation, NPN en linéaire, miroir de courant, MOSFET en commutation
+  et en saturation, pont en H, sortie chargée par une LED rouge ou verte avec résistance, ou sans, deux sorties opposées, écrêtage d’une
+  entrée) dont les points de fonctionnement viennent de ngspice 47. `tools/spice/generate.py` les régénère ; ngspice
+  n’est pas une dépendance de la construction ni de la CI. Les tests comparent à 2 % (1 mV ou 1 µA près en absolu).
+
+Limites : pas de capacités de jonction ni de temps de commutation, pas d’effet Early ni de modulation de longueur de
+canal, pas de dépendance à la température (toutes les jonctions sont à 300 K), pas de claquage de la jonction
+base-émetteur, pas d’amplificateur opérationnel ni de circuit analogique intégré, pas d’import de modèle SPICE.
+
 Limites constatées : pas de couplage magnétique, pas de ligne de transmission, pas de bruit, pas d’effet de la
 température sur les composants. L’estimation des constantes de temps ignore la période propre d’un circuit LC, et
 l’Euler implicite amortit une oscillation plus vite que l’établi : un LC sonne moins longtemps qu’en vrai. Sans

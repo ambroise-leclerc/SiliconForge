@@ -257,15 +257,40 @@ avertissement dans la console.
 
 - Les rangées `f` à `j` d'une colonne, les rangées `a` à `e`, et chaque rail forment un nœud ; les fils et les
   boutons appuyés les réunissent en nets.
-- Sources idéales : rails `+` (5 V) et `−` (0 V), sorties du MCU, sondes posées depuis l'interface ou le banc.
-- Entre les nets : résistances, deux moitiés de potentiomètre, LED (tension de seuil puis 5 Ω), résistance de rappel
-  de 35 kΩ d'une entrée qui l'active.
+- Sources idéales : rails `+` (5 V) et `−` (0 V), sondes posées depuis l'interface ou le banc, alimentation de
+  laboratoire. Une **sortie du MCU** est son rail derrière une résistance de sortie (voir ci-dessous).
+- Entre les nets : résistances, deux moitiés de potentiomètre, résistance de rappel de 35 kΩ d'une entrée qui
+  l'active, et les éléments non linéaires (LED, diodes, transistors).
+- **Éléments non linéaires** (#137). Le système est résolu par Newton-Raphson (1 µV, 1 nA, 50 itérations au plus,
+  `gmin` de 1 pS par jonction, gmin stepping en cas d'échec (`gmin` à 1 mS, ramené à 1 pS par paliers de deux décades, puis directement à 1 pS), diagnostic `not-converged` si rien
+  n'y fait). `led` et `diode` suivent l'équation de Shockley avec leur résistance série (ramenée à 30 % de `forwardVoltage / nominalCurrent` au plus, pour toute jonction : une pièce de puissance garde un vrai courant de saturation) ; `forwardVoltage` est la tension
+  directe **au courant `nominalCurrent`** (le courant d'une LED n'est donc plus `(V − Vf) / R` : une LED rouge de
+  1,8 V à 10 mA derrière 220 Ω sur une broche à 25 Ω prend 12,9 mA, pas 14,2). La famille d'une diode (`kind` :
+  `silicon`, `schottky`, `zener`) fixe le facteur d'idéalité (1,0 ; 1,05) et la résistance série (0,5 Ω ; 0,2 Ω ; 5 Ω) ;
+  une Zener conduit 5 mA à `breakdownVoltage`. `bjt` suit Ebers-Moll (`gain`, `reverseGain`, `saturationCurrent`,
+  `polarity` `npn` ou `pnp`) : bloqué, linéaire (Ic = β·Ib) ou saturé (`region` de l'état : 0, 1, 2). `mosfet` suit le
+  niveau 1 de Shichman-Hodges (`threshold`, `transconductance` K, `polarity` `n` ou `p`) : le courant de saturation est
+  K/2·(Vgs − Vth)², avec la diode de structure. Le courant d'une LED au-delà de deux fois `nominalCurrent` porte
+  `overdriven`. Sont ajoutés : les composants `diode`, `bjt` et `mosfet` (catégorie « Semiconductors »).
+- **Broches du MCU** (#137). Une sortie est une source de Thévenin : son rail derrière `outputResistanceHigh` ou
+  `outputResistanceLow` (champ facultatif `electrical` de `mcus/*.json`, 25 Ω sans lui). Le courant de chaque broche
+  se lit par `circuit.pinCurrent("D13")` et alimente le diagnostic `pin-overcurrent` (20 mA, 40 mA). Un court-circuit est
+  un courant au-delà de `pinCurrentLimit` (40 mA) alors qu'un rail, une sonde ou une autre sortie tient le net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`). Les entrées
+  ont des **diodes de protection** vers les rails, prises en compte dès qu'une tension dépasse un rail de 0,4 V (sauf si une source idéale tient le net de la broche : sa tension est alors imposée et le courant des diodes n'est pas calculé ; à travers 1 Ω ou plus, il l'est) : 9 V à
+  travers 10 kΩ se lit un seuil de diode au-dessus de 5 V. Les valeurs de résistance de sortie (25 Ω pour l'ATmega328P et
+  l'ATmega2560, 30 Ω à l'état haut pour l'ATtiny424) sont des ordres de grandeur lus sur les courbes « I/O Pin Output
+  Voltage » des fiches ; à vérifier au document avant de s'y fier.
+- **Références ngspice** : `tests/fixtures/spice/*.json` (circuit, stimuli, point de fonctionnement attendu), régénérés
+  par `tools/spice/generate.py` (voir son en-tête). Ajouter un montage : le décrire dans `CIRCUITS` du script (netlist et
+  circuit), lancer le script, ajouter le `.json` et le `.cir` produits.
+- Limites des éléments non linéaires : pas de capacités de jonction ni de temps de commutation, pas d'effet Early, pas de
+  température (300 K), pas d'amplificateur opérationnel.
 - La luminosité d'une LED est son courant rapporté à `nominalCurrent`, bornée à 1 ; l'interface en reçoit la moyenne
   sur la trame, ce qui rend une PWM comme l'œil la voit.
 - Un écran TFT (éléments `tft-spi` et `tft-parallel`) ne tire aucun courant : il lit les niveaux de ses nets (voir [Écrans TFT](#écrans-tft)).
 - Un afficheur LCD à caractères (éléments `hd44780` et `hd44780-i2c`) ne tire aucun courant ; il pilote D0-D7 (ou D4-D7) pendant un cycle de lecture seulement, ce que reçoivent les entrées du MCU reliées à ces nets (voir [Afficheur LCD à caractères](#afficheur-lcd-à-caractères)).
 - Deux sources de tensions différentes sur un même net sont un **court-circuit**, signalé dans un bandeau et par
-  `circuit.shorts()`.
+  `circuit.shorts()` (pour une sortie du MCU : quand elle dépasse sa limite de courant).
 - **Régime transitoire** (#136, [ADR 0013](adr/0013-editeur-de-circuit.md#modèle-électrique)) : un condensateur se
   charge, une inductance établit son courant, un élément du premier ordre rejoint sa consigne. Ils sont intégrés par
   Euler implicite, pilotés par événements : à chaque changement d’une source, le modèle rejoint d’abord cet instant,
@@ -280,7 +305,7 @@ avertissement dans la console.
   applique les seuils de la fiche technique avec hystérésis (`inputThresholds` de la description, 0,3 et 0,6 Vcc pour
   l’ATmega328P) : une rampe lente donne un seul front, daté au cycle près. L’oscilloscope reçoit un point par pas.
 - Ce qui n’est pas simulé : le couplage magnétique (transformateur), les lignes de transmission, le bruit, l’effet de
-  la température sur les composants, le courant maximal d’une sortie ; sans microcontrôleur, le temps ne passe pas.
+  la température sur les composants ; sans microcontrôleur, le temps ne passe pas.
 - Ordre de grandeur du coût : un circuit sans élément à mémoire, ou avec un condensateur de découplage, n’en paie
   aucun (la mémoire des solutions sert toujours). Un filtre RC sur une PWM à 490 Hz ne s’arrête jamais : environ
   2 500 pas par seconde simulée en plus des fronts, et l’émulation reste à une vingtaine de fois le temps réel

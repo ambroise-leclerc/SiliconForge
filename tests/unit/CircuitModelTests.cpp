@@ -146,8 +146,11 @@ const Scenario blinkOnTheDemonstrationCircuitTheLed{"blink on the demonstration 
     (void)bench.circuit().frame();
     for (int period = 0; period < 3; ++period) {
         bench.runFor(250ms);
-        checkEqual(led.brightness(), 1.0);  // (5 V - 1.8 V) / 225 Ω = 14 mA, above the 10 mA nominal current
-        check(led.state("current") == approx((5.0 - 1.8) / 225.0).epsilon(0.01));
+        checkEqual(led.brightness(), 1.0);  // 12.9 mA, above the 10 mA nominal current
+        // Was (5 V - 1.8 V) / 225 Ω = 14.2 mA with an ideal output and a threshold. Now the output resistance of the pin (25 Ω) and
+        // the LED by the Shockley equation with its 10 Ω in series give 12.89 mA, the operating point of ngspice for the same
+        // circuit (tests/fixtures/spice/pin-led-resistor.json): 9 % lower, and what the bench measures.
+        check(led.state("current") == approx(0.01289478).epsilon(0.02));
         bench.runFor(500ms);
         checkEqual(led.brightness(), 0.0);
         check(!led.lit());
@@ -299,13 +302,15 @@ const Scenario aSupplyReferencedOnlyByThePull{"a supply referenced only by the p
         bench.load(path);
         bench.runFor(20ms);  // The firmware turns the pull-up on.
         auto psu = bench.component("psu");
-        require(bench.circuit().set("psu", "voltage", 1.0));
+        // 0.3 V rather than 1 V: with 1 V across it the channel pulled D2 to -0.8 V, below what the protection diodes of
+        // the input allow (#137), which clamp it and take current: no longer the circuit this scenario is about.
+        require(bench.circuit().set("psu", "voltage", 0.3));
         require(bench.circuit().set("psu", "currentLimit", 0.1));
         require(bench.circuit().set("psu", "enabled", 1.0));
-        then("it holds 1 V across its terminals and delivers what the pull-up pushes through 36 kohm", [&] {
+        then("it holds 0.3 V across its terminals and delivers what the pull-up pushes through 36 kohm", [&] {
             checkEqual(psu.state("mode"), 1.0);
-            check(psu.state("outputVoltage") == approx(1.0).margin(1e-3));
-            check(psu.state("outputCurrent") == approx(6.0 / 36000.0).epsilon(0.01));
+            check(psu.state("outputVoltage") == approx(0.3).margin(1e-3));
+            check(psu.state("outputCurrent") == approx(5.3 / 36000.0).epsilon(0.01));
         });
     });
 }};

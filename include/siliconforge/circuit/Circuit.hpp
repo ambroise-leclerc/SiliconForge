@@ -133,6 +133,10 @@ public:
 
     /// Voltage of the net of a hole ("e6", "T+3"), for tests and diagnostics.
     [[nodiscard]] std::optional<double> voltageAt(std::string_view hole) const;
+    /// The most iterations a Newton-Raphson run took in the last solve of the non-linear elements (#137); 0 for a circuit without any.
+    [[nodiscard]] int solverIterations() const noexcept;
+    /// What the pin gives (positive) or takes (negative) in the last solution, in amperes: an output, or an input clipped by its protection diodes; 0 otherwise.
+    [[nodiscard]] double pinCurrent(std::string_view pin) const;
     /// Nets where two sources impose different voltages, described for a human.
     [[nodiscard]] const std::vector<std::string>& shorts() const noexcept { return shortCircuits; }
     /// Elements with memory faster than the clock can step, solved in steady state: "/components/3: time constant 1.2 µs

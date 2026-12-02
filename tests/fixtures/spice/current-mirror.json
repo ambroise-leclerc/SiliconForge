@@ -1,0 +1,109 @@
+{
+  "title": "A current mirror of two NPN: 10 kohm sets the reference current, 1 kohm loads the copy",
+  "circuit": {
+    "formatVersion": 1,
+    "name": "current-mirror",
+    "board": {
+      "type": "breadboard",
+      "columns": 30
+    },
+    "chip": {
+      "mcu": "atmega328p",
+      "column": 3
+    },
+    "components": [
+      {
+        "id": "q1",
+        "type": "bjt",
+        "at": {
+          "collector": "a20",
+          "base": "a21",
+          "emitter": "a22"
+        },
+        "properties": {
+          "polarity": "npn",
+          "gain": 100
+        }
+      },
+      {
+        "id": "q2",
+        "type": "bjt",
+        "at": {
+          "collector": "a24",
+          "base": "a25",
+          "emitter": "a26"
+        },
+        "properties": {
+          "polarity": "npn",
+          "gain": 100
+        }
+      },
+      {
+        "id": "rref",
+        "type": "resistor",
+        "at": {
+          "a": "b20",
+          "b": "b28"
+        },
+        "properties": {
+          "resistance": 10000
+        }
+      },
+      {
+        "id": "rl",
+        "type": "resistor",
+        "at": {
+          "a": "b24",
+          "b": "b29"
+        },
+        "properties": {
+          "resistance": 1000
+        }
+      }
+    ],
+    "wires": [
+      {
+        "from": "c20",
+        "to": "c21",
+        "color": "yellow"
+      },
+      {
+        "from": "d21",
+        "to": "d25",
+        "color": "yellow"
+      },
+      {
+        "from": "b22",
+        "to": "B-22",
+        "color": "yellow"
+      },
+      {
+        "from": "b26",
+        "to": "B-26",
+        "color": "yellow"
+      },
+      {
+        "from": "a28",
+        "to": "T+28",
+        "color": "yellow"
+      },
+      {
+        "from": "a29",
+        "to": "T+29",
+        "color": "yellow"
+      }
+    ]
+  },
+  "probes": {},
+  "outputs": {},
+  "set": [],
+  "expect": {
+    "nodes": {
+      "c20": 0.6328608,
+      "c24": 4.571849
+    },
+    "currents": {
+      "q2.collectorCurrent": 0.0004281509
+    }
+  }
+}

@@ -32,6 +32,16 @@
       "exclusiveMinimum": 0,
       "maximum": 100
     },
+    "electrical": {
+      "description": "The electrical behaviour of the pins, for the circuit model (#137): the output resistance of a pin driving high and low, taken from the pin driver strength curves of the data sheet, and the absolute maximum current of a pin. Without it a pin is 25 ohm and 40 mA.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outputResistanceHigh": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+        "outputResistanceLow": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+        "pinCurrentLimit": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+      }
+    },
     "inputThresholds": {
       "description": "Input thresholds of the digital inputs, as fractions of the supply voltage: an input goes high above `high` (VIH) and low below `low` (VIL), keeping its level in between. Without it both are 0.5.",
       "type": "object",

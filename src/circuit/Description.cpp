@@ -61,6 +61,12 @@ ElementRule ruleFor(std::string_view type) {
             "brightness",
             "number"
         };
+    if (type == "diode")
+        return {2, {"forwardVoltage", "nominalCurrent", "breakdownVoltage"}, "current", "number", {{"voltage", "number"}}};
+    if (type == "bjt")
+        return {3, {"gain", "reverseGain", "saturationCurrent"}, "collectorCurrent", "number", {{"baseCurrent", "number"}, {"vce", "number"}, {"region", "number"}}};
+    if (type == "mosfet")
+        return {3, {"threshold", "transconductance"}, "drainCurrent", "number", {{"vgs", "number"}, {"vds", "number"}, {"region", "number"}}};
     if (type == "switch")
         return {2, {}, "pressed", "boolean"};
     if (type == "potentiometer")
