@@ -164,8 +164,11 @@ const Scenario aPinBeyondTwentyMilliampsIsWarned{"A pin that carries more than 2
     facts.pins = {{"D13", 0, false, false}};  // An input carries nothing
     check(dg::pinOvercurrent(facts).empty());
     facts.pins = {{"D13", 0, false, false, 0.05}};  // ... but the current of its protection diodes counts
+    facts.parts.clear();
+    facts.nets[0].holes = {"j4"};                    // and with no part to point at, a hole of the net anchors it on the board
     require(dg::pinOvercurrent(facts).size() == 1);
     checkEqual(dg::pinOvercurrent(facts)[0].severity, "error");
+    checkEqual(dg::pinOvercurrent(facts)[0].holes, std::vector<std::string>{"j4"});
 }};
 
 const Scenario anInputNothingDrivesFloats{"An input with something wired to it and no source floats; a pull-up or a source settles it", {"circuit", "diagnostics"}, [] {

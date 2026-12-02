@@ -103,7 +103,7 @@ struct Diode {
         constexpr auto kneeCurrent = 0.005;
         diode.breakdown            = breakdownVoltage;
         diode.breakdownRs          = 2.0;
-        diode.breakdownIs          = kneeCurrent / (std::exp(0.6 / thermalVoltage) - 1.0);
+        diode.breakdownIs          = kneeCurrent / (std::exp((0.6 - kneeCurrent * diode.breakdownRs) / thermalVoltage) - 1.0);  // 5 mA at the breakdown voltage, through the 2 ohm in series
     }
     return diode;
 }

@@ -1256,6 +1256,8 @@ struct Circuit::Model {
                 }
                 if (!added)
                     break;
+                if (round == 3)
+                    converged = false;  // A pin clamped on the last round was never solved with its diodes: the solution does not stand.
             }
         }
         if (!converged) {
@@ -1269,6 +1271,11 @@ struct Circuit::Model {
                 for (std::size_t k = 0; k < chip.size(); ++k)
                     if (clamped[k])
                         result.unconverged.push_back(chip[k].label.empty() ? chip[k].name : chip[k].label);
+            // Still nothing (a solution that was not a number on the first iteration): the non-linear parts are the suspects.
+            if (result.unconverged.empty())
+                for (const auto& element : elements)
+                    if (element.nonlinear() && std::ranges::find(result.unconverged, components[element.component].id) == result.unconverged.end())
+                        result.unconverged.push_back(components[element.component].id);
         }
         if (anyNonlinear)
             warm = operating;

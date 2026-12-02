@@ -111,7 +111,7 @@ const Scenario theConversionOfADataSheetIsRight{"A diode takes the forward volta
     given("a 3.3 V Zener diode", [&] {
         const auto zener = sc::makeDiode(0.72, 0.01, 1.0, 5.0, 3.3);
         then("it carries 5 mA at its breakdown voltage in reverse, and nothing short of it", [&] {
-            checkEqual(sc::evaluate(zener, -3.3 - 0.005 * 2.0).current, approx(-0.005).epsilon(0.02));
+            checkEqual(sc::evaluate(zener, -3.3).current, approx(-0.005).epsilon(0.001));
             check(std::abs(sc::evaluate(zener, -3.0).current) < 1e-6);
         });
     });
@@ -301,6 +301,8 @@ const Scenario anInputDrivenHardIsFlaggedByItsClampCurrent{"12 V through 100 ohm
             require(it != found.end());
             checkEqual(it->severity, "error");
             check(!it->holes.empty());
+            // (12 V - 5 V - 0.7 V) / (100 ohm + the 25 ohm of the clamp diode) is some 50 mA
+            checkEqual(bench.circuit().pinCurrent("D2"), approx(-0.05).epsilon(0.1));
         });
     });
 }};
@@ -455,7 +457,7 @@ const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state
     }
     checkEqual(solved, 1000);
     // A circuit may fail to settle; it then says so, and nothing is lost. Most settle.
-    check(unsettled <= 10);
+    check(unsettled <= 6);  // 4 of 1000 today (the same four circuits): a regression shows
 }};
 
 const Scenario anRcChargesThroughADiodeAndDischargesWithoutIt{"An RC charges through a diode, then discharges along its exponential (#136 and #137 together)", {"circuit", "nonlinear", "transient"}, [] {
