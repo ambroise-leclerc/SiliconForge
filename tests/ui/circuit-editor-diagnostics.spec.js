@@ -125,8 +125,9 @@ describe("Circuit editor, diagnostics", () => {
   });
 
   it("ignores a rule for a component, which the circuit keeps and an undo takes back", async () => {
+    await until(() => badge("led-without-resistor"), "the badge of the LED", 20000);
     badge("led-without-resistor").dispatchEvent(new PointerEvent("pointerenter", {bubbles: false}));
-    await until(() => diagnostics().bubble, "the bubble");
+    await until(() => diagnostics().bubble?.querySelector(".ce-diag-ignore"), "the bubble");
     diagnostics().bubble.querySelector(".ce-diag-ignore").click();
     await until(() => badge("led-without-resistor") === null, "the badge gone", 15000);
     expect((await parts()).find((part) => part.id === "led-d13").view.ignored).toEqual(["led-without-resistor"]);
