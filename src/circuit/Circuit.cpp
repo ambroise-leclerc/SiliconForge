@@ -305,6 +305,7 @@ struct Circuit::Model {
         ShiftRegister595           shift;
         Servo                      servo;
         Ws2812Strip                strip;
+        std::vector<int>           pixelState;  ///< The state entry of each pixel (-1 when the part has none).
         Ds18b20                    wire;
         Lm75                       sensor;
         bool                       activeLow{false};
@@ -330,6 +331,7 @@ struct Circuit::Model {
     int                              deviceDepth{0};
     std::optional<double>            deviceWake;             ///< Seconds: the next date at which a device acts by itself.
     Scheduler::EventId               deviceEvent{0};
+    Cycles                           deviceEventAt{0};  ///< When it fires.
     std::map<std::size_t, double>    busDrive;  ///< Net -> volts: what a character LCD drives during a read cycle.
     unsigned                         columns{0};
     unsigned                         chipColumn{0};
@@ -2017,9 +2019,10 @@ struct Circuit::Model {
                     device.strip.advance(seconds);
                     if (const auto at = device.strip.wake())
                         wake(*at);
-                    for (std::size_t i = 0; i < device.strip.pixels().size(); ++i) {
+                    for (std::size_t i = 0; i < device.strip.pixels().size() && i < device.pixelState.size(); ++i) {
                         const auto& pixel = device.strip.pixels()[i];
-                        put(std::format("pixel{}", i).c_str(), static_cast<double>(pixel.r << 16 | pixel.g << 8 | pixel.b));
+                        if (device.pixelState[i] >= 0)
+                            states[static_cast<std::size_t>(device.pixelState[i])].value = static_cast<double>(pixel.r << 16 | pixel.g << 8 | pixel.b);
                     }
                     drive("dout.voltage", vcc - gnd);
                     drive("dout.enabled", device.strip.dout() ? 1.0 : 0.0);
@@ -2244,8 +2247,13 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 device.activeLow   = component.properties.value("activeLow", false);
                 if (device.type == Model::Device::Type::Servo)
                     device.servo = Servo{property("speed", 0.15)};
-                else if (device.type == Model::Device::Type::Ws2812)
+                else if (device.type == Model::Device::Type::Ws2812) {
                     device.strip = Ws2812Strip{static_cast<unsigned>(std::clamp(property("count", 8), 1.0, 64.0))};
+                    for (unsigned i = 0; i < device.strip.pixels().size(); ++i) {
+                        const auto found = device.state.find(std::format("pixel{}", i));
+                        device.pixelState.push_back(found == device.state.end() ? -1 : found->second);
+                    }
+                }
                 else if (device.type == Model::Device::Type::Ds18b20)
                     device.wire = Ds18b20{static_cast<std::uint64_t>(property("serial", 1))};
                 Model::Element element;
@@ -2620,14 +2628,22 @@ void Circuit::reobserve() {
         model->forceSolve = false;
     }
     if (model->deviceDepth == 0 && model->mcu) {
-        if (model->deviceEvent)
-            model->mcu->cancel(std::exchange(model->deviceEvent, 0));
-        if (model->deviceWake) {
-            const auto at = static_cast<Cycles>(std::ceil(*model->deviceWake * static_cast<double>(model->mcu->clockHz())));
-            model->deviceEvent = model->mcu->schedule(std::max(at, model->mcu->cycles() + 1), [this](Cycles) {
-                model->deviceEvent = 0;
-                update();
-            });
+        if (!model->deviceWake) {
+            if (model->deviceEvent)
+                model->mcu->cancel(std::exchange(model->deviceEvent, 0));
+        } else {
+            const auto at = std::max(static_cast<Cycles>(std::ceil(*model->deviceWake * static_cast<double>(model->mcu->clockHz()))), model->mcu->cycles() + 1);
+            // An event already due before `at` stays: it solves again and asks for the next date (a strip that is fed edges
+            // every few hundred nanoseconds would otherwise cancel and schedule one for each of them).
+            if (!model->deviceEvent || model->deviceEventAt > at) {
+                if (model->deviceEvent)
+                    model->mcu->cancel(std::exchange(model->deviceEvent, 0));
+                model->deviceEventAt = at;
+                model->deviceEvent   = model->mcu->schedule(at, [this](Cycles) {
+                    model->deviceEvent = 0;
+                    update();
+                });
+            }
         }
     }
 }
