@@ -27,23 +27,24 @@ VT = 0.025852  # kT/q at 300 K, as the model has it; ngspice is run at 26.85 deg
 
 
 def diode(vf, current, n, rs):
-    """Is from a forward voltage at a current, as makeDiode does."""
+    """(Is, Rs) from a forward voltage at a current, as makeDiode does: Rs never takes more than 30 % of the voltage."""
+    rs = min(rs, 0.3 * vf / current)
     internal = max(0.05, vf - current * rs)
-    return current / (math.exp(internal / (n * VT)) - 1.0)
+    return current / (math.exp(internal / (n * VT)) - 1.0), rs
 
 
-LED = diode(1.8, 0.01, 1.8, 10.0)
-GREEN = diode(2.1, 0.01, 1.8, 10.0)
-SILICON = diode(0.72, 0.01, 1.0, 0.5)
-CLAMP = diode(0.6, 1e-3, 1.0, 25.0)
-BODY = diode(0.75, 1.0, 1.0, 0.05)
+LED, LED_RS = diode(1.8, 0.01, 1.8, 10.0)
+GREEN, GREEN_RS = diode(2.1, 0.01, 1.8, 10.0)
+SILICON, SILICON_RS = diode(0.72, 0.01, 1.0, 0.5)
+CLAMP, CLAMP_RS = diode(0.6, 1e-3, 1.0, 25.0)
+BODY, BODY_RS = diode(0.75, 1.0, 1.0, 0.05)
 ZENER_IS = 0.005 / (math.exp(0.6 / VT) - 1.0)
 
 MODELS = {
-    "led": f".model DLED D(IS={LED:.6e} N=1.8 RS=10)",
-    "green": f".model DGRN D(IS={GREEN:.6e} N=1.8 RS=10)",
-    "silicon": f".model DSI D(IS={SILICON:.6e} N=1 RS=0.5)",
-    "clamp": f".model DCL D(IS={CLAMP:.6e} N=1 RS=25)",
+    "led": f".model DLED D(IS={LED:.6e} N=1.8 RS={LED_RS:g})",
+    "green": f".model DGRN D(IS={GREEN:.6e} N=1.8 RS={GREEN_RS:g})",
+    "silicon": f".model DSI D(IS={SILICON:.6e} N=1 RS={SILICON_RS:g})",
+    "clamp": f".model DCL D(IS={CLAMP:.6e} N=1 RS={CLAMP_RS:g})",
     "zener": ".model DZ D(IS=1e-14 N=1 RS=2 BV=3.3 IBV=5m NBV=1)",
     "npn": ".model QN NPN(IS=1e-14 BF=100 BR=1)",
     "pnp": ".model QP PNP(IS=1e-14 BF=100 BR=1)",

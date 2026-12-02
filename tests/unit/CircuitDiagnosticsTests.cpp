@@ -134,6 +134,17 @@ const Scenario aLedTurnedRoundIsNoted{"A LED with its anode to the ground and it
     check(dg::ledReversed(facts).empty());
 }};
 
+const Scenario aSolutionThatDidNotSettleIsWarned{"A solution that did not settle is a warning that names the components in cause", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    check(dg::notConverged(facts).empty());
+    facts.unconverged = {"d-1", "q-1"};
+    const auto found  = dg::notConverged(facts);
+    require(found.size() == 1);
+    checkEqual(found[0].rule, "not-converged");
+    checkEqual(found[0].severity, "warning");
+    checkEqual(found[0].components, facts.unconverged);
+}};
+
 const Scenario aPinBeyondTwentyMilliampsIsWarned{"A pin that carries more than 20 mA is a warning, more than 40 mA an error", {"circuit", "diagnostics"}, [] {
     dg::Facts facts;
     facts.pins  = {{"D13", 0, true, false}};

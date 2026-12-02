@@ -262,11 +262,11 @@ avertissement dans la console.
 - Entre les nets : résistances, deux moitiés de potentiomètre, résistance de rappel de 35 kΩ d'une entrée qui
   l'active, et les éléments non linéaires (LED, diodes, transistors).
 - **Éléments non linéaires** (#137). Le système est résolu par Newton-Raphson (1 µV, 1 nA, 50 itérations au plus,
-  `gmin` de 1 pS par jonction, gmin stepping en cas d'échec (`gmin` à 1 mS, ramené à 1 pS par paliers de deux décades), diagnostic `not-converged` si rien
+  `gmin` de 1 pS par jonction, gmin stepping en cas d'échec (`gmin` à 1 mS, ramené à 1 pS par paliers de deux décades, puis directement à 1 pS), diagnostic `not-converged` si rien
   n'y fait). `led` et `diode` suivent l'équation de Shockley avec leur résistance série ; `forwardVoltage` est la tension
   directe **au courant `nominalCurrent`** (le courant d'une LED n'est donc plus `(V − Vf) / R` : une LED rouge de
   1,8 V à 10 mA derrière 220 Ω sur une broche à 25 Ω prend 12,9 mA, pas 14,2). La famille d'une diode (`kind` :
-  `silicon`, `schottky`, `zener`) fixe le facteur d'idéalité (1,0 ; 1,05) et la résistance série (0,5 Ω ; 0,2 Ω ; 5 Ω) ;
+  `silicon`, `schottky`, `zener`) fixe le facteur d'idéalité (1,0 ; 1,05) et la résistance série (0,5 Ω ; 0,2 Ω ; 5 Ω, ramenée à 30 % de `forwardVoltage / nominalCurrent` au plus : une diode de puissance garde un vrai courant de saturation) ;
   une Zener conduit 5 mA à `breakdownVoltage`. `bjt` suit Ebers-Moll (`gain`, `reverseGain`, `saturationCurrent`,
   `polarity` `npn` ou `pnp`) : bloqué, linéaire (Ic = β·Ib) ou saturé (`region` de l'état : 0, 1, 2). `mosfet` suit le
   niveau 1 de Shichman-Hodges (`threshold`, `transconductance` K, `polarity` `n` ou `p`) : le courant de saturation est

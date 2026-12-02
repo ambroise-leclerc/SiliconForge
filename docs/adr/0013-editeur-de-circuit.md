@@ -262,11 +262,11 @@ Ce que la décision 8 a livré, story par story.
   tension critique, le pas devient logarithmique), l’exponentielle se prolonge par sa tangente au-delà de 100 (aucun
   débordement), une conductance `gmin` de 1 pS est en parallèle de chaque jonction. Convergence à 1 µV et 1 nA, 50
   itérations au plus. Sinon : une seconde tentative par **gmin stepping** (`gmin` est porté à 1 mS puis ramené à 1 pS par
-  paliers de deux décades), puis, si elle échoue aussi, la dernière solution est gardée et le diagnostic `not-converged` nomme les
+  paliers de deux décades, puis directement à 1 pS), puis, si elle échoue aussi, la dernière solution est gardée et le diagnostic `not-converged` nomme les
   composants en cause. Jamais d’exception ; une solution qui n’est pas un nombre est écartée.
 - **Éléments.** `led` et `diode` : équation de Shockley `I = Is (exp(V / nVt) − 1)` avec résistance série, résolue
   localement (Newton sur la tension interne, monotone). `Is` se déduit du `forwardVoltage` donné à `nominalCurrent` :
-  `Is = I / (exp((Vf − I·Rs) / nVt) − 1)`. Familles : LED n = 1,8 et Rs = 10 Ω ; silicium n = 1, Rs = 0,5 Ω ;
+  `Is = I / (exp((Vf − I·Rs) / nVt) − 1)`, où `Rs` est ramenée à 30 % de `Vf / I` au plus (une pièce de puissance garde un vrai courant de saturation) et la tension interne `Vf − I·Rs` plancher à 0,05 V. Familles : LED n = 1,8 et Rs = 10 Ω ; silicium n = 1, Rs = 0,5 Ω ;
   Schottky n = 1,05, Rs = 0,2 Ω ; Zener : branche inverse décalée qui conduit 5 mA à `breakdownVoltage`, Rs = 5 Ω.
   `bjt` : modèle de transport d’Ebers-Moll (`gain` βF, `reverseGain` βR, `saturationCurrent` Is, `polarity`), le
   blocage, le régime linéaire et la saturation (`VCE(sat)`) en découlent. `mosfet` : niveau 1 de Shichman-Hodges
@@ -281,7 +281,7 @@ Ce que la décision 8 a livré, story par story.
   rails, ajoutées à la résolution seulement quand la tension d’une entrée dépasse un rail de 0,4 V : 9 V à travers
   10 kΩ se lit un seuil de diode au-dessus du rail. Les rails de la plaque et l’alimentation de laboratoire restent des
   sources idéales.
-- **Références.** `tests/fixtures/spice/<montage>.cir` et `.json` : quinze montages (LED et résistance, diode en
+- **Références.** `tests/fixtures/spice/<montage>.cir` et `.json` : seize montages (LED et résistance, diode en
   inverse et en direct, Zener, émetteur commun NPN et PNP en commutation, NPN en linéaire, miroir de courant, MOSFET en commutation
   et en saturation, pont en H, sortie chargée par une LED rouge ou verte avec résistance, ou sans, deux sorties opposées, écrêtage d’une
   entrée) dont les points de fonctionnement viennent de ngspice 47. `tools/spice/generate.py` les régénère ; ngspice

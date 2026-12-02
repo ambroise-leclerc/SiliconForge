@@ -1264,6 +1264,11 @@ struct Circuit::Model {
                 if (!std::isfinite(value))
                     value = 0.0;
             result.unconverged = blamed;
+            // Nothing non-linear to blame: the protection diodes of the input pins are what did not settle.
+            if (result.unconverged.empty())
+                for (std::size_t k = 0; k < chip.size(); ++k)
+                    if (clamped[k])
+                        result.unconverged.push_back(chip[k].label.empty() ? chip[k].name : chip[k].label);
         }
         if (anyNonlinear)
             warm = operating;
