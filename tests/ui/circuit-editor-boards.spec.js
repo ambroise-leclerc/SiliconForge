@@ -16,10 +16,16 @@ describe("Circuit editor, support of the circuit", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
+  // The view is built again a moment after the circuit changes: the board to wait for is another one than the one drawn before.
+  const drawnAnew = (before) => until(() => {
+    const now = document.querySelector("#breadboard svg.breadboard");
+    return now !== null && now !== before;
+  }, "the board drawn again", 20000);
   const create = async (options) => {
+    const before = document.querySelector("#breadboard svg.breadboard");
     await call("sf.circuit.create", JSON.stringify(options));
     await until(async () => (await sf().circuit())?.name === options.name, `the circuit ${options.name}`);
-    await until(() => document.querySelector("#breadboard svg.breadboard") !== null, "the board", 20000);
+    await drawnAnew(before);
     await editor().settled();
   };
   /** Selects the chip and waits for its inspector, then sets its support. */
@@ -45,11 +51,12 @@ describe("Circuit editor, support of the circuit", () => {
     expect([...card.querySelectorAll("input[name=support]")].map((radio) => radio.value)).toEqual(["full", "half", "mini"]);
     expect(card.querySelector("input[name=support]:checked").value).toBe("full");
     card.querySelector("input[name=support][value=mini]").click();
+    const before = document.querySelector("#breadboard svg.breadboard");
     card.requestSubmit();
     await until(async () => (await sf().circuit())?.name === "Untitled circuit" && (await sf().circuit()).board.layout === "mini", "the mini circuit");
     const circuit = await sf().circuit();
     expect(circuit.board.columns).toBe(17);
-    await until(() => document.querySelector("#breadboard svg.breadboard") !== null, "the board");
+    await drawnAnew(before);
     expect(document.querySelectorAll("#breadboard .bb-rail-plus, #breadboard .bb-rail-minus").length).toBe(0);
   }, 30000);
 
@@ -77,7 +84,7 @@ describe("Circuit editor, support of the circuit", () => {
     inspector().element.querySelector(".ins-support-remove").click();
     await until(async () => (await sf().circuit()).board.layout === "mini", "the mini board");
     expect((await sf().circuit()).components.length).toBe(0);
-    expect(sf().state.circuitRevision).toBeGreaterThan(revision);
+    await until(() => sf().state.circuitRevision > revision, "the revision of the circuit to move on");  // The state follows the edit a moment later
     await editor().undo();
     await until(async () => (await sf().circuit()).components.length === 1, "the LED back");
     const back = await sf().circuit();
