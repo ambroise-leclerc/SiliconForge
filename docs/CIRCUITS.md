@@ -139,6 +139,8 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `signal-generator` | `fixed` | bornes à 2 colonnes | Une voie de générateur de signaux (#63) |
   | `capacitor` | `span` | 1 à 3 trous | Condensateur à pattes radiales (#136) |
   | `inductor` | `span` | 2 à 8 trous | Inductance axiale (#136) |
+  | `rgb-led` | `fixed` | 4 colonnes | LED RGB : trois LED à borne commune (#131) |
+  | `buzzer` | `span` | 3 à 4 trous | Buzzer actif ou passif (#131) |
   | `tft-kmrtm28028` | `fixed` | 9 colonnes | Module TFT 2,8" 240 × 320, ILI9341, SPI (#64) |
   | `tft-mcufriend` | `fixed` | 15 colonnes | Shield TFT 3,5" 320 × 480, ILI9481, bus parallèle 8 bits (#64) |
 
@@ -154,6 +156,7 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `potentiometer` | extrémité, curseur, extrémité | `resistance` | `position` (nombre) |
   | `capacitor` | 2 | `capacitance` (F), `esr` (Ω) | `voltage`, `current`, `charge` (nombres) |
   | `inductor` | 2 | `inductance` (H), `resistance` (Ω, le bobinage) | `current`, `voltage` (nombres) |
+  | `buzzer` | 2 | `resistance` (Ω), `resonance` (Hz), `kind` (texte, `active` ou `passive`) | `frequency` (Hz), `sounding` (booléen), `level` (nombre) |
   | `first-order` | 2, sans effet électrique | `timeConstant` (s) | `value`, `target` (nombres) |
 
   `capacitance`, `inductance` et `timeConstant` ont un minimum au-dessus de zéro. Un élément `first-order` ne relie pas
@@ -586,3 +589,16 @@ trop courte), puis vérifie le texte écrit par les firmwares de démonstration,
 qui ne répond pas), et l’étape `screen` en texte du banc ; [`tests/unit/TwiTests.cpp`](../tests/unit/TwiTests.cpp)
 vérifie le TWI face au modèle du PCF8574 : cadence, START, START répété, STOP, codes d’état, lecture, TWWC, perte
 d’arbitrage et interruption.
+
+## Composants du premier lot (#131)
+
+Chacun est dans `components/<type>/` (`component.json`, `render.js`) ; les composants **assemblent** les éléments du modèle (ils n’en réimplémentent aucun) : `capacitor`, `inductor`, `led`. Seul `buzzer` a son élément (`Circuit.cpp`).
+
+| Type | Ce qu’il fait | Ce qu’il ne simule pas |
+| --- | --- | --- |
+| `capacitor` | Se charge, se décharge, filtre, découple (élément `capacitor`). `polarized` : l’électrolytique, dont la borne `a` est le plus ; monté à l’envers (`voltage` < −0,1 V) ou au-delà de `ratedVoltage`, il est cerclé de `--error` et le diagnostic `capacitor-reversed` ou `capacitor-overvoltage` est émis. Variantes : 100 nF ceramic, 1 µF, 10 µF et 100 µF electrolytic | Les fuites, l’absorption diélectrique, le dommage d’un montage inversé, la tenue en température |
+| `inductor` | Son courant évolue dans le temps (élément `inductor`) ; un filet lumineux le parcourt, d’autant plus vif que le courant est fort | La saturation, le couplage |
+| `rgb-led` | Trois éléments `led` (`red`, `green`, `blue`) qui partagent la borne `common` ; `commonAnode` retourne les trois. Chaque canal est indépendant. La page mélange les trois luminosités en un dôme (blanc laiteux éteint) dont le halo prend la couleur du mélange. Les diagnostics regardent la résistance de **chaque canal** | Une tension de seuil par couleur : une seule `forwardVoltage` pour les trois |
+| `buzzer` | Une résistance (`resistance`) qui écoute sa tension. Actif : sonne au-dessus de 3 V, à `resonance`. Passif : sa fréquence est celle du signal appliqué, mesurée sur les fronts montants datés au cycle près (et un silence au bout de 40 ms sans front, sans coût sans buzzer dans le circuit). `frequency`, `sounding`, `level` ; la page écrit la note la plus proche (« 440 Hz · A4 ») et fait onduler des ondes à un rythme borné | Le son lui-même (et un bouton « Sound » de l’inspecteur : voir la PR), les harmoniques, la bobine comme inductance |
+
+Exemples (`sf.examples()`) avec firmware dans `firmware/src/`, binaire dans `firmware/prebuilt/` et scénario de banc dans `scenarios/` : `rgb_fade` (trois PWM, dont un logiciel : le seul timer à sorties de l’ATmega328P émulé est Timer0) et `buzzer_melody` (Timer0 en CTC, une mélodie sur un buzzer passif).

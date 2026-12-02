@@ -959,3 +959,16 @@ const Scenario aBoundedWaitOnAGeneratorState{"A bounded wait on a generator stat
         });
     });
 }};
+
+const Scenario theExamplesOfTheFirstBatchOfComponentsPass{"The scenarios of the RGB fade and of the buzzer melody pass on their committed firmware", {"scenario", "components"}, [] {
+    for (const auto* file : {"rgb-fade.json", "buzzer-melody.json"}) {
+        given(std::string{"scenarios/"} + file, [&] {
+            const auto report = scenario::run(scenarioDir / file);
+            const auto note = info(scenario::toJson(report).dump(2));
+            then("it passes on the ATmega328P of its circuit", [&] {
+                checkEqual(report.verdict, scenario::Verdict::Pass);
+                checkEqual(report.mcu, "ATmega328P");
+            });
+        });
+    }
+}};

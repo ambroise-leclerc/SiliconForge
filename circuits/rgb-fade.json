@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "name": "RGB fade",
+  "description": "An ATmega328P on a breadboard: an RGB LED (common cathode) on three PWM outputs, red on D3, green on D5, blue on D6, each through 220 ohms.",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "atmega328p", "column": 6},
+  "components": [
+    {
+      "id": "rgb", "type": "rgb-led", "at": {"red": "f25", "common": "f26", "green": "f27", "blue": "f28"},
+      "view": {"offset": [0, -30]}
+    },
+    {"id": "r-red", "type": "resistor", "at": {"a": "h22", "b": "h25"}, "properties": {"resistance": 220}},
+    {"id": "r-green", "type": "resistor", "at": {"a": "h23", "b": "h27"}, "properties": {"resistance": 220}},
+    {"id": "r-blue", "type": "resistor", "at": {"a": "h24", "b": "h28"}, "properties": {"resistance": 220}}
+  ],
+  "wires": [
+    {"from": "a10", "to": "j22", "color": "red"},
+    {"from": "a16", "to": "j23", "color": "green"},
+    {"from": "a17", "to": "j24", "color": "blue"},
+    {"from": "j26", "to": "T-26", "color": "black"},
+    {"from": "j12", "to": "T-12", "color": "black"},
+    {"from": "i14", "to": "T+14", "color": "red"},
+    {"from": "b12", "to": "B+12", "color": "red"},
+    {"from": "a13", "to": "B-13", "color": "black"}
+  ]
+}
