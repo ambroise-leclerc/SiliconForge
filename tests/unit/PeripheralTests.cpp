@@ -578,6 +578,37 @@ const Scenario anLm75AnswersOnAnI2cBus{"An LM75 answers at its address on an I2C
         master.stop();
         then("it keeps the byte written", [&] { checkEqual(device.configuration(), 0x05); });
     });
+    given("the limit registers THYST and TOS", [&] {
+        Lm75 device{0};
+        device.power(true);
+        const auto readWord = [&](std::uint8_t pointer) {
+            I2c master{device};
+            master.start();
+            master.send(0x48 << 1);
+            master.send(pointer);
+            master.start();
+            master.send(0x48 << 1 | 1);
+            const auto msb = master.receive(true);
+            const auto lsb = master.receive(false);
+            master.stop();
+            return static_cast<std::int16_t>(static_cast<std::uint16_t>(msb << 8 | lsb)) / 128 / 2.0;
+        };
+        then("they hold 75 and 80 degrees at power on", [&] {
+            check(std::abs(readWord(2) - 75.0) < 0.01);
+            check(std::abs(readWord(3) - 80.0) < 0.01);
+        });
+        I2c master{device};
+        master.start();
+        master.send(0x48 << 1);
+        master.send(0x03);
+        master.send(0x19);  // 25 degrees
+        master.send(0x80);  // plus a half
+        master.stop();
+        then("TOS reads back what was written, THYST is unchanged", [&] {
+            check(std::abs(readWord(3) - 25.5) < 0.01);
+            check(std::abs(readWord(2) - 75.0) < 0.01);
+        });
+    });
     given("an unpowered sensor", [&] {
         Lm75 device{0};
         I2c master{device};

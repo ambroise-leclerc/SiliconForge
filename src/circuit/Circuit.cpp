@@ -1902,15 +1902,15 @@ struct Circuit::Model {
         }
     }
 
-    /// The pull-up that raises the net of a bus: the resistors between it and the net of `supply` (35 kohm, the internal
+    /// The pull-up that raises the net of a bus: the resistors between it and the net of `rail` (35 kohm, the internal
     /// pull-up of an AVR, when only the microcontroller pulls it).
-    [[nodiscard]] double pullUpOhms(std::size_t target, std::size_t supply) const {
+    [[nodiscard]] double pullUpOhms(std::size_t target, std::size_t rail) const {
         double conductance = 0;
         for (const auto& element : elements) {
             if (element.kind != Kind::Resistor || element.resistance <= 0)
                 continue;
             const auto a = net(element.nodes[0]), b = net(element.nodes[1]);
-            if ((a == target && b == supply) || (b == target && a == supply))
+            if ((a == target && b == rail) || (b == target && a == rail))
                 conductance += 1.0 / element.resistance;
         }
         return conductance > 0 ? 1.0 / conductance : pullUpResistance;

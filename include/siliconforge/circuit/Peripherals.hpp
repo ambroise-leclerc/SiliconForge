@@ -168,6 +168,7 @@ private:
     std::uint8_t base;
     double       degrees{25};
     std::uint8_t pointer{0}, config{0};
+    std::uint16_t limits[2]{0x4B00, 0x5000};  ///< THYST (75 degrees) and TOS (80), as the 9 bits left-aligned in 16, kept so that they read back what was written.
     unsigned     phase{0};  ///< Bytes written since the START.
     unsigned     sent{0};   ///< Bytes sent since the pointer was set.
 };

@@ -257,6 +257,10 @@ bool Lm75::written(std::uint8_t value) {
     }
     if (pointer == 1)
         config = value;
+    else if (pointer >= 2 && phase <= 2) {  // THYST or TOS: two bytes, the high one first; only the 9 upper bits are kept
+        auto& word = limits[pointer - 2];
+        word       = phase == 1 ? static_cast<std::uint16_t>((word & 0x00FF) | (value << 8)) : static_cast<std::uint16_t>((word & 0xFF00) | (value & 0x80));
+    }
     ++phase;
     return true;
 }
@@ -268,7 +272,7 @@ std::uint8_t Lm75::read() {
     };
     if (pointer == 1)
         return config;
-    const auto value = word(pointer == 0 ? degrees : pointer == 2 ? 75.0 : 80.0);  // THYST and TOS at power on
+    const auto value = pointer == 0 ? word(degrees) : limits[pointer - 2];
     return static_cast<std::uint8_t>(sent++ % 2 == 0 ? value >> 8 : value & 0xFF);
 }
 

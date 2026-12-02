@@ -1,6 +1,6 @@
 // The peripherals that speak a protocol (#133) in a circuit: a 74HC595 whose outputs light LEDs through their resistors, a
 // relay module that changes over its contacts, and the sensors that show up with their state. The timing-sensitive ones
-// (servo, WS2812, 1-Wire) run from firmware, in tests/integration. The pins are forced from the test: no firmware.
+// (servo, WS2812, 1-Wire) run from firmware: the scenarios of the examples in ScenarioTests.cpp, and the pull-up test below. The 595 and relay tests force the pins from the test.
 
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Description.hpp>
