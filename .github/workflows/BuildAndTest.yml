@@ -97,6 +97,10 @@ jobs:
           name: ui-test-reports
           path: build/tests/webfront-jasmine/*/report.json
           if-no-files-found: warn
+      - name: Print the compiled firmware
+        if: always()
+        run: |
+          for name in buzzer_melody rgb_fade; do echo "=== $name"; cat build/firmware/$name.hex; done
       - name: Check that firmware/prebuilt is up to date
         # CMake built firmware/src with avr-gcc into build/firmware. Every firmware listed by the Makefile (test variants
         # excluded) must have its committed .hex, identical to the compiled ones, and prebuilt/ must hold nothing else.
