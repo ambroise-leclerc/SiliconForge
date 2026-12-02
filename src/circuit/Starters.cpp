@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <charconv>
+#include <map>
+#include <set>
 #include <expected>
 #include <format>
 #include <optional>
@@ -51,9 +53,10 @@ std::optional<std::string> mirrored(std::string_view row, bool top) {
 }
 
 struct Placing {
-    const Json& package;
-    unsigned    first;    ///< The column of the first leg of the chip.
-    unsigned    columns;  ///< Of the board.
+    const Json&                      package;
+    unsigned                         first;    ///< The column of the first leg of the chip.
+    unsigned                         columns;  ///< Of the board.
+    const std::map<std::string, unsigned>* legs{nullptr};  ///< A board of its own (#130): the column given to each pin, which it has no leg for.
 };
 
 /// A hole of a starter, "<pin>:<row>:<offset>" ("D13:h:7"), on the board: `offset` columns to the right of the leg of
@@ -72,13 +75,22 @@ std::expected<std::string, LoadError> place(const Json& text, const std::string&
     if (const auto [end, error] = std::from_chars(offsetText.data(), offsetText.data() + offsetText.size(), offset);
         error != std::errc{} || end != offsetText.data() + offsetText.size())
         return std::unexpected(LoadError{path, "Not a column offset: " + offsetText});
-    const auto& pins  = placing.package.at("pins");
-    const auto  count = static_cast<unsigned>(pins.size());
-    const auto  found = std::ranges::find_if(pins, [&](const Json& described) { return answers(described, pin); });
-    if (found == pins.end())
-        return std::unexpected(LoadError{path, "This microcontroller has no pin " + pin});
-    const auto number = found->at("n").get<unsigned>();
-    const Leg  leg{number > count / 2, number > count / 2 ? placing.first + count - number : placing.first + number - 1};
+    Leg leg{true, 0};
+    if (placing.legs) {
+        // A board of its own: the point of that name, to which the starter wires a place of its own on the breadboard.
+        const auto found = placing.legs->find(pin);
+        if (found == placing.legs->end())
+            return std::unexpected(LoadError{path, "This board has no point " + pin});
+        leg = {true, found->second};
+    } else {
+        const auto& pins  = placing.package.at("pins");
+        const auto  count = static_cast<unsigned>(pins.size());
+        const auto  found = std::ranges::find_if(pins, [&](const Json& described) { return answers(described, pin); });
+        if (found == pins.end())
+            return std::unexpected(LoadError{path, "This microcontroller has no pin " + pin});
+        const auto number = found->at("n").get<unsigned>();
+        leg = {number > count / 2, number > count / 2 ? placing.first + count - number : placing.first + number - 1};
+    }
     const auto onRow  = mirrored(row, leg.top);
     if (!onRow)
         return std::unexpected(LoadError{path, "Not a row of a starter: " + row + " (f to j, T+ or T-)"});
@@ -88,6 +100,46 @@ std::expected<std::string, LoadError> place(const Json& text, const std::string&
     if (column < 1 || column > static_cast<long long>(placing.columns))
         return std::unexpected(LoadError{path, std::format("Column {} is beyond the board", column)});
     return *onRow + std::to_string(column);
+}
+
+/// The column of each pin that a starter names, when the chip is on a board of its own: the pins one after the other along
+/// the breadboard, each with room for the holes the starter takes around it ("D13:h:-5" is five columns to its left).
+void standaloneLegs(const Json& starter, unsigned columns, std::map<std::string, unsigned>& legs) {
+    std::vector<std::string>              order;
+    std::map<std::string, std::pair<int, int>> reach;  // Pin -> least and greatest offset
+    const auto note = [&](const Json& text) {
+        if (!text.is_string())
+            return;
+        const auto& spec   = text.get_ref<const std::string&>();
+        const auto  colon  = spec.find(':');
+        const auto  second = colon == std::string::npos ? std::string::npos : spec.find(':', colon + 1);
+        if (second == std::string::npos)
+            return;
+        const auto pin = spec.substr(0, colon);
+        int        offset = 0;
+        const auto tail   = spec.substr(second + 1);
+        if (std::from_chars(tail.data(), tail.data() + tail.size(), offset).ec != std::errc{})
+            return;
+        if (!reach.contains(pin))
+            order.push_back(pin);
+        auto& [least, greatest] = reach.try_emplace(pin, offset, offset).first->second;
+        least                   = std::min(least, offset);
+        greatest                = std::max(greatest, offset);
+    };
+    for (const auto& part : starter.at("components"))
+        for (const auto& [terminal, hole] : part.at("at").items())
+            note(hole);
+    for (const auto& wire : starter.at("wires"))
+        for (const auto* end : {"from", "to"})
+            note(wire.at(end));
+    // Each pin gets the first column from which what it takes lies on the breadboard, after the previous pin.
+    int cursor = 2;
+    for (const auto& pin : order) {
+        const auto [least, greatest] = reach.at(pin);
+        const int  column            = cursor - std::min(least, 0);
+        legs[pin]                    = static_cast<unsigned>(std::clamp(column, 1, static_cast<int>(columns)));
+        cursor                       = column + std::max(greatest, 0) + 3;
+    }
 }
 }  // namespace
 
@@ -106,7 +158,13 @@ std::expected<nlohmann::json, LoadError> placeStarter(const nlohmann::json& star
             return std::unexpected(LoadError{"/chip/mcu", "This microcontroller has no package description"});
         if (!circuit.at("components").empty() || !circuit.at("wires").empty())
             return std::unexpected(LoadError{"/components", "A starter is placed on an empty circuit"});
-        const Placing placing{package, circuit.at("chip").at("column").get<unsigned>(), circuit.at("board").at("columns").get<unsigned>()};
+        std::map<std::string, unsigned> legs;
+        if (hasStandaloneBoard(circuit)) {
+            if (!circuit.contains("board"))
+                return std::unexpected(LoadError{"/board", "A starter needs a breadboard beside the board"});
+            standaloneLegs(starter, boardShapeOf(circuit).columns, legs);
+        }
+        const Placing placing{package, chipColumn(circuit), boardShapeOf(circuit).columns, legs.empty() ? nullptr : &legs};
         auto          operations = Json::array();
         const auto&   components = starter.at("components");
         for (std::size_t i = 0; i < components.size(); ++i) {
@@ -134,6 +192,34 @@ std::expected<nlohmann::json, LoadError> placeStarter(const nlohmann::json& star
             if (wires[i].contains("color"))
                 wire["color"] = wires[i].at("color");
             operations.push_back(std::move(wire));
+        }
+        if (!legs.empty()) {
+            // The starter is on the breadboard; the board is wired to it: each pin it uses, and the ground.
+            std::string rail;
+            for (const auto& [pin, column] : legs) {
+                operations.push_back({{"op", "addWire"}, {"from", "@" + pin}, {"to", "j" + std::to_string(column)}, {"color", "orange"}});
+            }
+            for (const auto& wire : wires)
+                for (const auto* end : {"from", "to"})
+                    if (rail.empty())
+                        if (auto placed = place(wire.at(end), "/wires", placing); placed && placed->starts_with("T-"))
+                            rail = *placed;
+            if (!rail.empty()) {
+                // The ground of the board goes to the rail, one column beside the first hole of the starter on it.
+                const auto base = std::stol(rail.substr(2));
+                for (const long candidate : {base - 1, base + 1, base - 2, base + 2}) {
+                    if (candidate < 1 || candidate > static_cast<long>(placing.columns) || (candidate - 1) % 6 == 5)
+                        continue;
+                    const auto spec = "T-" + std::to_string(candidate);
+                    const bool used = std::ranges::any_of(operations, [&](const Json& operation) {
+                        return operation.value("from", std::string{}) == spec || operation.value("to", std::string{}) == spec;
+                    });
+                    if (used)
+                        continue;
+                    operations.push_back({{"op", "addWire"}, {"from", "@GND"}, {"to", spec}, {"color", "black"}});
+                    break;
+                }
+            }
         }
         Json batch = {{"op", "batch"}, {"operations", std::move(operations)}};
         if (auto edited = apply(circuit, batch, library); !edited)

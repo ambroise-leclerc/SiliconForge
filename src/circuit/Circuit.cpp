@@ -308,6 +308,17 @@ struct Circuit::Model {
     bool                             railSplit{false};  ///< The rails are cut in the middle: two nets each (#129).
     unsigned                         splitAfter{0};     ///< The last column of the left half of a split rail.
     std::string                      chipBoard;         ///< The board that carries the chip (boards/), empty when the chip is plugged in as its package says.
+    // A standalone board (#130): its points are nodes after the rails, the pins of the package that it has no point for come after them.
+    std::map<std::string, int>       points;            ///< Point name -> node.
+    std::vector<std::pair<int, int>> links;             ///< Nodes the traces of the board join (GND to the ground rail).
+    struct FixedNode {
+        int         node;
+        double      volts;
+        std::string what;
+    };
+    std::vector<FixedNode> fixedNodes;       ///< The 3V3 of the board.
+    std::size_t            pointNodes{0};    ///< Nodes of the points of the board.
+    std::size_t            privateNodes{0};  ///< Pins of the chip that no point reaches, while a chip is attached.
     std::vector<Component>           components;
     std::vector<Element>             elements;
     std::vector<std::pair<int, int>> wires;
@@ -350,7 +361,12 @@ struct Circuit::Model {
     Cycles                                    frameStart{0};
 
     [[nodiscard]] int         railNodes() const { return railSplit ? 8 : 4; }
-    [[nodiscard]] std::size_t nodeCount() const { return 2 * static_cast<std::size_t>(columns) + static_cast<std::size_t>(railNodes()); }
+    [[nodiscard]] std::size_t nodeCount() const { return 2 * static_cast<std::size_t>(columns) + static_cast<std::size_t>(railNodes()) + pointNodes + privateNodes; }
+    /// The node of a point of the standalone board, -1 when it has none.
+    [[nodiscard]] int pointNode(const std::string& name) const {
+        const auto found = points.find(name);
+        return found == points.end() ? -1 : found->second;
+    }
 
     [[nodiscard]] int node(const Hole& hole) const {
         const auto strip = static_cast<int>(columns);
@@ -358,7 +374,7 @@ struct Circuit::Model {
             return 2 * strip + (hole.row == 'T' ? 0 : 2) + (hole.polarity == '+' ? 0 : 1) + (railSplit && hole.column > splitAfter ? 4 : 0);
         return (hole.row >= 'f' ? 0 : strip) + static_cast<int>(hole.column) - 1;
     }
-    [[nodiscard]] bool isRail(int nodeIndex) const { return nodeIndex >= 2 * static_cast<int>(columns); }
+    [[nodiscard]] bool isRail(int nodeIndex) const { return nodeIndex >= 2 * static_cast<int>(columns) && nodeIndex < 2 * static_cast<int>(columns) + railNodes(); }
     [[nodiscard]] bool isSupplyRail(int nodeIndex) const { return isRail(nodeIndex) && (nodeIndex - 2 * static_cast<int>(columns)) % 2 == 0; }
 
     [[nodiscard]] std::size_t net(int nodeIndex) const { return static_cast<std::size_t>(netOf[static_cast<std::size_t>(nodeIndex)]); }
@@ -366,6 +382,8 @@ struct Circuit::Model {
     void rebuildTopology() {
         Sets sets{nodeCount()};
         for (const auto& [from, to] : wires)
+            sets.unite(from, to);
+        for (const auto& [from, to] : links)
             sets.unite(from, to);
         for (const auto& element : elements) {
             const auto closed = element.kind == Kind::Switch && ((components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0) != element.invert);
@@ -775,6 +793,8 @@ struct Circuit::Model {
             const auto nodeIndex = 2 * static_cast<int>(columns) + rail;
             impose(net(nodeIndex), isSupplyRail(nodeIndex) ? supplyVolts : 0.0, isSupplyRail(nodeIndex) ? "the supply rail" : "the ground rail");
         }
+        for (const auto& fixedNode : fixedNodes)
+            impose(net(fixedNode.node), fixedNode.volts, fixedNode.what);
         for (const auto& entry : chip)
             if (entry.force)
                 impose(net(entry.node), *entry.force, "the probe on " + (entry.label.empty() ? entry.name : entry.label));
@@ -835,9 +855,9 @@ struct Circuit::Model {
             Sets group{netCount};
             for (std::size_t j = 0; j < elements.size(); ++j) {
                 const auto& other = elements[j];
-                const bool  links = other.kind == Kind::Resistor || other.kind == Kind::Load || other.nonlinear() || other.kind == Kind::Potentiometer
+                const bool  joined = other.kind == Kind::Resistor || other.kind == Kind::Load || other.nonlinear() || other.kind == Kind::Potentiometer
                                    || other.kind == Kind::Capacitor || other.kind == Kind::Inductor || (other.kind == Kind::Supply && j != i && supplyMode[j] != 0);
-                if (!links)
+                if (!joined)
                     continue;
                 group.unite(static_cast<int>(net(other.nodes[0])), static_cast<int>(net(other.nodes[1])));
                 if (other.kind == Kind::Potentiometer || other.kind == Kind::Bjt || other.kind == Kind::Mosfet)
@@ -1898,13 +1918,47 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
     circuit->model  = std::make_unique<Model>();
     auto& model     = *circuit->model;
     model.owner     = circuit.get();
-    const auto shape = boardShape(description.at("board"));
+    const auto shape = boardShapeOf(description);
     model.columns    = shape.columns;
     model.railSplit  = shape.railSplit;
     model.splitAfter = shape.splitAfter();
-    model.chipColumn = description.at("chip").at("column").get<unsigned>();
+    model.chipColumn = chipColumn(description);
     model.chipBoard  = description.at("chip").value("board", std::string{});
-    const auto node  = [&](const Json& hole) { return model.node(*resolve(description, hole.get<std::string>())); };
+    // A standalone board (#130): each of its points is a node, after the rails; SDA is the node of D20; GND and 5V are the rails.
+    const auto* carrier    = chipBoardOf(description);
+    const bool  standalone = carrier && carrier->at("mount") == "standalone";
+    auto        components = description.at("components");  // And the parts soldered on the board, last.
+    if (standalone) {
+        const auto firstNode = static_cast<int>(model.nodeCount());
+        for (const auto& point : carrier->at("points"))
+            if (!point.contains("sameAs"))
+                model.points[point.at("name").get<std::string>()] = firstNode + static_cast<int>(model.pointNodes++);
+        for (const auto& point : carrier->at("points")) {
+            const auto name = point.at("name").get<std::string>();
+            if (point.contains("sameAs")) {
+                model.points[name] = model.points.at(point.at("sameAs").get<std::string>());
+                continue;
+            }
+            const auto nodeIndex = model.points.at(name);
+            if (!point.contains("net"))
+                continue;
+            const auto net = point.at("net").get<std::string>();
+            if (net == "5V")
+                model.links.emplace_back(nodeIndex, 2 * static_cast<int>(model.columns));
+            else if (net == "GND")
+                model.links.emplace_back(nodeIndex, 2 * static_cast<int>(model.columns) + 1);
+            else if (net == "3V3")
+                model.fixedNodes.push_back({nodeIndex, 3.3, "the 3V3 of the board"});
+        }
+        for (auto part : carrier->value("components", Json::array())) {
+            part["id"] = "board:" + part.at("id").get<std::string>();
+            components.push_back(std::move(part));
+        }
+    }
+    const auto node = [&](const Json& text) {
+        const auto spec = text.get<std::string>();
+        return standalone && spec.starts_with('@') ? model.points.at(spec.substr(1)) : model.node(*resolve(description, spec));
+    };
 
     for (const auto& wire : description.at("wires"))
         model.wires.emplace_back(node(wire.at("from")), node(wire.at("to")));
@@ -1913,7 +1967,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
         model.types["wire"] = {{"name", wire->at("name")}, {"description", wire->value("description", std::string{})}, {"footprint", wire->at("footprint")},
                                {"properties", wire->at("properties")}};
 
-    for (const auto& placed : description.at("components")) {
+    for (const auto& placed : components) {
         const auto&      type = *library.find(placed.at("type").get<std::string>());
         model.types[placed.at("type").get<std::string>()] = {
             {"name", type.at("name")}, {"description", type.value("description", std::string{})}, {"footprint", type.at("footprint")},
@@ -2124,14 +2178,16 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
 
 std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
     detach();
-    const auto package = Json::parse(mcu.chipJson(), nullptr, false);
+    model->privateNodes = 0;
+    const auto package  = Json::parse(mcu.chipJson(), nullptr, false);
     if (!package.is_object() || !package.contains("pins"))
         return std::unexpected(LoadError{"/chip/mcu", "This microcontroller has no package description"});
     const auto count = static_cast<unsigned>(package.at("pins").size());
     const auto half  = count / 2;
-    const auto* carrier = model->chipBoard.empty() ? nullptr : BoardLibrary::builtin().find(model->chipBoard);
-    const auto  width   = carrier ? carrier->at("size").at(0).get<unsigned>() : half;  // Columns it takes, the board's or the package's
-    if (model->chipColumn + width - 1 > model->columns)
+    const auto* carrier    = model->chipBoard.empty() ? nullptr : BoardLibrary::builtin().find(model->chipBoard);
+    const bool  standalone = carrier && carrier->at("mount") == "standalone";
+    const auto  width      = carrier ? carrier->at("size").at(0).get<unsigned>() : half;  // Columns it takes, the board's or the package's
+    if (!standalone && model->chipColumn + width - 1 > model->columns)
         return std::unexpected(LoadError{"/chip/column", std::format("A {}-pin package does not fit on the board from column {}", count, model->chipColumn)});
     // A generator set before there was a clock may ask for steps this one cannot keep: refused before anything is attached.
     for (const auto& element : model->elements) {
@@ -2153,13 +2209,23 @@ std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
         entry.number      = described.at("n").get<unsigned>();
         const auto bottom = entry.number <= half;
         auto       hole   = Hole{bottom ? 'e' : 'f', 0, bottom ? model->chipColumn + entry.number - 1 : model->chipColumn + count - entry.number};
-        if (board) {
+        if (board && !standalone) {
             const auto point = std::ranges::find_if(board->at("points"), [&](const Json& p) { return p.contains("pin") && p.at("pin").get<unsigned>() == entry.number; });
             if (point == board->at("points").end())
                 return std::unexpected(LoadError{"/chip/board", std::format("The board {} has no point for pin {}", model->chipBoard, entry.number)});
             hole = Hole{point->at("at").at(1).get<int>() == 0 ? 'e' : 'f', 0, model->chipColumn + point->at("at").at(0).get<unsigned>()};
         }
-        entry.node        = model->node(hole);
+        entry.node        = standalone ? -1 : model->node(hole);
+        if (standalone) {
+            // The point of the board that this pin is wired to; a pin that none reaches (VCC, XTAL...) is a node of its own.
+            const auto point = std::ranges::find_if(board->at("points"), [&](const Json& p) { return p.contains("pin") && p.at("pin").get<unsigned>() == entry.number; });
+            if (point != board->at("points").end()) {
+                entry.node = model->pointNode(point->at("name").get<std::string>());
+            } else {
+                entry.node = static_cast<int>(model->nodeCount());  // The count includes the private nodes made so far
+                ++model->privateNodes;
+            }
+        }
         if (package.contains("electrical")) {  // The pin drivers of the data sheet (mcus/*.json "electrical")
             const auto& electrical = package.at("electrical");
             entry.rHigh            = electrical.value("outputResistanceHigh", defaultOutputResistance);
@@ -2735,6 +2801,10 @@ double Circuit::pinCurrent(std::string_view pin) const {
 }
 
 std::optional<double> Circuit::voltageAt(std::string_view hole) const {
+    if (hole.starts_with('@')) {  // A point of a standalone board
+        const auto nodeIndex = model->pointNode(std::string{hole.substr(1)});
+        return nodeIndex < 0 ? std::nullopt : std::optional{model->voltage[model->net(nodeIndex)]};
+    }
     const auto parsed = parseHole(hole);
     if (!parsed || (!parsed->isRail() && parsed->column > model->columns))
         return std::nullopt;
@@ -2745,7 +2815,13 @@ std::optional<std::string> Circuit::pinHole(std::string_view nameOrLabel) const 
     for (const auto& entry : model->chip) {
         if (entry.name != nameOrLabel && (entry.label.empty() || entry.label != nameOrLabel))
             continue;
+        if (!model->chipBoard.empty())  // On a standalone board: its point, when it has one
+            for (const auto& [name, nodeIndex] : model->points)
+                if (nodeIndex == entry.node)
+                    return "@" + name;
         const auto columns = static_cast<int>(model->columns);
+        if (entry.node >= 2 * columns)
+            return std::nullopt;
         return entry.node < columns ? std::format("j{}", entry.node + 1) : std::format("a{}", entry.node - columns + 1);
     }
     return std::nullopt;
@@ -2764,6 +2840,8 @@ diagnostics::Facts Circuit::facts() const {
     Sets sets{m.nodeCount()};
     for (const auto& [from, to] : m.wires)
         sets.unite(from, to);
+    for (const auto& [from, to] : m.links)
+        sets.unite(from, to);
     for (const auto& element : m.elements)
         if (element.kind == Model::Kind::Wire)
             sets.unite(element.nodes[0], element.nodes[1]);
@@ -2779,7 +2857,7 @@ diagnostics::Facts Circuit::facts() const {
     facts.nets.assign(static_cast<std::size_t>(count), {});
     facts.stripUsed.assign(2 * static_cast<std::size_t>(m.columns), 0);
     const auto netAt = [&](int node) -> Net& { return facts.nets[static_cast<std::size_t>(netOfNode[static_cast<std::size_t>(node)])]; };
-    for (int node = 2 * static_cast<int>(m.columns); node < static_cast<int>(m.nodeCount()); ++node) {
+    for (int node = 2 * static_cast<int>(m.columns); node < 2 * static_cast<int>(m.columns) + m.railNodes(); ++node) {
         auto& net  = netAt(node);
         net.rail   = true;
         (m.isSupplyRail(node) ? net.supply : net.ground) = true;
@@ -2794,7 +2872,7 @@ diagnostics::Facts Circuit::facts() const {
         }
     };
     // The parts.
-    for (std::size_t i = 0; i < m.components.size(); ++i) {
+    for (std::size_t i = 0; i < m.components.size() && i < source.at("components").size(); ++i) {  // Not the parts soldered on a board
         const auto& component = m.components[i];
         const auto& placed    = source.at("components")[i];
         Part        part;
@@ -2913,13 +2991,14 @@ Json Circuit::view() const {
     Json result = {
         {"name", source.at("name")},
         {"description", source.value("description", std::string{})},
-        {"board", source.at("board")},
         {"chip", source.at("chip")},
         {"wires", source.at("wires")},
         {"components", Json::array()},
         {"types", Json::object()}
     };
-    for (std::size_t i = 0; i < model->components.size(); ++i) {
+    if (source.contains("board"))
+        result["board"] = source.at("board");
+    for (std::size_t i = 0; i < model->components.size() && i < source.at("components").size(); ++i) {  // The parts soldered on a board are in chipBoard
         const auto& component = model->components[i];
         const auto& placed    = source.at("components")[i];
         Json        states    = Json::object();
@@ -2945,6 +3024,10 @@ Json Circuit::view() const {
         if (const auto* board = BoardLibrary::builtin().find(model->chipBoard)) {  // What the view draws under the chip (#129)
             result["chipBoard"] = {{"id", board->at("id")}, {"name", board->at("name")}, {"mount", board->at("mount")}, {"size", board->at("size")},
                                    {"points", board->at("points")}};
+            if (board->at("mount") == "standalone") {
+                const auto [x, y] = boardPosition(source);
+                result["chipBoard"]["at"] = {x, y};
+            }
         }
     if (!model->warnings.empty())
         result["warnings"] = model->warnings;

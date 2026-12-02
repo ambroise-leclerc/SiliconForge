@@ -205,16 +205,22 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const {pitch, left, rowY, railY, el, columnX, hole: holeOf, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
   const half = chip.pins.length / 2;
   // Without a circuit the chip sits alone in the middle of a board long enough for it.
-  const columns = circuit ? circuit.board.columns : Math.max(30, half + 10);
-  const first = circuit ? circuit.chip.column : Math.floor((columns - half) / 2) + 1;
+  // A circuit may have no breadboard at all, only the board of its chip (#130): then no column, no hole, no rail.
+  const columns = circuit ? (circuit.board?.columns ?? 0) : Math.max(30, half + 10);
+  const first = circuit ? (circuit.chip.column ?? 1) : Math.floor((columns - half) / 2) + 1;
   // The format of the breadboard (#129): which rails it has, and whether they are cut in the middle. Without these fields,
   // the board of every circuit written before them: two pairs of rails, whole.
-  const layout = circuit?.board.layout ?? "full";
-  const railsOf = circuit?.board.rails ?? (layout === "mini" ? "none" : "both");
-  const railSplit = Boolean(circuit?.board.railSplit);
+  const layout = circuit?.board?.layout ?? "full";
+  const railsOf = circuit?.board?.rails ?? (layout === "mini" ? "none" : "both");
+  const railSplit = Boolean(circuit?.board?.railSplit);
   const splitAfter = Math.floor(columns / 2);
   const hasRail = (side) => railsOf === "both" || railsOf === (side === "T" ? "top" : "bottom");
   const chipBoard = circuit?.chipBoard?.mount === "plug-in" ? circuit.chipBoard : null;
+  /** The board of the chip when it lies beside the breadboard (#130): its points are where the wires start, not holes. */
+  const standalone = circuit?.chipBoard?.mount === "standalone" ? circuit.chipBoard : null;
+  const pointOf = (spec) => standalone?.points.find((candidate) => candidate.name === spec.slice(1));
+  /** Hole pitches from the first column of the breadboard and its top rail to the point of the board: where it is on the world. */
+  const pointAt = (point) => ({x: left + (standalone.at[0] + point.at[0] - 1) * pitch, y: railY["T-"] + (standalone.at[1] + point.at[1]) * pitch});
   /** "@D13" -> the hole of the plug-in board that carries the chip, which the point stands for; any other spec as it is. */
   const plain = (spec) => {
     if (typeof spec !== "string" || !spec.startsWith("@")) return spec;
@@ -222,8 +228,15 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     return point ? `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}` : spec;
   };
   /** The coordinates of a hole or of a point of the board that carries the chip. */
-  const hole = (spec) => holeOf(plain(spec));
-  const width = left * 2 + (columns - 1) * pitch;
+  const hole = (spec) => {
+    if (standalone && typeof spec === "string" && spec.startsWith("@")) {
+      const point = pointOf(spec);
+      if (!point?.at) throw new Error(`breadboard: bad point "${spec}"`);
+      return pointAt(point);
+    }
+    return holeOf(plain(spec));
+  };
+  const width = left * 2 + (Math.max(columns, standalone ? standalone.at[0] + standalone.size[0] : 0, 1) - 1) * pitch;
   const height = 340;
   const glow = `bb-glow-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -247,29 +260,32 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   }
 
   // Board, rails and holes ----------------------------------------------------------------------------------------
-  el("rect", {x: 2, y: 2, width: width - 4, height: height - 4, rx: 10, class: "bb-board"}, world);
-  el("rect", {x: 8, y: 160, width: width - 16, height: 16, rx: 3, class: "bb-channel"}, world);
-  for (const [name, y] of Object.entries(railY)) {
-    if (!hasRail(name[0])) continue;
-    const positive = name.endsWith("+");
-    const lineY = name.startsWith("T") ? (positive ? y + 9 : y - 9) : (positive ? y - 9 : y + 9);
-    // A split rail is two lines with a gap between them, as on the long boards.
-    for (const [x1, x2] of railSplit ? [[16, columnX(splitAfter) + pitch / 2 - 3], [columnX(splitAfter + 1) - pitch / 2 + 3, width - 16]] : [[16, width - 16]])
-      el("line", {x1, x2, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
-    el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, world, positive ? "+" : "−");
-    el("title", {}, world.lastChild, positive ? "5 V" : "GND");
-    for (let column = 1; column <= columns; ++column)
-      if ((column - 1) % 6 !== 5) el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
-  }
-  for (const [row, y] of Object.entries(rowY)) {
-    el("text", {x: 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
-    el("text", {x: width - 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
-    for (let column = 1; column <= columns; ++column)
-      el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
-  }
-  for (let column = 1; column <= columns; column += column === 1 ? 4 : 5) {
-    el("text", {x: columnX(column), y: rowY.j - 12, class: "bb-label", "text-anchor": "middle"}, world, column);
-    el("text", {x: columnX(column), y: rowY.a + 18, class: "bb-label", "text-anchor": "middle"}, world, column);
+  const plateWidth = left * 2 + (columns - 1) * pitch;
+  if (columns > 0) {
+    el("rect", {x: 2, y: 2, width: plateWidth - 4, height: height - 4, rx: 10, class: "bb-board"}, world);
+    el("rect", {x: 8, y: 160, width: plateWidth - 16, height: 16, rx: 3, class: "bb-channel"}, world);
+    for (const [name, y] of Object.entries(railY)) {
+      if (!hasRail(name[0])) continue;
+      const positive = name.endsWith("+");
+      const lineY = name.startsWith("T") ? (positive ? y + 9 : y - 9) : (positive ? y - 9 : y + 9);
+      // A split rail is two lines with a gap between them, as on the long boards.
+      for (const [x1, x2] of railSplit ? [[16, columnX(splitAfter) + pitch / 2 - 3], [columnX(splitAfter + 1) - pitch / 2 + 3, plateWidth - 16]] : [[16, plateWidth - 16]])
+        el("line", {x1, x2, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
+      el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, world, positive ? "+" : "−");
+      el("title", {}, world.lastChild, positive ? "5 V" : "GND");
+      for (let column = 1; column <= columns; ++column)
+        if ((column - 1) % 6 !== 5) el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
+    }
+    for (const [row, y] of Object.entries(rowY)) {
+      el("text", {x: 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
+      el("text", {x: plateWidth - 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
+      for (let column = 1; column <= columns; ++column)
+        el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
+    }
+    for (let column = 1; column <= columns; column += column === 1 ? 4 : 5) {
+      el("text", {x: columnX(column), y: rowY.j - 12, class: "bb-label", "text-anchor": "middle"}, world, column);
+      el("text", {x: columnX(column), y: rowY.a + 18, class: "bb-label", "text-anchor": "middle"}, world, column);
+    }
   }
 
   // Chip -----------------------------------------------------------------------------------------------------------
@@ -280,36 +296,99 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const chipTop = rowY.f - 6;
   const chipBottom = rowY.e + 6;
   const legs = new Map();  // Port name -> leg element
-  for (const pin of chip.pins) {
-    const bottom = pin.n <= half;
-    const column = bottom ? first + pin.n - 1 : first + pinCount - pin.n;
-    const port = pin.labels[0].split(":")[0];
-    const leg = el("rect", {x: columnX(column) - 4, y: bottom ? chipBottom - 2 : chipTop - 6, width: 8, height: 8, rx: 1.5, class: "bb-leg"}, chipLayer);
-    const description = pin.labels.filter(Boolean).map((label) => label.split(":")[0]).join(" · ");
-    el("title", {}, leg, `Pin ${pin.n}: ${description}`);
-    if (pin.port) {
-      legs.set(port, leg);
-      leg.classList.add("bb-io");
-      leg.dataset.pin = port;
-      leg.addEventListener("click", () => ctx.cycle(port));
+  if (!standalone) {
+    for (const pin of chip.pins) {
+      const bottom = pin.n <= half;
+      const column = bottom ? first + pin.n - 1 : first + pinCount - pin.n;
+      const port = pin.labels[0].split(":")[0];
+      const leg = el("rect", {x: columnX(column) - 4, y: bottom ? chipBottom - 2 : chipTop - 6, width: 8, height: 8, rx: 1.5, class: "bb-leg"}, chipLayer);
+      const description = pin.labels.filter(Boolean).map((label) => label.split(":")[0]).join(" · ");
+      el("title", {}, leg, `Pin ${pin.n}: ${description}`);
+      if (pin.port) {
+        legs.set(port, leg);
+        leg.classList.add("bb-io");
+        leg.dataset.pin = port;
+        leg.addEventListener("click", () => ctx.cycle(port));
+      }
+    }
+    el("rect", {x: chipLeft, y: chipTop, width: chipRight - chipLeft, height: chipBottom - chipTop, rx: 2, class: "bb-chip-body"}, chipLayer);
+    el("path", {d: `M ${chipLeft} ${168 - 7} a 7 7 0 0 1 0 14`, class: "bb-chip-notch"}, chipLayer);
+    el("circle", {cx: columnX(first), cy: chipBottom - 7, r: 2.2, class: "bb-chip-dot"}, chipLayer);
+    el("text", {x: (chipLeft + chipRight) / 2, y: 172, class: "bb-chip-name", "text-anchor": "middle"}, chipLayer, chip.name.toLowerCase());
+  } else {
+    // The connectors of a board of its own: a point lights as the leg of a chip does, and is clicked to force the pin.
+    for (const point of standalone.points) {
+      if (!point.at) continue;  // An internal node of the parts soldered on the board
+      const {x, y} = pointAt(point);
+      const pin = point.pin ? chip.pins.find((candidate) => candidate.n === point.pin) : null;
+      const leg = el("rect", {x: x - 4, y: y - 4, width: 8, height: 8, rx: 1.5, class: "bb-leg bb-point", "data-point": point.name}, chipLayer);
+      const functions = pin ? pin.labels.filter(Boolean).map((label) => label.split(":")[0]).join(" · ") : point.net ?? "";
+      el("title", {}, leg, pin ? `${point.name} · pin ${pin.n}: ${functions}` : `${point.name}: ${functions}`);
+      if (pin?.port) {
+        legs.set(pin.labels[0].split(":")[0], leg);
+        leg.classList.add("bb-io");
+        leg.dataset.pin = pin.labels[0].split(":")[0];
+        leg.addEventListener("click", () => ctx.cycle(leg.dataset.pin));
+      }
     }
   }
-  el("rect", {x: chipLeft, y: chipTop, width: chipRight - chipLeft, height: chipBottom - chipTop, rx: 2, class: "bb-chip-body"}, chipLayer);
-  el("path", {d: `M ${chipLeft} ${168 - 7} a 7 7 0 0 1 0 14`, class: "bb-chip-notch"}, chipLayer);
-  el("circle", {cx: columnX(first), cy: chipBottom - 7, r: 2.2, class: "bb-chip-dot"}, chipLayer);
-  el("text", {x: (chipLeft + chipRight) / 2, y: 172, class: "bb-chip-name", "text-anchor": "middle"}, chipLayer, chip.name.toLowerCase());
   // The board that carries the chip, drawn under it by its own module (boards/<id>/render.js).
+  let boardUpdate = null;  // update(state) of the module of the board, which draws the LEDs soldered on it
   if (circuit?.chipBoard) {
     const boardLayer = el("g", {class: "bb-chip-board", "data-board": circuit.chipBoard.id});
     world.insertBefore(boardLayer, chipLayer);
     window.SiliconForge.boards.load(circuit.chipBoard.id).then((renderer) => {
       if (!svg.isConnected || typeof renderer?.create !== "function") return;
-      const at = Object.fromEntries(circuit.chipBoard.points.map((point) => [point.name, hole(`${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}`)]));
+      const at = Object.fromEntries(circuit.chipBoard.points.filter((point) => point.at).map((point) => [point.name, standalone ? pointAt(point)
+        : hole(`${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}`)]));
+      // A board of its own is drawn in a box: its top left corner and its size on the world.
+      const box = standalone ? {x: left + (standalone.at[0] - 1) * pitch, y: railY["T-"] + standalone.at[1] * pitch, width: standalone.size[0] * pitch, height: standalone.size[1] * pitch} : null;
       try {
-        renderer.create({el, layer: boardLayer, at, hole, pitch, columnX, first}, circuit.chipBoard);
+        const instance = renderer.create({el, layer: boardLayer, at, hole, pitch, columnX, first, box, reset: () => ctx.reset?.()}, circuit.chipBoard);
+        boardUpdate = typeof instance?.update === "function" ? instance.update : null;
+        if (boardUpdate && lastState) boardUpdate(lastState);
       } catch (error) {
         console.warn(`boards/${circuit.chipBoard.id}: ${error.message ?? error}`);
       }
+    });
+  }
+  // A board of its own is moved by dragging it, as the plate of a display: held to the grid of the holes, refused on the breadboard.
+  let onRefused = null;
+  if (standalone) {
+    const boardLayer = world.querySelector(".bb-chip-board");
+    boardLayer.dataset.draggable = "";
+    boardLayer.style.cursor = "grab";
+    boardLayer.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      const toBoard = world.getScreenCTM()?.inverse();
+      if (!toBoard) return;
+      const point = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(toBoard);
+      const start = point(event);
+      let steps = [0, 0];
+      const show = () => { for (const layer of [boardLayer, chipLayer]) layer.setAttribute("transform", `translate(${steps[0] * pitch} ${steps[1] * pitch})`); };
+      try { boardLayer.setPointerCapture(event.pointerId); } catch { /* A synthetic pointer cannot be captured */ }
+      boardLayer.style.cursor = "grabbing";
+      const move = (e) => {
+        const now = point(e);
+        steps = [Math.round((now.x - start.x) / pitch), Math.round((now.y - start.y) / pitch)];
+        show();
+      };
+      const stop = () => {
+        boardLayer.removeEventListener("pointermove", move);
+        boardLayer.removeEventListener("pointerup", stop);
+        boardLayer.removeEventListener("pointercancel", stop);
+        boardLayer.style.cursor = "grab";
+        const back = () => { steps = [0, 0]; show(); };
+        if (!steps[0] && !steps[1]) return back();
+        Promise.resolve(ctx.moveBoard?.([standalone.at[0] + steps[0], standalone.at[1] + steps[1]])).catch((error) => {
+          back();
+          onRefused?.(String(error?.message ?? error).replace(/^[^:]*: /, ""));
+        });
+      };
+      boardLayer.addEventListener("pointermove", move);
+      boardLayer.addEventListener("pointerup", stop);
+      boardLayer.addEventListener("pointercancel", stop);
+      event.preventDefault();
     });
   }
   container.append(svg);
@@ -394,7 +473,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
   /** The pins of the chip by strip of holes ("bottom7": the holes a to e of column 7), for netLabel. */
   const legStrips = new Map();
-  for (const pin of chip.pins) {
+  if (standalone) for (const point of standalone.points) if (point.at) legStrips.set(`point:${point.name}`, point.net ?? point.name);
+  for (const pin of standalone ? [] : chip.pins) {
     if (!pin.port) continue;
     const names = pin.labels.filter(Boolean).map((label) => label.split(":")[0]);
     const named = names.find((name) => /^[DA]\d+$/.test(name)) ?? names[0];
@@ -410,6 +490,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   // to j ("top7"), or a whole rail ("T+"); the wires join strips into nets. Computed from the circuit, on the page.
   const stripOf = (spec) => {
     spec = plain(spec);
+    if (standalone && spec.startsWith("@")) return `point:${spec.slice(1)}`;  // A connector of the board is a strip of its own
     const match = /^([a-j])(\d+)$/.exec(spec);
     if (match) return `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}`;
     const rail = spec.replace(/\d+$/, "");
@@ -418,6 +499,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
   /** The holes of a strip drawn on the board: a column of five holes, or a rail with its gaps. */
   const stripHoles = (key) => {
+    if (key.startsWith("point:")) return [`@${key.slice(6)}`];
     const match = /^(top|bottom)(\d+)$/.exec(key);
     if (match) return [...(match[1] === "top" ? "fghij" : "abcde")].map((row) => `${row}${match[2]}`);
     const holes = [];
@@ -439,7 +521,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   };
   /** The supply pins of the chip by strip of holes ("bottom13": "GND"), to name the nets they reach. */
   const supplyStrips = new Map();
-  for (const pin of chip.pins) {
+  for (const pin of standalone ? [] : chip.pins) {
     if (pin.port || !pin.labels?.[0]) continue;
     const bottom = pin.n <= half;
     supplyStrips.set(`${bottom ? "bottom" : "top"}${bottom ? first + pin.n - 1 : first + pinCount - pin.n}`, pin.labels[0].split(":")[0]);
@@ -532,11 +614,26 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const isRail = (row) => row.length === 2;
   /** Holes drawn on the board: the rails have a gap every six columns. */
   const exists = ({row, column}) => rows.includes(row) && column >= 1 && column <= columns && (!isRail(row) || ((column - 1) % 6 !== 5 && hasRail(row[0])));
+  /** Where a hole or a point of the board is, in hole pitches: x to the right, y downwards from the top rail. */
+  const position = (spec) => {
+    if (standalone && spec.startsWith("@")) {
+      const point = pointOf(spec);
+      return point?.at ? {x: standalone.at[0] + point.at[0], y: standalone.at[1] + point.at[1]} : null;
+    }
+    const where = parse(spec);
+    return where ? {x: where.column, y: rowPitch[where.row]} : null;
+  };
+  /** The distance of two holes or points in hole pitches, as the wire is long. */
+  const distanceOf = (from, to) => {
+    const a = position(from), b = position(to);
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : NaN;
+  };
   const length = (a, b) => Math.hypot(a.column - b.column, rowPitch[a.row] - rowPitch[b.row]);
   /** Holes of the leads, the wires and the chip legs, with what takes each one (":chip" for a leg). */
   let taken = new Map();
   /** The holes under the chip: both rows of its legs, or the points of the board that carries it. */
   const legHoles = () => {
+    if (standalone) return [];
     if (chipBoard) return chipBoard.points.map((point) => `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}`);
     const holes = [];
     for (let column = first; column < first + half; ++column) holes.push(`e${column}`, `f${column}`);
@@ -752,9 +849,11 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     shape: {layout, rails: railsOf, railSplit, columns}, hasRail,
     /** The point of a hole, an alias of `hole` (#129): where the rest of the interface asks for a position, it asks for this. */
     point: hole, nearest: (point) => nearestHole(point), sameConductor: (spec) => net(spec).holes,
-    stripOf, stripHoles, net, wireColours, distance: (a, b) => length(parse(a), parse(b)),
+    stripOf, stripHoles, net, wireColours, distance: distanceOf,
     /** The length of a wire between two holes, in holes ("a13", "B-13" -> 3). */
-    length: (from, to) => length(parse(from), parse(to)),
+    length: distanceOf,
+    /** Whether the spec is a connector of a board of its own, which a wire reaches up to 60 holes. */
+    isPoint: (spec) => Boolean(standalone && typeof spec === "string" && spec.startsWith("@")),
     glow,
     /** What the rendering modules draw with beyond `el`, for a part drawn elsewhere (the thumbnail of the inspector). */
     drawing: {probe, instrumentTag, wireColor, netLabel},
@@ -768,6 +867,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     draw,
     sketch,
     set onPlaced(callback) { onPlaced = callback; },
+    set onRefused(callback) { onRefused = callback; },
   };
 
   return {
@@ -776,6 +876,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     update(state) {
       lastState = state;
       markChannels();
+      boardUpdate?.(state);
       for (const pin of state.pins) {
         const leg = legs.get(pin.name);
         if (!leg) continue;

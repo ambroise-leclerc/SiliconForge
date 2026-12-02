@@ -17,7 +17,7 @@ describe("The target of a session opened again", () => {
   const leaveFor = (url) => new Promise(() => location.replace(url));
   const targets = {
     tiny: {example: "attiny424_tca", mcu: "ATtiny424", circuit: "attiny424-demo", legs: 14, pin: "PA7"},
-    mega: {example: "atmega2560_far", mcu: "ATmega2560", circuit: "atmega2560-demo", legs: 100, pin: "PE4"},
+    mega: {example: "atmega2560_far", mcu: "ATmega2560", circuit: "atmega2560-demo", legs: 100, points: 82, pin: "PE4"},
   };
 
   beforeAll(async () => {
@@ -37,8 +37,10 @@ describe("The target of a session opened again", () => {
     expect(sf().session.warnings).toEqual([]);
     await sf().waitFor((state) => state.mcu === target.mcu && state.firmware === `${target.example}.hex`, 10000);
     expect((await sf().circuit()).id).toBe(target.circuit);
-    await until(() => document.querySelector("#breadboard .bb-chip-name")?.textContent === target.mcu.toLowerCase());
-    expect(document.querySelectorAll("#breadboard .bb-leg").length).toBe(target.legs);
+    // The ATmega2560 is on a board of its own (#130): its name is on the board, and its connectors are the points that light.
+    await until(() => (target.points ? document.querySelector("#breadboard .mega-chip-name")?.textContent === "ATMEGA2560"
+                       : document.querySelector("#breadboard .bb-chip-name")?.textContent === target.mcu.toLowerCase()));
+    expect(document.querySelectorAll("#breadboard .bb-leg").length).toBe(target.points ?? target.legs);
     expect(document.querySelectorAll("#pinout .po-leg").length).toBe(target.legs);
     expect(document.querySelector(`#pinout .po-io[data-pin="${target.pin}"]`)).not.toBeNull();
     // The firmware starts again from a reset and its timer interrupt toggles the pin of the LED.

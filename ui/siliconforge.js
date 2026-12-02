@@ -335,6 +335,8 @@
     setComponent: (id, name, value) => api.setComponent(id, name, value).catch((error) => console.warn(error.message)),
     screen: (id) => api.screen(id),
     setView: (id, view) => api.circuitEditor.edit({op: "setView", id, view}),
+    moveBoard: (at) => api.circuitEditor.edit({op: "setChip", at}),
+    reset: () => api.reset(),
   };
   let views = null;
   let circuitEditor = null;  // Selection and gestures on the breadboard (ui/circuit-editor.js), kept across its drawings

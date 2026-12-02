@@ -210,7 +210,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       }
     }
     pillLimits.textContent = entry ? board.limits(entry, holes) : `${board.circuit?.chip?.mcu ?? "Chip"}`.replace(/^./, (c) => c.toUpperCase());
-    pillId.textContent = entry ? id : `column ${board.circuit?.chip.column}`;
+    pillId.textContent = entry ? id : board.circuit?.chipBoard?.mount === "standalone" ? board.circuit.chipBoard.name : `column ${board.circuit?.chip.column}`;
     deleteButton.disabled = id === chipId;
     duplicateButton.disabled = id === chipId;
     showSwatches(entry);
@@ -487,6 +487,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     if (!board.circuit) return;
     if (gesture) return;
+    if (tool !== "wire" && event.target.closest?.(".bb-chip-board[data-draggable]")) return;  // A board of its own is dragged by the view
     const handle = event.target.closest?.(".bb-handle, .bb-handle-hit");
     if (handle && selection.length === 1) {
       const entry = board.entry(selection[0]);
@@ -501,7 +502,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     if (event.target.closest?.(".bb-io")) return;  // A leg of the chip drives its pin
     const point = board.pointIn(event);
-    if (event.target.closest?.(".bb-chip")) {
+    if (event.target.closest?.(".bb-chip") && board.circuit.chipBoard?.mount !== "standalone") {  // A board of its own is moved by the view
       gesture = {kind: "chip", id: chipId, screen: {x: event.clientX, y: event.clientY}, point, dragging: false, pointerId: event.pointerId};
       return;
     }
@@ -1252,6 +1253,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       const [x, y, width, height] = ["x", "y", "width", "height"].map((name) => Number(element.getAttribute(name)));
       return point.x >= x - 1 && point.x <= x + width + 1 && point.y >= y - 1 && point.y <= y + height + 1;
     }));
+    if (leg?.dataset.point) return `@${leg.dataset.point}`;  // A connector of a board of its own
     return leg ? board.format({row: Number(leg.getAttribute("y")) < board.hole("f1").y ? "f" : "e",
                                column: board.nearestHole({x: Number(leg.getAttribute("x")) + 4, y: 0}).column})
       : holeAt(point);
@@ -1263,6 +1265,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   const takenBy = (spec) => {
     const owner = board.taken.get(spec);
+    if (board.isPoint(spec)) return `A connector takes one wire: ${owner} is on it`;
     return owner === chipId ? "Taken by the chip" : `Taken by ${owner}`;
   };
   /** "26", "24.2": a length in holes as the footprint gives it. */
@@ -1271,7 +1274,8 @@ window.SiliconForgeCircuitEditor = (api) => {
   const checkEnd = (from, to, own = null) => {
     if (to === from) return {valid: false, reason: sameHole};
     if (board.taken.has(to) && board.taken.get(to) !== own) return {valid: false, reason: takenBy(to)};
-    const maximum = board.circuit?.types?.wire?.footprint?.maximum;
+    // A wire to a board of its own is a jumper of 20 cm: up to 60 holes.
+    const maximum = board.isPoint(from) || board.isPoint(to) ? 60 : board.circuit?.types?.wire?.footprint?.maximum;
     const length = board.distance(from, to);
     if (maximum !== undefined && length > maximum + 1e-9) return {valid: false, reason: `Too long: ${holesLong(length)} of ${maximum} holes`};
     return {valid: true, reason: ""};
@@ -1284,8 +1288,8 @@ window.SiliconForgeCircuitEditor = (api) => {
    */
   const autoColor = (from, to = null) => {
     const ends = [from, to].filter(Boolean);
-    if (ends.some((spec) => /^[TB]\+/.test(spec))) return "red";
-    if (ends.some((spec) => /^[TB]-/.test(spec))) return "black";
+    if (ends.some((spec) => /^[TB]\+/.test(spec) || /^@5V(-\d+)?$/.test(spec))) return "red";
+    if (ends.some((spec) => /^[TB]-/.test(spec) || /^@GND(-\w+)?$/.test(spec))) return "black";
     const near = new Set();
     for (const spec of ends) {
       const strip = board.stripOf(spec);
@@ -1684,6 +1688,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       });
       if (ghost) drawGhost();
       board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); rove(); };
+      board.onRefused = (text) => { toast(text); announce(text); };
       selection = selection.filter((id) => id === chipId ? Boolean(board.circuit) : board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       setHelp();
       showSelection();

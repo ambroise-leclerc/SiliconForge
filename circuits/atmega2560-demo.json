@@ -1,21 +1,18 @@
 {
   "formatVersion": 1,
   "name": "ATmega2560 demo",
-  "description": "An ATmega2560 (TQFP100 on an adapter) with a red LED on PE4 (pin 6, D2 of the Arduino Mega). With atmega2560_far.hex the Timer0 interrupt blinks it while a routine runs beyond 128 KiB of Flash; USART0 and USART1 report.",
-  "board": {"type": "breadboard", "columns": 60},
-  "chip": {"mcu": "atmega2560", "column": 8},
+  "description": "An ATmega2560 on a board in the Mega 2560 format, with a red LED on a breadboard beside it, wired from PE4 (D2 of the board) and GND. With atmega2560_far.hex the Timer0 interrupt blinks it while a routine runs beyond 128 KiB of Flash; USART0 and USART1 report.",
+  "board": {"type": "breadboard", "columns": 30, "layout": "half"},
+  "chip": {"mcu": "atmega2560", "board": "mega2560"},
   "components": [
-    {"id": "r-pe4", "type": "resistor", "at": {"a": "c13", "b": "c5"}, "properties": {"resistance": 220}},
+    {"id": "r-pe4", "type": "resistor", "at": {"a": "c6", "b": "c10"}, "properties": {"resistance": 220}},
     {
-      "id": "led-pe4", "type": "led", "at": {"anode": "e5", "cathode": "e4"},
+      "id": "led-pe4", "type": "led", "at": {"anode": "d10", "cathode": "d11"},
       "properties": {"color": "red", "forwardVoltage": 1.8}, "view": {"offset": [-16, -24]}
     }
   ],
   "wires": [
-    {"from": "a17", "to": "B+17", "color": "red"},
-    {"from": "a18", "to": "B-18", "color": "black"},
-    {"from": "j47", "to": "T+47", "color": "red"},
-    {"from": "j46", "to": "T-46", "color": "black"},
-    {"from": "a4", "to": "B-4", "color": "black"}
+    {"from": "@D2", "to": "a6", "color": "orange"},
+    {"from": "b11", "to": "@GND", "color": "black"}
   ]
 }

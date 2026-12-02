@@ -96,11 +96,37 @@ Un circuit choisit sa carte par `chip.board` ; sans lui, l'adaptateur implicite 
 conservé (`circuits/attiny424-demo.json` est valide tel quel). `sf.boards(mcu)` rend les cartes d'un microcontrôleur à la
 page, et `Circuit::view()` donne la carte de la puce (`chipBoard`) que la vue dessine sous elle.
 
+### Carte autonome : l'Arduino Mega 2560 (#130)
+
+Une carte `mount: "standalone"` est posée **à côté de la plaque** et reliée par des fils. `boards/mega2560/board.json`
+est généré par `tools/boards/mega2560.py` (les 82 connecteurs du format Mega : `D0`…`D53`, `A0`…`A15`, `5V`, `3V3`,
+`GND` ×5, `VIN`, `RESET`, `IOREF`, SCL/SDA, AREF, et les points internes) : relancer l'outil plutôt que d'éditer le JSON.
+
+| Champ du circuit | Rôle |
+| --- | --- |
+| `chip.board` | `mega2560`. Sans `chip.column` : la carte n'est pas enfichée |
+| `chip.at` | `[x, y]` en pas de trou (2,54 mm), coin haut gauche de la carte dans le repère de la plaque. Par défaut au-dessus de la plaque (x 0, y −(hauteur + 1)) ; refusé si la carte recouvre la plaque |
+| `board` | Facultatif : une carte seule, sans plaque, est un circuit valide (`sf.circuit.create` avec `"breadboard": false`) |
+| `@D13`, `@GND` | Les points de la carte, acceptés où un trou l'est : extrémité d'un fil. Un composant ne se pose pas sur un point |
+
+Règles du modèle :
+
+- **Un fil par connecteur** (les connecteurs sont femelles) ; un fil dont une extrémité est un point de carte mesure au
+  plus 60 pas. Un second fil sur le même point est refusé : `@D2: one wire per connector`.
+- Les points `5V` et `GND` sont reliés aux rails du modèle (toujours alimentés, même rail coupé en deux) ; `3V3` est un
+  potentiel imposé ; `VIN` n'est pas alimenté. Un point sans broche ni potentiel est un nœud privé.
+- Les composants embarqués s'écrivent `board:<id>` : la LED **L** (D13 par 1 kΩ) et la LED d'alimentation. Leurs états
+  (`board:led-l`, `board:led-pwr`) sont ceux d'un composant et allument le dessin de la carte.
+- Les gabarits de départ sont câblés depuis `@broche` et `@GND` vers la plaque (`Starters.cpp`, `standaloneLegs`).
+- `firmware/src/blink_mega.c` et l'exemple `blink_mega` : la LED L clignote à 1 Hz sans rien sur la plaque.
+
 ### Ajouter une carte
 
 1. Créer `boards/<id>/board.json` (le répertoire est l'`id`), avec ses points et leur broche.
 2. Ajouter `boards/<id>/render.js`, qui s'enregistre par `SiliconForge.boards.define(id, {create(ctx, board)})` et dessine
-   la carte sous la puce ; `ctx.at` donne la position de chaque point par son nom.
+   la carte sous la puce ; `ctx.at` donne la position de chaque point par son nom. Une carte autonome reçoit aussi
+   `ctx.box` (son rectangle) et `ctx.reset()` (le bouton RESET), et rend `{update(state)}` pour ses LED. Les noms de la
+   sérigraphie portent la classe `bb-silk` (masquée de loin, sauf `bb-silk-ten`) ; les couleurs sont des variables CSS.
 3. Relancer CMake : les fichiers sont embarqués et la carte validée au premier usage de la bibliothèque (`[board]`).
 
 ## Circuit

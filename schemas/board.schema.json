@@ -27,21 +27,23 @@
       "type": "array", "minItems": 1, "maxItems": 400,
       "items": {
         "type": "object",
-        "required": ["name", "at"],
+        "required": ["name"],
         "additionalProperties": false,
         "properties": {
           "name": {"type": "string", "pattern": "^[A-Za-z0-9+_-]{1,16}$"},
           "pin": {"description": "The pin of the package that the point is wired to.", "type": "integer", "minimum": 1},
-          "net": {"description": "A fixed potential.", "enum": ["5V", "3V3", "GND"]},
+          "net": {"description": "A fixed potential (VIN is not powered by this simulator).", "enum": ["5V", "3V3", "GND", "VIN"]},
+          "sameAs": {"description": "The name of another point that this one is wired to on the board (SDA is D20): they are one node, and one pin.", "type": "string", "pattern": "^[A-Za-z0-9+_-]{1,16}$"},
+          "internal": {"description": "A node of the board without a connector (the anode of its LED): the parts soldered on the board use it, a wire cannot.", "type": "boolean"},
           "at": {
-            "description": "Column and row in steps of 2.54 mm from the top left corner of the board. On a plug-in board, the column is the offset from chip.column and the row is 0 (row e of the breadboard) or 2 (row f).",
+            "description": "Column and row in steps of 2.54 mm from the top left corner of the board (absent for an internal point). On a plug-in board, the column is the offset from chip.column and the row is 0 (row e of the breadboard) or 2 (row f).",
             "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 199}
           }
         }
       }
     },
     "components": {
-      "description": "The components soldered on the board (a LED on D13, a crystal), described as in a circuit: not editable.",
+      "description": "The parts soldered on the board (a LED on D13), described as in a circuit with their terminals on points of the board (@D13): not editable. Their ids are prefixed by `board:` in the circuit.",
       "type": "array", "items": {"type": "object"}
     },
     "catalog": {

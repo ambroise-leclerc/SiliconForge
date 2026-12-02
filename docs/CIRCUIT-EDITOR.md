@@ -490,6 +490,23 @@ Trouver n’importe quel composant en trois frappes, ou flâner dans un catalogu
 
 Choix que la story ne tranchait pas : pas de fenêtrage de la liste (500 lignes de texte sont peu coûteuses ; ce sont les vignettes, créées à la demande par `IntersectionObserver` et gardées en cache, qui coûtent) ; l’animation de l’aperçu est faite de huit images par cycle, sur le premier état parmi `brightness`, `pressed`, `position`, `lit`, `level`.
 
+## La carte du microcontrôleur à côté de la plaque (#130)
+
+*Nouveau circuit* sur l'ATmega2560 propose la **carte Mega 2560** (présélectionnée) et pose une demi-plaque à sa droite :
+la carte est dessinée au pas de la plaque, avec ses connecteurs noirs, sa sérigraphie (les noms sont masqués de loin,
+les dizaines restent), sa prise USB, son quartz, la LED **L**, la LED d'alimentation et un bouton **RESET** qui
+redémarre le microcontrôleur.
+
+- **Câbler** : l'outil Fil part d'un connecteur (le halo le montre) comme d'un trou ; un fil de carte est femelle et
+  se tire vers la plaque. Un second fil sur le même connecteur est refusé avec un message. Les connecteurs s'allument
+  avec l'état de leur broche, comme les pattes de la puce ; **5V**, **GND** et les autres potentiels ne se pilotent pas.
+- **Déplacer la carte** : la faire glisser (tenue au pas des trous). Elle garde ses fils ; elle ne peut pas se poser sur
+  la plaque (message dans une bulle, la carte revient).
+- **Carte seule** : sans plaque (`"breadboard": false`), le circuit se dessine, s'enregistre et se rouvre ; les gabarits
+  de départ ont besoin d'une plaque et se désactivent.
+- **Inspecteur** : la puce affiche la carte et sa place ; le support ne se change pas depuis là.
+- Limites : pas de capture de thème dans cette PR (rendu relu en CSS seulement) ; `VIN` n'est pas alimenté.
+
 ## Les diagnostics en direct
 
 Le montage dit lui-même ce qui cloche, à l’endroit du problème, et propose de le corriger d’un clic (#128).

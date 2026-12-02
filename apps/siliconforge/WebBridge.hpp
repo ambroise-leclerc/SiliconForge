@@ -99,6 +99,8 @@ inline constexpr Example examples[] = {
      R"({"pins": ["PA7", "PB2"], "trigger": "PA7", "rising": true, "span": 0.004})"},
     {"atmega2560_far", "ATmega2560: far code, two USARTs", "atmega2560-demo", "atmega2560_far.hex", "On an ATmega2560, a routine beyond 128 KiB of Flash is called and interrupted; USART0 and USART1 report, PE4 blinks",
      R"({"pins": ["PE4", "PE1", "PD3"], "trigger": "PE4", "rising": true, "span": 0.004})"},
+    {"blink_mega", "Blink on the Mega 2560 board", "atmega2560-demo", "blink_mega.hex", "The LED L of the board (D13, PB7) at 1 Hz, with nothing on the breadboard",
+     R"({"pins": ["PB7"], "trigger": "PB7", "rising": true, "span": 2})"},
 };
 
 /// Connects a Simulation to the browsers of a WebFront application.
@@ -700,17 +702,22 @@ private:
         const auto layout  = parsed.contains("layout") && parsed.at("layout").is_string() ? parsed.at("layout").get<std::string>() : std::string{};
         const auto support = parsed.contains("board") && parsed.at("board").is_string() ? parsed.at("board").get<std::string>() : std::string{};
         // A half board has 30 columns and a mini one 17: the format says the length.
-        const auto columns = layout == "mini" ? 17LL : layout == "half" ? 30LL
+        // A board of its own is laid beside a half breadboard unless another format is asked for (#130).
+        const auto* carrier    = support.empty() ? nullptr : circuit::BoardLibrary::builtin().find(support);
+        const bool  standalone = carrier && carrier->at("mount") == "standalone";
+        // `"breadboard": false` with a board of its own: the board alone, no breadboard to wire it to.
+        const bool alone   = standalone && parsed.contains("breadboard") && parsed.at("breadboard") == false;
+        const auto columns = alone ? 0LL : layout == "mini" ? 17LL : layout == "half" || (standalone && layout.empty()) ? 30LL
             : parsed.contains("columns") && parsed.at("columns").is_number_integer() ? parsed.at("columns").get<long long>() : 30;
         const auto name    = parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").get<std::string>() : std::string{"Untitled circuit"};
-        if (columns < 1 || columns > 512)
+        if ((columns < 1 && !alone) || columns > 512)
             throw webfront::BridgeError{std::string{error_code::invalidCircuit}, std::format("/board/columns: A board has 1 to 512 columns, not {}", columns)};
-        auto made = circuit::empty(mcu, static_cast<unsigned>(columns), name, mcu == current ? described : std::nullopt);
+        auto made = circuit::empty(mcu, static_cast<unsigned>(columns), name, mcu == current ? described : std::nullopt, support);
         if (!made)
             throw webfront::BridgeError{std::string{error_code::invalidCircuit}, made.error().path + ": " + made.error().message};
         // The support the person chose (#129): a format of breadboard, or a board that carries the chip.
-        if (!layout.empty() && layout != "full")
-            (*made)["board"]["layout"] = layout;
+        if (made->contains("board") && ((!layout.empty() && layout != "full") || (standalone && layout.empty())))
+            (*made)["board"]["layout"] = layout.empty() ? std::string{"half"} : layout;
         if (!support.empty())
             (*made)["chip"]["board"] = support;
         if (!layout.empty() || !support.empty())
@@ -954,12 +961,18 @@ private:
 
     /// The example of a starter whose firmware this chip runs: one written for its circuit's microcontroller.
     [[nodiscard]] const Example* starterExample(const nlohmann::json& starter, const Mcu& mcu) const {
-        const auto id      = starter.value("example", std::string{});
-        const auto example = std::ranges::find(examples, id, &Example::id);
-        if (id.empty() || example == std::end(examples))
+        const auto id = starter.value("example", std::string{});
+        if (id.empty())
             return nullptr;
-        const auto wanted = circuit::targetMcu(circuit::builtinDescription(example->circuit));
-        return (mcuId && sameName(*mcuId, wanted)) || sameName(mcu.name(), wanted) ? &*example : nullptr;
+        // The example of the starter, or the one of the same name written for another chip ("blink" and "blink_mega").
+        for (const auto& example : examples) {
+            if (example.id != id && !example.id.starts_with(id + "_"))
+                continue;
+            const auto wanted = circuit::targetMcu(circuit::builtinDescription(example.circuit));
+            if ((mcuId && sameName(*mcuId, wanted)) || sameName(mcu.name(), wanted))
+                return &example;
+        }
+        return nullptr;
     }
 
     /// Moves terminals of a component of the plugged circuit, as an edit that can be undone. The simulation lock is held.

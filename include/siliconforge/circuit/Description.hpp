@@ -105,6 +105,24 @@ private:
 /// (`chip.board`), whose pins occupy holes from `chip.column`. Returns nullopt for a point the board does not have.
 [[nodiscard]] std::optional<Hole> resolve(const nlohmann::json& circuit, std::string_view point);
 
+/// The shape of the breadboard of a circuit, which a circuit with only a standalone board does not have (#130): no
+/// column, no rail, so that no hole exists.
+[[nodiscard]] BoardShape boardShapeOf(const nlohmann::json& circuit);
+/// The board of `chip.board`, nullptr when the chip stands as its package says (or the board is unknown).
+[[nodiscard]] const nlohmann::json* chipBoardOf(const nlohmann::json& circuit);
+/// Whether the chip is on a standalone board, laid beside the breadboard: its points are nodes of their own, wired with jumper wires.
+[[nodiscard]] bool hasStandaloneBoard(const nlohmann::json& circuit);
+/// `chip.column`, 1 when a standalone board has none.
+[[nodiscard]] unsigned chipColumn(const nlohmann::json& circuit);
+/// Where a standalone board lies, in hole pitches from the top left corner of the breadboard: `chip.at`, else above the
+/// breadboard (one pitch clear) and aligned to its left.
+[[nodiscard]] std::pair<int, int> boardPosition(const nlohmann::json& circuit);
+/// Where a hole or a point of a standalone board is, in hole pitches (x to the right, y downwards: the rails at the top).
+[[nodiscard]] std::optional<std::pair<double, double>> pointPosition(const nlohmann::json& circuit, std::string_view point);
+/// The longest wire between two holes, set by the type `wire`, and between a point of a board and anything: the jumper
+/// wires of 20 cm that connect a board to a breadboard (#130).
+inline constexpr double maximumBoardWire = 60.0;
+
 /// Straight distance between two holes in hole pitches: columns, and rows as they lie on a real board (the rails one
 /// pitch apart and two pitches from the strips, a central channel two pitches wide). Limits the length of a wire.
 [[nodiscard]] double distance(const Hole& a, const Hole& b);
@@ -211,8 +229,10 @@ apply(nlohmann::json circuit, const nlohmann::json& operation, const Library& li
 /// A valid circuit with nothing on it: a breadboard of `columns` columns and the chip `mcu` (of the catalog) centred on it.
 /// Refused with a JSON Pointer when the board is too short for its package, or the MCU unknown.
 /// `pins` gives the package of a chip that is not in the catalog (described by the user), which is then not looked up.
+/// With a `board` that stands beside the breadboard (#130), the chip is on that board: the breadboard has `columns` columns
+/// (none when `columns` is 0), whatever the package.
 [[nodiscard]] std::expected<nlohmann::json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name = "Untitled circuit",
-                                                             std::optional<std::size_t> pins = std::nullopt);
+                                                             std::optional<std::size_t> pins = std::nullopt, std::string_view board = {});
 
 /// The text of a circuit as the editor saves it (#126), the same bytes for the same circuit:
 /// - two spaces of indentation, a member of the circuit per line, the keys in the order of `schemas/circuit.schema.json`

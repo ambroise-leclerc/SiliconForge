@@ -300,6 +300,8 @@ Hole holeAt(const Json& value, const std::string& path, const BoardShape& shape,
         fail(path, "Invalid hole: " + text);
     auto hole = point->hole;
     if (point->isBoardPoint()) {
+        if (hasStandaloneBoard(circuit))
+            fail(path, "A point of the board is wired, not plugged in: " + text);
         const auto resolved = resolve(circuit, text);
         if (!resolved)
             fail(path, "Unknown point of the board of the chip: " + text);
@@ -542,20 +544,76 @@ std::optional<Hole> resolve(const Json& circuit, std::string_view text) {
         return std::nullopt;
     for (const auto& described : board->at("points"))
         if (described.at("name") == point->board)
-            return Hole{described.at("at").at(1).get<int>() == 0 ? 'e' : 'f', 0, chip.at("column").get<unsigned>() + described.at("at").at(0).get<unsigned>()};
+            return Hole{described.at("at").at(1).get<int>() == 0 ? 'e' : 'f', 0, chipColumn(circuit) + described.at("at").at(0).get<unsigned>()};
+    return std::nullopt;
+}
+
+BoardShape boardShapeOf(const Json& circuit) {
+    if (circuit.contains("board"))
+        return boardShape(circuit.at("board"));
+    BoardShape none;
+    none.layout  = "none";
+    none.columns = 0;
+    none.rails   = "none";
+    return none;
+}
+
+const Json* chipBoardOf(const Json& circuit) {
+    if (!circuit.contains("chip") || !circuit.at("chip").contains("board"))
+        return nullptr;
+    return BoardLibrary::builtin().find(circuit.at("chip").at("board").get<std::string>());
+}
+
+bool hasStandaloneBoard(const Json& circuit) {
+    const auto* board = chipBoardOf(circuit);
+    return board && board->at("mount") == "standalone";
+}
+
+unsigned chipColumn(const Json& circuit) {
+    return circuit.at("chip").value("column", 1U);
+}
+
+std::pair<int, int> boardPosition(const Json& circuit) {
+    if (circuit.at("chip").contains("at"))
+        return {circuit.at("chip").at("at").at(0).get<int>(), circuit.at("chip").at("at").at(1).get<int>()};
+    const auto* board = chipBoardOf(circuit);
+    // No breadboard: the corner of the circuit. Else above it, one pitch clear of its top rail (at y = 0).
+    return {0, circuit.contains("board") && board ? -(board->at("size").at(1).get<int>() + 1) : 0};
+}
+
+namespace {
+/// Vertical position in hole pitches, as on a real board: the rails are one pitch apart and two pitches from the
+/// strips, and the central channel is two pitches wide.
+int holeRow(const Hole& hole) {
+    if (hole.isRail())
+        return hole.row == 'T' ? (hole.polarity == '-' ? 0 : 1) : (hole.polarity == '+' ? 15 : 16);
+    return hole.row >= 'f' ? 3 + ('j' - hole.row) : 9 + ('e' - hole.row);
+}
+}  // namespace
+
+std::optional<std::pair<double, double>> pointPosition(const Json& circuit, std::string_view text) {
+    const auto point = parsePoint(text);
+    if (!point)
+        return std::nullopt;
+    if (!point->isBoardPoint())
+        return std::pair{static_cast<double>(point->hole.column), static_cast<double>(holeRow(point->hole))};
+    const auto* board = chipBoardOf(circuit);
+    if (!board)
+        return std::nullopt;
+    if (board->at("mount") == "plug-in") {
+        const auto hole = resolve(circuit, text);
+        return hole ? std::optional{std::pair{static_cast<double>(hole->column), static_cast<double>(holeRow(*hole))}} : std::nullopt;
+    }
+    const auto [x, y] = boardPosition(circuit);
+    for (const auto& described : board->at("points"))
+        if (described.at("name") == point->board && described.contains("at"))
+            return std::pair{static_cast<double>(x + described.at("at").at(0).get<int>()), static_cast<double>(y + described.at("at").at(1).get<int>())};
     return std::nullopt;
 }
 
 double distance(const Hole& a, const Hole& b) {
-    // Vertical position in hole pitches, as on a real board: the rails are one pitch apart and two pitches from the
-    // strips, and the central channel is two pitches wide.
-    const auto position = [](const Hole& hole) {
-        if (hole.isRail())
-            return hole.row == 'T' ? (hole.polarity == '-' ? 0 : 1) : (hole.polarity == '+' ? 15 : 16);
-        return hole.row >= 'f' ? 3 + ('j' - hole.row) : 9 + ('e' - hole.row);
-    };
     const auto dx = static_cast<double>(a.column) - static_cast<double>(b.column);
-    const auto dy = static_cast<double>(position(a) - position(b));
+    const auto dy = static_cast<double>(holeRow(a) - holeRow(b));
     return std::hypot(dx, dy);
 }
 
@@ -586,11 +644,11 @@ std::expected<void, LoadError> validateCircuit(const Json& circuit, const Librar
         static const nlohmann::json_schema::json_validator validator{Json::parse(embedded::circuitSchema)};
         if (auto result = checkSchema(validator, circuit); !result)
             return result;
-        const auto shape   = boardShape(circuit.at("board"));
+        const auto shape   = boardShapeOf(circuit);
         const auto columns = shape.columns;
-        checkShape(circuit.at("board"), shape, "/board");
-        if (circuit.at("chip").at("column").get<unsigned>() > columns)
-            fail("/chip/column", "The chip is outside the board");
+        if (circuit.contains("board"))
+            checkShape(circuit.at("board"), shape, "/board");
+        bool standalone = false;
         if (circuit.at("chip").contains("board")) {
             const std::string id    = circuit.at("chip").at("board");
             const auto*       board = BoardLibrary::builtin().find(id);
@@ -600,13 +658,31 @@ std::expected<void, LoadError> validateCircuit(const Json& circuit, const Librar
             const auto  mcu  = targetMcu(circuit);
             if (std::ranges::find(mcus, Json(mcu)) == mcus.end())
                 fail("/chip/board", "The board " + id + " does not carry the " + mcu);
-            if (board->at("mount") != "plug-in")
-                fail("/chip/board", "The board " + id + " stands beside the breadboard: not supported yet");
-            if (circuit.at("chip").at("column").get<unsigned>() + board->at("size").at(0).get<unsigned>() - 1 > columns)
-                fail("/chip/column", "The board " + id + " does not fit on the board from column " + std::to_string(circuit.at("chip").at("column").get<unsigned>()));
+            standalone = board->at("mount") == "standalone";
+            if (!standalone && circuit.at("chip").contains("column")
+                && chipColumn(circuit) + board->at("size").at(0).get<unsigned>() - 1 > columns)
+                fail("/chip/column", "The board " + id + " does not fit on the board from column " + std::to_string(chipColumn(circuit)));
+            if (standalone && circuit.at("chip").contains("column"))
+                fail("/chip/column", "The board " + id + " stands beside the breadboard: it has a place (chip.at), not a column");
+            if (standalone) {
+                // It lies clear of the breadboard, which spans the columns 0 to columns + 1 and the rows 0 to 16 (the rails).
+                const auto [x, y] = boardPosition(circuit);
+                const auto width = board->at("size").at(0).get<int>(), height = board->at("size").at(1).get<int>();
+                if (circuit.contains("board") && x < static_cast<int>(columns) + 1 && x + width > 0 && y < 17 && y + height > -1)
+                    fail("/chip/at", "The board " + id + " would lie on the breadboard");
+            }
         }
+        if (!standalone && circuit.at("chip").contains("at"))
+            fail("/chip/at", "Only a standalone board has a place");
+        if (!standalone && !circuit.at("chip").contains("column"))
+            fail("/chip/column", "The chip is plugged in the breadboard at a column");
+        if (!standalone && !circuit.contains("board"))
+            fail("/board", "A circuit has a breadboard, unless its chip is on a standalone board");
+        if (!standalone && chipColumn(circuit) > columns)
+            fail("/chip/column", "The chip is outside the board");
 
         std::set<std::string> ids;
+        std::set<std::string> connectors;  // The points of a standalone board that a wire is on
         std::set<Hole>        used;
         const auto            occupy = [&](const Hole& hole, const Json& text, const std::string& path) {
             if (!used.insert(hole).second)
@@ -648,10 +724,37 @@ std::expected<void, LoadError> validateCircuit(const Json& circuit, const Librar
             // Components and wires share one set of identifiers (ADR 0013, decision 4).
             if (wire.contains("id") && !ids.insert(wire.at("id").get<std::string>()).second)
                 fail(path + "/id", "Duplicate id: " + wire.at("id").get<std::string>());
-            for (const auto* end : {"from", "to"})
-                occupy(holeAt(wire.at(end), path + "/" + end, shape, circuit), wire.at(end), path + "/" + end);
-            if (const auto* type = library.find("wire"))
-                checkLength(type->at("footprint"), holeAt(wire.at("from"), path + "/from", shape, circuit), holeAt(wire.at("to"), path + "/to", shape, circuit), path);
+            bool onBoard = false;
+            for (const auto* end : {"from", "to"}) {
+                const auto text  = wire.at(end).get<std::string>();
+                const auto where = path + "/" + end;
+                if (standalone && text.starts_with('@')) {
+                    // A point of a standalone board is a female connector: one wire only, and no part.
+                    const auto name = text.substr(1);
+                    const auto& points = chipBoardOf(circuit)->at("points");
+                    const auto  found  = std::ranges::find_if(points, [&](const Json& candidate) { return candidate.at("name") == name; });
+                    if (found == points.end())
+                        fail(where, "Unknown point of the board of the chip: " + text);
+                    if (found->value("internal", false))
+                        fail(where, "The point " + text + " is inside the board: no connector to wire");
+                    if (!connectors.insert(name).second)
+                        fail(where, "The point " + text + " takes one wire, like the female connector it is: it is already wired");
+                    onBoard = true;
+                } else {
+                    occupy(holeAt(wire.at(end), where, shape, circuit), wire.at(end), where);
+                }
+            }
+            if (const auto* type = library.find("wire")) {
+                if (onBoard) {
+                    const auto from = *pointPosition(circuit, wire.at("from").get<std::string>());
+                    const auto to   = *pointPosition(circuit, wire.at("to").get<std::string>());
+                    const auto length = std::hypot(from.first - to.first, from.second - to.second);
+                    if (length > maximumBoardWire + 1e-9)
+                        fail(path, std::format("The ends are {:.1f} holes apart, longer than the {:g} holes of a wire to a board", length, maximumBoardWire));
+                } else {
+                    checkLength(type->at("footprint"), holeAt(wire.at("from"), path + "/from", shape, circuit), holeAt(wire.at("to"), path + "/to", shape, circuit), path);
+                }
+            }
         }
         return {};
     } catch (const LoadError& e) {
@@ -975,7 +1078,7 @@ void rotateParts(Json& circuit, const Json& operation, const std::string& path, 
         pivotColumn = static_cast<int>(std::lround(columns / std::max(count, 1.0)));
         pivotRow    = static_cast<int>(std::lround(rows / std::max(count, 1.0)));
     }
-    const auto boardColumns = static_cast<int>(circuit.at("board").at("columns").get<unsigned>());
+    const auto boardColumns = static_cast<int>(boardShapeOf(circuit).columns);
     for (auto& part : parts) {
         for (const auto& [name, hole] : part.terminals) {
             const auto [dx, dy] = turned(static_cast<int>(hole.column) - pivotColumn, rowPosition(hole) - pivotRow, quarterTurns);
@@ -1081,12 +1184,23 @@ void renamePart(Json& circuit, const Json& operation, const std::string& path, E
 }
 
 void setChip(Json& circuit, const Json& operation, const std::string&, EditContext& context) {
-    circuit.at("chip")["column"] = operation.at("column");
+    if (operation.contains("column"))
+        circuit.at("chip")["column"] = operation.at("column");
+    if (operation.contains("at"))
+        circuit.at("chip")["at"] = operation.at("at");
     if (operation.contains("board")) {
         if (operation.at("board").is_null())
             circuit.at("chip").erase("board");
         else
             circuit.at("chip")["board"] = operation.at("board");
+        // A board of the other kind has the other placement: the column of a plug-in board, the place of a standalone one.
+        if (!operation.contains("column") && hasStandaloneBoard(circuit))
+            circuit.at("chip").erase("column");
+        if (!operation.contains("at") && !hasStandaloneBoard(circuit))
+            circuit.at("chip").erase("at");
+        // Leaving a board of its own for the breadboard: the chip is plugged from the first column unless the operation says where.
+        if (!operation.contains("column") && !hasStandaloneBoard(circuit) && !circuit.at("chip").contains("column"))
+            circuit.at("chip")["column"] = 1;
     }
     context.chipMoved = true;
 }
@@ -1231,8 +1345,10 @@ void checkOperation(const Json& operation, const std::string& path) {
 }  // namespace
 
 std::expected<void, LoadError> checkChipPlacement(const Json& circuit, std::size_t pins) {
-    const auto first   = circuit.at("chip").at("column").get<unsigned>();
-    const auto columns = circuit.at("board").at("columns").get<unsigned>();
+    if (hasStandaloneBoard(circuit))
+        return {};  // No leg in a hole: the points of the board are not on the breadboard
+    const auto first   = chipColumn(circuit);
+    const auto columns = boardShapeOf(circuit).columns;
     // The holes under the chip: its two rows of legs, or the points of the board that carries it.
     std::set<Hole> legs;
     unsigned       last = first + static_cast<unsigned>(pins / 2) - 1;
@@ -1305,7 +1421,19 @@ std::expected<Json, MoveError> move(Json circuit, std::string_view id, const Jso
     return std::move(edited->circuit);
 }
 
-std::expected<Json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name, std::optional<std::size_t> package) {
+std::expected<Json, LoadError> empty(std::string_view mcu, unsigned columns, std::string_view name, std::optional<std::size_t> package, std::string_view carrier) {
+    if (const auto* board = carrier.empty() ? nullptr : BoardLibrary::builtin().find(carrier); board && board->at("mount") == "standalone") {
+        Json circuit = {{"formatVersion", 1},
+                        {"name", name.empty() ? std::string{"Untitled circuit"} : std::string(name)},
+                        {"chip", {{"mcu", std::string(mcu)}, {"board", std::string(carrier)}}},
+                        {"components", Json::array()},
+                        {"wires", Json::array()}};
+        if (columns > 0)
+            circuit["board"] = {{"type", "breadboard"}, {"columns", columns}};
+        if (auto valid = validateCircuit(circuit); !valid)
+            return std::unexpected(valid.error());
+        return circuit;
+    }
     std::size_t pins = package.value_or(0);
     if (!package) {
         try {
@@ -1383,6 +1511,15 @@ std::expected<void, LoadError> validateBoard(const Json& board) {
             const auto  path  = at("/points", i);
             if (!names.insert(point.at("name").get<std::string>()).second)
                 fail(path + "/name", "Duplicate point name: " + point.at("name").get<std::string>());
+            if (point.value("internal", false)) {
+                if (point.contains("at") || point.contains("pin") || point.contains("net") || point.contains("sameAs"))
+                    fail(path, "An internal point has no place, no pin and no net: it is a node of the parts soldered on the board");
+                if (mounts != "standalone")
+                    fail(path + "/internal", "Only a standalone board has parts soldered on it");
+                continue;
+            }
+            if (!point.contains("at"))
+                fail(path + "/at", "A point has a place on the board");
             const auto x = point.at("at").at(0).get<int>(), y = point.at("at").at(1).get<int>();
             if (x >= width || y >= height)
                 fail(path + "/at", "The point is outside the size of the board");
@@ -1390,10 +1527,16 @@ std::expected<void, LoadError> validateBoard(const Json& board) {
                 fail(path + "/at", "A point of a plug-in board is on the row of the legs of the chip: y is 0 (row e) or 2 (row f)");
             if (!places.insert({x, y}).second)
                 fail(path + "/at", "Two points at the same place");
-            if (point.contains("pin") == point.contains("net"))
-                fail(path, "A point is a pin of the package or a fixed net, not both and not none");
-            if (mounts == "plug-in" && point.contains("net"))
-                fail(path + "/net", "A point of a plug-in board is a pin of the package: a fixed net is for a board of its own");
+            if (static_cast<int>(point.contains("pin")) + static_cast<int>(point.contains("net")) + static_cast<int>(point.contains("sameAs")) != 1)
+                fail(path, "A point is a pin of the package, a fixed net or the same node as another point, one of the three");
+            if (point.contains("sameAs")) {
+                const auto target = point.at("sameAs").get<std::string>();
+                const auto other  = std::ranges::find_if(board.at("points"), [&](const Json& candidate) { return candidate.at("name") == target; });
+                if (other == board.at("points").end() || target == point.at("name").get<std::string>() || other->contains("sameAs") || other->value("internal", false))
+                    fail(path + "/sameAs", "The point " + target + " does not exist or is not a pin or a net of its own");
+            }
+            if (mounts == "plug-in" && (point.contains("net") || point.contains("sameAs")))
+                fail(path + (point.contains("net") ? "/net" : "/sameAs"), "A point of a plug-in board is a pin of the package: a fixed net is for a board of its own");
             if (point.contains("pin")) {
                 const auto pin = point.at("pin").get<int>();
                 if (!pinsUsed.insert(pin).second)
@@ -1401,6 +1544,25 @@ std::expected<void, LoadError> validateBoard(const Json& board) {
                 for (std::size_t m = 0; m < packages.size(); ++m)
                     if (!packages[m].contains(pin))
                         fail(path + "/pin", "Pin " + std::to_string(pin) + " is not in the package of the " + board.at("mcu")[m].get<std::string>());
+            }
+        }
+        // The parts soldered on the board: known types, terminals on points of the board.
+        if (board.contains("components")) {
+            if (mounts != "standalone")
+                fail("/components", "Only a standalone board has parts soldered on it");
+            for (std::size_t i = 0; i < board.at("components").size(); ++i) {
+                const auto& part = board.at("components")[i];
+                const auto  path = at("/components", i);
+                if (!part.is_object() || !part.contains("id") || !part.contains("type") || !part.contains("at") || !part.at("at").is_object())
+                    fail(path, "A part has an id, a type and its terminals in `at`");
+                if (!Library::builtin().find(part.at("type").get<std::string>()))
+                    fail(path + "/type", "Unknown component type: " + part.at("type").get<std::string>());
+                for (const auto& [terminal, text] : part.at("at").items()) {
+                    const auto point = text.is_string() ? parsePoint(text.get<std::string>()) : std::nullopt;
+                    if (!point || !point->isBoardPoint()
+                        || std::ranges::none_of(board.at("points"), [&](const Json& candidate) { return candidate.at("name") == point->board; }))
+                        fail(child(path + "/at", terminal), "A terminal is on a point of the board: @name");
+                }
             }
         }
         return {};

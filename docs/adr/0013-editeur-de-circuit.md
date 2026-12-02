@@ -160,6 +160,11 @@ trous gardent leur notation (`e6`, `T+12`). Il n’y a qu’une carte par circui
 En C++ comme dans la page, l’éditeur, le câblage et le modèle électrique travaillent sur des **points de connexion
 nommés**, fournis par le support. Aucune coordonnée de plaque ne reste en dur hors du module qui dessine le support.
 
+Mise en œuvre de la carte autonome (#130) : `chip.at` est en pas de trou ; les points sont des nœuds du modèle après les
+rails (`5V` et `GND` y sont reliés, `3V3` imposé, les alias `sameAs` partagent un nœud, les points `internal` ne se
+câblent pas) ; un point reçoit un seul fil ; la plaque devient facultative ; les composants embarqués `board:<id>` sont
+des composants ordinaires du modèle.
+
 Les circuits existants de l’ATmega2560 et de l’ATtiny424, sans `chip.board`, gardent leur adaptateur implicite. Il
 n’est plus proposé à la création d’un circuit.
 
