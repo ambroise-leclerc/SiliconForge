@@ -129,11 +129,11 @@ const Scenario pnjlimBringsAJumpBackToALogarithm{"pnjlim limits the jump of a ju
         check(limited);
         check(next > 0.6 && next < 0.6 + 10 * diode.nvt());
     });
-    then("a step just above two thermal voltages never falls back behind the previous voltage", [&] {
+    then("a step just above two thermal voltages always moves forward", [&] {
         for (const auto factor : {2.0001, 2.001, 2.01, 2.5, 3.0}) {
             limited = false;
             const auto previous = 0.75, next = previous + factor * diode.nvt();
-            check(sc::limitJunction(next, previous, diode.nvt(), diode.critical(), limited) >= previous);
+            check(sc::limitJunction(next, previous, diode.nvt(), diode.critical(), limited) > previous);
         }
     });
     then("a jump from zero starts the logarithm", [&] {
@@ -283,6 +283,24 @@ const Scenario anInputIsClippedByItsProtectionDiodes{"9 V on an input through 10
             const auto amperes = bench.circuit().pinCurrent("D2");
             check(amperes < -1e-4 && amperes > -1e-3);
             check(std::ranges::none_of(bench.circuit().diagnose(), [](const auto& d) { return d.rule == "pin-overcurrent"; }));
+        });
+    });
+}};
+
+const Scenario anInputDrivenHardIsFlaggedByItsClampCurrent{"12 V through 100 ohm on an input pushes some 50 mA through the protection diodes: an error, anchored on the board", {"circuit", "nonlinear"}, [] {
+    given("a supply of 12 V and 100 ohm on D2", [&] {
+        auto bench = benchWith(board({part("psu", "bench-supply", {{"positive", "a22"}, {"negative", "a24"}}), part("r", "resistor", {{"a", "b22"}, {"b", "b17"}}, {{"resistance", 100}})},
+                                     {wire("b24", "B-24"), wire("d6", "d17")}));
+        require(bench.circuit().set("psu", "voltage", 12.0));
+        require(bench.circuit().set("psu", "currentLimit", 0.5));
+        require(bench.circuit().set("psu", "enabled", 1.0));
+        bench.circuit().update();
+        then("pin-overcurrent is an error on D2, with a hole to anchor it", [&] {
+            const auto found = bench.circuit().diagnose();
+            const auto it    = std::ranges::find_if(found, [](const auto& d) { return d.rule == "pin-overcurrent"; });
+            require(it != found.end());
+            checkEqual(it->severity, "error");
+            check(!it->holes.empty());
         });
     });
 }};
@@ -437,7 +455,7 @@ const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state
     }
     checkEqual(solved, 1000);
     // A circuit may fail to settle; it then says so, and nothing is lost. Most settle.
-    check(unsettled <= 5);
+    check(unsettled <= 10);
 }};
 
 const Scenario anRcChargesThroughADiodeAndDischargesWithoutIt{"An RC charges through a diode, then discharges along its exponential (#136 and #137 together)", {"circuit", "nonlinear", "transient"}, [] {

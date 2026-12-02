@@ -276,6 +276,8 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
         if (total <= pinWarningAmps)
             continue;
         const bool error = total > pinErrorAmps;
+        if (holes.empty() && pin.net >= 0 && static_cast<std::size_t>(pin.net) < facts.nets.size() && !facts.nets[static_cast<std::size_t>(pin.net)].holes.empty())
+            holes.push_back(facts.nets[static_cast<std::size_t>(pin.net)].holes.front());  // An anchor on the board for what carries the current but is no part.
         found.push_back({"pin-overcurrent", error ? "error" : "warning", who, holes,
                          std::format("{} carries {} (the limit of a pin is {}).", pin.label, milliamps(total), milliamps(error ? pinErrorAmps : pinWarningAmps)),
                          nullptr});

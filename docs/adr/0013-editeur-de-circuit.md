@@ -278,7 +278,7 @@ Ce que la décision 8 a livré, story par story.
   broche (40 mA) alors qu’un rail, une sonde ou une autre sortie tient le même net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`) : deux sorties opposées reliées
   directement donnent environ 100 mA et sont signalées, par 1 kΩ non. Une LED sans résistance sur une broche est en
   surcharge (91 mA d'après ngspice, `overdriven`), pas en court-circuit. Les entrées ont leurs **diodes de protection** vers les
-  rails, ajoutées à la résolution seulement quand la tension d’une entrée dépasse un rail de 0,4 V : 9 V à travers
+  rails, ajoutées à la résolution seulement quand la tension d’une entrée dépasse un rail de 0,4 V (pas quand une source idéale tient le net de la broche : sa tension est imposée et le courant des diodes n'est pas calculé) : 9 V à travers
   10 kΩ se lit un seuil de diode au-dessus du rail. Les rails de la plaque et l’alimentation de laboratoire restent des
   sources idéales.
 - **Références.** `tests/fixtures/spice/<montage>.cir` et `.json` : seize montages (LED et résistance, diode en

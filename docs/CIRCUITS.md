@@ -276,7 +276,7 @@ avertissement dans la console.
   `outputResistanceLow` (champ facultatif `electrical` de `mcus/*.json`, 25 Ω sans lui). Le courant de chaque broche
   se lit par `circuit.pinCurrent("D13")` et alimente le diagnostic `pin-overcurrent` (20 mA, 40 mA). Un court-circuit est
   un courant au-delà de `pinCurrentLimit` (40 mA) alors qu'un rail, une sonde ou une autre sortie tient le net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`). Les entrées
-  ont des **diodes de protection** vers les rails, prises en compte dès qu'une tension dépasse un rail de 0,4 V : 9 V à
+  ont des **diodes de protection** vers les rails, prises en compte dès qu'une tension dépasse un rail de 0,4 V (sauf si une source idéale tient le net de la broche : sa tension est alors imposée et le courant des diodes n'est pas calculé ; à travers 1 Ω ou plus, il l'est) : 9 V à
   travers 10 kΩ se lit un seuil de diode au-dessus de 5 V. Les valeurs de résistance de sortie (25 Ω pour l'ATmega328P et
   l'ATmega2560, 30 Ω à l'état haut pour l'ATtiny424) sont des ordres de grandeur lus sur les courbes « I/O Pin Output
   Voltage » des fiches ; à vérifier au document avant de s'y fier.
