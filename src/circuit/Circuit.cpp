@@ -1535,7 +1535,9 @@ struct Circuit::Model {
             device.wasEnergized = false;
             device.clicks       = 0;
         }
-        deviceEvent   = 0;  // The MCU forgot its scheduled calls when it reset
+        if (deviceEvent && mcu)
+            mcu->cancel(deviceEvent);  // Cancelled: the MCU may not have reset (a bench restarted by itself keeps its scheduler)
+        deviceEvent   = 0;
         deviceWake.reset();
         devicesChanged = false;
         for (auto& component : components)
@@ -2058,7 +2060,11 @@ struct Circuit::Model {
                     device.wire.line(high("dq"), seconds);
                     if (powered) {
                         // What the microcontroller sees: the line low while the part holds it and while it rises slowly.
-                        busDrive[target] = device.wire.busHigh(seconds) ? vcc : gnd;
+                        // Wired AND: this sensor holding the line low wins over any other device, and a released line is high unless one holds it
+                        if (!device.wire.busHigh(seconds))
+                            busDrive[target] = gnd;
+                        else
+                            busDrive.try_emplace(target, vcc);
                         if (const auto at = device.wire.wake(seconds))
                             wake(*at);
                     }

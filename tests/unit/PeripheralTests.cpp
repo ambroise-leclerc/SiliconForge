@@ -375,6 +375,18 @@ const Scenario aStripRestoresAFrame{"A WS2812 strip restores a frame of eight co
         wire.bit(false, 1.10 * us);
         then("a high under 250 ns or over 950 ns is refused too", [&] { checkEqual(strip.errors(), 3u); });
     });
+    given("a complete frame with one ambiguous bit in it", [&] {
+        Ws2812Strip strip{1};
+        strip.power(true);
+        Wire wire{strip};
+        for (int i = 0; i < 24; ++i)
+            wire.bit(true, (i == 2 ? 0.60 : 0.80) * us);
+        wire.reset();
+        then("only that bit is lost: one error, and the other 23 bits stay in place", [&] {
+            checkEqual(strip.errors(), 1u);
+            check(strip.pixels()[0] == (Rgb{0xFF, 0xDF, 0xFF}));
+        });
+    });
     given("a frame that stops inside an LED", [&] {
         Ws2812Strip strip{2};
         strip.power(true);

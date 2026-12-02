@@ -126,8 +126,10 @@ void Ws2812Strip::line(bool din, double now) {
         value = 1;
     else
         ++refused;  // Ambiguous or out of range: the bit is refused
-    if (value < 0)
+    if (value < 0) {
+        ++bits;  // The bit still takes its place in the frame: the next ones stay where they belong, only this one is not written
         return;
+    }
     const auto pixel = bits / 24, position = bits % 24;  // Green, red, blue; most significant bit first
     auto&      target = received[pixel];
     auto&      channel = position < 8 ? target.g : position < 16 ? target.r : target.b;
