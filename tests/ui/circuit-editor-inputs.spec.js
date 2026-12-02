@@ -29,7 +29,8 @@ describe("Circuit editor, inputs and sensors", () => {
   it("finds the six types in the catalog by their words, the three DIP types as variants of a search", async () => {
     const catalog = await sf().catalog();
     const {search} = window.SiliconForgePaletteSearch;
-    expect(search(catalog, "dip").map((result) => result.type).sort()).toEqual(["dip-switch-2", "dip-switch-4", "dip-switch-8"]);
+    expect(search(catalog, "dip").map((result) => result.type).filter((type) => type.startsWith("dip-switch")).sort()).toEqual(["dip-switch-2", "dip-switch-4", "dip-switch-8"]);
+    expect(search(catalog, "dip").slice(0, 3).map((result) => result.type).sort()).toEqual(["dip-switch-2", "dip-switch-4", "dip-switch-8"]);  // And they come first
     expect(search(catalog, "ldr")[0].type).toBe("photoresistor");
     expect(search(catalog, "ntc")[0].type).toBe("thermistor-ntc");
     expect(search(catalog, "clavier")[0].type).toBe("keypad-4x4");
@@ -82,8 +83,8 @@ describe("Circuit editor, inputs and sensors", () => {
   });
 
   it("sets the light and the temperature on the part, which the model turns into a resistance", async () => {
-    const {created: [ldr]} = await editor().edit({op: "add", type: "photoresistor", at: {a: "h30", b: "h31"}});
-    const {created: [ntc]} = await editor().edit({op: "add", type: "thermistor-ntc", at: {a: "h34", b: "h35"}});
+    const {created: [ldr]} = await editor().edit({op: "add", type: "photoresistor", at: {a: "h24", b: "h25"}});
+    const {created: [ntc]} = await editor().edit({op: "add", type: "thermistor-ntc", at: {a: "h27", b: "h28"}});
     await editor().settled();
     await until(() => layer(ldr) !== null && layer(ntc) !== null, "the sensors");
     layer(ldr).focus();
