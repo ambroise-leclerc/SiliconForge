@@ -178,11 +178,12 @@
       "timeout": "150ms"
     },
     {
-      "label": "No bit was lost on the way",
+      "label": "No clock edge was lost on the way: ten bytes of eight bits",
       "waitFor": {
         "component": "u1",
         "state": "shifts",
-        "above": 14
+        "above": 79.5,
+        "below": 80.5
       },
       "timeout": "1ms"
     }

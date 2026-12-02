@@ -2084,8 +2084,8 @@ struct Circuit::Model {
                     const bool held = busDrive.contains(sda) && busDrive.at(sda) <= gnd + 0.1;  // Another device holds SDA low
                     device.sensor.bus(high("scl"), high("sda") && !held);
                     if (powered) {
-                        const auto rise = 1.2 * pullUpOhms(sda, net(device.node.at("vcc"))) * device.capacitance;
                         for (const auto& [name, target] : {std::pair<const char*, std::size_t>{"sda", sda}, {"scl", scl}}) {
+                            const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vcc"))) * device.capacitance;  // Each wire has its own pull-up
                             auto& last   = device.lastLow[name];
                             const bool pulled = std::string_view{name} == "sda" && device.sensor.pullsSda();
                             if (!high(name) || pulled)

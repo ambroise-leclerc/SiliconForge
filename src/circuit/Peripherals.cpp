@@ -92,6 +92,7 @@ void Ws2812Strip::power(bool on) {
         return;
     supplied = on;
     std::fill(shown.begin(), shown.end(), Rgb{});
+    std::fill(received.begin(), received.end(), Rgb{});  // A real part loses its shift register with its supply
     bits = 0;
     inFrame = forwarding = false;
 }
