@@ -227,6 +227,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       const ordered = [];
       if (commons.length) { heading("Common"); for (const result of commons) { ordered.push(result); frame.append(rowFor(result, index++)); } }
       for (const result of results) {
+        if (commons.includes(result)) continue;  // Listed already, under "Common"
         if (grouped) {
           const label = categoryLabel(pathOf(result.type));
           if (label !== group) { group = label; heading(label); }
