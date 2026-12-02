@@ -124,13 +124,15 @@
       }
     },
     "setChip": {
-      "description": "Slides the chip along the board: its first leg goes to this column. The components stay.",
+      "description": "Slides the chip along the breadboard (column), moves a standalone board (at) or changes the board that carries the chip (board). The components stay.",
       "type": "object",
-      "required": ["op", "column"],
+      "required": ["op"],
+      "anyOf": [{"required": ["column"]}, {"required": ["at"]}, {"required": ["board"]}],
       "additionalProperties": false,
       "properties": {
         "op": {"const": "setChip"},
         "column": {"type": "integer", "minimum": 1, "maximum": 512},
+        "at": {"description": "Moves a standalone board to this place, in steps of 2.54 mm from the top left corner of the breadboard.", "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": -400, "maximum": 400}},
         "board": {"description": "The board that carries the chip (boards/); null puts the chip back on the breadboard as its package says.", "anyOf": [{"$ref": "#/definitions/identifier"}, {"type": "null"}]}
       }
     },

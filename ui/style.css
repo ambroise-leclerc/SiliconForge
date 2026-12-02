@@ -12,6 +12,10 @@
   --high: #ffb84d;
   --low: #2c3644;
   --floating: #5d6876;
+  --pcb: #0d5468;
+  --pcb-edge: #0a3f4f;
+  --pcb-silk: #dcebf0;
+  --pcb-socket: #15191e;
   --ok: #3fb950;
   --error: #ff7b72;
   --info: #58a6ff;
@@ -57,6 +61,10 @@
   --high: #f59e0b;
   --low: #d5dbe3;
   --floating: #9aa5b3;
+  --pcb: #1b7f9a;
+  --pcb-edge: #12647b;
+  --pcb-silk: #f4fafc;
+  --pcb-socket: #20262d;
   --ok: #1a7f37;
   --error: #c62733;
   --info: #0b63c5;
@@ -330,6 +338,38 @@ select {
 .bb-leg.bb-io { cursor: pointer; }
 .bb-leg[data-state="0"] { fill: #4a4f55; }
 .bb-leg[data-state="1"] { fill: #ffb020; stroke: #b36b00; }
+.bb-leg.bb-point { fill: var(--floating); stroke: var(--pcb-silk); stroke-width: .8; }
+.bb-leg.bb-point[data-state="0"] { fill: var(--low); }
+.bb-leg.bb-point[data-state="1"] { fill: var(--high); }
+.bb-leg.bb-point[data-state="2"] { fill: var(--floating); }
+/* A board of its own (#130): its printed circuit, headers, silkscreen, sockets and LEDs */
+.mega-pcb { fill: var(--pcb); stroke: var(--pcb-edge); stroke-width: 2; }
+.mega-pcb-edge { fill: none; stroke: var(--pcb-edge); stroke-width: .8; stroke-dasharray: 3 3; }
+.mega-mount { fill: var(--bg, #0b0f14); stroke: var(--pcb-edge); stroke-width: 1.2; }
+.mega-socket { fill: var(--pcb-socket); }
+.mega-socket-hole { fill: #05080b; }
+.bb-silk, .mega-silk-title, .mega-led-text, .mega-reset text { fill: var(--pcb-silk); font: 500 6.4px var(--mono); }
+.mega-silk-title { font-weight: 700; letter-spacing: .08em; opacity: .85; }
+.bb-zoom-far .bb-silk:not(.bb-silk-ten), .bb-zoom-far .mega-silk-title { opacity: 0; }
+.bb-zoom-near .bb-silk { font-size: 7px; }
+.mega-chip-body { fill: #1d2025; stroke: #0d0f12; stroke-width: 1; }
+.mega-chip-dot { fill: #6b717a; }
+.mega-chip-name { fill: #d6dbe1; font: 700 11px var(--mono); letter-spacing: .05em; }
+.mega-chip-name.small { font-size: 8px; font-weight: 500; }
+.mega-quartz { fill: #c9ced4; stroke: #8b9097; stroke-width: 1; }
+.mega-quartz-text { fill: #3b4048; font: 600 7px var(--mono); }
+.mega-cap { fill: #b8995a; stroke: #7e6733; stroke-width: .8; }
+.mega-usb, .mega-jack { fill: #aeb4bb; stroke: #7b8189; stroke-width: 1.2; }
+.mega-jack { fill: #1b1f24; stroke: #0b0d10; }
+.mega-usb-slot { fill: #3a3f46; }
+.mega-jack-hole { fill: #05070a; stroke: #3c424a; stroke-width: 2; }
+.mega-led { fill: #5a4a14; stroke: #2a2105; stroke-width: .8; }
+.mega-led.pwr { fill: #1f5f2a; }
+.mega-led.on { fill: color-mix(in srgb, #ffc93c calc(var(--level, 0) * 100%), #5a4a14); filter: drop-shadow(0 0 calc(var(--level, 0) * 6px) #ffb020); }
+.mega-led.pwr.on { fill: #5cf07a; filter: drop-shadow(0 0 4px #5cf07a); }
+.mega-reset-body { fill: #cfd4da; stroke: #7b8189; stroke-width: 1; }
+.mega-reset-cap { fill: #c0322a; stroke: #7a1a15; stroke-width: 1; }
+.mega-reset:hover .mega-reset-cap, .mega-reset:focus-visible .mega-reset-cap { fill: #e0463d; }
 .bb-leg[data-forced="high"], .bb-leg[data-forced="low"] { stroke: #2f6fd8; stroke-width: 1.6; }
 .bb-lead { stroke: #9a9ea4; stroke-width: 1.6; fill: none; stroke-linecap: round; }
 .bb-wire-outline { stroke: rgb(0 0 0 / .35); stroke-width: 5.5; fill: none; stroke-linecap: round; }

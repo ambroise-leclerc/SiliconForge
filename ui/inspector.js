@@ -250,7 +250,9 @@ window.SiliconForgeInspector = (api, editor) => {
       picture.classList.add("ins-glyph");
       title.textContent = chip.name;
       make("span", {class: "ins-id-text"}, section, "chip");
-      make("p", {class: "ins-description"}, section, `Microcontroller${chip.package ? ` in a ${chip.package} package` : ""}, on the board from column ${context.board.circuit.chip.column}.`);
+      const carrier = context.board.circuit.chipBoard;
+      make("p", {class: "ins-description"}, section, carrier?.mount === "standalone" ? `Microcontroller${chip.package ? ` in a ${chip.package} package` : ""}, on the ${carrier.name}, beside the breadboard.`
+        : `Microcontroller${chip.package ? ` in a ${chip.package} package` : ""}, on the board from column ${context.board.circuit.chip.column}.`);
       card.setAttribute("aria-label", `Inspector: chip ${chip.name}`);
       return;
     }
@@ -698,11 +700,17 @@ window.SiliconForgeInspector = (api, editor) => {
       fact(section, "Microcontroller", chip.name);
       if (chip.package) fact(section, "Package", chip.package);
       const last = context.board.columns - chip.half + 1;
-      fields.set("column", field(section, "column", {type: "number", default: context.board.circuit.chip.column, minimum: 1, maximum: last,
-                                                     description: "The board column of the first leg of the chip."},
-                                 [context.board.circuit.chip.column], (column, outcome) => send("chip/column", {op: "setChip", column}, outcome), "chip/column"));
-      fields.get("column").element.querySelector(".ins-reset")?.remove();
-      supportField(section);
+      const carrier = context.board.circuit.chipBoard;
+      if (carrier?.mount === "standalone") {  // Its place is where it is dragged; its support is not changed from here
+        fact(section, "Board", carrier.name);
+        fact(section, "Place", `${carrier.at[0]}, ${carrier.at[1]}`);
+      } else {
+        fields.set("column", field(section, "column", {type: "number", default: context.board.circuit.chip.column, minimum: 1, maximum: last,
+                                                       description: "The board column of the first leg of the chip."},
+                                   [context.board.circuit.chip.column], (column, outcome) => send("chip/column", {op: "setChip", column}, outcome), "chip/column"));
+        fields.get("column").element.querySelector(".ins-reset")?.remove();
+        supportField(section);
+      }
     } else if (model.kind === "parts") {
       const properties = Object.entries(model.description.properties ?? {});
       if (properties.length || model.ids.every(isWire)) {

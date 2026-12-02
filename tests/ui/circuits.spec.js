@@ -340,11 +340,13 @@ describe("Circuits", () => {
 
   it("switches to the chip of the ATtiny424 and ATmega2560 examples, with their pinouts and signals", async () => {
     for (const target of [{example: "attiny424_tca", mcu: "ATtiny424", legs: 14, pin: "PA7", led: "led-pa7"},
-                          {example: "atmega2560_far", mcu: "ATmega2560", legs: 100, pin: "PE4", led: "led-pe4"}]) {
+                          {example: "atmega2560_far", mcu: "ATmega2560", legs: 100, points: 82, pin: "PE4", led: "led-pe4"}]) {
       await sf().loadExample(target.example);
       await sf().waitFor((state) => state.mcu === target.mcu && state.firmware === `${target.example}.hex`, 10000);
-      await until(() => document.querySelector("#breadboard .bb-chip-name")?.textContent === target.mcu.toLowerCase(), `the ${target.mcu} on the breadboard`);
-      expect(document.querySelectorAll("#breadboard .bb-leg").length).toBe(target.legs);
+      // The ATmega2560 is on a board of its own (#130): its name is on the board, and its connectors are the points that light.
+      await until(() => (target.points ? document.querySelector("#breadboard .mega-chip-name")?.textContent === "ATMEGA2560"
+                         : document.querySelector("#breadboard .bb-chip-name")?.textContent === target.mcu.toLowerCase()), `the ${target.mcu} on the breadboard`);
+      expect(document.querySelectorAll("#breadboard .bb-leg").length).toBe(target.points ?? target.legs);
       expect(document.querySelectorAll("#pinout .po-leg").length).toBe(target.legs);
       expect(document.querySelector(`#pinout .po-io[data-pin="${target.pin}"]`)).not.toBeNull();
       // The timer interrupt of the firmware toggles the pin, and the LED of the circuit wired to it glows.

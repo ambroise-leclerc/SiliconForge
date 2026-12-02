@@ -229,8 +229,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         lengths.append(label);
       }
       custom.addEventListener("focus", () => { form.elements.namedItem("board-length").value = "custom"; });
-      // The support (#129): a format of breadboard, or a board that carries the chip. The full breadboard is the default; the
-      // first board that carries the microcontroller (an adapter plugged in the breadboard) is preselected when there is one.
+      // The support (#129): a format of breadboard, or a board that carries the chip: an adapter plugged in the breadboard, or a
+      // board of its own beside a half breadboard (#130). The full breadboard is the default; the first board that carries the
+      // microcontroller is preselected when there is one.
       const support = document.createElement("fieldset");
       support.className = "sf-card-lengths sf-card-support";
       const supportLegend = document.createElement("legend");
@@ -238,22 +239,22 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       support.append(supportLegend);
       const fillSupport = async () => {
         const boards = await api.boards(mcu.value || state?.mcuId || "").catch(() => []);
-        const adapters = boards.filter((board) => board.mount === "plug-in");
         const choices = [["full", "Breadboard"], ["half", "Half breadboard, 30 columns"], ["mini", "Mini breadboard, 17 columns, no rails"],
-                         ...adapters.map((board) => [`board:${board.id}`, `${board.name}, adapter`])];
-        const preselected = adapters.length ? `board:${adapters[0].id}` : "full";
+                         ...boards.map((board) => [`board:${board.id}`, board.mount === "standalone" ? `${board.name}, with a half breadboard beside it` : `${board.name}, adapter`])];
+        const standalone = (value) => boards.some((board) => `board:${board.id}` === value && board.mount === "standalone");
+        const preselected = boards.length ? `board:${boards[0].id}` : "full";
         support.replaceChildren(supportLegend, ...choices.map(([value, text]) => {
           const radio = document.createElement("input");
           radio.type = "radio";
           radio.name = "support";
           radio.value = value;
           radio.checked = value === preselected;
-          radio.addEventListener("change", () => { lengths.hidden = value !== "full" && !value.startsWith("board:"); });
+          radio.addEventListener("change", () => { lengths.hidden = (value !== "full" && !value.startsWith("board:")) || standalone(value); });
           const label = document.createElement("label");
           label.append(radio, ` ${text}`);
           return label;
         }));
-        lengths.hidden = false;
+        lengths.hidden = standalone(preselected);
       };
       mcu.addEventListener("change", fillSupport);
       fillSupport();
@@ -266,7 +267,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         // The length is the business of the full breadboard (and of an adapter on it): a half or a mini one has its own.
         if (!lengths.hidden && (!Number.isInteger(columns) || columns < 10 || columns > 512)) { error.textContent = "Between 10 and 512 columns."; custom.focus(); return; }
         const chosen = form.elements.namedItem("support")?.value ?? "full";
-        const supportOptions = chosen.startsWith("board:") ? {board: chosen.slice(6)} : chosen === "full" ? {} : {layout: chosen};
+        const supportOptions = chosen.startsWith("board:") ? {board: chosen.slice(6), ...(lengths.hidden ? {layout: "half"} : {})} : chosen === "full" ? {} : {layout: chosen};
         try {
           await create({name: name.value.trim() || "Untitled circuit", ...(mcu.value ? {mcu: mcu.value} : {}), columns, ...supportOptions});
           closeCard();

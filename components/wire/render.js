@@ -9,7 +9,9 @@ SiliconForge.components.define("wire", {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const length = Math.hypot(dx, dy) || 1;
-    const curve = Math.min(40, length * (component.view.bend ?? 0.22));
+    // A wire to a board beside the breadboard is a long jumper: a wider arc (18 % of its length), up to 140 px.
+    const toBoard = [component.at?.from, component.at?.to, component.from, component.to].some((spec) => typeof spec === "string" && spec.startsWith("@"));
+    const curve = Math.min(toBoard ? 140 : 40, length * (component.view.bend ?? (toBoard ? 0.18 : 0.22)));
     const cx = (a.x + b.x) / 2 - (dy / length) * curve;
     const cy = (a.y + b.y) / 2 + (dx / length) * curve - (Math.abs(dx) > Math.abs(dy) ? curve : 0);
     const d = `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}`;

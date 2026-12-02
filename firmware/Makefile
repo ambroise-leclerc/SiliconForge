@@ -10,7 +10,7 @@ OBJCOPY:= avr-objcopy
 CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
 
 FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint rgb_fade buzzer_melody tft_spi tft_parallel lcd1602 lcd1602_i2c \
-            attiny424_tca atmega2560_far
+            attiny424_tca atmega2560_far blink_mega
 # Variants are built for the tests only and are not committed: blink with a 250 ms half-period (2 Hz).
 VARIANTS := blink_250ms
 ELF := $(FIRMWARE:%=$(BUILD)/%.elf)
@@ -23,6 +23,7 @@ all: $(ELF) $(HEX) $(VARIANTS:%=$(BUILD)/%.hex) $(BUILD)/atmega2560_startup.elf 
 $(BUILD)/attiny424_tca.elf: MCU := attiny424
 $(BUILD)/attiny424_tca.elf: F_CPU := 3333333UL
 $(BUILD)/atmega2560_far.elf: MCU := atmega2560
+$(BUILD)/blink_mega.elf: MCU := atmega2560
 $(BUILD)/atmega2560_far.elf: src/atmega2560_far.c | $(BUILD)
 	$(CC) $(CFLAGS) -Wl,--section-start=.fartext=0x30000 -o $@ $<
 

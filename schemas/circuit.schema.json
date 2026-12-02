@@ -3,13 +3,14 @@
   "$id": "https://siliconforge.dev/schemas/circuit-v1.schema.json",
   "title": "SiliconForge circuit description v1",
   "type": "object",
-  "required": ["formatVersion", "name", "board", "chip", "components", "wires"],
+  "required": ["formatVersion", "name", "chip", "components", "wires"],
   "additionalProperties": false,
   "properties": {
     "formatVersion": {"const": 1},
     "name": {"type": "string", "minLength": 1},
     "description": {"type": "string"},
     "board": {
+      "description": "The breadboard. Absent when the circuit has only a standalone board (#130): there is then no hole, only the points of the board.",
       "type": "object",
       "required": ["type", "columns"],
       "additionalProperties": false,
@@ -23,11 +24,11 @@
     },
     "chip": {
       "type": "object",
-      "required": ["column"],
       "additionalProperties": false,
       "properties": {
         "mcu": {"type": "string", "minLength": 1},
-        "column": {"type": "integer", "minimum": 1, "maximum": 512},
+        "column": {"description": "The column of the first leg of the chip, or of the first point of a plug-in board; absent with a standalone board.", "type": "integer", "minimum": 1, "maximum": 512},
+        "at": {"description": "The place of a standalone board in steps of 2.54 mm from the top left corner of the breadboard (of the circuit when there is none); above the breadboard and aligned to its left by default.", "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": -400, "maximum": 400}},
         "board": {"description": "A board of boards/ that carries the chip (breakout-soic14). Without it the chip is plugged in as its package says.", "$ref": "#/definitions/identifier"}
       }
     },
