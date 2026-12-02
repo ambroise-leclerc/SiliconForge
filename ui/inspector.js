@@ -643,13 +643,19 @@ window.SiliconForgeInspector = (api, editor) => {
     const current = circuit.chip.board ? `board:${circuit.chip.board}` : (circuit.board.layout ?? "full");
     const choices = [["full", "Breadboard"], ["half", "Half breadboard, 30 columns"], ["mini", "Mini breadboard, 17 columns"]];
     for (const [value, text] of choices) select.append(new Option(text, value, false, value === current));
+    let known = [];
     Promise.resolve(api.boards?.(context.board.circuit.chip.mcu ?? "") ?? []).then((boards) => {
+      known = boards;
       for (const board of boards.filter((candidate) => candidate.mount === "plug-in")) select.append(new Option(`${board.name}, adapter`, `board:${board.id}`, false, `board:${board.id}` === current));
       select.value = current;
     }).catch(() => {});
     select.value = current;
     const operations = (choice) => {
-      if (choice.startsWith("board:")) return [{op: "setChip", column: circuit.chip.column, board: choice.slice(6)}];
+      if (choice.startsWith("board:")) {
+        // The chip slides back when the adapter is wider than what is left of the board from its column.
+        const width = known.find((board) => board.id === choice.slice(6))?.size?.[0] ?? 1;
+        return [{op: "setChip", column: Math.max(1, Math.min(circuit.chip.column, circuit.board.columns - width + 1)), board: choice.slice(6)}];
+      }
       const columns = choice === "half" ? 30 : choice === "mini" ? 17 : circuit.board.columns;
       // The chip slides back when the board becomes too short for it (its legs go to the last columns at most).
       const column = Math.max(1, Math.min(circuit.chip.column, columns - context.board.chip.half + 1));
