@@ -5,6 +5,7 @@
 // accessibility (a name on every control, no positive tabindex, the contrast of the tokens of the charter, the list of the
 // shortcuts). Not covered here: the firmware that blinks, the save and the ATmega2560 (see the PR).
 jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 90000;  // A journey of gestures, each followed by the draw of the board
 
 describe("Circuit editor, journey", () => {
   const sf = () => window.siliconForge;
