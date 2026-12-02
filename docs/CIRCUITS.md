@@ -764,6 +764,6 @@ Le `.hex` de chaque exemple est dans `firmware/prebuilt/` (sources dans `firmwar
 
 ### Coût en temps
 
-Le décodage du WS2812 se fait à chaque front de DIN, soit un tour de `Circuit::update` : voir la mesure dans la description de la PR (MESURE_WS2812).
+Le décodage du WS2812 se fait à chaque front de DIN, soit un tour de `Circuit::update` : mesuré sur `ws2812_rainbow` en build Release (5 s simulées, ruban remplacé par une résistance pour la référence) : 0,316 s sans ruban, 0,327 s avec, soit environ 3,5 % de plus, sous le budget de 10 %. Les indices des états des pixels sont précalculés et un réveil déjà prévu plus tôt n’est pas replanifié.
 
 Non livré : les captures d’écran par thème (l’environnement local n’exécute pas l’interface), la recherche de ROM 1-Wire, le mode comparateur du LM75, la régénération du signal par chaque LED du ruban.
