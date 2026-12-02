@@ -91,7 +91,12 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       root.append(sheet, fit);
     }
     for (const old of root.querySelectorAll("svg")) old.remove();
-    if (markup) root.insertAdjacentHTML("beforeend", markup);
+    if (markup) {
+      // A shadow root has no insertAdjacentHTML: the markup is parsed in a template.
+      const parsed = document.createElement("template");
+      parsed.innerHTML = markup;
+      root.append(parsed.content);
+    }
   };
   const lazy = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
     for (const entry of entries) {
