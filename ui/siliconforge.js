@@ -926,5 +926,9 @@
       $("mcu-select").replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));
       if (state) syncMcuSelection(state);
     }).catch(showMcuError);
-  }, () => { /* The status above says it */ });
+  }, (error) => {
+    // sf.mode itself failed (the connection came up, the service did not answer): the status says it, the lists wait.
+    $("status").textContent = `disconnected: ${error.message ?? error}`;
+    $("status").dataset.state = "stopped";
+  });
 })();
