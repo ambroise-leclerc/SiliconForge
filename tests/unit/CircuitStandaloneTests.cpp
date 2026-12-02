@@ -342,14 +342,27 @@ const Scenario theStartersAreBuiltOnTheBreadboardBesideTheMega{"The starters are
         testing::Bench bench{mcu::create("atmega2560")};
         bench.attach(edited->circuit);
         bench.load(path);
-        double most = 0;
+        double most = 0, mostL = 0;
         for (int step = 0; step < 40; ++step) {
             bench.runFor(50ms);
-            most = std::max(most, bench.component("led-d13").state("current"));
+            most  = std::max(most, bench.component("led-d13").state("current"));
+            mostL = std::max(mostL, bench.component("board:led-l").state("current"));
         }
         then("the LED of the starter lights with D13, as the LED L of the board does", [&] {
             check(most > 5e-3);
-            check(bench.component("board:led-l").state("current") >= 0.0);
+            check(mostL > 1e-3);
         });
     });
+}};
+
+const Scenario leavingTheBoardOfItsOwnPlugsTheChipBack{"Leaving a board of its own for the breadboard plugs the chip from column 1", {"circuit", "board", "mega"}, [] {
+    const auto plain = circuit::empty("atmega2560", 120, "Back");
+    require(plain);
+    const auto onBoard = circuit::apply(*plain, {{"op", "setChip"}, {"board", "mega2560"}});
+    require(onBoard);
+    check(!onBoard->circuit.at("chip").contains("column"));
+    const auto back = circuit::apply(onBoard->circuit, {{"op", "setChip"}, {"board", nullptr}});
+    require(back);
+    check(back->circuit.at("chip").at("column") == 1);
+    check(!back->circuit.at("chip").contains("at"));
 }};

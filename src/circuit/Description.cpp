@@ -1198,6 +1198,9 @@ void setChip(Json& circuit, const Json& operation, const std::string&, EditConte
             circuit.at("chip").erase("column");
         if (!operation.contains("at") && !hasStandaloneBoard(circuit))
             circuit.at("chip").erase("at");
+        // Leaving a board of its own for the breadboard: the chip is plugged from the first column unless the operation says where.
+        if (!operation.contains("column") && !hasStandaloneBoard(circuit) && !circuit.at("chip").contains("column"))
+            circuit.at("chip")["column"] = 1;
     }
     context.chipMoved = true;
 }

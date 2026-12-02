@@ -3026,10 +3026,6 @@ Json Circuit::view() const {
             if (board->at("mount") == "standalone") {
                 const auto [x, y] = boardPosition(source);
                 result["chipBoard"]["at"] = {x, y};
-                auto parts = Json::array();
-                for (std::size_t i = source.at("components").size(); i < model->components.size(); ++i)
-                    parts.push_back({{"id", model->components[i].id}, {"type", model->components[i].type}});
-                result["chipBoard"]["parts"] = std::move(parts);
             }
         }
     if (!model->warnings.empty())

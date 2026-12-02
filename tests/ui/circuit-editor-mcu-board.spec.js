@@ -85,11 +85,12 @@ describe("Circuit editor, board of the microcontroller", () => {
   });
 
   it("resets the microcontroller with the RESET button of the board", async () => {
-    const cycles = () => sf().state.cycles ?? sf().state.elapsed;
+    await until(() => sf().state.cycles > 100000, "the firmware running");
+    const before = sf().state.cycles;
     const button = document.querySelector("#breadboard .mega-reset");
     expect(button).not.toBeNull();
     button.dispatchEvent(new MouseEvent("click", {bubbles: true}));
-    await until(() => sf().state.resets !== undefined || cycles() !== undefined, "the reset");
+    await until(() => sf().state.cycles < before, "the cycle count to start again from the reset");
   });
 
   it("moves the board and keeps its wires, and refuses to put it on the breadboard", async () => {
