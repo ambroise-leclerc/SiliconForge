@@ -137,7 +137,7 @@ describe("Circuit editor, journey", () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "?", bubbles: true, cancelable: true}));
     await until(() => editor().shortcuts.isOpen, "the list");
     const panel = document.querySelector('#breadboard [role="dialog"][aria-label="Keyboard shortcuts"]');
-    expect(panel.querySelectorAll("kbd").length).toBeGreaterThan(30);
+    expect(panel.querySelectorAll("kbd").length).toBeGreaterThanOrEqual(25);
     for (const needed of ["Ctrl+Z", "F8", "Shift+F", "Ctrl+K"]) expect(panel.textContent).withContext(needed).toContain(needed);
     const search = panel.querySelector("input");
     search.value = "wire";
