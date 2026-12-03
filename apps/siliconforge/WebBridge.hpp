@@ -907,8 +907,8 @@ private:
             const auto text = sources.read(path);
             if (!text)
                 continue;
-            const auto parsed = nlohmann::json::parse(text->at("content").get<std::string>(), nullptr, false);
-            const auto name   = parsed.is_object() && parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").get<std::string>()
+            const auto parsed = nlohmann::json::parse(text->at("content").template get<std::string>(), nullptr, false);
+            const auto name   = parsed.is_object() && parsed.contains("name") && parsed.at("name").is_string() ? parsed.at("name").template get<std::string>()
                                                                                                              : project::detail::toUtf8(file.stem());
             list.push_back({{"path", path}, {"name", name}});
         }
@@ -920,12 +920,12 @@ private:
         const auto read = sources.read(path);
         if (!read)
             throw webfront::BridgeError{read.error().code, read.error().message};
-        checkSize("circuit description", read->at("content").get<std::string>().size(), capabilities.jsonLimit);
-        auto parsed = circuit::parseDescription(read->at("content").get<std::string>());
+        checkSize("circuit description", read->at("content").template get<std::string>().size(), capabilities.jsonLimit);
+        auto parsed = circuit::parseDescription(read->at("content").template get<std::string>());
         if (!parsed)
             throw webfront::BridgeError{std::string{error_code::invalidCircuit}, parsed.error().path + ": " + parsed.error().message};
         auto clean = *parsed;
-        useCircuit(std::move(*parsed), "file:" + path, Document{"file", path, read->at("version").get<std::string>(), std::move(clean)});
+        useCircuit(std::move(*parsed), "file:" + path, Document{"file", path, read->at("version").template get<std::string>(), std::move(clean)});
     }
 
     /// Writes the circuit in use to `path` of the project, as circuit::format writes it: a new file when `version` is
