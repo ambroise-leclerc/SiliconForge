@@ -427,6 +427,8 @@ const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the p
     checkEqual(served.arguments, std::vector<std::string>{"--standalone"});
     terminal::Launch unknown;
     checkEqual(terminal::guardWith("opencode", "", {}, unknown).mode, "none");
+    terminal::Launch shared;
+    checkEqual(terminal::guardWith("opencode", "SUBCOMMANDS\n  service  Manage the background server\n", {}, shared).mode, "none");
 }};
 
 const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {
@@ -443,21 +445,30 @@ const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a 
 
 const Scenario openCodeRulesNeverLoosenWhatIsRefused{"The rules added for OpenCode never loosen what its configuration refuses", {"app", "terminal"}, [] {
     const auto asked = [](std::string_view given) {
-        auto config = nlohmann::json::parse(given);
+        auto config = nlohmann::ordered_json::parse(given);
         check(terminal::askInOpenCode(config));
         return config;
     };
-    const auto scalar = asked(R"({"permission":"allow"})").at("permission");
-    checkEqual(scalar.at("*"), "allow");
-    checkEqual(scalar.at("bash"), "ask");
-    checkEqual(asked(R"({"permission":"deny"})").at("permission"), "deny");
-    check(!asked(R"({"permission":{"*":"deny"}})").at("permission").contains("bash"));
-    checkEqual(asked(R"({"permission":{"bash":"deny"}})").at("permission").at("bash"), "deny");
-    const auto patterns = asked(R"({"permission":{"bash":{"*":"allow","git *":"allow","rm *":"deny"}}})").at("permission").at("bash");
-    checkEqual(patterns, nlohmann::json({{"*", "ask"}, {"rm *", "deny"}}));
-    const auto rules = asked(R"({"permissions":[{"action":"shell","resource":"rm *","effect":"deny"}]})").at("permissions");
-    requireEqual(rules.size(), 4u);
-    checkEqual(rules.back().at("effect"), "deny");
-    auto unexpected = nlohmann::json::parse(R"({"permission":3})");
+    const auto written = [&](std::string_view given) { return asked(given).at("permission").dump(); };  // Order included.
+    checkEqual(written(R"({"permission":"allow"})"), R"({"*":"allow","bash":"ask","external_directory":"ask"})");
+    checkEqual(written(R"({"permission":"deny"})"), R"("deny")");
+    checkEqual(written(R"({"permission":{"*":"deny"}})"), R"({"*":"deny"})");
+    checkEqual(written(R"({"permission":{"bash":"deny","external_directory":"deny"}})"), R"({"bash":"deny","external_directory":"deny"})");
+    // The order of the patterns is kept, since the last match wins: only what was allowed is asked.
+    checkEqual(written(R"({"permission":{"bash":{"rm *":"deny","*":"allow","git push *":"deny"},"external_directory":"deny"}})"),
+               R"({"external_directory":"deny","bash":{"rm *":"deny","*":"ask","git push *":"deny"}})");
+    // An entry for every action that came after is not undone, nor left to allow.
+    checkEqual(written(R"({"permission":{"bash":"deny","*":"allow"}})"), R"({"*":"allow","bash":"ask","external_directory":"ask"})");
+    checkEqual(written(R"({"permission":{"bash":"allow","*":"deny"}})"), R"({"bash":"allow","*":"deny"})");
+
+    const auto rules = asked(R"({"permissions":[{"action":"*","resource":"*","effect":"deny"},{"action":"shell","resource":"git *","effect":"allow"}]})").at("permissions");
+    // After the two given: for the shell the question, the refusal, then the exception turned into a question.
+    requireEqual(rules.size(), 7u);
+    checkEqual(rules[2].dump(), R"({"action":"shell","resource":"*","effect":"ask"})");
+    checkEqual(rules[3].dump(), R"({"action":"shell","resource":"*","effect":"deny"})");
+    checkEqual(rules[4].dump(), R"({"action":"shell","resource":"git *","effect":"ask"})");
+    checkEqual(rules[6].dump(), R"({"action":"external_directory","resource":"*","effect":"deny"})");
+    auto unexpected = nlohmann::ordered_json::parse(R"({"permission":3})");
     check(!terminal::askInOpenCode(unexpected));
 }};
+
