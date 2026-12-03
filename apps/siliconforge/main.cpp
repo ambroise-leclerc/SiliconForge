@@ -53,6 +53,7 @@ struct Options {
     std::optional<std::filesystem::path> firmware;
     bool                         headless{false};
     bool                         newWindow{false};
+    bool                         unconfined{false};  ///< The writes of the terminal are not confined (#173).
     bool                         help{false};
     bool                         explicitMcu{false};
     std::optional<std::filesystem::path> mcuFile;
@@ -118,6 +119,9 @@ Options:
   --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory)
   --new-window        Open a window even from the terminal of a window, which is otherwise refused: the firmware
                       is loaded into the open one (MCP tool load_firmware)
+  --unconfined        Let the programs of the agent terminal write wherever you can. By default, their writes are
+                      confined to the working directory, the temporary directories and the client's own settings
+                      (macOS and Linux, docs/TERMINAL.md)
   --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server. Each
                       visit of / gets a session of its own at /s/<id>/, with its emulation and its working directory
                       (<data>/sessions/<id>/, 16 MiB, 256 files), seeded with the sources and the scenario of the
@@ -178,6 +182,8 @@ std::optional<Options> parseOptions(const std::vector<std::string>& arguments) {
         }
         if (argument == "--new-window") {
             options.newWindow = true;
+        } else if (argument == "--unconfined") {
+            options.unconfined = true;
         } else if (argument == "--headless") {
             options.headless = true;
         } else if (argument == "--browser") {
@@ -566,7 +572,8 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
           const std::filesystem::path& workspace) {
     app::WebBridge<App> bridge{web, simulation, firmwareName,
                                options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
-                               std::move(circuit.description), std::move(circuit.name), options.address, workspace, capabilities(options)};
+                               std::move(circuit.description), std::move(circuit.name), options.address, workspace, capabilities(options),
+                               {.launcher = app::confinement::self(), .waived = options.unconfined}};
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
     if (options.firmware)
         simulation.run();
@@ -588,6 +595,9 @@ int main(int argc, char** argv) {
     // `siliconforge bench ...`: the bench without a window (ADR 0010, #80), before anything of the interface starts.
     if (argc >= 2 && std::string_view{argv[1]} == "bench")
         return app::benchcommand::main(argc - 2, argv + 2);
+    // The launcher of a program of the agent terminal (#173): it confines itself, then becomes that program.
+    if (argc >= 2 && std::string_view{argv[1]} == app::confinement::command)
+        return app::confinement::main(argc - 2, argv + 2);
     const auto arguments = withEnvironment(argc, argv);
     if (!arguments)
         return 1;

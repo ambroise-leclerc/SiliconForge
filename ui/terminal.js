@@ -49,8 +49,24 @@ window.SiliconForgeTerminal = (root, host) => {
     open.textContent = attached && !status.running && select.value === status.client ? "Restart" : "Open";
     close.disabled = !attached || !status.running;
     $("[data-readout=disabled]").hidden = list.enabled;
+    renderBounds(list.clients.find((client) => client.id === select.value));
     readout.dataset.state = !attached ? "idle" : status.running ? "running" : "exited";
     readout.textContent = !attached ? "" : status.running ? "running" : `exited (${status.exitCode})`;
+  }
+
+  /** What bounds the writes of the client chosen (#173), as a warning when nothing does, and where the project is. */
+  function renderBounds(client) {
+    const bound = $("[data-readout=confinement]");
+    const shownBound = client?.available ? client.confinement : null;
+    bound.hidden = !shownBound;
+    bound.textContent = shownBound?.message ?? "";
+    bound.dataset.mode = shownBound?.mode ?? "";
+    bound.classList.toggle("warning", shownBound?.mode === "none");
+    const repository = $("[data-readout=repository]");
+    repository.hidden = !list.repository;
+    repository.firstElementChild.textContent = list.repository
+      ? `The project directory is inside the Git repository ${list.repository}: agents may read its sources and take them for the project.`
+      : "";
   }
 
   function fail(error) {

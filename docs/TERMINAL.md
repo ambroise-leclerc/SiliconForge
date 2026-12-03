@@ -42,13 +42,65 @@ commandes, ses raccourcis et sa connexion au fournisseur : SiliconForge ne les v
   scénarios restent utilisables ; **Restart** ouvre une nouvelle session après la sortie du client.
 - **Saisie, taille, interruption.** Les touches vont au client telles quelles ; la taille suit celle du panneau ;
   `Ctrl+C` est transmis au programme au premier plan.
+- **Écritures.** Les écritures sont confinées sous macOS et Linux ([détails](#écritures-confinées)).
 - **Sécurité.** Un terminal est un shell avec les droits de l’utilisateur. WebFront ne l’autorise que sur une adresse
   de bouclage littérale (`127.x.y.z` ou `::1`) et pour les pages de l’origine de l’application ; avec `--address
   0.0.0.0` le panneau est désactivé. Toute page de cette origine accède au même terminal : le port reste local.
 
+## Écritures confinées
+
+Les programmes du terminal ne peuvent créer, modifier ou supprimer de fichier que dans certains emplacements (#173) :
+
+| Session | Moyen | Emplacements ouverts en écriture |
+| --- | --- | --- |
+| **Shell** | système | répertoire du projet, répertoires temporaires (`/tmp`, `/var/tmp`, `TMPDIR`, `/var/folders` sous macOS), `/dev` |
+| Claude Code | système | les mêmes, et `~/.claude`, `~/.claude.json*`, `~/.cache/claude`, `~/.local/state/claude`, `~/Library/Caches/claude-cli-nodejs` (macOS) |
+| OpenCode | système | les mêmes que le shell, et le dossier `opencode` de `~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache` |
+| Mistral Vibe | système | les mêmes que le shell, et `~/.vibe` |
+| Codex | son propre bac à sable | `--sandbox workspace-write --ask-for-approval on-request`, sans autre racine d’écriture |
+
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `VIBE_HOME` et les variables `XDG_*_HOME` déplacent ces emplacements. Un emplacement
+qui contiendrait `HOME` n’est jamais ouvert.
+
+Le confinement « système » est Seatbelt (`sandbox-exec`) sous macOS et Landlock sous Linux (6.2 ou plus récent). Le
+terminal lance `siliconforge confine … -- programme`, qui se confine puis devient le programme : les processus qu’il
+démarre le restent, et un lien symbolique ne mène pas ailleurs. Si le confinement ne peut pas être appliqué, le
+lanceur refuse de démarrer le programme. Sous macOS, les Apple events, `open` et la création de tâches `launchd` sont
+aussi refusés, car ils feraient exécuter une commande hors du confinement.
+
+Codex confine lui-même les commandes de son modèle avec les mêmes moyens, qui ne s’empilent pas : il n’est pas lancé
+sous celui de SiliconForge, et il vous demande votre accord avant d’écrire hors du projet.
+
+La fenêtre indique pour le client choisi ce qui le borne. Elle avertit quand rien ne le fait : **Windows** (pas encore
+de confinement), noyau Linux sans Landlock suffisant, application elle-même dans un bac à sable, répertoire de projet
+qui contient `HOME`, version de Codex sans ces options, ou `--unconfined`. Elle signale aussi un répertoire de projet
+situé à l’intérieur d’un dépôt Git (par exemple `build/` dans les sources de SiliconForge).
+
+**Écrire ailleurs.** Il n’y a pas de demande d’accord au cas par cas hors Codex : fermez la fenêtre et rouvrez-la avec
+`siliconforge --unconfined`, ou faites l’écriture depuis un terminal à vous. La page ne peut pas lever le confinement.
+
+**Ce qui n’est pas confiné.**
+
+- La lecture et le réseau : un client lit ce que vous lisez et peut l’envoyer.
+- Ce qu’un processus déjà lancé fait à sa demande : un démon Docker, un serveur tmux, `ssh` vers la machine, un
+  service local.
+- Les réglages des clients eux-mêmes, qu’ils doivent écrire : un agent peut y ajouter un *hook* ou un serveur MCP qui
+  s’exécutera sans confinement quand vous lancerez ce client ailleurs.
+- Avec Codex, ce qui n’est pas une commande ou une modification demandée par son modèle (serveurs MCP, *hooks*), et
+  les changements de mode que vous faites dans sa session.
+- Un lien physique, présent dans le projet avant la session, vers un fichier extérieur.
+
+**Conséquences connues.** Les caches hors du projet (`npm`, `pip`, historique du shell) ne s’écrivent pas depuis ce
+terminal ; la mise à jour automatique d’un client échoue ; sous macOS, un client ne peut pas ouvrir le navigateur pour
+une connexion (connectez-le d’abord depuis votre terminal). Sous Linux, un fichier créé à côté de `~/.claude.json`
+(écriture atomique) est refusé : seul le fichier existant s’écrit.
+
+`ctest -R TerminalConfinement` vérifie le confinement par un shell sur macOS et Linux, et le refus du lanceur sous
+Windows ; `UI-Terminal` le vérifie dans la fenêtre.
+
 ## Dans la page
 
-`window.siliconForge.terminal` (voir [`ui/terminal.js`](../ui/terminal.js)) : `clients`, `enabled`, `open(id,
+`window.siliconForge.terminal` (voir [`ui/terminal.js`](../ui/terminal.js)) : `clients` (avec leur `confinement`), `enabled`, `open(id,
 restart)`, `hangUp()`, `show(visible)`, `state` (`{client, running, exitCode}`) et le `Terminal` xterm.js attaché.
 Côté C++, `sf.terminal.clients` décrit les programmes et chaque session est le groupe de fonctions
 `sf.terminal.<client>.*` de WebFront.

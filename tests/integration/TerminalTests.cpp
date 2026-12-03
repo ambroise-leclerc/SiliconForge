@@ -355,3 +355,63 @@ const Scenario onlyAnInitializationSaysAClientJoined{"Only an initialization say
                             R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":[]})", "not JSON"})
         check(!mcp::isInitialize(body));
 }};
+
+const Scenario aSessionWritesInTheProjectTemporaryAndItsClientsPlaces{"A session writes in the project, the temporary directories and its client's places", {"app", "terminal"}, [] {
+#if !defined(_WIN32)
+    const std::map<std::string, std::string> environment{{"HOME", "/home/ada"}, {"TMPDIR", "/home"}};
+    const auto lists = [](const std::vector<fs::path>& paths, const fs::path& wanted) { return std::ranges::find(paths, wanted) != paths.end(); };
+    const auto shell = terminal::policyFor("shell", "/work/project", environment);
+    check(lists(shell.directories, "/work/project"));
+    check(lists(shell.directories, "/tmp"));
+    check(!lists(shell.directories, "/home"));  // A TMPDIR that holds HOME is not a temporary directory to open.
+    check(shell.state.empty() && shell.files.empty() && shell.prefixes.empty());
+
+    const auto claude = terminal::policyFor("claude", "/work/project", environment);
+    check(lists(claude.state, "/home/ada/.claude"));
+    check(lists(claude.files, "/home/ada/.claude.json"));
+    check(!lists(claude.state, "/home/ada/.codex"));
+    check(lists(terminal::policyFor("vibe", "/work/project", environment).state, "/home/ada/.vibe"));
+
+    auto moved = environment;
+    moved["CLAUDE_CONFIG_DIR"] = "/data/claude";
+    moved["XDG_DATA_HOME"]     = "/data/share";
+    check(lists(terminal::policyFor("claude", "/work/project", moved).state, "/data/claude"));
+    check(terminal::policyFor("claude", "/work/project", moved).files.empty());
+    check(lists(terminal::policyFor("opencode", "/work/project", moved).state, "/data/share/opencode"));
+    moved["VIBE_HOME"] = "/home/ada";  // Naming HOME itself must not open it.
+    check(terminal::policyFor("vibe", "/work/project", moved).state.empty());
+#endif
+}};
+
+const Scenario whatBoundsTheWritesOfASessionIsSaid{"What bounds the writes of a session is said, and nothing is claimed that is not", {"app", "terminal"}, [] {
+    const std::map<std::string, std::string> environment{{"HOME", (fs::temp_directory_path() / "home" / "ada").string()}};
+    const auto                               project = fs::temp_directory_path() / "project";
+    const terminal::Guard                    guard{.launcher = "/opt/siliconforge"};
+    const confinement::Availability          here{true, {}}, absent{false, "no such thing"};
+    const std::string                        codexHelp = "  -s, --sandbox <MODE>\n  -a, --ask-for-approval <POLICY>\n";
+    const auto mode = [&](std::string_view id, std::string_view help, const terminal::Guard& with, const confinement::Availability& system) {
+        return terminal::boundOf(id, help, project, environment, with, system).mode;
+    };
+    checkEqual(mode("shell", "", guard, here), "system");
+    checkEqual(mode("claude", "", guard, here), "system");
+    checkEqual(mode("codex", codexHelp, guard, here), "client");
+    checkEqual(mode("codex", "  -h, --help\n", guard, here), "none");
+    checkEqual(mode("claude", "", guard, absent), "none");
+    checkEqual(mode("codex", codexHelp, guard, absent), "none");
+    checkEqual(mode("shell", "", {}, here), "none");
+    checkEqual(mode("shell", "", {.launcher = "/opt/siliconforge", .waived = true}, here), "none");
+    checkEqual(terminal::boundOf("shell", "", fs::temp_directory_path() / "home", environment, guard, here).mode, "none");
+    check(terminal::boundOf("shell", "", project, environment, guard, absent).message.find("no such thing") != std::string::npos);
+}};
+
+const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {
+    Directory root;
+    fs::create_directories(root.path / "repository" / ".git");
+    fs::create_directories(root.path / "repository" / "build");
+    const auto found = terminal::enclosingRepository(root.path / "repository" / "build");
+    require(found.has_value());
+    check(fs::equivalent(*found, root.path / "repository"));
+    check(!terminal::enclosingRepository(root.path / "repository").has_value());
+    fs::create_directories(root.path / "repository" / "build" / ".git");
+    check(!terminal::enclosingRepository(root.path / "repository" / "build").has_value());  // A repository of its own.
+}};

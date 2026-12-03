@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Confinement.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <webfront/PtyPage.hpp>
@@ -457,12 +459,127 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
 #endif
 }
 
+/// What bounds the writes of the sessions of the terminal (#173). By default nothing, and the page says so: the
+/// application sets `launcher` to itself.
+struct Guard {
+    std::filesystem::path launcher;  ///< The application, run as `<launcher> confine ... -- program`.
+    bool                  waived{false};  ///< The person asked for it on the command line (`--unconfined`).
+};
+
+/// The places `id` (a client, or "shell") writes in beside the project and the temporary directories: its own
+/// configuration, sessions and caches, where `environment` says they are. Nothing that holds `home` is ever added.
+[[nodiscard]] inline confinement::Policy policyFor(std::string_view id, const std::filesystem::path& project,
+                                                   const std::map<std::string, std::string>& environment) {
+    namespace fs = std::filesystem;
+    confinement::Policy policy;
+    const fs::path      home{findVariable(environment, "HOME").value_or("")};
+    const auto          narrow = [&](const fs::path& path) { return path.is_absolute() && (home.empty() || !confinement::covers(path, home)); };
+    const auto          directory = [&](std::vector<fs::path>& list, const fs::path& path) {
+        if (narrow(path))
+            list.push_back(path);
+    };
+    // The directory a variable names, else the one under HOME.
+    const auto at = [&](std::string_view variable, std::string_view fallback) {
+        const auto given = variable.empty() ? std::nullopt : findVariable(environment, variable);
+        if (given && !given->empty())
+            return fs::path{*given};
+        return home.empty() ? fs::path{} : home / fallback;
+    };
+    policy.directories.push_back(project);
+    directory(policy.directories, "/tmp");
+    directory(policy.directories, "/var/tmp");
+#if defined(__APPLE__)
+    directory(policy.directories, "/var/folders");  // The temporary and cache directories macOS gives each user.
+#endif
+    if (const auto temporary = findVariable(environment, "TMPDIR"))
+        directory(policy.directories, *temporary);
+    const auto state = [&](const fs::path& path) { directory(policy.state, path); };
+    if (id == "claude") {
+        const auto configured = findVariable(environment, "CLAUDE_CONFIG_DIR");
+        state(at("CLAUDE_CONFIG_DIR", ".claude"));
+        if ((!configured || configured->empty()) && !home.empty()) {
+            // Its main file is beside HOME's others, written through a temporary file and a lock named after it.
+            policy.files.push_back(home / ".claude.json");
+            policy.prefixes.push_back((home / ".claude.json.").string());
+        }
+        state(at("XDG_CACHE_HOME", ".cache") / "claude");
+        state(at("XDG_STATE_HOME", ".local/state") / "claude");
+#if defined(__APPLE__)
+        state(at("", "Library/Caches/claude-cli-nodejs"));
+#endif
+    } else if (id == "codex") {
+        state(at("CODEX_HOME", ".codex"));
+    } else if (id == "opencode") {
+        state(at("XDG_CONFIG_HOME", ".config") / "opencode");
+        state(at("XDG_DATA_HOME", ".local/share") / "opencode");
+        state(at("XDG_STATE_HOME", ".local/state") / "opencode");
+        state(at("XDG_CACHE_HOME", ".cache") / "opencode");
+    } else if (id == "vibe") {
+        state(at("VIBE_HOME", ".vibe"));
+    }
+    return policy;
+}
+
+/// The options that have Codex confine the commands of its model itself: it does so with the same means of the system,
+/// which cannot be applied twice. Its approval policy lets the person accept a write outside the project.
+inline constexpr std::string_view codexSandbox[] = {"--sandbox", "workspace-write", "--ask-for-approval", "on-request",
+                                                    "-c", "sandbox_workspace_write.writable_roots=[]"};
+
+/// How the writes of a session are bounded: "system" (the confinement of this application), "client" (the sandbox of the
+/// client) or "none", with the sentence the page shows.
+struct Bound {
+    std::string_view mode;
+    std::string      message;
+};
+
+[[nodiscard]] inline Bound boundOf(std::string_view id, std::string_view help, const std::filesystem::path& project,
+                                   const std::map<std::string, std::string>& environment, const Guard& guard,
+                                   const confinement::Availability& system) {
+    const auto none = [](std::string_view why) {
+        return Bound{"none", "Writes are not confined: " + std::string{why} + ". It can change any file you can."};
+    };
+    if (guard.waived)
+        return none("the window was started with --unconfined");
+    if (const std::filesystem::path home{findVariable(environment, "HOME").value_or("")}; !home.empty() && confinement::covers(project, home))
+        return none("the project directory holds your home directory");
+    if (id == "codex") {
+        if (!system.available)
+            return none(system.reason);
+        if (!helpNames(help, "--sandbox") || !helpNames(help, "--ask-for-approval"))
+            return none("this version of Codex does not take the sandbox options");
+        return {"client", "Codex confines the commands of its model to the project and temporary directories, and asks you before any write outside."};
+    }
+    if (!system.available)
+        return none(system.reason);
+    if (guard.launcher.empty())
+        return none("the application cannot start its launcher");
+    return {"system", "Writes are confined to the project, temporary directories and the client's own settings."};
+}
+
+/// The root of the Git repository `project` is inside of, when it is not that root itself: an agent that looks around
+/// finds sources that are not those of the project.
+[[nodiscard]] inline std::optional<std::filesystem::path> enclosingRepository(const std::filesystem::path& project) {
+    const auto      directory = confinement::realPath(project);
+    std::error_code error;
+    if (std::filesystem::exists(directory / ".git", error))
+        return std::nullopt;
+    for (auto above = directory; above.has_relative_path();) {
+        above = above.parent_path();
+        if (std::filesystem::exists(above / ".git", error))
+            return above;
+    }
+    return std::nullopt;
+}
+
 /// Registers the session of each client installed on this machine and of the shell, in `directory`, and describes them
-/// for the page: `{enabled, clients: [{id, title, available, reportsJoining}]}`. Without PTY pages (the application listens
+/// for the page: `{enabled, repository, clients: [{id, title, available, reportsJoining, confinement: {mode, message}}]}`,
+/// `repository` being the Git repository around the project, or null. Without PTY pages (the application listens
 /// elsewhere than on the loopback interface, or is a test double) nothing is registered and `enabled` is false.
-/// With `server`, each session is told of the MCP server of the window (launchWith).
+/// With `server`, each session is told of the MCP server of the window (launchWith). The writes of each session are
+/// bounded as `guard` allows (boundOf).
 template <typename App>
-nlohmann::json registerClients(App& app, const std::filesystem::path& directory, const std::optional<AgentServer>& server = std::nullopt) {
+nlohmann::json registerClients(App& app, const std::filesystem::path& directory, const std::optional<AgentServer>& server = std::nullopt,
+                               const Guard& guard = {}) {
     auto list = nlohmann::json::array();
     if constexpr (requires { app.allowsPtyPages(); }) {
         if (!app.allowsPtyPages())
@@ -472,23 +589,30 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
         // The clients that may join a shared server say in their help whether they can do without it; asked side by side,
         // as each takes a moment to start.
         std::map<std::string_view, std::future<std::string>> helps;
-        if (server)
-            for (const auto& client : clients)
-                if (const auto program = find(client.program, path); program && !privateServerOption(client.id).empty())
+        for (const auto& client : clients)
+                if (const auto program = find(client.program, path); program && ((server && !privateServerOption(client.id).empty()) || client.id == "codex"))
                     helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment, &directory] { return helpText(program, environment, std::chrono::seconds{5}, directory); }));
+        const auto system      = confinement::availability();
         const auto add         = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
-            list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)}});
+            const auto  probed = helps.find(id);
+            const auto  help   = probed != helps.end() ? probed->second.get() : std::string{};
+            const auto  bound  = boundOf(id, help, directory, environment, guard, system);
+            list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)},
+                            {"confinement", {{"mode", bound.mode}, {"message", bound.message}}}});
             if (!available)
                 return;
             std::vector<std::string> argv{std::move(argv0)};
             auto                     variables = environment;
             if (server) {
-                const auto probed = helps.find(id);
-                auto       launch = launchWith(id, *server, probed != helps.end() ? probed->second.get() : std::string{});
+                auto launch = launchWith(id, *server, help);
                 argv.insert(argv.end(), launch.arguments.begin(), launch.arguments.end());
                 for (auto& [name, value] : launch.environment)
                     variables[name] = std::move(value);
             }
+            if (bound.mode == "client")
+                argv.insert(argv.end(), std::begin(codexSandbox), std::end(codexSandbox));
+            else if (bound.mode == "system")
+                argv = confinement::wrap(guard.launcher, policyFor(id, directory, environment), argv);
             webfront::registerPtyPage(app, {.argv = std::move(argv), .directory = directory, .environment = std::move(variables), .size = {}}, callbackName(id));
         };
         for (const auto& client : clients) {
@@ -496,7 +620,10 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             add(client.id, client.title, program ? program->string() : std::string{}, program.has_value());
         }
         add("shell", "Shell", shellProgram(environment), true);
-        return {{"enabled", true}, {"clients", std::move(list)}};
+        const auto repository = enclosingRepository(directory);
+        return {{"enabled", true},
+                {"repository", repository ? nlohmann::json(repository->string()) : nlohmann::json(nullptr)},
+                {"clients", std::move(list)}};
     } else {
         return {{"enabled", false}, {"clients", list}};
     }

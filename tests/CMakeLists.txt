@@ -145,6 +145,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(SILICONFORGE_BUILD_APP)
+    # The confinement of the agent terminal (#173), without the application: macOS CI does not build it.
+    add_executable(siliconforge_confine ../apps/siliconforge/ConfineMain.cpp)
+    target_link_libraries(siliconforge_confine PRIVATE SiliconForge_options)
+    add_test(NAME TerminalConfinement
+        COMMAND ${CMAKE_COMMAND} -DCONFINE=$<TARGET_FILE:siliconforge_confine>
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/TerminalConfinement -P ${CMAKE_CURRENT_SOURCE_DIR}/ConfinementTests.cmake)
+    set_tests_properties(TerminalConfinement PROPERTIES TIMEOUT 60 LABELS fast)
     add_test(NAME CliHelpRejectsInvalidOptions
         COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:siliconforge> -P ${CMAKE_CURRENT_SOURCE_DIR}/CliHelpTests.cmake)
     set_tests_properties(CliHelpRejectsInvalidOptions PROPERTIES TIMEOUT 15 LABELS fast)
