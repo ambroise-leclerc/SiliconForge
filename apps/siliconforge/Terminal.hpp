@@ -4,18 +4,35 @@
 
 #include <webfront/PtyPage.hpp>
 
+#include <array>
+#include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <stdlib.h>
+#include <windows.h>
 #else
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 extern char** environ;
 #endif
@@ -52,20 +69,51 @@ struct Launch {
     std::map<std::string, std::string> environment;
 };
 
+/// The option that keeps a client away from a server it would share with the other terminals of the machine, or nothing
+/// for a client that has none. Such a server was started elsewhere: it has neither the MCP server of this window nor its
+/// variables, and the agent then does not know the window exists (#169). OpenCode 2 joins its background service
+/// (`opencode serve --service`) and Codex its app-server daemon. Only this process is told to do without: the service of
+/// the person is neither stopped nor reconfigured.
+[[nodiscard]] inline std::string_view privateServerOption(std::string_view id) {
+    if (id == "opencode")
+        return "--standalone";
+    if (id == "codex")
+        return "--no-daemon";
+    return {};
+}
+
+/// Whether the `--help` text of a client names `option`, as a whole word: a version that does not know an option
+/// refuses to start with it.
+[[nodiscard]] inline bool helpNames(std::string_view help, std::string_view option) {
+    const auto partOfOption = [](char c) { return c == '-' || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+    if (option.empty())
+        return false;
+    for (auto at = help.find(option); at != std::string_view::npos; at = help.find(option, at + 1)) {
+        const auto end = at + option.size();
+        if ((at == 0 || !partOfOption(help[at - 1])) && (end == help.size() || !partOfOption(help[end])))
+            return true;
+    }
+    return false;
+}
+
 /// Every session gets `SILICONFORGE_MCP_URL`, `SILICONFORGE_MCP_TOKEN` and `SILICONFORGE_PROJECT`; the clients that take a server when they start
 /// get it in their own terms, the token through the environment (readable by its owner only, where the arguments of a
 /// process are readable by every user of the machine). Mistral Vibe reads its servers from its configuration file only.
-[[nodiscard]] inline Launch launchWith(std::string_view id, const AgentServer& server) {
+/// `help` is the `--help` text of the installed client: its private server option is passed when it names it.
+[[nodiscard]] inline Launch launchWith(std::string_view id, const AgentServer& server, std::string_view help = {}) {
     Launch launch;
     launch.environment = {{"SILICONFORGE_MCP_URL", server.url}, {"SILICONFORGE_MCP_TOKEN", server.token}};
     if (!server.project.empty())
         launch.environment["SILICONFORGE_PROJECT"] = server.project;
     const auto quoted  = nlohmann::json(server.url).dump();
+    if (const auto option = privateServerOption(id); helpNames(help, option))
+        launch.arguments.emplace_back(option);
     if (id == "claude")
         launch.arguments = {"--mcp-config", R"({"mcpServers":{"siliconforge":{"type":"http","url":)" + quoted +
                                                 R"(,"headers":{"Authorization":"Bearer ${SILICONFORGE_MCP_TOKEN}"}}}})"};
     else if (id == "codex")
-        launch.arguments = {"-c", "mcp_servers.siliconforge.url=" + quoted, "-c", R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"};
+        launch.arguments.insert(launch.arguments.end(), {"-c", "mcp_servers.siliconforge.url=" + quoted, "-c",
+                                                         R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"});
     else if (id == "opencode")
         launch.environment["OPENCODE_CONFIG_CONTENT"] = R"({"mcp":{"siliconforge":{"type":"remote","url":)" + quoted +
                                                         R"(,"headers":{"Authorization":"Bearer {env:SILICONFORGE_MCP_TOKEN}"}}}})";
@@ -94,12 +142,33 @@ struct Launch {
     return variables;
 }
 
+/// A variable as the system compares it: Windows ignores the case of the names (`Path` is `PATH`).
+[[nodiscard]] inline std::string variableName(std::string_view name) {
+    std::string result{name};
+#if defined(_WIN32)
+    for (auto& c : result)
+        if (c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+#endif
+    return result;
+}
+
+/// The value of the PATH of `environment`, or nothing.
+[[nodiscard]] inline std::string searchPath(const std::map<std::string, std::string>& environment) {
+    for (const auto& [name, value] : environment)
+        if (variableName(name) == "PATH")
+            return value;
+    return {};
+}
+
 /// What the environment of the application says about the terminal or the agent it was started from, and that must not
 /// reach a client of its own: the client would join that session. Started from the terminal of VSCodium, the
 /// application carried the port of the IDE of the outer Claude Code (`CLAUDE_CODE_SSE_PORT`) and its session; the
 /// embedded client connected to the same IDE and took it from the first one ("switched to another Claude Code session").
 /// The settings of the user (provider, token, model, proxy) are kept.
-[[nodiscard]] inline bool belongsToHostSession(std::string_view name) {
+[[nodiscard]] inline bool belongsToHostSession(std::string_view given) {
+    const auto             upper = variableName(given);
+    const std::string_view name{upper};
     constexpr std::string_view exact[] = {
         "CLAUDECODE", "CLAUDE_PID", "ENABLE_IDE_INTEGRATION", "CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH",
         "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_BRIDGE_SESSION_ID",
@@ -109,6 +178,9 @@ struct Launch {
         // shells it starts with VIBE_SESSION.
         "OPENCODE", "OPENCODE_PID", "OPENCODE_CLIENT", "OPENCODE_EDITOR_SSE_PORT", "ZED_TERM", "VIBE_SESSION",
         "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERMINAL_EMULATOR",
+        // The window of whose terminal the application was started: each client acts on its own window (#169). The token
+        // stays, as the person may have chosen it; a session told of a server gets the token of its window anyway.
+        "SILICONFORGE_MCP_URL", "SILICONFORGE_PROJECT",
     };
     for (const auto candidate : exact)
         if (name == candidate)
@@ -167,6 +239,195 @@ struct Launch {
     return std::nullopt;
 }
 
+/// What `program --help` prints (both streams), or nothing when it cannot be run or has not exited after `timeout`: it
+/// is then killed, with the processes it started.
+#if defined(_WIN32)
+[[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
+                                          std::chrono::milliseconds timeout = std::chrono::seconds{5}) {
+    constexpr std::size_t limit = 1u << 16;
+    const auto wide = [](const std::string& text) {
+        const auto   size = ::MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+        std::wstring result(static_cast<std::size_t>(size), L'\0');
+        ::MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), result.data(), size);
+        return result;
+    };
+    struct Handle {
+        HANDLE value{nullptr};
+        ~Handle() { close(); }
+        void close() {
+            if (value && value != INVALID_HANDLE_VALUE)
+                ::CloseHandle(value);
+            value = nullptr;
+        }
+    };
+    SECURITY_ATTRIBUTES inherited{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    Handle              read, write, input, job, process, thread;
+    if (!::CreatePipe(&read.value, &write.value, &inherited, 0) || !::SetHandleInformation(read.value, HANDLE_FLAG_INHERIT, 0))
+        return {};
+    input.value = ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherited, OPEN_EXISTING, 0, nullptr);
+    job.value   = ::CreateJobObjectW(nullptr, nullptr);
+    if (input.value == INVALID_HANDLE_VALUE || !job.value)
+        return {};
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    ::SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof limits);
+
+    // Only the handles of this probe go to its child: another one running meanwhile must not keep this pipe open.
+    HANDLE handles[] = {input.value, write.value};
+    SIZE_T size      = 0;
+    ::InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<char> storage(size);
+    auto*             attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (!::InitializeProcThreadAttributeList(attributes, 1, 0, &size))
+        return {};
+    ::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof handles, nullptr, nullptr);
+
+    std::wstring block;
+    for (const auto& [name, value] : environment)
+        block += wide(name + "=" + value) + L'\0';
+    block += L'\0';
+    // cmd.exe runs the .cmd of an npm install as well as an .exe.
+    const auto   comspec = environment.find("COMSPEC");
+    std::wstring command = L"\"" + (comspec != environment.end() ? wide(comspec->second) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) +
+                           L"\" /d /s /c \"\"" + program.wstring() + L"\" --help\"";
+
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb         = sizeof startup;
+    startup.StartupInfo.dwFlags    = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput  = input.value;
+    startup.StartupInfo.hStdOutput = write.value;
+    startup.StartupInfo.hStdError  = write.value;
+    startup.lpAttributeList        = attributes;
+    PROCESS_INFORMATION information{};
+    const auto          started = ::CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
+                                                   CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                                                   block.data(), nullptr, &startup.StartupInfo, &information);
+    ::DeleteProcThreadAttributeList(attributes);
+    if (!started)
+        return {};
+    process.value = information.hProcess;
+    thread.value  = information.hThread;
+    ::AssignProcessToJobObject(job.value, process.value);
+    ::ResumeThread(thread.value);
+    write.close();
+
+    std::string text;
+    const auto  deadline = std::chrono::steady_clock::now() + timeout;
+    bool        ended    = false;
+    for (;;) {
+        // Looked at before the pipe: what an exited process wrote is then all there.
+        const bool exited    = ::WaitForSingleObject(process.value, 0) == WAIT_OBJECT_0;
+        DWORD      available = 0;
+        while (::PeekNamedPipe(read.value, nullptr, 0, nullptr, &available, nullptr) && available > 0 &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::array<char, 4096> buffer{};
+            DWORD                  count = 0;
+            if (!::ReadFile(read.value, buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr) || count == 0)
+                break;
+            if (text.size() < limit)
+                text.append(buffer.data(), count);
+        }
+        if (exited) {
+            ended = true;
+            break;
+        }
+        if (std::chrono::steady_clock::now() >= deadline)
+            break;
+        ::WaitForSingleObject(process.value, 10);
+    }
+    ::TerminateJobObject(job.value, 1);
+    return ended ? text : std::string{};
+}
+#else
+[[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
+                                          std::chrono::milliseconds timeout = std::chrono::seconds{5}) {
+    constexpr std::size_t limit = 1u << 16;
+    int                   pipes[2];
+    // Close-on-exec from the start where it can be: the probes run side by side.
+#if defined(__linux__)
+    if (::pipe2(pipes, O_CLOEXEC) != 0)
+        return {};
+#else
+    if (::pipe(pipes) != 0)
+        return {};
+    ::fcntl(pipes[0], F_SETFD, FD_CLOEXEC);
+    ::fcntl(pipes[1], F_SETFD, FD_CLOEXEC);
+#endif
+
+    std::vector<std::string> variables;
+    for (const auto& [name, value] : environment)
+        variables.push_back(name + "=" + value);
+    std::vector<char*> envp;
+    for (auto& variable : variables)
+        envp.push_back(variable.data());
+    envp.push_back(nullptr);
+    std::string name = program.string(), help = "--help";
+    char*       argv[] = {name.data(), help.data(), nullptr};
+
+    posix_spawn_file_actions_t actions;
+    ::posix_spawn_file_actions_init(&actions);
+    ::posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    ::posix_spawn_file_actions_adddup2(&actions, pipes[1], 1);
+    ::posix_spawn_file_actions_adddup2(&actions, pipes[1], 2);
+    posix_spawnattr_t attributes;
+    ::posix_spawnattr_init(&attributes);
+    short flags = POSIX_SPAWN_SETPGROUP;  // A group of its own, killed as a whole.
+#if defined(__APPLE__)
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;  // No pipe2: only the descriptors of the actions go to the child.
+#endif
+    ::posix_spawnattr_setflags(&attributes, flags);
+    pid_t      child   = 0;
+    const auto spawned = ::posix_spawn(&child, name.c_str(), &actions, &attributes, argv, envp.data());
+    ::posix_spawnattr_destroy(&attributes);
+    ::posix_spawn_file_actions_destroy(&actions);
+    ::close(pipes[1]);
+    std::string text;
+    bool        complete = false, exited = false;
+    if (spawned == 0) {
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        const auto left     = [&] {
+            return static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count());
+        };
+        while (left() > 0) {
+            pollfd     waited{.fd = pipes[0], .events = POLLIN, .revents = 0};
+            const auto ready = ::poll(&waited, 1, left());
+            if (ready < 0 && errno == EINTR)
+                continue;
+            if (ready <= 0)
+                break;
+            std::array<char, 4096> buffer{};
+            const auto             count = ::read(pipes[0], buffer.data(), buffer.size());
+            if (count < 0 && errno == EINTR)
+                continue;
+            if (count <= 0) {
+                complete = count == 0;
+                break;
+            }
+            if (text.size() < limit)
+                text.append(buffer.data(), static_cast<std::size_t>(count));
+        }
+        // The end of the output is not that of the process: it has until the deadline to exit.
+        int status = 0;
+        while (complete && !exited) {
+            const auto reaped = ::waitpid(child, &status, WNOHANG);
+            if (reaped == child)
+                exited = true;
+            else if ((reaped < 0 && errno != EINTR) || left() <= 0)
+                break;
+            else
+                std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
+        if (!exited) {
+            ::kill(-child, SIGKILL);
+            while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+            }
+        }
+    }
+    ::close(pipes[0]);
+    return exited ? text : std::string{};
+}
+#endif
+
 /// The shell of the user, for the commands of the bench (`siliconforge bench`) and for what no client does.
 [[nodiscard]] inline std::string shellProgram(const std::map<std::string, std::string>& environment) {
 #if defined(_WIN32)
@@ -189,7 +450,14 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
         if (!app.allowsPtyPages())
             return {{"enabled", false}, {"clients", list}};
         const auto environment = clientEnvironment(currentEnvironment());
-        const auto path        = environment.contains("PATH") ? environment.at("PATH") : std::string{};
+        const auto path        = searchPath(environment);
+        // The clients that may join a shared server say in their help whether they can do without it; asked side by side,
+        // as each takes a moment to start.
+        std::map<std::string_view, std::future<std::string>> helps;
+        if (server)
+            for (const auto& client : clients)
+                if (const auto program = find(client.program, path); program && !privateServerOption(client.id).empty())
+                    helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment] { return helpText(program, environment); }));
         const auto add         = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
             list.push_back({{"id", id}, {"title", title}, {"available", available}});
             if (!available)
@@ -197,7 +465,8 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             std::vector<std::string> argv{std::move(argv0)};
             auto                     variables = environment;
             if (server) {
-                auto launch = launchWith(id, *server);
+                const auto probed = helps.find(id);
+                auto       launch = launchWith(id, *server, probed != helps.end() ? probed->second.get() : std::string{});
                 argv.insert(argv.end(), launch.arguments.begin(), launch.arguments.end());
                 for (auto& [name, value] : launch.environment)
                     variables[name] = std::move(value);

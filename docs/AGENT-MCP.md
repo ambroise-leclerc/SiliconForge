@@ -79,6 +79,33 @@ leur lancement, sans rien écrire dans leur configuration :
 | OpenCode | `OPENCODE_CONFIG_CONTENT` (en-tête `Bearer {env:SILICONFORGE_MCP_TOKEN}`) | 1.18.14 : `opencode mcp list` « connected » |
 | Mistral Vibe | rien au lancement : il ne lit ses serveurs que dans `config.toml` | 3.1.2 : configuration ci-dessous conforme au schéma de `vibe config schema` ; connexion non vérifiée |
 
+### Clients à service partagé
+
+OpenCode 2 confie son travail à un service d’arrière-plan (`opencode serve --service`) et Codex peut le confier à un
+démon `app-server`. Démarré ailleurs, ce serveur n’a ni le serveur MCP de la fenêtre ni ses variables : l’agent ignore
+alors que la fenêtre existe ([#169](https://github.com/ambroise-leclerc/SiliconForge/issues/169)). L’application lit
+donc `--help` du client installé (5 s au plus) et, si l’option y est nommée, le lance avec un serveur privé :
+`opencode --standalone`, `codex --no-daemon`. Une version qui ne connaît pas l’option est lancée sans elle. Le service
+de la personne n’est ni arrêté ni reconfiguré, et deux fenêtres ont chacune leurs clients : l’application lancée depuis
+le terminal d’une autre fenêtre n’en hérite pas `SILICONFORGE_MCP_URL` ni `SILICONFORGE_PROJECT`.
+
+Vérifié le 2026-12-03 sous macOS (arm64), avec un faux serveur MCP, de fausses variables et, pour OpenCode et Codex,
+un service isolé lancé au préalable hors du client :
+
+| Client | Sans option | Avec la ligne de lancement de la fenêtre |
+| --- | --- | --- |
+| OpenCode 2.4.3 | le serveur MCP de la fenêtre ne reçoit aucune requête | `--standalone` : `initialize` et `tools/list` reçus ; la commande de l’agent a les `SILICONFORGE_*` et part du projet |
+| Codex 0.172.0 | rejoint le démon : le jeton présenté est celui de l’environnement du démon | `-c …` ou `--no-daemon` : `initialize` avec le jeton de la fenêtre ; environnement des commandes non observé (pas de compte dans l’essai) |
+| Claude Code 2.1.335 | pas de service partagé pour une session au premier plan | `claude -p --mcp-config` : `initialize` reçu, la commande de l’agent a `SILICONFORGE_MCP_URL` |
+| Mistral Vibe 3.2.0 | `--help` ne propose aucun service partagé | connexion et environnement des commandes non vérifiés |
+
+De bout en bout le même jour (interface servie au navigateur, service OpenCode 2.4.3 préexistant et isolé, modèle
+gratuit) : dans chacune de deux fenêtres, l’agent a chargé le firmware de sa fenêtre par `load_firmware` et `printenv
+SILICONFORGE_MCP_URL` a donné l’adresse de cette fenêtre ; aucun serveur privé ne restait après **Close client**.
+
+Pour reproduire le cas d’OpenCode : `opencode service start` depuis un terminal ordinaire, puis ouvrir la fenêtre,
+**Terminal**, OpenCode, et demander à l’agent l’état de l’émulation (outil `status`).
+
 Pour Mistral Vibe, fixer le jeton (`export SILICONFORGE_MCP_TOKEN=…`) et le port (`--port 9002`) de la fenêtre,
 puis ajouter à `~/.vibe/config.toml` :
 

@@ -119,6 +119,8 @@ const Scenario aClientDoesNotInheritTheSession{"A client does not inherit the se
         {"ZED_TERM", "true"}, {"VIBE_SESSION", "1"},
         // Their settings stay.
         {"OPENCODE_CONFIG", "/home/user/opencode.json"}, {"MISTRAL_API_KEY", "key"}, {"VIBE_HOME", "/home/user/.vibe"}, {"CODEX_HOME", "/home/user/.codex"},
+        // Started from the terminal of another window: its server and its project are not those of this one.
+        {"SILICONFORGE_MCP_URL", "http://127.0.0.1:1/mcp/"}, {"SILICONFORGE_PROJECT", "/other"},
     };
     const auto client = terminal::clientEnvironment(inherited);
     checkEqual(client, std::map<std::string, std::string>{{"PATH", "/usr/bin"}, {"HOME", "/home/user"}, {"LANG", "fr_FR.UTF-8"},
@@ -187,3 +189,122 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
         });
     });
 }};
+
+const Scenario aClientKeepsToAPrivateServer{"A client that can share a server with other terminals is kept to a private one, when its version can",
+                                            {"app", "terminal", "mcp"}, [] {
+    given("the server of the window", [&] {
+        const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
+        then("OpenCode 2, whose help names --standalone, gets it", [&] {
+            // From `opencode --help`, OpenCode 2.4.3.
+            const auto opencode = terminal::launchWith("opencode", server, "FLAGS\n  --standalone            Run with a private server instead of the background service\n");
+            checkEqual(opencode.arguments, std::vector<std::string>{"--standalone"});
+            check(opencode.environment.contains("OPENCODE_CONFIG_CONTENT"));
+        });
+        then("OpenCode 1, whose help does not, starts without it", [&] {
+            check(terminal::launchWith("opencode", server, "Options:\n  -h, --help  show help\n      --port  port to listen on\n").arguments.empty());
+            check(terminal::launchWith("opencode", server).arguments.empty());  // The help could not be read.
+        });
+        then("Codex with an app-server daemon gets --no-daemon before its overrides", [&] {
+            // From `codex --help`, codex-cli 0.172.0.
+            const auto codex = terminal::launchWith("codex", server, "      --no-daemon\n          Run without the shared background server, even if it is already running\n");
+            requireEqual(codex.arguments.size(), 5);
+            checkEqual(codex.arguments[0], "--no-daemon");
+            checkEqual(codex.arguments[1], "-c");
+            requireEqual(terminal::launchWith("codex", server, "  -h, --help\n").arguments.size(), 4);
+        });
+        then("Claude Code and Mistral Vibe get no such option", [&] {
+            requireEqual(terminal::launchWith("claude", server, "--standalone --no-daemon").arguments.size(), 2);
+            check(terminal::launchWith("vibe", server, "--standalone --no-daemon").arguments.empty());
+        });
+        then("an option is named only as a whole word", [&] {
+            check(!terminal::helpNames("--standalone-server", "--standalone"));
+            check(!terminal::helpNames("x--no-daemon", "--no-daemon"));
+            check(terminal::helpNames("[--standalone]", "--standalone"));
+            check(terminal::helpNames("--standalone-server, --standalone", "--standalone"));
+            check(!terminal::helpNames("anything", ""));
+        });
+    });
+}};
+
+namespace {
+/// A script standing for a client: a shell script, or on Windows the batch file of an npm install.
+fs::path script(const Directory& directory, const std::string& name, const std::string& posix, const std::string& windows) {
+#if defined(_WIN32)
+    (void)posix;
+    const auto file = directory.path / (name + ".cmd");
+    std::ofstream{file} << "@echo off\n" << windows;
+#else
+    (void)windows;
+    const auto file = directory.path / name;
+    std::ofstream{file} << "#!/bin/sh\n" << posix;
+    fs::permissions(file, fs::perms::owner_all);
+#endif
+    return file;
+}
+}  // namespace
+
+const Scenario theHelpOfAClientIsRead{"The help of a client is read from both streams, and a client that hangs is given up", {"app", "terminal"}, [] {
+    Directory  directory;
+    const auto environment = terminal::currentEnvironment();
+    const auto answering   = script(directory, "answering", "[ \"$1\" = --help ] && echo on-out && echo --standalone >&2\n",
+                                    "if \"%1\"==\"--help\" echo on-out\necho --standalone 1>&2\n");
+    const auto help        = terminal::helpText(answering, environment);
+    check(help.find("on-out") != std::string::npos);
+    check(terminal::helpNames(help, "--standalone"));
+
+    const auto givenUp = [&](const fs::path& client) {
+        const auto start = std::chrono::steady_clock::now();
+        check(terminal::helpText(client, environment, std::chrono::milliseconds{500}).empty());
+        check(std::chrono::steady_clock::now() - start < std::chrono::seconds{10});
+    };
+    givenUp(script(directory, "hanging", "echo --standalone\nsleep 30\n", "echo --standalone\nping -n 30 127.0.0.1 >NUL\n"));
+#if !defined(_WIN32)
+    givenUp(script(directory, "silent", "echo --standalone\nexec 1>&- 2>&-\nsleep 30\n", ""));  // Closes its output and stays.
+#endif
+    check(terminal::helpText(directory.path / "absent", environment).find("--standalone") == std::string::npos);
+}};
+
+const Scenario theProbeHasTheEnvironmentOfTheClients{"The help is asked with the environment the client will have", {"app", "terminal"}, [] {
+    Directory directory;
+    auto      environment = terminal::currentEnvironment();
+    environment["SF_PROBE"] = "of-the-client";
+    const auto client       = script(directory, "environment", "echo \"$SF_PROBE\"\n", "echo %SF_PROBE%\n");
+    check(terminal::helpText(client, environment).find("of-the-client") != std::string::npos);
+#if defined(_WIN32)
+    check(terminal::belongsToHostSession("SiliconForge_Mcp_Url"));
+    checkEqual(terminal::searchPath({{"Path", "C:\\bin"}}), "C:\\bin");
+#endif
+}};
+
+#if !defined(_WIN32)
+// The case of #169 with a stand-in for the client: a service already runs, started elsewhere with an environment of its
+// own; without --standalone the client hands the work to it, and the variables of the window are lost.
+const Scenario aServiceStartedElsewhereIsNotJoined{"With a service already running, the client of the window does not join it", {"app", "terminal", "mcp"}, [] {
+    Directory  directory;
+    const auto client = script(directory, "opencode",
+                               "case \"$1\" in\n"
+                               "  --help) echo '  --standalone  Run with a private server' ;;\n"
+                               "  --standalone) echo \"private $SILICONFORGE_MCP_URL\" ;;\n"
+                               "  *) echo 'service of another terminal' ;;\n"
+                               "esac\n",
+                               "");
+    const terminal::AgentServer window{"http://127.0.0.1:9002/mcp/", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
+    const auto environment = terminal::currentEnvironment();
+    const auto launch      = terminal::launchWith("opencode", window, terminal::helpText(client, environment));
+    const auto run         = [&](const std::vector<std::string>& arguments) {
+        std::string command = "SILICONFORGE_MCP_URL='" + launch.environment.at("SILICONFORGE_MCP_URL") + "' '" + client.string() + "'";
+        for (const auto& argument : arguments)
+            command += " " + argument;
+        std::string output;
+        if (auto* pipe = ::popen(command.c_str(), "r")) {
+            char buffer[256]{};
+            while (std::fgets(buffer, sizeof buffer, pipe))
+                output += buffer;
+            ::pclose(pipe);
+        }
+        return output;
+    };
+    checkEqual(run({}), "service of another terminal\n");  // What happened before.
+    checkEqual(run(launch.arguments), "private " + window.url + "\n");
+}};
+#endif
