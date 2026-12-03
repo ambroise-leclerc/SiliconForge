@@ -139,43 +139,55 @@ struct Guard {
 };
 
 /// Has OpenCode ask before a shell command and before leaving the project, in its configuration `config`, without
-/// loosening what `config` itself refuses (not what its configuration files refuse: guardWith). False when its permission settings are of a form that cannot be completed.
-inline bool askInOpenCode(nlohmann::json& config) {
-    constexpr const char* actions[] = {"bash", "external_directory"};
-    // OpenCode 2: a list of rules where the last match wins. The refusals are said again after the two added.
+/// loosening what `config` itself refuses (not what its configuration files refuse: guardWith). OpenCode takes the last
+/// rule that matches, so the order of the person's rules is kept: only what they allow becomes a question. False when
+/// the permission settings are of a form that cannot be completed.
+inline bool askInOpenCode(nlohmann::ordered_json& config) {
+    using Json            = nlohmann::ordered_json;
+    const auto asking     = [](const Json& answer) { return answer == "allow" ? Json("ask") : answer; };
+    // OpenCode 2: a list of rules. The two questions, then the person's rules on the same actions said again after them.
     if (const auto rules = config.find("permissions"); rules != config.end()) {
         if (!rules->is_array())
             return false;
-        auto refusals = nlohmann::json::array();
-        for (const auto& rule : *rules)
-            if (rule.is_object() && rule.value("effect", nlohmann::json{}) == "deny")
-                refusals.push_back(rule);
-        for (const std::string action : {"shell", "external_directory"})
+        const auto theirs = *rules;
+        for (const std::string action : {"shell", "external_directory"}) {
             rules->push_back({{"action", action}, {"resource", "*"}, {"effect", "ask"}});
-        for (auto& rule : refusals)
-            rules->push_back(std::move(rule));
+            for (const auto& rule : theirs)
+                if (rule.is_object() && rule.contains("action") && rule.contains("effect") && (rule.at("action") == action || rule.at("action") == "*")) {
+                    auto again      = rule;
+                    again["action"] = action;
+                    again["effect"] = asking(rule.at("effect"));
+                    rules->push_back(std::move(again));
+                }
+        }
         return true;
     }
     auto& permission = config["permission"];
     if (permission == "deny")
         return true;  // Everything is refused already.
     if (permission.is_string())
-        permission = {{"*", permission}};  // One answer for every action.
-    if (!permission.is_null() && !permission.is_object())
+        permission = Json{{"*", permission}};  // One answer for every action.
+    if (permission.is_null())
+        permission = Json::object();
+    if (!permission.is_object())
         return false;
-    const bool refused = permission.is_object() && permission.value("*", nlohmann::json{}) == "deny";
-    for (const auto* action : actions) {
-        const auto current = permission.is_object() && permission.contains(action) ? permission.at(action) : nlohmann::json{};
-        if (current == "deny" || (current.is_null() && refused))
+    for (const std::string action : {"bash", "external_directory"}) {
+        Json current;  // What decides for this action: the last of its own entry and of the one for every action.
+        for (const auto& [name, answer] : permission.items())
+            if (name == action || name == "*")
+                current = answer;
+        if (current == "deny")
             continue;
-        if (current.is_object()) {  // By pattern: ask for everything, except what is refused.
-            nlohmann::json patterns{{"*", current.value("*", nlohmann::json{}) == "deny" ? "deny" : "ask"}};
+        Json asked = "ask";
+        if (current.is_object()) {  // By pattern.
+            asked = Json::object();
+            if (!current.contains("*"))
+                asked["*"] = "ask";
             for (const auto& [pattern, answer] : current.items())
-                if (answer == "deny")
-                    patterns[pattern] = "deny";
-            permission[action] = std::move(patterns);
-        } else
-            permission[action] = "ask";
+                asked[pattern] = asking(answer);
+        }
+        permission.erase(action);  // Last, so that no entry for every action comes after it.
+        permission[action] = std::move(asked);
     }
     return true;
 }
@@ -220,14 +232,16 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
     if (id == "opencode") {
         if (help.empty())  // Whether it has a background service to be kept away from is then unknown.
             return none("The help of OpenCode could not be read: its permission rules might not reach it.");
+        if (!helpNames(help, "--standalone") && (helpNames(help, "service") || helpNames(help, "--server")))
+            return none("This version of OpenCode may hand its work to a shared server that does not get the permission rules.");
         // The form of OpenCode 1, which OpenCode 2 reads too (checked with 2.4.3).
         // The configuration the person gives by this variable is completed: with the server of the window when there is one,
         // then with the rules. When that cannot be done it is left as it is, so that what it refuses stays refused.
         const auto given  = environment.find("OPENCODE_CONFIG_CONTENT");
         const bool theirs = given != environment.end() && !given->second.empty();
-        const auto parse  = [](const std::string& text) { return nlohmann::json::parse(text, nullptr, false, true); };
+        const auto parse  = [](const std::string& text) { return nlohmann::ordered_json::parse(text, nullptr, false, true); };
         const auto ours   = launch.environment.find("OPENCODE_CONFIG_CONTENT");
-        auto       config = theirs ? parse(given->second) : ours != launch.environment.end() ? parse(ours->second) : nlohmann::json::object();
+        auto       config = theirs ? parse(given->second) : ours != launch.environment.end() ? parse(ours->second) : nlohmann::ordered_json::object();
         bool       complete = config.is_object();
         if (complete && theirs && ours != launch.environment.end()) {
             auto& servers = config["mcp"];
