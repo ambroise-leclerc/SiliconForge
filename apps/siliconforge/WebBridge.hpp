@@ -1096,7 +1096,8 @@ private:
                 return;  // Served to other machines: the agent's tools would be theirs too.
             // A token chosen by the user (SILICONFORGE_MCP_TOKEN, 16 characters or more) lets a client that reads its servers
             // from its configuration only (Mistral Vibe) present it; otherwise each start draws a new one.
-            const auto* chosen = std::getenv("SILICONFORGE_MCP_TOKEN");
+            // Started from the terminal of another window, the variable holds the token of that one: a new one is drawn.
+            const auto* chosen = std::getenv("SILICONFORGE_MCP_URL") ? nullptr : std::getenv("SILICONFORGE_MCP_TOKEN");
             const auto  token  = chosen && std::string_view{chosen}.size() >= 16 ? std::string{chosen} : mcp::newToken();
             const auto host  = listenAddress.find(':') != std::string::npos ? "[" + listenAddress + "]" : listenAddress;
             agentServer      = terminal::AgentServer{std::format("http://{}:{}/mcp/", host, app.port()), token,
@@ -1942,6 +1943,11 @@ private:
                 for (const auto& [id, count] : clientJoins)
                     counts[id] = count;
                 return counts.dump();
+            });
+            // A new session of a client has to join again: what the previous one did no longer counts, for any page.
+            app.cppFunction("sf.terminal.restarting", [this](const std::string& id) {
+                std::scoped_lock lock{clientJoinsMutex};
+                clientJoins.erase(id);
             });
         }
         // The MCP server of the agent (ADR 0011): whether there is one, and whether the agent may change the emulation.

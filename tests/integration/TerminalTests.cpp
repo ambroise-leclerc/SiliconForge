@@ -267,6 +267,15 @@ const Scenario theHelpOfAClientIsRead{"The help of a client is read from both st
     givenUp(script(directory, "silent", "echo --standalone\nexec 1>&- 2>&-\nsleep 30\n", ""));  // Closes its output and stays.
 #endif
     check(terminal::helpText(directory.path / "absent", environment).find("--standalone") == std::string::npos);
+    const auto here = script(directory, "here", "ls\n", "dir /b\n");  // Run in the directory the client will be in.
+    check(terminal::helpText(here, environment, std::chrono::seconds{5}, directory.path).find("hanging") != std::string::npos);
+#if !defined(_WIN32)
+    // A process left behind holds the pipe: the help of the client, which exited, is kept.
+    const auto leaving = script(directory, "leaving", "echo --standalone\nsleep 30 &\n", "");
+    const auto begun   = std::chrono::steady_clock::now();
+    check(terminal::helpNames(terminal::helpText(leaving, environment), "--standalone"));
+    check(std::chrono::steady_clock::now() - begun < std::chrono::seconds{4});
+#endif
 }};
 
 const Scenario theProbeHasTheEnvironmentOfTheClients{"The help is asked with the environment the client will have", {"app", "terminal"}, [] {
@@ -282,9 +291,9 @@ const Scenario theProbeHasTheEnvironmentOfTheClients{"The help is asked with the
 }};
 
 #if !defined(_WIN32)
-// The case of #169 with a stand-in for the client: a service already runs, started elsewhere with an environment of its
-// own; without --standalone the client hands the work to it, and the variables of the window are lost.
-const Scenario aServiceStartedElsewhereIsNotJoined{"With a service already running, the client of the window does not join it", {"app", "terminal", "mcp"}, [] {
+// The launch line of #169 with a stand-in for the client, which answers differently without --standalone, as the real one
+// hands its work to a service. No service runs here: that case is qualified by hand (docs/AGENT-MCP.md).
+const Scenario aServiceStartedElsewhereIsNotJoined{"The option read in the help of a client reaches its launch line", {"app", "terminal", "mcp"}, [] {
     Directory  directory;
     const auto client = script(directory, "opencode",
                                "case \"$1\" in\n"

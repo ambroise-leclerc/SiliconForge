@@ -162,12 +162,17 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     return result;
 }
 
+/// The value of the variable `wanted` (given in capitals) of `environment`.
+[[nodiscard]] inline std::optional<std::string> findVariable(const std::map<std::string, std::string>& environment, std::string_view wanted) {
+    for (const auto& [name, value] : environment)
+        if (variableName(name) == wanted)
+            return value;
+    return std::nullopt;
+}
+
 /// The value of the PATH of `environment`, or nothing.
 [[nodiscard]] inline std::string searchPath(const std::map<std::string, std::string>& environment) {
-    for (const auto& [name, value] : environment)
-        if (variableName(name) == "PATH")
-            return value;
-    return {};
+    return findVariable(environment, "PATH").value_or("");
 }
 
 /// What the environment of the application says about the terminal or the agent it was started from, and that must not
@@ -248,11 +253,13 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     return std::nullopt;
 }
 
-/// What `program --help` prints (both streams), or nothing when it cannot be run or has not exited after `timeout`: it
+/// What `program --help`, run in `directory` as the client will be (version shims choose by directory), prints (both
+/// streams), or nothing when it cannot be run or has not exited after `timeout`: it
 /// is then killed, with the processes it started.
 #if defined(_WIN32)
 [[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
-                                          std::chrono::milliseconds timeout = std::chrono::seconds{5}) {
+                                          std::chrono::milliseconds timeout = std::chrono::seconds{5},
+                                          const std::filesystem::path& directory = {}) {
     constexpr std::size_t limit = 1u << 16;
     const auto wide = [](const std::string& text) {
         const auto   size = ::MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
@@ -296,8 +303,8 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
         block += wide(name + "=" + value) + L'\0';
     block += L'\0';
     // cmd.exe runs the .cmd of an npm install as well as an .exe.
-    const auto   comspec = environment.find("COMSPEC");
-    std::wstring command = L"\"" + (comspec != environment.end() ? wide(comspec->second) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) +
+    const auto   comspec = findVariable(environment, "COMSPEC");
+    std::wstring command = L"\"" + (comspec ? wide(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) +
                            L"\" /d /s /c \"\"" + program.wstring() + L"\" --help\"";
 
     STARTUPINFOEXW startup{};
@@ -310,7 +317,7 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     PROCESS_INFORMATION information{};
     const auto          started = ::CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
                                                    CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
-                                                   block.data(), nullptr, &startup.StartupInfo, &information);
+                                                   block.data(), directory.empty() ? nullptr : directory.c_str(), &startup.StartupInfo, &information);
     ::DeleteProcThreadAttributeList(attributes);
     if (!started)
         return {};
@@ -349,7 +356,8 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
 }
 #else
 [[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
-                                          std::chrono::milliseconds timeout = std::chrono::seconds{5}) {
+                                          std::chrono::milliseconds timeout = std::chrono::seconds{5},
+                                          const std::filesystem::path& directory = {}) {
     constexpr std::size_t limit = 1u << 16;
     int                   pipes[2];
     // Close-on-exec from the start where it can be: the probes run side by side.
@@ -378,6 +386,16 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     ::posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
     ::posix_spawn_file_actions_adddup2(&actions, pipes[1], 1);
     ::posix_spawn_file_actions_adddup2(&actions, pipes[1], 2);
+    if (!directory.empty()) {
+#if defined(__APPLE__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"  // macOS 26 names it without _np; older ones only with.
+#endif
+        ::posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
+#if defined(__APPLE__)
+#pragma GCC diagnostic pop
+#endif
+    }
     posix_spawnattr_t attributes;
     ::posix_spawnattr_init(&attributes);
     short flags = POSIX_SPAWN_SETPGROUP;  // A group of its own, killed as a whole.
@@ -391,46 +409,38 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     ::posix_spawn_file_actions_destroy(&actions);
     ::close(pipes[1]);
     std::string text;
-    bool        complete = false, exited = false;
+    bool        exited = false;
     if (spawned == 0) {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
-        const auto left     = [&] {
-            return static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count());
-        };
-        while (left() > 0) {
-            pollfd     waited{.fd = pipes[0], .events = POLLIN, .revents = 0};
-            const auto ready = ::poll(&waited, 1, left());
-            if (ready < 0 && errno == EINTR)
-                continue;
-            if (ready <= 0)
-                break;
-            std::array<char, 4096> buffer{};
-            const auto             count = ::read(pipes[0], buffer.data(), buffer.size());
-            if (count < 0 && errno == EINTR)
-                continue;
-            if (count <= 0) {
-                complete = count == 0;
-                break;
+        bool       open     = true;
+        int        status   = 0;
+        // The exit of the process ends the probe, not that of its output: a process it left behind may hold the pipe.
+        for (;;) {
+            if (!exited) {
+                const auto reaped = ::waitpid(child, &status, WNOHANG);
+                if (reaped == child)
+                    exited = true;
+                else if (reaped < 0 && errno != EINTR)
+                    break;
             }
-            if (text.size() < limit)
-                text.append(buffer.data(), static_cast<std::size_t>(count));
-        }
-        // The end of the output is not that of the process: it has until the deadline to exit.
-        int status = 0;
-        while (complete && !exited) {
-            const auto reaped = ::waitpid(child, &status, WNOHANG);
-            if (reaped == child)
-                exited = true;
-            else if ((reaped < 0 && errno != EINTR) || left() <= 0)
+            pollfd     waited{.fd = open ? pipes[0] : -1, .events = POLLIN, .revents = 0};
+            const auto ready = ::poll(&waited, 1, exited ? 0 : 10);
+            if (ready > 0) {
+                std::array<char, 4096> buffer{};
+                const auto             count = ::read(pipes[0], buffer.data(), buffer.size());
+                if (count > 0 && text.size() < limit)
+                    text.append(buffer.data(), static_cast<std::size_t>(count));
+                else if (count == 0 || (count < 0 && errno != EINTR))
+                    open = false;
+            } else if (exited && !(ready < 0 && errno == EINTR))
+                break;  // Everything it wrote has been read.
+            if (std::chrono::steady_clock::now() >= deadline)
                 break;
-            else
-                std::this_thread::sleep_for(std::chrono::milliseconds{5});
         }
-        if (!exited) {
-            ::kill(-child, SIGKILL);
+        ::kill(-child, SIGKILL);  // Whatever is left of its group.
+        if (!exited)
             while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
             }
-        }
     }
     ::close(pipes[0]);
     return exited ? text : std::string{};
@@ -440,8 +450,7 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
 /// The shell of the user, for the commands of the bench (`siliconforge bench`) and for what no client does.
 [[nodiscard]] inline std::string shellProgram(const std::map<std::string, std::string>& environment) {
 #if defined(_WIN32)
-    const auto found = environment.find("COMSPEC");
-    return found != environment.end() ? found->second : "cmd.exe";
+    return findVariable(environment, "COMSPEC").value_or("cmd.exe");
 #else
     const auto found = environment.find("SHELL");
     return found != environment.end() && !found->second.empty() ? found->second : "/bin/sh";
@@ -466,7 +475,7 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
         if (server)
             for (const auto& client : clients)
                 if (const auto program = find(client.program, path); program && !privateServerOption(client.id).empty())
-                    helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment] { return helpText(program, environment); }));
+                    helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment, &directory] { return helpText(program, environment, std::chrono::seconds{5}, directory); }));
         const auto add         = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
             list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)}});
             if (!available)

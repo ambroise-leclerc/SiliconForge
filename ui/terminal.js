@@ -14,7 +14,6 @@ window.SiliconForgeTerminal = (root, host) => {
   let latest = 0;         // Ticket of the latest open().
   let queue = Promise.resolve();  // The openings, one after the other.
   let watch = null;       // The wait for the client shown to join the MCP server of the window.
-  const baselines = {};   // Per client, the times it had joined when its session was last restarted.
 
   const api = {
     ready: null,
@@ -84,7 +83,7 @@ window.SiliconForgeTerminal = (root, host) => {
         current.timer = setTimeout(look, api.joinPeriod);
         return;
       }
-      if (count > (baselines[client.id] ?? 0)) return stopWatching();
+      if (count > 0) return stopWatching();
       if (Date.now() - current.since >= api.joinDelay) {
         const message = $("[data-readout=unjoined]");
         message.firstElementChild.textContent = `${client.title} has not connected to the tools of this window, so its agent may not see it. `
@@ -153,8 +152,8 @@ window.SiliconForgeTerminal = (root, host) => {
       detach();
       stopWatching();
       // A new session of the client has to join again: what the old one sent does not count.
-      // Without an answer the old count stands: the report must not keep the session from opening.
-      if (restart && client.reportsJoining) baselines[id] = await joined(id).catch(() => baselines[id]);
+      // The application keeps the count, for every page; without an answer the session still opens.
+      if (restart && client.reportsJoining) await host.call("sf.terminal.restarting", id).catch(() => {});
       const terminal = new window.Terminal({cursorBlink: true, fontFamily: css("--mono"), fontSize: 13, theme: theme(), scrollback: 5000});
       shown = {id, terminal, page: null};
       let page = null;
@@ -163,8 +162,8 @@ window.SiliconForgeTerminal = (root, host) => {
         page = await mount($("[data-view=screen]"), {
           terminal, fit: new window.FitAddon.FitAddon(), name: `sf.terminal.${id}`, restart,
           onExit: (code) => { if (!current()) return; status = {client: id, running: false, exitCode: code}; stopWatching(); render(); },
-          // A session in error may not come to an exit: its report of a client not connected goes with it.
-          onError: (error) => { if (!current()) return; stopWatching(); fail(error); },
+          // Most errors (a paste too long, a refused size) leave the session running: it is still looked at.
+          onError: (error) => { if (current()) fail(error); },
           onTruncated: () => { if (current()) fail({message: "Only the latest output is shown."}); },
         });
       } catch (error) {
