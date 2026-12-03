@@ -422,3 +422,24 @@ const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a 
     fs::create_directories(root.path / "repository" / "build" / ".git");
     check(!terminal::enclosingRepository(root.path / "repository" / "build").has_value());  // A repository of its own.
 }};
+
+const Scenario openCodeRulesNeverLoosenWhatIsRefused{"The rules added for OpenCode never loosen what its configuration refuses", {"app", "terminal"}, [] {
+    const auto asked = [](std::string_view given) {
+        auto config = nlohmann::json::parse(given);
+        check(terminal::askInOpenCode(config));
+        return config;
+    };
+    const auto scalar = asked(R"({"permission":"allow"})").at("permission");
+    checkEqual(scalar.at("*"), "allow");
+    checkEqual(scalar.at("bash"), "ask");
+    checkEqual(asked(R"({"permission":"deny"})").at("permission"), "deny");
+    check(!asked(R"({"permission":{"*":"deny"}})").at("permission").contains("bash"));
+    checkEqual(asked(R"({"permission":{"bash":"deny"}})").at("permission").at("bash"), "deny");
+    const auto patterns = asked(R"({"permission":{"bash":{"*":"allow","git *":"allow","rm *":"deny"}}})").at("permission").at("bash");
+    checkEqual(patterns, nlohmann::json({{"*", "ask"}, {"rm *", "deny"}}));
+    const auto rules = asked(R"({"permissions":[{"action":"shell","resource":"rm *","effect":"deny"}]})").at("permissions");
+    requireEqual(rules.size(), 4u);
+    checkEqual(rules.back().at("effect"), "deny");
+    auto unexpected = nlohmann::json::parse(R"({"permission":3})");
+    check(!terminal::askInOpenCode(unexpected));
+}};

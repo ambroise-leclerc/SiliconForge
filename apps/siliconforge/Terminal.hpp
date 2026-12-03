@@ -137,6 +137,48 @@ struct Guard {
     std::string      message;
 };
 
+/// Has OpenCode ask before a shell command and before leaving the project, in its configuration `config`, without
+/// loosening what that configuration refuses. False when its permission settings are of a form that cannot be completed.
+inline bool askInOpenCode(nlohmann::json& config) {
+    constexpr const char* actions[] = {"bash", "external_directory"};
+    // OpenCode 2: a list of rules where the last match wins. The refusals are said again after the two added.
+    if (const auto rules = config.find("permissions"); rules != config.end()) {
+        if (!rules->is_array())
+            return false;
+        auto refusals = nlohmann::json::array();
+        for (const auto& rule : *rules)
+            if (rule.is_object() && rule.value("effect", nlohmann::json{}) == "deny")
+                refusals.push_back(rule);
+        for (const std::string action : {"shell", "external_directory"})
+            rules->push_back({{"action", action}, {"resource", "*"}, {"effect", "ask"}});
+        for (auto& rule : refusals)
+            rules->push_back(std::move(rule));
+        return true;
+    }
+    auto& permission = config["permission"];
+    if (permission == "deny")
+        return true;  // Everything is refused already.
+    if (permission.is_string())
+        permission = {{"*", permission}};  // One answer for every action.
+    if (!permission.is_null() && !permission.is_object())
+        return false;
+    const bool refused = permission.is_object() && permission.value("*", nlohmann::json{}) == "deny";
+    for (const auto* action : actions) {
+        const auto current = permission.is_object() && permission.contains(action) ? permission.at(action) : nlohmann::json{};
+        if (current == "deny" || (current.is_null() && refused))
+            continue;
+        if (current.is_object()) {  // By pattern: ask for everything, except what is refused.
+            nlohmann::json patterns{{"*", current.value("*", nlohmann::json{}) == "deny" ? "deny" : "ask"}};
+            for (const auto& [pattern, answer] : current.items())
+                if (answer == "deny")
+                    patterns[pattern] = "deny";
+            permission[action] = std::move(patterns);
+        } else
+            permission[action] = "ask";
+    }
+    return true;
+}
+
 /// Adds to `launch` the settings of `id` under which it asks before leaving the project, and says what they give. The
 /// same on every system, with the means of each client: nothing is imposed on its processes from outside. `help` is the
 /// `--help` text of the installed client: an option it does not name is not passed, and the page then says so.
@@ -176,13 +218,9 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
         if (content.empty() && given != environment.end())
             content = given->second;
         auto config = content.empty() ? nlohmann::json::object() : nlohmann::json::parse(content, nullptr, false);
-        if (!config.is_object()) {  // The person's own, which cannot be completed: left as it is.
-            content = given->second;
-            return none("OPENCODE_CONFIG_CONTENT is not plain JSON, so the permission rules could not be added to it.");
-        }
-        config["permission"]["bash"]               = "ask";
-        config["permission"]["external_directory"] = "ask";
-        content                                    = config.dump();
+        if (!config.is_object() || !askInOpenCode(config))  // The person's own, which cannot be completed: left as it is.
+            return none("The permission rules could not be added to OPENCODE_CONFIG_CONTENT (not plain JSON, or unexpected permission settings).");
+        content = config.dump();
         return ask("OpenCode asks before every shell command, and before its tools touch a file outside the project.");
     }
     if (id == "vibe") {
