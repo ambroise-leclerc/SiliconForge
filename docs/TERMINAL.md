@@ -62,13 +62,17 @@ accord avant d’agir hors du projet (#173). Le principe est le même sur les tr
 | **Shell** | aucun | rien : c’est votre shell |
 
 La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell, une version dont
-l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé). Elle signale
+l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé).
+
+**Refus d’OpenCode.** Les règles ajoutées passent après celles de vos fichiers de configuration (globaux, du projet),
+qui ne sont pas lus : un `deny` sur le shell ou hors du projet écrit dans ces fichiers **devient une demande
+d’accord** dans ce terminal. La fenêtre le dit. Elle signale
 aussi un répertoire de projet situé à l’intérieur d’un dépôt Git (par exemple `build/` dans les sources de
 SiliconForge).
 
 **Limites.** La protection est celle du client, dans la version installée.
 
-- Ce que vous avez déjà autorisé (règles « toujours autoriser », racines ou commandes exclues du bac à sable, règles
+- Hormis ce cas d’OpenCode, ce que vous avez déjà autorisé (règles « toujours autoriser », racines ou commandes exclues du bac à sable, règles
   propres à un agent OpenCode) s’applique toujours.
 - Vous pouvez changer de mode pendant une session.
 - Les serveurs MCP et les *hooks* configurés dans un client ne passent pas par ces demandes.

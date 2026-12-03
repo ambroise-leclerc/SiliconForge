@@ -138,7 +138,7 @@ struct Guard {
 };
 
 /// Has OpenCode ask before a shell command and before leaving the project, in its configuration `config`, without
-/// loosening what that configuration refuses. False when its permission settings are of a form that cannot be completed.
+/// loosening what `config` itself refuses (not what its configuration files refuse: guardWith). False when its permission settings are of a form that cannot be completed.
 inline bool askInOpenCode(nlohmann::json& config) {
     constexpr const char* actions[] = {"bash", "external_directory"};
     // OpenCode 2: a list of rules where the last match wins. The refusals are said again after the two added.
@@ -233,7 +233,10 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
                         "it is left as it is, without the tools of this window.");
         }
         launch.environment["OPENCODE_CONFIG_CONTENT"] = config.dump();
-        return ask("OpenCode asks before every shell command, and before its tools touch a file outside the project.");
+        // These rules come after those of the configuration files, which are not read here: a refusal written there is
+        // turned into a question, and the person is told.
+        return ask("OpenCode asks before every shell command, and before its tools touch a file outside the project. "
+                   "A refusal of these in your configuration files becomes a question here.");
     }
     if (id == "vibe") {
         if (!helpNames(help, "--approval-policy"))
