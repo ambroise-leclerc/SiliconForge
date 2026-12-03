@@ -5,12 +5,11 @@
 #include <webfront/PtyPage.hpp>
 
 #include <array>
+#include <cerrno>
 #include <chrono>
-#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <future>
-#include <memory>
 #include <map>
 #include <optional>
 #include <string>
@@ -20,7 +19,14 @@
 #include <vector>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <stdlib.h>
+#include <windows.h>
 #else
 #include <fcntl.h>
 #include <poll.h>
@@ -146,12 +152,33 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     return variables;
 }
 
+/// A variable as the system compares it: Windows ignores the case of the names (`Path` is `PATH`).
+[[nodiscard]] inline std::string variableName(std::string_view name) {
+    std::string result{name};
+#if defined(_WIN32)
+    for (auto& c : result)
+        if (c >= 'a' && c <= 'z')
+            c = static_cast<char>(c - 'a' + 'A');
+#endif
+    return result;
+}
+
+/// The value of the PATH of `environment`, or nothing.
+[[nodiscard]] inline std::string searchPath(const std::map<std::string, std::string>& environment) {
+    for (const auto& [name, value] : environment)
+        if (variableName(name) == "PATH")
+            return value;
+    return {};
+}
+
 /// What the environment of the application says about the terminal or the agent it was started from, and that must not
 /// reach a client of its own: the client would join that session. Started from the terminal of VSCodium, the
 /// application carried the port of the IDE of the outer Claude Code (`CLAUDE_CODE_SSE_PORT`) and its session; the
 /// embedded client connected to the same IDE and took it from the first one ("switched to another Claude Code session").
 /// The settings of the user (provider, token, model, proxy) are kept.
-[[nodiscard]] inline bool belongsToHostSession(std::string_view name) {
+[[nodiscard]] inline bool belongsToHostSession(std::string_view given) {
+    const auto             upper = variableName(given);
+    const std::string_view name{upper};
     constexpr std::string_view exact[] = {
         "CLAUDECODE", "CLAUDE_PID", "ENABLE_IDE_INTEGRATION", "CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH",
         "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_BRIDGE_SESSION_ID",
@@ -222,35 +249,120 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     return std::nullopt;
 }
 
-/// What `program --help` prints (both streams), or nothing when it cannot be run or has not ended after `timeout`.
+/// What `program --help` prints (both streams), or nothing when it cannot be run or has not exited after `timeout`: it
+/// is then killed, with the processes it started.
+#if defined(_WIN32)
 [[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
                                           std::chrono::milliseconds timeout = std::chrono::seconds{5}) {
     constexpr std::size_t limit = 1u << 16;
-#if defined(_WIN32)
-    // cmd.exe runs the .cmd of an npm install as well as an .exe. It has no timeout: a client that hangs is left behind
-    // on a thread of its own. The environment is that of the application.
-    (void)environment;
-    auto       promise = std::make_shared<std::promise<std::string>>();
-    auto       result  = promise->get_future();
-    const auto command = L"\"\"" + program.wstring() + L"\" --help <NUL 2>&1\"";
-    std::thread{[promise, command] {
-        std::string text;
-        if (auto* pipe = ::_wpopen(command.c_str(), L"r")) {
-            std::array<char, 4096> buffer{};
-            while (const auto count = std::fread(buffer.data(), 1, buffer.size(), pipe))
-                if (text.size() < limit)
-                    text.append(buffer.data(), count);
-            ::_pclose(pipe);
+    const auto wide = [](const std::string& text) {
+        const auto   size = ::MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+        std::wstring result(static_cast<std::size_t>(size), L'\0');
+        ::MultiByteToWideChar(CP_ACP, 0, text.data(), static_cast<int>(text.size()), result.data(), size);
+        return result;
+    };
+    struct Handle {
+        HANDLE value{nullptr};
+        ~Handle() { close(); }
+        void close() {
+            if (value && value != INVALID_HANDLE_VALUE)
+                ::CloseHandle(value);
+            value = nullptr;
         }
-        promise->set_value(std::move(text));
-    }}.detach();
-    return result.wait_for(timeout) == std::future_status::ready ? result.get() : std::string{};
+    };
+    SECURITY_ATTRIBUTES inherited{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    Handle              read, write, input, job, process, thread;
+    if (!::CreatePipe(&read.value, &write.value, &inherited, 0) || !::SetHandleInformation(read.value, HANDLE_FLAG_INHERIT, 0))
+        return {};
+    input.value = ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherited, OPEN_EXISTING, 0, nullptr);
+    job.value   = ::CreateJobObjectW(nullptr, nullptr);
+    if (input.value == INVALID_HANDLE_VALUE || !job.value)
+        return {};
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    ::SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof limits);
+
+    // Only the handles of this probe go to its child: another one running meanwhile must not keep this pipe open.
+    HANDLE handles[] = {input.value, write.value};
+    SIZE_T size      = 0;
+    ::InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<char> storage(size);
+    auto*             attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (!::InitializeProcThreadAttributeList(attributes, 1, 0, &size))
+        return {};
+    ::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, sizeof handles, nullptr, nullptr);
+
+    std::wstring block;
+    for (const auto& [name, value] : environment)
+        block += wide(name + "=" + value) + L'\0';
+    block += L'\0';
+    // cmd.exe runs the .cmd of an npm install as well as an .exe.
+    const auto   comspec = environment.find("COMSPEC");
+    std::wstring command = L"\"" + (comspec != environment.end() ? wide(comspec->second) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) +
+                           L"\" /d /s /c \"\"" + program.wstring() + L"\" --help\"";
+
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb         = sizeof startup;
+    startup.StartupInfo.dwFlags    = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput  = input.value;
+    startup.StartupInfo.hStdOutput = write.value;
+    startup.StartupInfo.hStdError  = write.value;
+    startup.lpAttributeList        = attributes;
+    PROCESS_INFORMATION information{};
+    const auto          started = ::CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
+                                                   CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                                                   block.data(), nullptr, &startup.StartupInfo, &information);
+    ::DeleteProcThreadAttributeList(attributes);
+    if (!started)
+        return {};
+    process.value = information.hProcess;
+    thread.value  = information.hThread;
+    ::AssignProcessToJobObject(job.value, process.value);
+    ::ResumeThread(thread.value);
+    write.close();
+
+    std::string text;
+    const auto  deadline = std::chrono::steady_clock::now() + timeout;
+    bool        ended    = false;
+    for (;;) {
+        // Looked at before the pipe: what an exited process wrote is then all there.
+        const bool exited    = ::WaitForSingleObject(process.value, 0) == WAIT_OBJECT_0;
+        DWORD      available = 0;
+        while (::PeekNamedPipe(read.value, nullptr, 0, nullptr, &available, nullptr) && available > 0 &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::array<char, 4096> buffer{};
+            DWORD                  count = 0;
+            if (!::ReadFile(read.value, buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr) || count == 0)
+                break;
+            if (text.size() < limit)
+                text.append(buffer.data(), count);
+        }
+        if (exited) {
+            ended = true;
+            break;
+        }
+        if (std::chrono::steady_clock::now() >= deadline)
+            break;
+        ::WaitForSingleObject(process.value, 10);
+    }
+    ::TerminateJobObject(job.value, 1);
+    return ended ? text : std::string{};
+}
 #else
-    int pipes[2];
+[[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
+                                          std::chrono::milliseconds timeout = std::chrono::seconds{5}) {
+    constexpr std::size_t limit = 1u << 16;
+    int                   pipes[2];
+    // Close-on-exec from the start where it can be: the probes run side by side.
+#if defined(__linux__)
+    if (::pipe2(pipes, O_CLOEXEC) != 0)
+        return {};
+#else
     if (::pipe(pipes) != 0)
         return {};
-    ::fcntl(pipes[0], F_SETFD, FD_CLOEXEC);  // Another probe running meanwhile must not keep this pipe open.
+    ::fcntl(pipes[0], F_SETFD, FD_CLOEXEC);
     ::fcntl(pipes[1], F_SETFD, FD_CLOEXEC);
+#endif
 
     std::vector<std::string> variables;
     for (const auto& [name, value] : environment)
@@ -269,39 +381,62 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     ::posix_spawn_file_actions_adddup2(&actions, pipes[1], 2);
     posix_spawnattr_t attributes;
     ::posix_spawnattr_init(&attributes);
-    ::posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP);  // A group of its own, killed as a whole.
+    short flags = POSIX_SPAWN_SETPGROUP;  // A group of its own, killed as a whole.
+#if defined(__APPLE__)
+    flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;  // No pipe2: only the descriptors of the actions go to the child.
+#endif
+    ::posix_spawnattr_setflags(&attributes, flags);
     pid_t      child   = 0;
     const auto spawned = ::posix_spawn(&child, name.c_str(), &actions, &attributes, argv, envp.data());
     ::posix_spawnattr_destroy(&attributes);
     ::posix_spawn_file_actions_destroy(&actions);
     ::close(pipes[1]);
     std::string text;
-    bool        ended = false;
+    bool        complete = false, exited = false;
     if (spawned == 0) {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
-        for (;;) {
-            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+        const auto left     = [&] {
+            return static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count());
+        };
+        while (left() > 0) {
             pollfd     waited{.fd = pipes[0], .events = POLLIN, .revents = 0};
-            if (left <= 0 || ::poll(&waited, 1, static_cast<int>(left)) <= 0)
+            const auto ready = ::poll(&waited, 1, left());
+            if (ready < 0 && errno == EINTR)
+                continue;
+            if (ready <= 0)
                 break;
             std::array<char, 4096> buffer{};
             const auto             count = ::read(pipes[0], buffer.data(), buffer.size());
+            if (count < 0 && errno == EINTR)
+                continue;
             if (count <= 0) {
-                ended = count == 0;
+                complete = count == 0;
                 break;
             }
             if (text.size() < limit)
                 text.append(buffer.data(), static_cast<std::size_t>(count));
         }
-        if (!ended)
-            ::kill(-child, SIGKILL);
+        // The end of the output is not that of the process: it has until the deadline to exit.
         int status = 0;
-        ::waitpid(child, &status, 0);
+        while (complete && !exited) {
+            const auto reaped = ::waitpid(child, &status, WNOHANG);
+            if (reaped == child)
+                exited = true;
+            else if ((reaped < 0 && errno != EINTR) || left() <= 0)
+                break;
+            else
+                std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
+        if (!exited) {
+            ::kill(-child, SIGKILL);
+            while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+            }
+        }
     }
     ::close(pipes[0]);
-    return ended ? text : std::string{};
-#endif
+    return exited ? text : std::string{};
 }
+#endif
 
 /// The shell of the user, for the commands of the bench (`siliconforge bench`) and for what no client does.
 [[nodiscard]] inline std::string shellProgram(const std::map<std::string, std::string>& environment) {
@@ -325,7 +460,7 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
         if (!app.allowsPtyPages())
             return {{"enabled", false}, {"clients", list}};
         const auto environment = clientEnvironment(currentEnvironment());
-        const auto path        = environment.contains("PATH") ? environment.at("PATH") : std::string{};
+        const auto path        = searchPath(environment);
         // The clients that may join a shared server say in their help whether they can do without it; asked side by side,
         // as each takes a moment to start.
         std::map<std::string_view, std::future<std::string>> helps;
