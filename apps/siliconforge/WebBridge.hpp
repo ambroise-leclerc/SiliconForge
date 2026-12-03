@@ -1104,7 +1104,15 @@ private:
             agentTools();
             agent.onActivity = [this](const mcp::Activity& event) { pushAgent(event); };
             agentRoute.emplace(app.addRoute("/mcp/", [this, token](const webfront::http::RouteRequest& request) {
-                return mcp::answer(agent, token, request);
+                auto reply = mcp::answer(agent, token, request);
+                // A client that names itself and presents the token has joined the window (#169).
+                const auto client = request.request.getHeaderValue(std::string{terminal::clientHeader});
+                if (client && terminal::reportsJoining(*client) &&
+                    (reply.status == webfront::http::Response::ok || reply.status == webfront::http::Response::accepted)) {
+                    std::scoped_lock lock{clientRequestsMutex};
+                    ++clientRequests[std::string{*client}];
+                }
+                return reply;
             }, webfront::http::RouteOptions{.secretPath = false, .harden = {}, .postBodyLimit = 1u << 20}));
         }
     }
@@ -1928,6 +1936,14 @@ private:
         if (capabilities.terminal) {
             terminals = terminal::registerClients(app, workspace, agentServer).dump();
             app.cppFunction("sf.terminal.clients", [this] { return terminals; });
+            // How many requests each client sent to the MCP server, as JSON text: none says it has not joined.
+            app.cppFunction("sf.terminal.joined", [this] {
+                std::scoped_lock lock{clientRequestsMutex};
+                auto             counts = nlohmann::json::object();
+                for (const auto& [id, count] : clientRequests)
+                    counts[id] = count;
+                return counts.dump();
+            });
         }
         // The MCP server of the agent (ADR 0011): whether there is one, and whether the agent may change the emulation.
         app.cppFunction("sf.agent.state", [this] {
@@ -2176,6 +2192,8 @@ private:
     std::string                        circuitName;
     std::unique_ptr<circuit::Circuit>  circuit;      // The selected circuit when the present MCU is the one it names.
     std::string                        terminals;       // sf.terminal.clients
+    std::mutex                         clientRequestsMutex;
+    std::map<std::string, unsigned>    clientRequests;  // sf.terminal.joined
     mutable std::mutex                 publication;  // The editor and the bench check the quota and write one at a time.
     project::Project                   sources{workspace};  // The working directory, for the editor (sf.files.*)
     bool                               agentToolsRegistered{false};

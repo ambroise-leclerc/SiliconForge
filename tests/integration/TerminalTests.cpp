@@ -163,13 +163,15 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
                 checkEqual(config.at("type"), "http");
                 checkEqual(config.at("url"), server.url);
                 checkEqual(config.at("headers").at("Authorization"), "Bearer ${SILICONFORGE_MCP_TOKEN}");
+                checkEqual(config.at("headers").at(std::string{terminal::clientHeader}), "claude");
             });
         });
         when("Codex starts", [&] {
             const auto codex = terminal::launchWith("codex", server);
             then("it gets the URL and the variable of the token as overrides of its configuration", [&] {
                 checkEqual(codex.arguments, std::vector<std::string>{"-c", R"(mcp_servers.siliconforge.url="http://127.0.0.1:9002/mcp/")", "-c",
-                                                                       R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"});
+                                                                       R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")", "-c",
+                                                                       R"(mcp_servers.siliconforge.http_headers={"X-SiliconForge-Client"="codex"})"});
             });
         });
         when("OpenCode starts", [&] {
@@ -179,6 +181,7 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
                 const auto content = nlohmann::json::parse(opencode.environment.at("OPENCODE_CONFIG_CONTENT")).at("mcp").at("siliconforge");
                 checkEqual(content.at("type"), "remote");
                 checkEqual(content.at("headers").at("Authorization"), "Bearer {env:SILICONFORGE_MCP_TOKEN}");
+                checkEqual(content.at("headers").at(std::string{terminal::clientHeader}), "opencode");
             });
         });
         when("Mistral Vibe starts", [&] {
@@ -208,10 +211,10 @@ const Scenario aClientKeepsToAPrivateServer{"A client that can share a server wi
         then("Codex with an app-server daemon gets --no-daemon before its overrides", [&] {
             // From `codex --help`, codex-cli 0.172.0.
             const auto codex = terminal::launchWith("codex", server, "      --no-daemon\n          Run without the shared background server, even if it is already running\n");
-            requireEqual(codex.arguments.size(), 5);
+            requireEqual(codex.arguments.size(), 7);
             checkEqual(codex.arguments[0], "--no-daemon");
             checkEqual(codex.arguments[1], "-c");
-            requireEqual(terminal::launchWith("codex", server, "  -h, --help\n").arguments.size(), 4);
+            requireEqual(terminal::launchWith("codex", server, "  -h, --help\n").arguments.size(), 6);
         });
         then("Claude Code and Mistral Vibe get no such option", [&] {
             requireEqual(terminal::launchWith("claude", server, "--standalone --no-daemon").arguments.size(), 2);

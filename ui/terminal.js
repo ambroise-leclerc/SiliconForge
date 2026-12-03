@@ -13,12 +13,17 @@ window.SiliconForgeTerminal = (root, host) => {
   let status = {client: null, running: false, exitCode: null};
   let latest = 0;         // Ticket of the latest open().
   let queue = Promise.resolve();  // The openings, one after the other.
+  let watch = null;       // The wait for the client shown to join the MCP server of the window.
+  const baselines = {};   // Per client, the requests it had sent when its session was last restarted.
 
   const api = {
     ready: null,
     get clients() { return list.clients; },
     get enabled() { return list.enabled; },
     get state() { return {...status}; },
+    /** How long a client may take to join the window before the person is told, and how often it is looked at (ms). */
+    joinDelay: 20000,
+    joinPeriod: 1000,
     /** The xterm.js Terminal now attached, or null. */
     get terminal() { return shown?.terminal ?? null; },
     open,
@@ -53,6 +58,43 @@ window.SiliconForgeTerminal = (root, host) => {
     const message = $("[data-readout=error]");
     message.textContent = error ? `${error.code ?? ""} ${error.message ?? error}`.trim() : "";
     message.hidden = !error;
+  }
+
+  function stopWatching() {
+    if (watch) clearTimeout(watch.timer);
+    watch = null;
+    $("[data-readout=unjoined]").hidden = true;
+  }
+
+  const joined = async (id) => JSON.parse(await host.call("sf.terminal.joined"))[id] ?? 0;
+
+  /**
+   * Tells the person when the client has not sent anything to the MCP server of the window after a while (#169): its
+   * agent would then not see this window. The message goes as soon as the client joins.
+   */
+  function watchJoining(client) {
+    stopWatching();
+    if (!client.reportsJoining) return;
+    const current = {id: client.id, since: Date.now(), timer: 0};
+    watch = current;
+    const look = async () => {
+      let count = 0;
+      try {
+        count = await joined(client.id);
+      } catch (error) {
+        return;  // The page lost the application.
+      }
+      if (watch !== current || status.client !== client.id || !status.running) return;
+      if (count > (baselines[client.id] ?? 0)) return stopWatching();
+      if (Date.now() - current.since >= api.joinDelay) {
+        const message = $("[data-readout=unjoined]");
+        message.firstElementChild.textContent = `${client.title} has not connected to the tools of this window, so its agent may not see it. `
+          + "It may be waiting for your answer (trust, sign-in, update); otherwise close it and open it again.";
+        message.hidden = false;
+      }
+      current.timer = setTimeout(look, api.joinPeriod);
+    };
+    look();
   }
 
   async function refresh() {
@@ -110,6 +152,9 @@ window.SiliconForgeTerminal = (root, host) => {
     const run = async () => {
       if (!current()) return null;  // Replaced before it started: nothing was created.
       detach();
+      stopWatching();
+      // A new session of the client has to join again: what the old one sent does not count.
+      if (restart && client.reportsJoining) baselines[id] = await joined(id);
       const terminal = new window.Terminal({cursorBlink: true, fontFamily: css("--mono"), fontSize: 13, theme: theme(), scrollback: 5000});
       shown = {id, terminal, page: null};
       let page = null;
@@ -117,7 +162,7 @@ window.SiliconForgeTerminal = (root, host) => {
         const {mount} = await import("./vendor/webfront-pty/pty.mjs");
         page = await mount($("[data-view=screen]"), {
           terminal, fit: new window.FitAddon.FitAddon(), name: `sf.terminal.${id}`, restart,
-          onExit: (code) => { if (!current()) return; status = {client: id, running: false, exitCode: code}; render(); },
+          onExit: (code) => { if (!current()) return; status = {client: id, running: false, exitCode: code}; stopWatching(); render(); },
           onError: (error) => { if (current()) fail(error); },
           onTruncated: () => { if (current()) fail({message: "Only the latest output is shown."}); },
         });
@@ -138,6 +183,7 @@ window.SiliconForgeTerminal = (root, host) => {
       }
       shown.page = page;
       terminal.focus();
+      if (status.running) watchJoining(client);
       return api;
     };
     const result = queue.then(run);
