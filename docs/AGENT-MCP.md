@@ -106,6 +106,14 @@ SILICONFORGE_MCP_URL` a donné l’adresse de cette fenêtre ; aucun serveur pri
 Pour reproduire le cas d’OpenCode : `opencode service start` depuis un terminal ordinaire, puis ouvrir la fenêtre,
 **Terminal**, OpenCode, et demander à l’agent l’état de l’émulation (outil `status`).
 
+### Une seule fenêtre
+
+Les instructions du serveur MCP demandent à l’agent de charger le firmware dans la fenêtre ouverte (`load_firmware`) et
+de ne pas lancer `siliconforge`. En garde-fou, `siliconforge` lancé depuis le terminal d’une fenêtre qui répond encore
+(`SILICONFORGE_MCP_URL` et `SILICONFORGE_MCP_TOKEN`) refuse d’en ouvrir une autre et dit quoi faire ;
+`--new-window` passe outre. `bench`, `--headless` et `--no-browser` ne sont pas concernés. Ce garde-fou ne suffit pas
+seul : un client qui n’a pas les variables y échappe, d’où le serveur privé ci-dessus.
+
 Pour Mistral Vibe, fixer le jeton (`export SILICONFORGE_MCP_TOKEN=…`) et le port (`--port 9002`) de la fenêtre,
 puis ajouter à `~/.vibe/config.toml` :
 

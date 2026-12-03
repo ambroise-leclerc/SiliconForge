@@ -1,0 +1,32 @@
+#pragma once
+
+#include "LocalHttp.hpp"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+/// The guard against a second window (#169): started from the terminal of a window, `siliconforge` would open another
+/// one where the person expects the firmware in the one they watch.
+namespace siliconforge::app::openwindow {
+
+/// Whether the MCP server at `url` answers a ping with `token`.
+[[nodiscard]] inline bool answers(std::string_view url, std::string_view token) {
+    const auto parsed = localhttp::parse(url);
+    if (!parsed)
+        return false;
+    const auto answer = localhttp::post(*parsed, token, R"({"jsonrpc":"2.0","id":1,"method":"ping"})");
+    return answer && answer->status == 200;
+}
+
+/// The address of the MCP server of the window whose terminal this process was started from, from the values of
+/// `SILICONFORGE_MCP_URL` and `SILICONFORGE_MCP_TOKEN` (null when unset), when that window still answers: a window
+/// closed since does not hold anything back.
+template <typename Answers>
+[[nodiscard]] std::optional<std::string> ofTerminal(const char* url, const char* token, Answers&& ping) {
+    if (!url || !*url || !token || !*token || !ping(std::string_view{url}, std::string_view{token}))
+        return std::nullopt;
+    return std::string{url};
+}
+
+}  // namespace siliconforge::app::openwindow

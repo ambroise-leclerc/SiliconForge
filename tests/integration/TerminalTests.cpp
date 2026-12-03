@@ -2,6 +2,7 @@
 // nothing is registered when WebFront does not allow PTY pages. The sessions themselves are WebFront's, and the window
 // test (tests/ui/terminal.spec.js) runs one in the native window.
 
+#include "../../apps/siliconforge/OpenWindow.hpp"
 #include "../../apps/siliconforge/Terminal.hpp"
 #include "../support/JsonChecks.hpp"
 
@@ -278,3 +279,19 @@ const Scenario aServiceStartedElsewhereIsNotJoined{"With a service already runni
     checkEqual(output, "private " + window.url + "\n");
 }};
 #endif
+
+const Scenario aSecondWindowIsNotOpened{"From the terminal of a window that answers, no second window is opened", {"app", "terminal", "mcp"}, [] {
+    std::string asked;
+    const auto  yes = [&](std::string_view url, std::string_view token) {
+        asked = std::string{url} + " " + std::string{token};
+        return true;
+    };
+    const auto no = [](std::string_view, std::string_view) { return false; };
+    checkEqual(openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", "0123456789abcdef", yes).value_or(""), "http://127.0.0.1:9002/mcp/");
+    checkEqual(asked, "http://127.0.0.1:9002/mcp/ 0123456789abcdef");
+    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", "0123456789abcdef", no));  // Closed since.
+    check(!openwindow::ofTerminal(nullptr, "0123456789abcdef", yes));
+    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", nullptr, yes));            // A token chosen for later.
+    check(!openwindow::ofTerminal("", "", yes));
+    check(!openwindow::answers("not a url", "0123456789abcdef"));
+}};
