@@ -42,13 +42,50 @@ commandes, ses raccourcis et sa connexion au fournisseur : SiliconForge ne les v
   scénarios restent utilisables ; **Restart** ouvre une nouvelle session après la sortie du client.
 - **Saisie, taille, interruption.** Les touches vont au client telles quelles ; la taille suit celle du panneau ;
   `Ctrl+C` est transmis au programme au premier plan.
+- **Écritures hors du projet.** Chaque client est lancé avec les réglages sous lesquels il demande votre accord
+  ([détails](#écritures-hors-du-projet)).
 - **Sécurité.** Un terminal est un shell avec les droits de l’utilisateur. WebFront ne l’autorise que sur une adresse
   de bouclage littérale (`127.x.y.z` ou `::1`) et pour les pages de l’origine de l’application ; avec `--address
   0.0.0.0` le panneau est désactivé. Toute page de cette origine accède au même terminal : le port reste local.
 
+## Écritures hors du projet
+
+SiliconForge n’enferme pas les processus : il lance chaque client avec ses propres réglages pour qu’il demande votre
+accord avant d’agir hors du projet (#173). Le principe est le même sur les trois systèmes.
+
+| Client | Réglages passés au lancement | Ce qui est demandé |
+| --- | --- | --- |
+| Claude Code | `--permission-mode manual` (`default` sur les versions qui ne le connaissent pas) et `--settings` qui active son bac à sable | toute modification de fichier ; une commande qui sort du bac à sable. Sans bac à sable (Windows, dépendances absentes sous Linux), les commandes |
+| Codex | `--sandbox workspace-write --ask-for-approval on-request`, sans autre racine d’écriture | une écriture hors du projet et des temporaires |
+| OpenCode | `OPENCODE_CONFIG_CONTENT` : `permission.bash` et `permission.external_directory` à `ask` | toute commande shell ; les outils de fichiers hors du projet |
+| Mistral Vibe | `--approval-policy ask` | modifications, commandes, chemins hors du projet |
+| **Shell** | aucun | rien : c’est votre shell |
+
+La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell, une version dont
+l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé).
+
+**Refus d’OpenCode.** Les règles ajoutées passent après celles de vos fichiers de configuration (globaux, du projet),
+qui ne sont pas lus : un `deny` sur le shell ou hors du projet écrit dans ces fichiers **devient une demande
+d’accord** dans ce terminal. La fenêtre le dit. Elle signale
+aussi un répertoire de projet situé à l’intérieur d’un dépôt Git (par exemple `build/` dans les sources de
+SiliconForge).
+
+**Limites.** La protection est celle du client, dans la version installée.
+
+- Hormis ce cas d’OpenCode, ce que vous avez déjà autorisé (règles « toujours autoriser », racines ou commandes exclues du bac à sable, règles
+  propres à un agent OpenCode) s’applique toujours.
+- Vous pouvez changer de mode pendant une session.
+- Les serveurs MCP et les *hooks* configurés dans un client ne passent pas par ces demandes.
+- Le bac à sable borne les écritures, pas la lecture.
+- Une confirmation porte sur la commande affichée : un script qu’elle lance fait ce qu’il contient.
+
+**Qualification.** Les tests vérifient les options passées à chaque client, non son comportement. La recette manuelle,
+à faire après un changement de version : dans chaque client, demander d’écrire `../essai.txt` avec un outil de fichiers
+puis avec une commande, et vérifier que l’accord est demandé. Elle n’a pas encore été faite.
+
 ## Dans la page
 
-`window.siliconForge.terminal` (voir [`ui/terminal.js`](../ui/terminal.js)) : `clients`, `enabled`, `open(id,
+`window.siliconForge.terminal` (voir [`ui/terminal.js`](../ui/terminal.js)) : `clients` (avec leur `guard`), `enabled`, `open(id,
 restart)`, `hangUp()`, `show(visible)`, `state` (`{client, running, exitCode}`) et le `Terminal` xterm.js attaché.
 Côté C++, `sf.terminal.clients` décrit les programmes et chaque session est le groupe de fonctions
 `sf.terminal.<client>.*` de WebFront.

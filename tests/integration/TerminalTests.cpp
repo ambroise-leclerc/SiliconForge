@@ -355,3 +355,120 @@ const Scenario onlyAnInitializationSaysAClientJoined{"Only an initialization say
                             R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":[]})", "not JSON"})
         check(!mcp::isInitialize(body));
 }};
+
+const Scenario eachClientIsStartedAskingBeforeItLeavesTheProject{"Each client is started with the settings under which it asks before leaving the project", {"app", "terminal"}, [] {
+    const std::map<std::string, std::string> environment;
+    const auto has = [](const terminal::Launch& launch, std::string_view option, std::string_view value) {
+        for (std::size_t i = 0; i + 1 < launch.arguments.size(); ++i)
+            if (launch.arguments[i] == option && launch.arguments[i + 1] == value)
+                return true;
+        return false;
+    };
+    terminal::Launch claude;
+    checkEqual(terminal::guardWith("claude", "--permission-mode <mode> (choices: \"manual\") --settings <json>", environment, claude).mode, "ask");
+    check(has(claude, "--permission-mode", "manual"));
+#if defined(_WIN32)
+    checkEqual(claude.arguments.size(), 2u);
+#else
+    check(has(claude, "--settings", R"({"sandbox":{"enabled":true}})"));
+#endif
+    terminal::Launch older;
+    checkEqual(terminal::guardWith("claude", "--permission-mode <mode> (choices: \"default\") --settings <json>", environment, older).mode, "ask");
+    check(has(older, "--permission-mode", "default"));
+
+    terminal::Launch codex;
+    checkEqual(terminal::guardWith("codex", "-s, --sandbox <MODE>\n -a, --ask-for-approval <POLICY>", environment, codex).mode, "ask");
+    check(has(codex, "--sandbox", "workspace-write"));
+    check(has(codex, "--ask-for-approval", "on-request"));
+
+    terminal::Launch vibe;
+    checkEqual(terminal::guardWith("vibe", "--approval-policy <NAME>", environment, vibe).mode, "ask");
+    check(has(vibe, "--approval-policy", "ask"));
+
+    // A client whose help does not name the options, or could not be read, gets none of them, and it is said.
+    for (const auto* id : {"claude", "codex", "vibe", "shell"}) {
+        terminal::Launch launch;
+        checkEqual(terminal::guardWith(id, "  -h, --help\n", environment, launch).mode, "none");
+        check(launch.arguments.empty() && launch.environment.empty());
+    }
+}};
+
+const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the permission rules beside the configuration it is given", {"app", "terminal"}, [] {
+    const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "token", ""};
+    auto                        launch = terminal::launchWith("opencode", server);
+    checkEqual(terminal::guardWith("opencode", "--help", {}, launch).mode, "ask");
+    const auto config = nlohmann::json::parse(launch.environment.at("OPENCODE_CONFIG_CONTENT"));
+    checkEqual(config.at("permission").at("bash"), "ask");
+    checkEqual(config.at("permission").at("external_directory"), "ask");
+    check(config.at("mcp").contains("siliconforge"));
+
+    terminal::Launch own;
+    checkEqual(terminal::guardWith("opencode", "--help", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b"})"}}, own).mode, "ask");
+    checkEqual(nlohmann::json::parse(own.environment.at("OPENCODE_CONFIG_CONTENT")).at("model"), "a/b");
+
+    terminal::Launch unreadable;
+    checkEqual(terminal::guardWith("opencode", "--help", {{"OPENCODE_CONFIG_CONTENT", "// not plain JSON"}}, unreadable).mode, "none");
+    check(!unreadable.environment.contains("OPENCODE_CONFIG_CONTENT"));  // The person's own reaches it unchanged.
+
+    // With the server of the window, what the person gives is kept beside it, refusals included.
+    auto both = terminal::launchWith("opencode", server);
+    checkEqual(terminal::guardWith("opencode", "--help", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b","mcp":{"x":{}},"permission":{"bash":"deny"}})"}}, both).mode, "ask");
+    const auto merged = nlohmann::json::parse(both.environment.at("OPENCODE_CONFIG_CONTENT"));
+    checkEqual(merged.at("model"), "a/b");
+    check(merged.at("mcp").contains("x") && merged.at("mcp").contains("siliconforge"));
+    checkEqual(merged.at("permission").at("bash"), "deny");
+
+    // Without the server of the window too, the service shared by the terminals is kept away from; once only with it.
+    terminal::Launch alone;
+    checkEqual(terminal::guardWith("opencode", "  --standalone  private server", {}, alone).mode, "ask");
+    checkEqual(alone.arguments, std::vector<std::string>{"--standalone"});
+    auto served = terminal::launchWith("opencode", server, "  --standalone  private server");
+    (void)terminal::guardWith("opencode", "  --standalone  private server", {}, served);
+    checkEqual(served.arguments, std::vector<std::string>{"--standalone"});
+    terminal::Launch unknown;
+    checkEqual(terminal::guardWith("opencode", "", {}, unknown).mode, "none");
+    terminal::Launch shared;
+    checkEqual(terminal::guardWith("opencode", "SUBCOMMANDS\n  service  Manage the background server\n", {}, shared).mode, "none");
+}};
+
+const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {
+    Directory root;
+    fs::create_directories(root.path / "repository" / ".git");
+    fs::create_directories(root.path / "repository" / "build");
+    const auto found = terminal::enclosingRepository(root.path / "repository" / "build");
+    require(found.has_value());
+    check(fs::equivalent(*found, root.path / "repository"));
+    check(!terminal::enclosingRepository(root.path / "repository").has_value());
+    fs::create_directories(root.path / "repository" / "build" / ".git");
+    check(!terminal::enclosingRepository(root.path / "repository" / "build").has_value());  // A repository of its own.
+}};
+
+const Scenario openCodeRulesNeverLoosenWhatIsRefused{"The rules added for OpenCode never loosen what its configuration refuses", {"app", "terminal"}, [] {
+    const auto asked = [](std::string_view given) {
+        auto config = nlohmann::ordered_json::parse(given);
+        check(terminal::askInOpenCode(config));
+        return config;
+    };
+    const auto written = [&](std::string_view given) { return asked(given).at("permission").dump(); };  // Order included.
+    checkEqual(written(R"({"permission":"allow"})"), R"({"*":"allow","bash":"ask","external_directory":"ask"})");
+    checkEqual(written(R"({"permission":"deny"})"), R"("deny")");
+    checkEqual(written(R"({"permission":{"*":"deny"}})"), R"({"*":"deny"})");
+    checkEqual(written(R"({"permission":{"bash":"deny","external_directory":"deny"}})"), R"({"bash":"deny","external_directory":"deny"})");
+    // The order of the patterns is kept, since the last match wins: only what was allowed is asked.
+    checkEqual(written(R"({"permission":{"bash":{"rm *":"deny","*":"allow","git push *":"deny"},"external_directory":"deny"}})"),
+               R"({"external_directory":"deny","bash":{"rm *":"deny","*":"ask","git push *":"deny"}})");
+    // An entry for every action that came after is not undone, nor left to allow.
+    checkEqual(written(R"({"permission":{"bash":"deny","*":"allow"}})"), R"({"*":"allow","bash":"ask","external_directory":"ask"})");
+    checkEqual(written(R"({"permission":{"bash":"allow","*":"deny"}})"), R"({"bash":"allow","*":"deny"})");
+
+    const auto rules = asked(R"({"permissions":[{"action":"*","resource":"*","effect":"deny"},{"action":"shell","resource":"git *","effect":"allow"}]})").at("permissions");
+    // After the two given: for the shell the question, the refusal, then the exception turned into a question.
+    requireEqual(rules.size(), 7u);
+    checkEqual(rules[2].dump(), R"({"action":"shell","resource":"*","effect":"ask"})");
+    checkEqual(rules[3].dump(), R"({"action":"shell","resource":"*","effect":"deny"})");
+    checkEqual(rules[4].dump(), R"({"action":"shell","resource":"git *","effect":"ask"})");
+    checkEqual(rules[6].dump(), R"({"action":"external_directory","resource":"*","effect":"deny"})");
+    auto unexpected = nlohmann::ordered_json::parse(R"({"permission":3})");
+    check(!terminal::askInOpenCode(unexpected));
+}};
+

@@ -18,3 +18,19 @@ Les quatre agents visés proposent déjà une interface terminal. OpenCode déma
 Intégrer séparément quatre SDK donnerait accès à des événements de conversation structurés, au prix de quatre intégrations à maintenir. Le terminal impose en échange de qualifier le rendu interactif sur macOS, Linux et Windows. Un terminal externe reste pratique en développement mais disperse code, session et mesures entre plusieurs fenêtres indépendantes.
 
 La qualification couvrira le lancement des quatre clients, la saisie interactive, le redimensionnement, l’interruption et la relecture d’un changement concurrent sans perte de texte.
+
+## Écritures hors du projet (#173, 2026-12-03)
+
+Des agents lancés depuis `build/` ont écrit dans les sources de SiliconForge : le répertoire du projet n’était que le
+répertoire de démarrage. Décision :
+
+1. Chaque client est lancé avec ses propres réglages pour qu’il demande l’accord de la personne avant d’agir hors du
+   projet ([détails et limites](../TERMINAL.md#écritures-hors-du-projet)).
+2. Ce qui n’est pas protégé, dont l’onglet **Shell**, est dit dans la fenêtre.
+
+Alternative écartée : enfermer les processus par le système (Seatbelt, Landlock). Elle ne dépendait pas des clients,
+mais n’était pas homogène (rien sous Windows), refusait au lieu de demander, ne s’empilait pas avec le bac à sable de
+Codex et empêchait Claude Code d’enregistrer sa configuration sous Linux.
+
+Conséquence : la protection dépend de la version et des réglages de chaque client ; elle n’est pas une barrière contre
+un programme déterminé.

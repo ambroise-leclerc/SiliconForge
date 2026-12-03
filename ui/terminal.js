@@ -49,8 +49,26 @@ window.SiliconForgeTerminal = (root, host) => {
     open.textContent = attached && !status.running && select.value === status.client ? "Restart" : "Open";
     close.disabled = !attached || !status.running;
     $("[data-readout=disabled]").hidden = list.enabled;
+    // The line is about what can be typed into: the session that runs, else the client that Open would start.
+    const about = attached && status.running ? status.client : select.value;
+    renderGuard(list.clients.find((client) => client.id === about));
     readout.dataset.state = !attached ? "idle" : status.running ? "running" : "exited";
     readout.textContent = !attached ? "" : status.running ? "running" : `exited (${status.exitCode})`;
+  }
+
+  /** What stands between the client chosen and a write outside the project (#173), and where the project is. */
+  function renderGuard(client) {
+    const line = $("[data-readout=guard]");
+    const guard = client?.available ? client.guard : null;
+    line.hidden = !guard;
+    line.textContent = guard ? `${client.title}: ${guard.message}` : "";
+    line.dataset.mode = guard?.mode ?? "";
+    line.classList.toggle("warning", guard?.mode === "none");
+    const repository = $("[data-readout=repository]");
+    repository.hidden = !list.repository;
+    repository.firstElementChild.textContent = list.repository
+      ? `The project directory is inside the Git repository ${list.repository}: agents may read its sources and take them for the project.`
+      : "";
   }
 
   function fail(error) {

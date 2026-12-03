@@ -4,12 +4,14 @@
 
 #include <webfront/PtyPage.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <future>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <string>
@@ -127,6 +129,163 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
         launch.environment["OPENCODE_CONFIG_CONTENT"] = R"({"mcp":{"siliconforge":{"type":"remote","url":)" + quoted +
                                                         R"(,"headers":{"Authorization":"Bearer {env:SILICONFORGE_MCP_TOKEN}","X-SiliconForge-Client":"opencode"}}}})";
     return launch;
+}
+
+/// What stands between a session and a write outside the project (#173): "ask", the client was started with settings
+/// under which it asks the person first, or "none". `message` is the sentence the page shows.
+struct Guard {
+    std::string_view mode;
+    std::string      message;
+};
+
+/// Has OpenCode ask before a shell command and before leaving the project, in its configuration `config`, without
+/// loosening what `config` itself refuses (not what its configuration files refuse: guardWith). OpenCode takes the last
+/// rule that matches, so the order of the person's rules is kept: only what they allow becomes a question. False when
+/// the permission settings are of a form that cannot be completed.
+inline bool askInOpenCode(nlohmann::ordered_json& config) {
+    using Json            = nlohmann::ordered_json;
+    const auto asking     = [](const Json& answer) { return answer == "allow" ? Json("ask") : answer; };
+    // OpenCode 2: a list of rules. The two questions, then the person's rules on the same actions said again after them.
+    if (const auto rules = config.find("permissions"); rules != config.end()) {
+        if (!rules->is_array())
+            return false;
+        const auto theirs = *rules;
+        for (const std::string action : {"shell", "external_directory"}) {
+            rules->push_back({{"action", action}, {"resource", "*"}, {"effect", "ask"}});
+            for (const auto& rule : theirs)
+                if (rule.is_object() && rule.contains("action") && rule.contains("effect") && (rule.at("action") == action || rule.at("action") == "*")) {
+                    auto again      = rule;
+                    again["action"] = action;
+                    again["effect"] = asking(rule.at("effect"));
+                    rules->push_back(std::move(again));
+                }
+        }
+        return true;
+    }
+    auto& permission = config["permission"];
+    if (permission == "deny")
+        return true;  // Everything is refused already.
+    if (permission.is_string())
+        permission = Json{{"*", permission}};  // One answer for every action.
+    if (permission.is_null())
+        permission = Json::object();
+    if (!permission.is_object())
+        return false;
+    for (const std::string action : {"bash", "external_directory"}) {
+        Json current;  // What decides for this action: the last of its own entry and of the one for every action.
+        for (const auto& [name, answer] : permission.items())
+            if (name == action || name == "*")
+                current = answer;
+        if (current == "deny")
+            continue;
+        Json asked = "ask";
+        if (current.is_object()) {  // By pattern.
+            asked = Json::object();
+            if (!current.contains("*"))
+                asked["*"] = "ask";
+            for (const auto& [pattern, answer] : current.items())
+                asked[pattern] = asking(answer);
+        }
+        permission.erase(action);  // Last, so that no entry for every action comes after it.
+        permission[action] = std::move(asked);
+    }
+    return true;
+}
+
+/// Adds to `launch` the settings of `id` under which it asks before leaving the project, and says what they give. The
+/// same on every system, with the means of each client: nothing is imposed on its processes from outside. `help` is the
+/// `--help` text of the installed client: an option it does not name is not passed, and the page then says so.
+/// `environment` is the one the session starts from. What the person already allowed in the client still applies.
+inline Guard guardWith(std::string_view id, std::string_view help, const std::map<std::string, std::string>& environment, Launch& launch) {
+    const auto none = [](std::string message) { return Guard{"none", std::move(message)}; };
+    const auto ask  = [](std::string message) { return Guard{"ask", std::move(message) + " What you already allowed in it still applies."}; };
+    const auto add  = [&](std::initializer_list<std::string_view> arguments) {
+        for (const auto argument : arguments)
+            launch.arguments.emplace_back(argument);
+    };
+    const auto tooOld = [&](std::string_view title) {
+        return none(std::string{title} + " does not name the options that make it ask: nothing here keeps it inside the project.");
+    };
+    // A server shared with other terminals has neither these options nor these variables: kept away from, with or without
+    // the MCP server of the window (launchWith passes the same option).
+    if (const auto option = privateServerOption(id);
+        helpNames(help, option) && std::ranges::find(launch.arguments, option) == launch.arguments.end())
+        launch.arguments.insert(launch.arguments.begin(), std::string{option});
+    if (id == "claude") {
+        if (!helpNames(help, "--permission-mode") || !helpNames(help, "--settings"))
+            return tooOld("This version of Claude Code");
+        // "manual" was named "default" before.
+        add({"--permission-mode", helpNames(help, "manual") ? "manual" : "default"});
+#if defined(_WIN32)
+        return ask("Claude Code asks before it edits a file or runs a command (it has no sandbox on Windows).");
+#else
+        add({"--settings", R"({"sandbox":{"enabled":true}})"});
+        return ask("Claude Code asks before it edits a file, and before a command leaves its sandbox (or before commands, where the sandbox cannot start).");
+#endif
+    }
+    if (id == "codex") {
+        if (!helpNames(help, "--sandbox") || !helpNames(help, "--ask-for-approval"))
+            return tooOld("This version of Codex");
+        add({"--sandbox", "workspace-write", "--ask-for-approval", "on-request", "-c", "sandbox_workspace_write.writable_roots=[]"});
+        return ask("Codex runs commands in its sandbox and asks before writing outside the project and temporary directories.");
+    }
+    if (id == "opencode") {
+        if (help.empty())  // Whether it has a background service to be kept away from is then unknown.
+            return none("The help of OpenCode could not be read: its permission rules might not reach it.");
+        if (!helpNames(help, "--standalone") && (helpNames(help, "service") || helpNames(help, "--server")))
+            return none("This version of OpenCode may hand its work to a shared server that does not get the permission rules.");
+        // The form of OpenCode 1, which OpenCode 2 reads too (checked with 2.4.3).
+        // The configuration the person gives by this variable is completed: with the server of the window when there is one,
+        // then with the rules. When that cannot be done it is left as it is, so that what it refuses stays refused.
+        const auto given  = environment.find("OPENCODE_CONFIG_CONTENT");
+        const bool theirs = given != environment.end() && !given->second.empty();
+        const auto parse  = [](const std::string& text) { return nlohmann::ordered_json::parse(text, nullptr, false, true); };
+        const auto ours   = launch.environment.find("OPENCODE_CONFIG_CONTENT");
+        auto       config = theirs ? parse(given->second) : ours != launch.environment.end() ? parse(ours->second) : nlohmann::ordered_json::object();
+        bool       complete = config.is_object();
+        if (complete && theirs && ours != launch.environment.end()) {
+            auto& servers = config["mcp"];
+            complete      = servers.is_null() || servers.is_object();
+            if (complete)
+                servers["siliconforge"] = parse(ours->second).at("mcp").at("siliconforge");
+        }
+        if (!complete || !askInOpenCode(config)) {
+            launch.environment.erase("OPENCODE_CONFIG_CONTENT");
+            return none("The permission rules could not be added to your OPENCODE_CONFIG_CONTENT (not JSON, or unexpected settings): "
+                        "it is left as it is, without the tools of this window.");
+        }
+        launch.environment["OPENCODE_CONFIG_CONTENT"] = config.dump();
+        // These rules come after those of the configuration files, which are not read here: a refusal written there is
+        // turned into a question, and the person is told.
+        return ask("OpenCode asks before every shell command, and before its tools touch a file outside the project. "
+                   "A refusal of these in your configuration files becomes a question here.");
+    }
+    if (id == "vibe") {
+        if (!helpNames(help, "--approval-policy"))
+            return tooOld("This version of Mistral Vibe");
+        add({"--approval-policy", "ask"});
+        return ask("Mistral Vibe asks before it edits a file, runs a command or reaches outside the project.");
+    }
+    return none("This shell is yours: nothing asks before it writes outside the project.");
+}
+
+/// The root of the Git repository `project` is inside of, when it is not that root itself: an agent that looks around
+/// finds sources that are not those of the project.
+[[nodiscard]] inline std::optional<std::filesystem::path> enclosingRepository(const std::filesystem::path& project) {
+    std::error_code error;
+    auto            directory = std::filesystem::weakly_canonical(project, error);
+    if (error)
+        directory = project;
+    if (!directory.has_filename())
+        directory = directory.parent_path();  // A trailing separator.
+    if (std::filesystem::exists(directory / ".git", error))
+        return std::nullopt;
+    while (directory.has_relative_path()) {
+        directory = directory.parent_path();
+        if (std::filesystem::exists(directory / ".git", error))
+            return directory;
+    }
+    return std::nullopt;
 }
 
 /// Name of the callbacks of a client's session (`<name>.open`, `.read`...), the `name` of the page adapter.
@@ -458,9 +617,11 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
 }
 
 /// Registers the session of each client installed on this machine and of the shell, in `directory`, and describes them
-/// for the page: `{enabled, clients: [{id, title, available, reportsJoining}]}`. Without PTY pages (the application listens
+/// for the page: `{enabled, repository, clients: [{id, title, available, reportsJoining, guard: {mode, message}}]}`,
+/// `repository` being the Git repository around the project, or null. Without PTY pages (the application listens
 /// elsewhere than on the loopback interface, or is a test double) nothing is registered and `enabled` is false.
-/// With `server`, each session is told of the MCP server of the window (launchWith).
+/// With `server`, each session is told of the MCP server of the window (launchWith). Each client is started with the
+/// settings under which it asks before leaving the project (guardWith).
 template <typename App>
 nlohmann::json registerClients(App& app, const std::filesystem::path& directory, const std::optional<AgentServer>& server = std::nullopt) {
     auto list = nlohmann::json::array();
@@ -469,26 +630,25 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             return {{"enabled", false}, {"clients", list}};
         const auto environment = clientEnvironment(currentEnvironment());
         const auto path        = searchPath(environment);
-        // The clients that may join a shared server say in their help whether they can do without it; asked side by side,
-        // as each takes a moment to start.
+        // The help of each client says which options it takes; asked side by side, as each takes a moment to start.
         std::map<std::string_view, std::future<std::string>> helps;
-        if (server)
-            for (const auto& client : clients)
-                if (const auto program = find(client.program, path); program && !privateServerOption(client.id).empty())
+        for (const auto& client : clients)
+            if (const auto program = find(client.program, path))
                     helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment, &directory] { return helpText(program, environment, std::chrono::seconds{5}, directory); }));
-        const auto add         = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
-            list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)}});
+        const auto add = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
+            const auto probed = helps.find(id);
+            const auto help   = probed != helps.end() ? probed->second.get() : std::string{};
+            auto       launch = server ? launchWith(id, *server, help) : Launch{};
+            const auto guard  = guardWith(id, help, environment, launch);
+            list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)},
+                            {"guard", {{"mode", guard.mode}, {"message", guard.message}}}});
             if (!available)
                 return;
             std::vector<std::string> argv{std::move(argv0)};
-            auto                     variables = environment;
-            if (server) {
-                const auto probed = helps.find(id);
-                auto       launch = launchWith(id, *server, probed != helps.end() ? probed->second.get() : std::string{});
-                argv.insert(argv.end(), launch.arguments.begin(), launch.arguments.end());
-                for (auto& [name, value] : launch.environment)
-                    variables[name] = std::move(value);
-            }
+            argv.insert(argv.end(), launch.arguments.begin(), launch.arguments.end());
+            auto variables = environment;
+            for (auto& [name, value] : launch.environment)
+                variables[name] = std::move(value);
             webfront::registerPtyPage(app, {.argv = std::move(argv), .directory = directory, .environment = std::move(variables), .size = {}}, callbackName(id));
         };
         for (const auto& client : clients) {
@@ -496,7 +656,10 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             add(client.id, client.title, program ? program->string() : std::string{}, program.has_value());
         }
         add("shell", "Shell", shellProgram(environment), true);
-        return {{"enabled", true}, {"clients", std::move(list)}};
+        const auto repository = enclosingRepository(directory);
+        return {{"enabled", true},
+                {"repository", repository ? nlohmann::json(repository->string()) : nlohmann::json(nullptr)},
+                {"clients", std::move(list)}};
     } else {
         return {{"enabled", false}, {"clients", list}};
     }
