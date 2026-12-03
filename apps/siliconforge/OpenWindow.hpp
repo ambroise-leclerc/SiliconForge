@@ -4,7 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
+#include <charconv>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,8 +15,26 @@ namespace siliconforge::app::openwindow {
 
 /// A window serves its tools on the loopback interface only: the token goes nowhere else.
 [[nodiscard]] inline bool isLoopbackHost(std::string_view host) {
-    return host == "localhost" || host == "::1" ||
-           (host.starts_with("127.") && std::ranges::all_of(host, [](char c) { return c == '.' || (c >= '0' && c <= '9'); }));
+    if (host == "localhost" || host == "::1")
+        return true;
+    // 127.x.y.z, each part a byte: anything else that looks like it would be resolved as a name.
+    if (!host.starts_with("127."))
+        return false;
+    auto rest = host.substr(4);
+    for (int part = 0; part < 3; ++part) {
+        unsigned   value  = 0;
+        const auto parsed = std::from_chars(rest.data(), rest.data() + rest.size(), value);
+        const auto length = static_cast<std::size_t>(parsed.ptr - rest.data());
+        if (parsed.ec != std::errc{} || length > 3 || value > 255)
+            return false;
+        rest.remove_prefix(length);
+        if (part < 2) {
+            if (!rest.starts_with('.'))
+                return false;
+            rest.remove_prefix(1);
+        }
+    }
+    return rest.empty();
 }
 
 /// Whether `body` is the result of the ping: HTTP 200 also carries the errors of JSON-RPC.

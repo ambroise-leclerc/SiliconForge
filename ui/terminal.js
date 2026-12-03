@@ -14,7 +14,7 @@ window.SiliconForgeTerminal = (root, host) => {
   let latest = 0;         // Ticket of the latest open().
   let queue = Promise.resolve();  // The openings, one after the other.
   let watch = null;       // The wait for the client shown to join the MCP server of the window.
-  const baselines = {};   // Per client, the requests it had sent when its session was last restarted.
+  const baselines = {};   // Per client, the times it had joined when its session was last restarted.
 
   const api = {
     ready: null,

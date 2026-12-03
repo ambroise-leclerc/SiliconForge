@@ -3,6 +3,7 @@
 // test (tests/ui/terminal.spec.js) runs one in the native window.
 
 #include "../../apps/siliconforge/OpenWindow.hpp"
+#include "../../apps/siliconforge/Mcp.hpp"
 #include "../../apps/siliconforge/Terminal.hpp"
 #include "../support/JsonChecks.hpp"
 
@@ -330,9 +331,18 @@ const Scenario aSecondWindowIsNotOpened{"From the terminal of a window that answ
     // The token goes to this machine only, and a window is known by the result of its ping.
     for (const auto host : {"localhost", "127.0.0.1", "127.12.0.3", "::1"})
         check(openwindow::isLoopbackHost(host));
-    for (const auto host : {"example.org", "127.example.org", "192.168.1.2", "0.0.0.0", ""})
+    for (const auto host : {"example.org", "127.example.org", "192.168.1.2", "0.0.0.0", "", "127.", "127.1", "127.999.999.999", "127.1.1.1.1",
+                            "127.0.0.1.", "127.0..1"})
         check(!openwindow::isLoopbackHost(host));
     check(openwindow::isPong(R"({"jsonrpc":"2.0","id":1,"result":{}})"));
     check(!openwindow::isPong(R"({"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Unknown method"}})"));
     check(!openwindow::isPong("<html>another server</html>"));
+}};
+
+const Scenario onlyAnInitializationSaysAClientJoined{"Only an initialization says a client joined", {"app", "terminal", "mcp"}, [] {
+    check(mcp::isInitialize(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})"));
+    for (const auto body : {R"({"jsonrpc":"2.0","method":"initialize"})", R"({"jsonrpc":"2.0","method":"notifications/initialized"})",
+                            R"({"jsonrpc":"2.0","id":1,"method":"server/discover"})", R"({"id":1,"method":"initialize"})",
+                            R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":[]})", "not JSON"})
+        check(!mcp::isInitialize(body));
 }};
