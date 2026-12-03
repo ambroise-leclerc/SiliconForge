@@ -28,6 +28,10 @@ commandes, ses raccourcis et sa connexion au fournisseur : SiliconForge ne les v
   réglages (`CODEX_HOME`, `MISTRAL_API_KEY`, `VIBE_HOME`, `OPENCODE_CONFIG`...) sont conservés.
   Lancé depuis le terminal de VSCodium où tournait Claude Code, le client embarqué se rattachait sinon à l’IDE de cette
   session et la lui prenait (« switched to another Claude Code session »).
+- **Serveur privé.** OpenCode et Codex peuvent confier leur travail à un service partagé de la machine, qui ne connaît
+  pas la fenêtre. Ils sont lancés avec `--standalone` et `--no-daemon` quand leur version le propose
+  ([détails et versions vérifiées](AGENT-MCP.md#clients-à-service-partagé)). `SILICONFORGE_MCP_URL` et
+  `SILICONFORGE_PROJECT` hérités d’une autre fenêtre sont retirés.
 - **Une session par client.** Elle survit au rechargement de la page, au retour à l’onglet **Bench** (**Hide**) et au
   changement de client. **Open** rattache la session qui tourne et rejoue sa sortie récente.
 - **Fermeture.** **Close client** termine le client et ses processus au premier plan. Le banc, la simulation et les
