@@ -342,6 +342,14 @@ inline std::size_t serialChunkSize(std::string_view output, std::size_t start, s
     return false;
 }
 
+/// Whether `body` is the request by which a client connects: what makes the window count it as joined. A notification,
+/// an unknown method or text that is not JSON also gets an HTTP success or a JSON-RPC error, and says nothing of the kind.
+[[nodiscard]] inline bool isInitialize(std::string_view body) {
+    const auto message = nlohmann::json::parse(body, nullptr, false);
+    return message.is_object() && message.contains("id") && message.value("jsonrpc", nlohmann::json{}) == "2.0" &&
+           message.value("method", nlohmann::json{}) == "initialize" && (!message.contains("params") || message.at("params").is_object());
+}
+
 /// The HTTP route of the server: `POST <prefix>` with `Authorization: Bearer <token>`.
 [[nodiscard]] inline webfront::http::RouteReply answer(Server& server, std::string_view token, const webfront::http::RouteRequest& request) {
     using webfront::http::Response;

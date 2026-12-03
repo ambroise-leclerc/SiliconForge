@@ -3,6 +3,7 @@
 #include "Simulation.hpp"
 #include "Capabilities.hpp"
 #include "BenchCommand.hpp"
+#include "OpenWindow.hpp"
 #include "SessionHost.hpp"
 #include "WebBridge.hpp"
 
@@ -51,6 +52,7 @@ struct Options {
     std::string                  mcu{mcu::defaultName};
     std::optional<std::filesystem::path> firmware;
     bool                         headless{false};
+    bool                         newWindow{false};
     bool                         help{false};
     bool                         explicitMcu{false};
     std::optional<std::filesystem::path> mcuFile;
@@ -114,6 +116,8 @@ Options:
   --ui <directory>    Serve the interface files of this directory in front of those embedded in the executable
                       (development: `--ui ui` from the sources shows a change without rebuilding)
   --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory)
+  --new-window        Open a window even from the terminal of a window, which is otherwise refused: the firmware
+                      is loaded into the open one (MCP tool load_firmware)
   --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server. Each
                       visit of / gets a session of its own at /s/<id>/, with its emulation and its working directory
                       (<data>/sessions/<id>/, 16 MiB, 256 files), seeded with the sources and the scenario of the
@@ -172,7 +176,9 @@ std::optional<Options> parseOptions(const std::vector<std::string>& arguments) {
             options.help = true;
             continue;
         }
-        if (argument == "--headless") {
+        if (argument == "--new-window") {
+            options.newWindow = true;
+        } else if (argument == "--headless") {
             options.headless = true;
         } else if (argument == "--browser") {
             options.display = Display::Browser;
@@ -596,6 +602,17 @@ int main(int argc, char** argv) {
     if (options->help) {
         printUsage();
         return 0;
+    }
+    // From the terminal of a window, an interface of its own is not what is asked for (#169). The UI tests drive theirs.
+    if (!options->headless && !options->saas && !options->newWindow && options->display != Display::None && !driveByJasmine()) {
+        if (const auto open = app::openwindow::ofTerminal(std::getenv("SILICONFORGE_MCP_URL"), std::getenv("SILICONFORGE_MCP_TOKEN"),
+                                                          app::openwindow::answers)) {
+            std::println(stderr,
+                         "siliconforge: this terminal belongs to a window that is already open ({}). Load the firmware there with the "
+                         "load_firmware tool of its MCP server. To open another window all the same, pass --new-window.",
+                         *open);
+            return 1;
+        }
     }
     auto selected = selectCircuit(*options);
     if (!selected)

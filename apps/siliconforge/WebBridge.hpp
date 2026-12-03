@@ -1072,7 +1072,8 @@ private:
         "SiliconForge emulates a microcontroller (an ATmega328P on an Arduino Uno breadboard by default) in a window that a "
         "person watches: every tool acts on the emulation shown there, and each call appears in the window's Agent activity "
         "journal. The working directory is the project: build the firmware with its own chain, then load_firmware the HEX or "
-        "ELF it produced (a path relative to the project). run, pause and reset drive the emulation; set_component presses a "
+        "ELF it produced (a path relative to the project). Always load into this window: never start `siliconforge` to show "
+        "a firmware or a circuit, which would open a second window the person is not watching. run, pause and reset drive the emulation; set_component presses a "
         "button or turns a potentiometer of the circuit (see status for their ids and states) and sets a signal generator (set_waveform "
         "programs its arbitrary wave); set_voltage applies a voltage "
         "to a pin; serial_send and serial_read use USART0. measure gives the duty cycle (%), frequency (Hz) or period (s) of "
@@ -1095,7 +1096,8 @@ private:
                 return;  // Served to other machines: the agent's tools would be theirs too.
             // A token chosen by the user (SILICONFORGE_MCP_TOKEN, 16 characters or more) lets a client that reads its servers
             // from its configuration only (Mistral Vibe) present it; otherwise each start draws a new one.
-            const auto* chosen = std::getenv("SILICONFORGE_MCP_TOKEN");
+            // Started from the terminal of another window, the variable holds the token of that one: a new one is drawn.
+            const auto* chosen = std::getenv("SILICONFORGE_MCP_URL") ? nullptr : std::getenv("SILICONFORGE_MCP_TOKEN");
             const auto  token  = chosen && std::string_view{chosen}.size() >= 16 ? std::string{chosen} : mcp::newToken();
             const auto host  = listenAddress.find(':') != std::string::npos ? "[" + listenAddress + "]" : listenAddress;
             agentServer      = terminal::AgentServer{std::format("http://{}:{}/mcp/", host, app.port()), token,
@@ -1103,7 +1105,14 @@ private:
             agentTools();
             agent.onActivity = [this](const mcp::Activity& event) { pushAgent(event); };
             agentRoute.emplace(app.addRoute("/mcp/", [this, token](const webfront::http::RouteRequest& request) {
-                return mcp::answer(agent, token, request);
+                auto reply = mcp::answer(agent, token, request);
+                // A client that names itself and initializes with the token has joined the window (#169).
+                const auto client = request.request.getHeaderValue(std::string{terminal::clientHeader});
+                if (client && terminal::reportsJoining(*client) && reply.status == webfront::http::Response::ok && mcp::isInitialize(request.body)) {
+                    std::scoped_lock lock{clientJoinsMutex};
+                    ++clientJoins[std::string{*client}];
+                }
+                return reply;
             }, webfront::http::RouteOptions{.secretPath = false, .harden = {}, .postBodyLimit = 1u << 20}));
         }
     }
@@ -1927,6 +1936,19 @@ private:
         if (capabilities.terminal) {
             terminals = terminal::registerClients(app, workspace, agentServer).dump();
             app.cppFunction("sf.terminal.clients", [this] { return terminals; });
+            // How many times each client initialized with the MCP server, as JSON text: never says it has not joined.
+            app.cppFunction("sf.terminal.joined", [this] {
+                std::scoped_lock lock{clientJoinsMutex};
+                auto             counts = nlohmann::json::object();
+                for (const auto& [id, count] : clientJoins)
+                    counts[id] = count;
+                return counts.dump();
+            });
+            // A new session of a client has to join again: what the previous one did no longer counts, for any page.
+            app.cppFunction("sf.terminal.restarting", [this](const std::string& id) {
+                std::scoped_lock lock{clientJoinsMutex};
+                clientJoins.erase(id);
+            });
         }
         // The MCP server of the agent (ADR 0011): whether there is one, and whether the agent may change the emulation.
         app.cppFunction("sf.agent.state", [this] {
@@ -2175,6 +2197,8 @@ private:
     std::string                        circuitName;
     std::unique_ptr<circuit::Circuit>  circuit;      // The selected circuit when the present MCU is the one it names.
     std::string                        terminals;       // sf.terminal.clients
+    std::mutex                         clientJoinsMutex;
+    std::map<std::string, unsigned>    clientJoins;     // sf.terminal.joined
     mutable std::mutex                 publication;  // The editor and the bench check the quota and write one at a time.
     project::Project                   sources{workspace};  // The working directory, for the editor (sf.files.*)
     bool                               agentToolsRegistered{false};
