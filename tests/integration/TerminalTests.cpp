@@ -396,27 +396,37 @@ const Scenario eachClientIsStartedAskingBeforeItLeavesTheProject{"Each client is
 const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the permission rules beside the configuration it is given", {"app", "terminal"}, [] {
     const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "token", ""};
     auto                        launch = terminal::launchWith("opencode", server);
-    checkEqual(terminal::guardWith("opencode", "", {}, launch).mode, "ask");
+    checkEqual(terminal::guardWith("opencode", "--help", {}, launch).mode, "ask");
     const auto config = nlohmann::json::parse(launch.environment.at("OPENCODE_CONFIG_CONTENT"));
     checkEqual(config.at("permission").at("bash"), "ask");
     checkEqual(config.at("permission").at("external_directory"), "ask");
     check(config.at("mcp").contains("siliconforge"));
 
     terminal::Launch own;
-    checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b"})"}}, own).mode, "ask");
+    checkEqual(terminal::guardWith("opencode", "--help", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b"})"}}, own).mode, "ask");
     checkEqual(nlohmann::json::parse(own.environment.at("OPENCODE_CONFIG_CONTENT")).at("model"), "a/b");
 
     terminal::Launch unreadable;
-    checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", "// not plain JSON"}}, unreadable).mode, "none");
+    checkEqual(terminal::guardWith("opencode", "--help", {{"OPENCODE_CONFIG_CONTENT", "// not plain JSON"}}, unreadable).mode, "none");
     check(!unreadable.environment.contains("OPENCODE_CONFIG_CONTENT"));  // The person's own reaches it unchanged.
 
     // With the server of the window, what the person gives is kept beside it, refusals included.
     auto both = terminal::launchWith("opencode", server);
-    checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b","mcp":{"x":{}},"permission":{"bash":"deny"}})"}}, both).mode, "ask");
+    checkEqual(terminal::guardWith("opencode", "--help", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b","mcp":{"x":{}},"permission":{"bash":"deny"}})"}}, both).mode, "ask");
     const auto merged = nlohmann::json::parse(both.environment.at("OPENCODE_CONFIG_CONTENT"));
     checkEqual(merged.at("model"), "a/b");
     check(merged.at("mcp").contains("x") && merged.at("mcp").contains("siliconforge"));
     checkEqual(merged.at("permission").at("bash"), "deny");
+
+    // Without the server of the window too, the service shared by the terminals is kept away from; once only with it.
+    terminal::Launch alone;
+    checkEqual(terminal::guardWith("opencode", "  --standalone  private server", {}, alone).mode, "ask");
+    checkEqual(alone.arguments, std::vector<std::string>{"--standalone"});
+    auto served = terminal::launchWith("opencode", server, "  --standalone  private server");
+    (void)terminal::guardWith("opencode", "  --standalone  private server", {}, served);
+    checkEqual(served.arguments, std::vector<std::string>{"--standalone"});
+    terminal::Launch unknown;
+    checkEqual(terminal::guardWith("opencode", "", {}, unknown).mode, "none");
 }};
 
 const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {

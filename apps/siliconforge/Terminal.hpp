@@ -4,6 +4,7 @@
 
 #include <webfront/PtyPage.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
@@ -193,6 +194,11 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
     const auto tooOld = [&](std::string_view title) {
         return none(std::string{title} + " does not name the options that make it ask: nothing here keeps it inside the project.");
     };
+    // A server shared with other terminals has neither these options nor these variables: kept away from, with or without
+    // the MCP server of the window (launchWith passes the same option).
+    if (const auto option = privateServerOption(id);
+        helpNames(help, option) && std::ranges::find(launch.arguments, option) == launch.arguments.end())
+        launch.arguments.insert(launch.arguments.begin(), std::string{option});
     if (id == "claude") {
         if (!helpNames(help, "--permission-mode") || !helpNames(help, "--settings"))
             return tooOld("This version of Claude Code");
@@ -212,6 +218,8 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
         return ask("Codex runs commands in its sandbox and asks before writing outside the project and temporary directories.");
     }
     if (id == "opencode") {
+        if (help.empty())  // Whether it has a background service to be kept away from is then unknown.
+            return none("The help of OpenCode could not be read: its permission rules might not reach it.");
         // The form of OpenCode 1, which OpenCode 2 reads too (checked with 2.4.3).
         // The configuration the person gives by this variable is completed: with the server of the window when there is one,
         // then with the rules. When that cannot be done it is left as it is, so that what it refuses stays refused.
