@@ -163,7 +163,8 @@ window.SiliconForgeTerminal = (root, host) => {
         page = await mount($("[data-view=screen]"), {
           terminal, fit: new window.FitAddon.FitAddon(), name: `sf.terminal.${id}`, restart,
           onExit: (code) => { if (!current()) return; status = {client: id, running: false, exitCode: code}; stopWatching(); render(); },
-          onError: (error) => { if (current()) fail(error); },
+          // A session in error may not come to an exit: its report of a client not connected goes with it.
+          onError: (error) => { if (!current()) return; stopWatching(); fail(error); },
           onTruncated: () => { if (current()) fail({message: "Only the latest output is shown."}); },
         });
       } catch (error) {
@@ -194,6 +195,7 @@ window.SiliconForgeTerminal = (root, host) => {
   async function hangUp() {
     await queue;  // An opening in progress has no session to end yet.
     if (!shown?.page) return;
+    stopWatching();
     await shown.page.hangUp();
   }
 
