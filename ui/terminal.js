@@ -49,19 +49,19 @@ window.SiliconForgeTerminal = (root, host) => {
     open.textContent = attached && !status.running && select.value === status.client ? "Restart" : "Open";
     close.disabled = !attached || !status.running;
     $("[data-readout=disabled]").hidden = list.enabled;
-    renderBounds(list.clients.find((client) => client.id === select.value));
+    renderGuard(list.clients.find((client) => client.id === select.value));
     readout.dataset.state = !attached ? "idle" : status.running ? "running" : "exited";
     readout.textContent = !attached ? "" : status.running ? "running" : `exited (${status.exitCode})`;
   }
 
-  /** What bounds the writes of the client chosen (#173), as a warning when nothing does, and where the project is. */
-  function renderBounds(client) {
-    const bound = $("[data-readout=confinement]");
-    const shownBound = client?.available ? client.confinement : null;
-    bound.hidden = !shownBound;
-    bound.textContent = shownBound?.message ?? "";
-    bound.dataset.mode = shownBound?.mode ?? "";
-    bound.classList.toggle("warning", shownBound?.mode === "none");
+  /** What stands between the client chosen and a write outside the project (#173), and where the project is. */
+  function renderGuard(client) {
+    const line = $("[data-readout=guard]");
+    const guard = client?.available ? client.guard : null;
+    line.hidden = !guard;
+    line.textContent = guard?.message ?? "";
+    line.dataset.mode = guard?.mode ?? "";
+    line.classList.toggle("warning", guard?.mode === "none");
     const repository = $("[data-readout=repository]");
     repository.hidden = !list.repository;
     repository.firstElementChild.textContent = list.repository

@@ -356,63 +356,59 @@ const Scenario onlyAnInitializationSaysAClientJoined{"Only an initialization say
         check(!mcp::isInitialize(body));
 }};
 
-const Scenario aSessionWritesInTheProjectTemporaryAndItsClientsPlaces{"A session writes in the project, the temporary directories and its client's places", {"app", "terminal"}, [] {
-#if !defined(_WIN32)
-    const std::map<std::string, std::string> environment{{"HOME", "/home/ada"}, {"TMPDIR", "/home"}};
-    const auto lists = [](const std::vector<fs::path>& paths, const fs::path& wanted) { return std::ranges::find(paths, wanted) != paths.end(); };
-    const auto shell = terminal::policyFor("shell", "/work/project", environment);
-    check(lists(shell.directories, "/work/project"));
-    check(lists(shell.directories, "/tmp"));
-    check(!lists(shell.directories, "/home"));  // A TMPDIR that holds HOME is not a temporary directory to open.
-    check(shell.state.empty() && shell.files.empty() && shell.prefixes.empty());
-
-    const auto claude = terminal::policyFor("claude", "/work/project", environment);
-    check(lists(claude.state, "/home/ada/.claude"));
-    check(lists(claude.files, "/home/ada/.claude.json"));
-    check(!lists(claude.state, "/home/ada/.codex"));
-    check(lists(terminal::policyFor("vibe", "/work/project", environment).state, "/home/ada/.vibe"));
-
-    auto moved = environment;
-    moved["CLAUDE_CONFIG_DIR"] = "/data/claude";
-    moved["XDG_DATA_HOME"]     = "/data/share";
-    check(lists(terminal::policyFor("claude", "/work/project", moved).state, "/data/claude"));
-    check(terminal::policyFor("claude", "/work/project", moved).files.empty());
-    check(lists(terminal::policyFor("opencode", "/work/project", moved).state, "/data/share/opencode"));
-    moved["VIBE_HOME"] = "/home/ada";  // Naming HOME itself must not open it.
-    check(terminal::policyFor("vibe", "/work/project", moved).state.empty());
+const Scenario eachClientIsStartedAskingBeforeItLeavesTheProject{"Each client is started with the settings under which it asks before leaving the project", {"app", "terminal"}, [] {
+    const std::map<std::string, std::string> environment;
+    const auto has = [](const terminal::Launch& launch, std::string_view option, std::string_view value) {
+        for (std::size_t i = 0; i + 1 < launch.arguments.size(); ++i)
+            if (launch.arguments[i] == option && launch.arguments[i + 1] == value)
+                return true;
+        return false;
+    };
+    terminal::Launch claude;
+    checkEqual(terminal::guardWith("claude", "--permission-mode <mode> (choices: \"manual\") --settings <json>", environment, claude).mode, "ask");
+    check(has(claude, "--permission-mode", "manual"));
+#if defined(_WIN32)
+    checkEqual(claude.arguments.size(), 2u);
+#else
+    check(has(claude, "--settings", R"({"sandbox":{"enabled":true}})"));
 #endif
+    terminal::Launch older;
+    checkEqual(terminal::guardWith("claude", "--permission-mode <mode> (choices: \"default\") --settings <json>", environment, older).mode, "ask");
+    check(has(older, "--permission-mode", "default"));
+
+    terminal::Launch codex;
+    checkEqual(terminal::guardWith("codex", "-s, --sandbox <MODE>\n -a, --ask-for-approval <POLICY>", environment, codex).mode, "ask");
+    check(has(codex, "--sandbox", "workspace-write"));
+    check(has(codex, "--ask-for-approval", "on-request"));
+
+    terminal::Launch vibe;
+    checkEqual(terminal::guardWith("vibe", "--approval-policy <NAME>", environment, vibe).mode, "ask");
+    check(has(vibe, "--approval-policy", "ask"));
+
+    // A client whose help does not name the options, or could not be read, gets none of them, and it is said.
+    for (const auto* id : {"claude", "codex", "vibe", "shell"}) {
+        terminal::Launch launch;
+        checkEqual(terminal::guardWith(id, "  -h, --help\n", environment, launch).mode, "none");
+        check(launch.arguments.empty() && launch.environment.empty());
+    }
 }};
 
-const Scenario whatBoundsTheWritesOfASessionIsSaid{"What bounds the writes of a session is said, and nothing is claimed that is not", {"app", "terminal"}, [] {
-    const std::map<std::string, std::string> environment{{"HOME", (fs::temp_directory_path() / "home" / "ada").string()}};
-    const auto                               project = fs::temp_directory_path() / "project";
-    const terminal::Guard                    guard{.launcher = "/opt/siliconforge"};
-    const confinement::Availability          here{true, {}}, absent{false, "no such thing"};
-    const std::string                        codexHelp = "  -s, --sandbox <MODE>\n  -a, --ask-for-approval <POLICY>\n";
-    const auto mode = [&](std::string_view id, std::string_view help, const terminal::Guard& with, const confinement::Availability& system) {
-        return terminal::boundOf(id, help, project, environment, with, system).mode;
-    };
-    checkEqual(mode("shell", "", guard, here), "system");
-    checkEqual(mode("claude", "", guard, here), "system");
-    checkEqual(mode("codex", codexHelp, guard, here), "client");
-    checkEqual(mode("codex", "  -h, --help\n", guard, here), "none");
-    checkEqual(mode("claude", "", guard, absent), "none");
-    checkEqual(mode("codex", codexHelp, guard, absent), "none");
-    checkEqual(mode("shell", "", {}, here), "none");
-    checkEqual(mode("shell", "", {.launcher = "/opt/siliconforge", .waived = true}, here), "none");
-    checkEqual(terminal::boundOf("shell", "", fs::temp_directory_path() / "home", environment, guard, here).mode, "none");
-    check(terminal::boundOf("shell", "", project, environment, guard, absent).message.find("no such thing") != std::string::npos);
-    const auto says = [&](const std::map<std::string, std::string>& with) {
-        return terminal::boundOf("claude", "", project, with, guard, here).message.find("CLAUDE_CONFIG_DIR") != std::string::npos;
-    };
-#if defined(__linux__)
-    check(says(environment));  // Landlock cannot let it replace ~/.claude.json: the page says so.
-    auto moved = environment;
-    moved["CLAUDE_CONFIG_DIR"] = "/data/claude";
-    check(!says(moved));
-#else
-    check(!says(environment));
-#endif
+const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the permission rules beside the configuration it is given", {"app", "terminal"}, [] {
+    const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "token", ""};
+    auto                        launch = terminal::launchWith("opencode", server);
+    checkEqual(terminal::guardWith("opencode", "", {}, launch).mode, "ask");
+    const auto config = nlohmann::json::parse(launch.environment.at("OPENCODE_CONFIG_CONTENT"));
+    checkEqual(config.at("permission").at("bash"), "ask");
+    checkEqual(config.at("permission").at("external_directory"), "ask");
+    check(config.at("mcp").contains("siliconforge"));
+
+    terminal::Launch own;
+    checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b"})"}}, own).mode, "ask");
+    checkEqual(nlohmann::json::parse(own.environment.at("OPENCODE_CONFIG_CONTENT")).at("model"), "a/b");
+
+    terminal::Launch unreadable;
+    checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", "// not plain JSON"}}, unreadable).mode, "none");
+    checkEqual(unreadable.environment.at("OPENCODE_CONFIG_CONTENT"), "// not plain JSON");
 }};
 
 const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {

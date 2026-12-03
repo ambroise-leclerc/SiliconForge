@@ -131,8 +131,7 @@ public:
     /// when empty, and `allowed` what the session may do (ADR 0012): a function it lacks is not registered.
     WebBridge(App& app, Simulation& simulation, std::string firmware, std::optional<std::string_view> catalogName = std::nullopt,
               nlohmann::json circuit = nullptr, std::string circuitLabel = {}, std::string listenAddress = "127.0.0.1",
-              std::filesystem::path directory = {}, Capabilities allowed = Capabilities::workstation(),
-              terminal::Guard guard = {})
+              std::filesystem::path directory = {}, Capabilities allowed = Capabilities::workstation())
         : app(app), simulation(simulation), workspace(directory.empty() ? std::filesystem::current_path() : std::move(directory)),
           capabilities(std::move(allowed)), firmwareName(std::move(firmware)), mcuId(catalogName ? catalogId(*catalogName) : std::nullopt),
           description(std::move(circuit)), circuitName(std::move(circuitLabel)) {
@@ -148,7 +147,6 @@ public:
         simulation.access([this](Mcu& mcu) {
             observe(mcu);
         });
-        terminalGuard = std::move(guard);
         serveAgent(listenAddress);
         registerFunctions();
         serveRenderers();
@@ -1936,7 +1934,7 @@ private:
         // themselves are the callbacks of WebFront's PTY page, registered here under sf.terminal.<client>.
         // Not registered at all in a session without a terminal (ADR 0012): the page gets "unknown function".
         if (capabilities.terminal) {
-            terminals = terminal::registerClients(app, workspace, agentServer, terminalGuard).dump();
+            terminals = terminal::registerClients(app, workspace, agentServer).dump();
             app.cppFunction("sf.terminal.clients", [this] { return terminals; });
             // How many times each client initialized with the MCP server, as JSON text: never says it has not joined.
             app.cppFunction("sf.terminal.joined", [this] {
@@ -2222,7 +2220,6 @@ private:
     std::optional<webfront::http::RouteTable::Registration> renderers;
     std::optional<webfront::http::RouteTable::Registration> boardRenderers;  ///< boards/<id>/render.js (#129)
     mcp::Server                        agent{std::string{agentInstructions}};
-    terminal::Guard                      terminalGuard;  // What bounds the writes of the terminal (#173).
     std::optional<terminal::AgentServer> agentServer;  // Set when the MCP server is served (loopback only).
     std::atomic<bool>                  agentDrives{true};  // False: the person keeps the controls (sf.agent.drive).
     std::optional<webfront::http::RouteTable::Registration> agentRoute;

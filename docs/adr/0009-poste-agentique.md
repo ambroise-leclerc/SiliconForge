@@ -19,19 +19,18 @@ Intégrer séparément quatre SDK donnerait accès à des événements de conver
 
 La qualification couvrira le lancement des quatre clients, la saisie interactive, le redimensionnement, l’interruption et la relecture d’un changement concurrent sans perte de texte.
 
-## Confinement des écritures (#173, 2026-12-03)
+## Écritures hors du projet (#173, 2026-12-03)
 
 Des agents lancés depuis `build/` ont écrit dans les sources de SiliconForge : le répertoire du projet n’était que le
 répertoire de démarrage. Décision :
 
-1. Les écritures des sessions du terminal, onglet **Shell** compris, sont bornées par le système (Seatbelt sous macOS,
-   Landlock sous Linux) au projet, aux répertoires temporaires et aux réglages du client lancé.
-2. Codex, qui emploie déjà ces moyens pour les commandes de son modèle, est lancé avec son propre bac à sable.
-3. Ce qui n’est pas confiné est dit dans la fenêtre. Windows ne l’est pas encore.
-4. Lever le confinement est un choix de la personne sur la ligne de commande (`--unconfined`), hors de portée de la
-   page et de l’agent.
+1. Chaque client est lancé avec ses propres réglages pour qu’il demande l’accord de la personne avant d’agir hors du
+   projet ([détails et limites](../TERMINAL.md#écritures-hors-du-projet)).
+2. Ce qui n’est pas protégé, dont l’onglet **Shell**, est dit dans la fenêtre.
 
-Le confinement protège contre l’écriture par erreur ou par instruction suivie sans discernement ; ce n’est pas une
-barrière contre un programme déterminé à en sortir (lecture, réseau, services déjà lancés, réglages des clients). La
-liste est tenue dans [TERMINAL.md](../TERMINAL.md#écritures-confinées). Les réglages de permission de chaque client ne
-sont pas retenus comme protection principale : ils diffèrent d’un client à l’autre et d’une version à l’autre.
+Alternative écartée : enfermer les processus par le système (Seatbelt, Landlock). Elle ne dépendait pas des clients,
+mais n’était pas homogène (rien sous Windows), refusait au lieu de demander, ne s’empilait pas avec le bac à sable de
+Codex et empêchait Claude Code d’enregistrer sa configuration sous Linux.
+
+Conséquence : la protection dépend de la version et des réglages de chaque client ; elle n’est pas une barrière contre
+un programme déterminé.

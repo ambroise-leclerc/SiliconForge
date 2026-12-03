@@ -113,27 +113,17 @@ describe("The agent terminal in the window", () => {
     expect(wide[1]).toBeGreaterThan(normal[1]);
   });
 
-  it("keeps the writes of the shell inside the project, and says so", async () => {
-    const shell = terminal().clients.find((client) => client.id === "shell");
-    const shown = panel().querySelector("[data-readout=confinement]");
+  it("says what stands between each client and a write outside the project", async () => {
     const select = panel().querySelector("[data-select=client]");
+    const line = panel().querySelector("[data-readout=guard]");
+    const shell = terminal().clients.find((client) => client.id === "shell");
     select.value = "shell";
     select.dispatchEvent(new Event("change"));
-    expect(shown.hidden).toBe(false);
-    expect(shown.textContent).toBe(shell.confinement.message);
-    if (windows) {
-      // Windows is not confined yet: the window must say so.
-      expect(shell.confinement.mode).toBe("none");
-      expect(shown.classList.contains("warning")).toBe(true);
-      return;
-    }
-    expect(shell.confinement.mode).toBe("system");
-    type("echo x > inside.txt && echo in-$((1+1)); rm -f inside.txt\r");
-    await waitForScreen("in-2");
-    type("echo x > ../sf-escaped.txt || echo out-$((2+1))\r");
-    await waitForScreen("out-3");
-    type("/bin/sh -c 'cd .. && echo x > sf-escaped.txt'; test -e ../sf-escaped.txt || echo child-$((3+1))\r");
-    await waitForScreen("child-4");
+    expect(shell.guard.mode).toBe("none");
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toBe(shell.guard.message);
+    expect(line.classList.contains("warning")).toBe(true);
+    for (const client of terminal().clients) expect(["ask", "none"]).toContain(client.guard.mode);
   });
 
   it("does not hand the client the session of the IDE or the agent the application was started from", async () => {
