@@ -62,7 +62,7 @@ accord avant d’agir hors du projet (#173). Le principe est le même sur les tr
 | **Shell** | aucun | rien : c’est votre shell |
 
 La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell, une version dont
-l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON simple (ce qu’il refuse reste refusé). Elle signale
+l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé). Elle signale
 aussi un répertoire de projet situé à l’intérieur d’un dépôt Git (par exemple `build/` dans les sources de
 SiliconForge).
 

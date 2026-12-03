@@ -121,9 +121,19 @@ describe("The agent terminal in the window", () => {
     select.dispatchEvent(new Event("change"));
     expect(shell.guard.mode).toBe("none");
     expect(line.hidden).toBe(false);
-    expect(line.textContent).toBe(shell.guard.message);
+    expect(line.textContent).toBe(`Shell: ${shell.guard.message}`);
     expect(line.classList.contains("warning")).toBe(true);
     for (const client of terminal().clients) expect(["ask", "none"]).toContain(client.guard.mode);
+  });
+
+  it("keeps saying what guards the session that runs while another client is chosen", async () => {
+    const select = panel().querySelector("[data-select=client]");
+    select.value = "claude";
+    select.dispatchEvent(new Event("change"));
+    expect(terminal().state).toEqual({client: "shell", running: true, exitCode: null});
+    expect(panel().querySelector("[data-readout=guard]").textContent.startsWith("Shell: ")).toBe(true);
+    select.value = "shell";
+    select.dispatchEvent(new Event("change"));
   });
 
   it("does not hand the client the session of the IDE or the agent the application was started from", async () => {
