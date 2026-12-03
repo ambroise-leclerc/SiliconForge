@@ -96,18 +96,17 @@ struct Launch {
     return false;
 }
 
-/// Every session gets `SILICONFORGE_MCP_URL`, `SILICONFORGE_MCP_TOKEN` and `SILICONFORGE_PROJECT`; the clients that take a server when they start
-/// get it in their own terms, the token through the environment (readable by its owner only, where the arguments of a
-/// process are readable by every user of the machine). Mistral Vibe reads its servers from its configuration file only.
 /// The header by which a client names itself to the MCP server, so that the window knows which of them joined it.
 inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
 
-/// Whether a client is told of the server when it starts: its not joining can then be reported to the person. Mistral
-/// Vibe reads its servers from its configuration file only.
+/// Whether a client is told of the server when it starts, so that the person can be told when it does not join it.
 [[nodiscard]] inline bool reportsJoining(std::string_view id) {
     return id == "claude" || id == "codex" || id == "opencode";
 }
 
+/// Every session gets `SILICONFORGE_MCP_URL`, `SILICONFORGE_MCP_TOKEN` and `SILICONFORGE_PROJECT`; the clients that take a server when they start
+/// get it in their own terms, the token through the environment (readable by its owner only, where the arguments of a
+/// process are readable by every user of the machine). Mistral Vibe reads its servers from its configuration file only.
 /// `help` is the `--help` text of the installed client: its private server option is passed when it names it.
 [[nodiscard]] inline Launch launchWith(std::string_view id, const AgentServer& server, std::string_view help = {}) {
     Launch launch;

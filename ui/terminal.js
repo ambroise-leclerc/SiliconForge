@@ -78,13 +78,12 @@ window.SiliconForgeTerminal = (root, host) => {
     const current = {id: client.id, since: Date.now(), timer: 0};
     watch = current;
     const look = async () => {
-      let count = 0;
-      try {
-        count = await joined(client.id);
-      } catch (error) {
-        return;  // The page lost the application.
-      }
+      const count = await joined(client.id).catch(() => null);
       if (watch !== current || status.client !== client.id || !status.running) return;
+      if (count === null) {  // The application did not answer: look again later.
+        current.timer = setTimeout(look, api.joinPeriod);
+        return;
+      }
       if (count > (baselines[client.id] ?? 0)) return stopWatching();
       if (Date.now() - current.since >= api.joinDelay) {
         const message = $("[data-readout=unjoined]");
@@ -154,7 +153,8 @@ window.SiliconForgeTerminal = (root, host) => {
       detach();
       stopWatching();
       // A new session of the client has to join again: what the old one sent does not count.
-      if (restart && client.reportsJoining) baselines[id] = await joined(id);
+      // Without an answer the old count stands: the report must not keep the session from opening.
+      if (restart && client.reportsJoining) baselines[id] = await joined(id).catch(() => baselines[id]);
       const terminal = new window.Terminal({cursorBlink: true, fontFamily: css("--mono"), fontSize: 13, theme: theme(), scrollback: 5000});
       shown = {id, terminal, page: null};
       let page = null;
