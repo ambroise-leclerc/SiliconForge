@@ -92,8 +92,11 @@ situé à l’intérieur d’un dépôt Git (par exemple `build/` dans les sourc
 
 **Conséquences connues.** Les caches hors du projet (`npm`, `pip`, historique du shell) ne s’écrivent pas depuis ce
 terminal ; la mise à jour automatique d’un client échoue ; sous macOS, un client ne peut pas ouvrir le navigateur pour
-une connexion (connectez-le d’abord depuis votre terminal). Sous Linux, un fichier créé à côté de `~/.claude.json`
-(écriture atomique) est refusé : seul le fichier existant s’écrit.
+une connexion (connectez-le d’abord depuis votre terminal). Sous Linux, Landlock n’ouvre que
+des répertoires et des fichiers existants : Claude Code ne peut ni créer `~/.claude.json` ni le remplacer par un
+fichier écrit à côté, et une connexion ou des réglages peuvent ne pas être conservés. Ouvrir `HOME` annulerait le
+confinement ; la fenêtre le dit, et propose de définir `CLAUDE_CONFIG_DIR` (un répertoire à lui, ouvert en écriture)
+avant de lancer SiliconForge, ou `--unconfined`.
 
 `ctest -R TerminalConfinement` vérifie le confinement par un shell sur macOS et Linux, et le refus du lanceur sous
 Windows ; `UI-Terminal` le vérifie dans la fenêtre.

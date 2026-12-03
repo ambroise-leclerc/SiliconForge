@@ -553,7 +553,14 @@ struct Bound {
         return none(system.reason);
     if (guard.launcher.empty())
         return none("the application cannot start its launcher");
-    return {"system", "Writes are confined to the project, temporary directories and the client's own settings."};
+    std::string message = "Writes are confined to the project, temporary directories and the client's own settings.";
+#if defined(__linux__)
+    // Landlock allows directories and existing files: nothing can be made beside ~/.claude.json without opening HOME.
+    if (const auto moved = findVariable(environment, "CLAUDE_CONFIG_DIR"); id == "claude" && (!moved || moved->empty()))
+        message += " Claude Code cannot create or replace ~/.claude.json from here, so a sign-in or settings may not be kept: "
+                   "set CLAUDE_CONFIG_DIR to a directory of its own before starting SiliconForge, or start it with --unconfined.";
+#endif
+    return {"system", std::move(message)};
 }
 
 /// The root of the Git repository `project` is inside of, when it is not that root itself: an agent that looks around

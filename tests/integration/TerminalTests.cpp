@@ -402,6 +402,17 @@ const Scenario whatBoundsTheWritesOfASessionIsSaid{"What bounds the writes of a 
     checkEqual(mode("shell", "", {.launcher = "/opt/siliconforge", .waived = true}, here), "none");
     checkEqual(terminal::boundOf("shell", "", fs::temp_directory_path() / "home", environment, guard, here).mode, "none");
     check(terminal::boundOf("shell", "", project, environment, guard, absent).message.find("no such thing") != std::string::npos);
+    const auto says = [&](const std::map<std::string, std::string>& with) {
+        return terminal::boundOf("claude", "", project, with, guard, here).message.find("CLAUDE_CONFIG_DIR") != std::string::npos;
+    };
+#if defined(__linux__)
+    check(says(environment));  // Landlock cannot let it replace ~/.claude.json: the page says so.
+    auto moved = environment;
+    moved["CLAUDE_CONFIG_DIR"] = "/data/claude";
+    check(!says(moved));
+#else
+    check(!says(environment));
+#endif
 }};
 
 const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {
