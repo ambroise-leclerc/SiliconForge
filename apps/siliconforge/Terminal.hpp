@@ -213,14 +213,26 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
     }
     if (id == "opencode") {
         // The form of OpenCode 1, which OpenCode 2 reads too (checked with 2.4.3).
-        auto&      content = launch.environment["OPENCODE_CONFIG_CONTENT"];
-        const auto given   = environment.find("OPENCODE_CONFIG_CONTENT");
-        if (content.empty() && given != environment.end())
-            content = given->second;
-        auto config = content.empty() ? nlohmann::json::object() : nlohmann::json::parse(content, nullptr, false);
-        if (!config.is_object() || !askInOpenCode(config))  // The person's own, which cannot be completed: left as it is.
-            return none("The permission rules could not be added to OPENCODE_CONFIG_CONTENT (not plain JSON, or unexpected permission settings).");
-        content = config.dump();
+        // The configuration the person gives by this variable is completed: with the server of the window when there is one,
+        // then with the rules. When that cannot be done it is left as it is, so that what it refuses stays refused.
+        const auto given  = environment.find("OPENCODE_CONFIG_CONTENT");
+        const bool theirs = given != environment.end() && !given->second.empty();
+        const auto parse  = [](const std::string& text) { return nlohmann::json::parse(text, nullptr, false, true); };
+        const auto ours   = launch.environment.find("OPENCODE_CONFIG_CONTENT");
+        auto       config = theirs ? parse(given->second) : ours != launch.environment.end() ? parse(ours->second) : nlohmann::json::object();
+        bool       complete = config.is_object();
+        if (complete && theirs && ours != launch.environment.end()) {
+            auto& servers = config["mcp"];
+            complete      = servers.is_null() || servers.is_object();
+            if (complete)
+                servers["siliconforge"] = parse(ours->second).at("mcp").at("siliconforge");
+        }
+        if (!complete || !askInOpenCode(config)) {
+            launch.environment.erase("OPENCODE_CONFIG_CONTENT");
+            return none("The permission rules could not be added to your OPENCODE_CONFIG_CONTENT (not JSON, or unexpected settings): "
+                        "it is left as it is, without the tools of this window.");
+        }
+        launch.environment["OPENCODE_CONFIG_CONTENT"] = config.dump();
         return ask("OpenCode asks before every shell command, and before its tools touch a file outside the project.");
     }
     if (id == "vibe") {

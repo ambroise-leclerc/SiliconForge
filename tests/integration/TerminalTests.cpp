@@ -408,7 +408,15 @@ const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the p
 
     terminal::Launch unreadable;
     checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", "// not plain JSON"}}, unreadable).mode, "none");
-    checkEqual(unreadable.environment.at("OPENCODE_CONFIG_CONTENT"), "// not plain JSON");
+    check(!unreadable.environment.contains("OPENCODE_CONFIG_CONTENT"));  // The person's own reaches it unchanged.
+
+    // With the server of the window, what the person gives is kept beside it, refusals included.
+    auto both = terminal::launchWith("opencode", server);
+    checkEqual(terminal::guardWith("opencode", "", {{"OPENCODE_CONFIG_CONTENT", R"({"model":"a/b","mcp":{"x":{}},"permission":{"bash":"deny"}})"}}, both).mode, "ask");
+    const auto merged = nlohmann::json::parse(both.environment.at("OPENCODE_CONFIG_CONTENT"));
+    checkEqual(merged.at("model"), "a/b");
+    check(merged.at("mcp").contains("x") && merged.at("mcp").contains("siliconforge"));
+    checkEqual(merged.at("permission").at("bash"), "deny");
 }};
 
 const Scenario aProjectInsideARepositoryIsNoticed{"A project directory inside a Git repository is noticed", {"app", "terminal"}, [] {

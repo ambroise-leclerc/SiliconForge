@@ -49,7 +49,9 @@ window.SiliconForgeTerminal = (root, host) => {
     open.textContent = attached && !status.running && select.value === status.client ? "Restart" : "Open";
     close.disabled = !attached || !status.running;
     $("[data-readout=disabled]").hidden = list.enabled;
-    renderGuard(list.clients.find((client) => client.id === select.value));
+    // The line is about what can be typed into: the session that runs, else the client that Open would start.
+    const about = attached && status.running ? status.client : select.value;
+    renderGuard(list.clients.find((client) => client.id === about));
     readout.dataset.state = !attached ? "idle" : status.running ? "running" : "exited";
     readout.textContent = !attached ? "" : status.running ? "running" : `exited (${status.exitCode})`;
   }
@@ -59,7 +61,7 @@ window.SiliconForgeTerminal = (root, host) => {
     const line = $("[data-readout=guard]");
     const guard = client?.available ? client.guard : null;
     line.hidden = !guard;
-    line.textContent = guard?.message ?? "";
+    line.textContent = guard ? `${client.title}: ${guard.message}` : "";
     line.dataset.mode = guard?.mode ?? "";
     line.classList.toggle("warning", guard?.mode === "none");
     const repository = $("[data-readout=repository]");
