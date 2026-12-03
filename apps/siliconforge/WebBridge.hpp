@@ -2144,6 +2144,15 @@ private:
                     {"volts", std::round(pin.voltage(supplyVoltage) * 1000.0) / 1000.0},
                     {"edges", sample.edges}
                 });
+                // What the electrical model says the pin carries (#137): positive when it gives.
+                if (circuit)
+                    state["pins"].back()["amps"] = std::round(circuit->pinCurrent(pin.name()) * 1e6) / 1e6;
+            }
+            if (circuit) {
+                const auto microamps = [](double amperes) { return std::round(amperes * 1e6) / 1e6; };
+                state["ports"]       = nlohmann::json::array();
+                for (const auto& port : circuit->portCurrents())
+                    state["ports"].push_back({{"port", port.port}, {"sourced", microamps(port.sourced)}, {"sunk", microamps(port.sunk)}});
             }
             state["registers"] = nlohmann::json::array();
             for (const auto& r : mcu.registers())

@@ -63,6 +63,15 @@ describe("Circuit editor inspector", () => {
   }, 40000);
   afterEach(() => inspector().settle());
 
+  it("shows what the pins of the chip carry, and the sum of each port", async () => {
+    await inspect([":chip"]);
+    // blink.hex drives D13 (PB5), where the demonstration has a LED: it carries current half of the time.
+    const rows = () => card().querySelector(".ins-currents").textContent;
+    await until(() => rows().includes("D13") && rows().includes("Port B"), () => `the current of D13, got ${rows()}`);
+    expect(rows()).toMatch(/gives \d+\.\d+ mA/);
+    editor().select([]);
+  });
+
   it("reads the values a person types", () => {
     const {parse, format} = inspector();
     expect(parse("4k7")).toBe(4700);

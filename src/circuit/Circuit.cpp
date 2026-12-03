@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <map>
 #include <numbers>
 #include <numeric>
 #include <queue>
@@ -3136,6 +3137,23 @@ double Circuit::pinCurrent(std::string_view pin) const {
         if (model->chip[k].pin && (model->chip[k].name == pin || model->chip[k].label == pin))
             return -model->pinOut[k];
     return 0.0;
+}
+
+std::vector<Circuit::PortCurrent> Circuit::portCurrents() const {
+    std::map<char, PortCurrent> ports;
+    for (std::size_t k = 0; k < model->chip.size() && k < model->pinOut.size(); ++k) {
+        const auto& name = model->chip[k].name;  // "PB5": the port, then the bit.
+        if (!model->chip[k].pin || name.size() < 3 || name.front() != 'P')
+            continue;
+        auto& sum = ports[name[1]];
+        sum.port  = std::string(1, name[1]);
+        const auto amperes = -model->pinOut[k];
+        (amperes > 0 ? sum.sourced : sum.sunk) += std::abs(amperes);
+    }
+    std::vector<PortCurrent> result;
+    for (auto& [letter, sum] : ports)
+        result.push_back(std::move(sum));
+    return result;
 }
 
 std::optional<double> Circuit::voltageAt(std::string_view hole) const {
