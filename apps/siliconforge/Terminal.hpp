@@ -93,6 +93,15 @@ struct Launch {
 /// Every session gets `SILICONFORGE_MCP_URL`, `SILICONFORGE_MCP_TOKEN` and `SILICONFORGE_PROJECT`; the clients that take a server when they start
 /// get it in their own terms, the token through the environment (readable by its owner only, where the arguments of a
 /// process are readable by every user of the machine). Mistral Vibe reads its servers from its configuration file only.
+/// The header by which a client names itself to the MCP server, so that the window knows which of them joined it.
+inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
+
+/// Whether a client is told of the server when it starts: its not joining can then be reported to the person. Mistral
+/// Vibe reads its servers from its configuration file only.
+[[nodiscard]] inline bool reportsJoining(std::string_view id) {
+    return id == "claude" || id == "codex" || id == "opencode";
+}
+
 /// `help` is the `--help` text of the installed client: its private server option is passed when it names it.
 [[nodiscard]] inline Launch launchWith(std::string_view id, const AgentServer& server, std::string_view help = {}) {
     Launch launch;
@@ -104,13 +113,14 @@ struct Launch {
         launch.arguments.emplace_back(option);
     if (id == "claude")
         launch.arguments = {"--mcp-config", R"({"mcpServers":{"siliconforge":{"type":"http","url":)" + quoted +
-                                                R"(,"headers":{"Authorization":"Bearer ${SILICONFORGE_MCP_TOKEN}"}}}})"};
+                                                R"(,"headers":{"Authorization":"Bearer ${SILICONFORGE_MCP_TOKEN}","X-SiliconForge-Client":"claude"}}}})"};
     else if (id == "codex")
         launch.arguments.insert(launch.arguments.end(), {"-c", "mcp_servers.siliconforge.url=" + quoted, "-c",
-                                                         R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"});
+                                                         R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")",
+                                                         "-c", R"(mcp_servers.siliconforge.http_headers={"X-SiliconForge-Client"="codex"})"});
     else if (id == "opencode")
         launch.environment["OPENCODE_CONFIG_CONTENT"] = R"({"mcp":{"siliconforge":{"type":"remote","url":)" + quoted +
-                                                        R"(,"headers":{"Authorization":"Bearer {env:SILICONFORGE_MCP_TOKEN}"}}}})";
+                                                        R"(,"headers":{"Authorization":"Bearer {env:SILICONFORGE_MCP_TOKEN}","X-SiliconForge-Client":"opencode"}}}})";
     return launch;
 }
 
@@ -305,7 +315,7 @@ struct Launch {
 }
 
 /// Registers the session of each client installed on this machine and of the shell, in `directory`, and describes them
-/// for the page: `{enabled, clients: [{id, title, available}]}`. Without PTY pages (the application listens
+/// for the page: `{enabled, clients: [{id, title, available, reportsJoining}]}`. Without PTY pages (the application listens
 /// elsewhere than on the loopback interface, or is a test double) nothing is registered and `enabled` is false.
 /// With `server`, each session is told of the MCP server of the window (launchWith).
 template <typename App>
@@ -324,7 +334,7 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
                 if (const auto program = find(client.program, path); program && !privateServerOption(client.id).empty())
                     helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment] { return helpText(program, environment); }));
         const auto add         = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
-            list.push_back({{"id", id}, {"title", title}, {"available", available}});
+            list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)}});
             if (!available)
                 return;
             std::vector<std::string> argv{std::move(argv0)};

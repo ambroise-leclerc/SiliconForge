@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands for OpenCode in UI-AgentJoin (tests/ui/agent-join.spec.js): it joins the MCP server of its window only when a
+# line is typed, naming itself as the launch line of the window tells the real client to.
+[ "$1" = --help ] && echo "  --standalone  Run with a private server" && exit 0
+echo "fake-client ready"
+while read -r _; do
+    curl -s -o /dev/null -X POST "$SILICONFORGE_MCP_URL" -H "Authorization: Bearer $SILICONFORGE_MCP_TOKEN" \
+        -H 'X-SiliconForge-Client: opencode' -H 'Content-Type: application/json' \
+        -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+    echo "fake-client joined"
+done
