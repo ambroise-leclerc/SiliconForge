@@ -106,6 +106,23 @@ SILICONFORGE_MCP_URL` a donné l’adresse de cette fenêtre ; aucun serveur pri
 Pour reproduire le cas d’OpenCode : `opencode service start` depuis un terminal ordinaire, puis ouvrir la fenêtre,
 **Terminal**, OpenCode, et demander à l’agent l’état de l’émulation (outil `status`).
 
+### Client qui n’a pas rejoint la fenêtre
+
+Claude Code, Codex et OpenCode reçoivent à leur lancement un en-tête `X-SiliconForge-Client` avec le serveur MCP. Si le
+client ouvert dans l’onglet **Terminal** ne s’est pas connecté au serveur (`initialize`) après 20 s, un message le dit au-dessus du
+terminal ; il disparaît dès que le client se connecte. Le client peut aussi attendre une réponse de la personne
+(confiance dans le dossier, connexion, mise à jour). Mistral Vibe, configuré à la main, n’est pas surveillé. L’en-tête
+a été reçu le 2026-12-03 de Claude Code 2.1.335, Codex 0.172.0 et OpenCode 2.4.3.
+
+### Une seule fenêtre
+
+Les instructions du serveur MCP demandent à l’agent de charger le firmware dans la fenêtre ouverte (`load_firmware`) et
+de ne pas lancer `siliconforge`. En garde-fou, `siliconforge` lancé depuis le terminal d’une fenêtre qui répond encore
+(`SILICONFORGE_MCP_URL` et `SILICONFORGE_MCP_TOKEN`) refuse d’en ouvrir une autre et dit quoi faire ;
+`--new-window` passe outre. La fenêtre ainsi ouverte tire son propre jeton : celui qu’elle hérite est celui de l’autre
+(un jeton choisi par `SILICONFORGE_MCP_TOKEN` n’est repris que si `SILICONFORGE_MCP_URL` n’est pas défini). `bench`, `--headless` et `--no-browser` ne sont pas concernés. Ce garde-fou ne suffit pas
+seul : un client qui n’a pas les variables y échappe, d’où le serveur privé ci-dessus.
+
 Pour Mistral Vibe, fixer le jeton (`export SILICONFORGE_MCP_TOKEN=…`) et le port (`--port 9002`) de la fenêtre,
 puis ajouter à `~/.vibe/config.toml` :
 

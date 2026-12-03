@@ -369,6 +369,13 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent.spec.js ARGS --port 0)
         set_tests_properties(UI-Agent PROPERTIES WORKING_DIRECTORY ${_ui_agent_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:siliconforge>")
+        # A client that does not join the MCP server of the window is reported (#169): a script stands for OpenCode.
+        set(_ui_join_project ${CMAKE_CURRENT_BINARY_DIR}/ui-join-project)
+        file(MAKE_DIRECTORY ${_ui_join_project})
+        webfront_add_jasmine_test(NAME UI-AgentJoin TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/agent-join.spec.js ARGS --port 0)
+        set_tests_properties(UI-AgentJoin PROPERTIES WORKING_DIRECTORY ${_ui_join_project} LABELS ui
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}/ui/fake-client")
         set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorBoards UI-CircuitEditorMcuBoard UI-CircuitEditorView UI-CircuitEditorPalette UI-CircuitEditorDiagnostics UI-CircuitEditorAgent UI-CircuitEditorComponents UI-CircuitEditorInputs UI-CircuitEditorProtocol UI-CircuitEditorJourney UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
     elseif((CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WKWEBVIEW")
            OR (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WEBVIEW2"))

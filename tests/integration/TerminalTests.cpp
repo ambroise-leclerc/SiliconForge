@@ -2,6 +2,8 @@
 // nothing is registered when WebFront does not allow PTY pages. The sessions themselves are WebFront's, and the window
 // test (tests/ui/terminal.spec.js) runs one in the native window.
 
+#include "../../apps/siliconforge/OpenWindow.hpp"
+#include "../../apps/siliconforge/Mcp.hpp"
 #include "../../apps/siliconforge/Terminal.hpp"
 #include "../support/JsonChecks.hpp"
 
@@ -162,13 +164,15 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
                 checkEqual(config.at("type"), "http");
                 checkEqual(config.at("url"), server.url);
                 checkEqual(config.at("headers").at("Authorization"), "Bearer ${SILICONFORGE_MCP_TOKEN}");
+                checkEqual(config.at("headers").at(std::string{terminal::clientHeader}), "claude");
             });
         });
         when("Codex starts", [&] {
             const auto codex = terminal::launchWith("codex", server);
             then("it gets the URL and the variable of the token as overrides of its configuration", [&] {
                 checkEqual(codex.arguments, std::vector<std::string>{"-c", R"(mcp_servers.siliconforge.url="http://127.0.0.1:9002/mcp/")", "-c",
-                                                                       R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")"});
+                                                                       R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")", "-c",
+                                                                       R"(mcp_servers.siliconforge.http_headers={"X-SiliconForge-Client"="codex"})"});
             });
         });
         when("OpenCode starts", [&] {
@@ -178,6 +182,7 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
                 const auto content = nlohmann::json::parse(opencode.environment.at("OPENCODE_CONFIG_CONTENT")).at("mcp").at("siliconforge");
                 checkEqual(content.at("type"), "remote");
                 checkEqual(content.at("headers").at("Authorization"), "Bearer {env:SILICONFORGE_MCP_TOKEN}");
+                checkEqual(content.at("headers").at(std::string{terminal::clientHeader}), "opencode");
             });
         });
         when("Mistral Vibe starts", [&] {
@@ -207,10 +212,10 @@ const Scenario aClientKeepsToAPrivateServer{"A client that can share a server wi
         then("Codex with an app-server daemon gets --no-daemon before its overrides", [&] {
             // From `codex --help`, codex-cli 0.172.0.
             const auto codex = terminal::launchWith("codex", server, "      --no-daemon\n          Run without the shared background server, even if it is already running\n");
-            requireEqual(codex.arguments.size(), 5);
+            requireEqual(codex.arguments.size(), 7);
             checkEqual(codex.arguments[0], "--no-daemon");
             checkEqual(codex.arguments[1], "-c");
-            requireEqual(terminal::launchWith("codex", server, "  -h, --help\n").arguments.size(), 4);
+            requireEqual(terminal::launchWith("codex", server, "  -h, --help\n").arguments.size(), 6);
         });
         then("Claude Code and Mistral Vibe get no such option", [&] {
             requireEqual(terminal::launchWith("claude", server, "--standalone --no-daemon").arguments.size(), 2);
@@ -262,6 +267,15 @@ const Scenario theHelpOfAClientIsRead{"The help of a client is read from both st
     givenUp(script(directory, "silent", "echo --standalone\nexec 1>&- 2>&-\nsleep 30\n", ""));  // Closes its output and stays.
 #endif
     check(terminal::helpText(directory.path / "absent", environment).find("--standalone") == std::string::npos);
+    const auto here = script(directory, "here", "ls\n", "dir /b\n");  // Run in the directory the client will be in.
+    check(terminal::helpText(here, environment, std::chrono::seconds{5}, directory.path).find("hanging") != std::string::npos);
+#if !defined(_WIN32)
+    // A process left behind holds the pipe: the help of the client, which exited, is kept.
+    const auto leaving = script(directory, "leaving", "echo --standalone\nsleep 30 &\n", "");
+    const auto begun   = std::chrono::steady_clock::now();
+    check(terminal::helpNames(terminal::helpText(leaving, environment), "--standalone"));
+    check(std::chrono::steady_clock::now() - begun < std::chrono::seconds{4});
+#endif
 }};
 
 const Scenario theProbeHasTheEnvironmentOfTheClients{"The help is asked with the environment the client will have", {"app", "terminal"}, [] {
@@ -277,9 +291,9 @@ const Scenario theProbeHasTheEnvironmentOfTheClients{"The help is asked with the
 }};
 
 #if !defined(_WIN32)
-// The case of #169 with a stand-in for the client: a service already runs, started elsewhere with an environment of its
-// own; without --standalone the client hands the work to it, and the variables of the window are lost.
-const Scenario aServiceStartedElsewhereIsNotJoined{"With a service already running, the client of the window does not join it", {"app", "terminal", "mcp"}, [] {
+// The launch line of #169 with a stand-in for the client, which answers differently without --standalone, as the real one
+// hands its work to a service. No service runs here: that case is qualified by hand (docs/AGENT-MCP.md).
+const Scenario aServiceStartedElsewhereIsNotJoined{"The option read in the help of a client reaches its launch line", {"app", "terminal", "mcp"}, [] {
     Directory  directory;
     const auto client = script(directory, "opencode",
                                "case \"$1\" in\n"
@@ -308,3 +322,36 @@ const Scenario aServiceStartedElsewhereIsNotJoined{"With a service already runni
     checkEqual(run(launch.arguments), "private " + window.url + "\n");
 }};
 #endif
+
+const Scenario aSecondWindowIsNotOpened{"From the terminal of a window that answers, no second window is opened", {"app", "terminal", "mcp"}, [] {
+    std::string asked;
+    const auto  yes = [&](std::string_view url, std::string_view token) {
+        asked = std::string{url} + " " + std::string{token};
+        return true;
+    };
+    const auto no = [](std::string_view, std::string_view) { return false; };
+    checkEqual(openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", "0123456789abcdef", yes).value_or(""), "http://127.0.0.1:9002/mcp/");
+    checkEqual(asked, "http://127.0.0.1:9002/mcp/ 0123456789abcdef");
+    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", "0123456789abcdef", no));  // Closed since.
+    check(!openwindow::ofTerminal(nullptr, "0123456789abcdef", yes));
+    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", nullptr, yes));            // A token chosen for later.
+    check(!openwindow::ofTerminal("", "", yes));
+    check(!openwindow::answers("not a url", "0123456789abcdef"));
+    // The token goes to this machine only, and a window is known by the result of its ping.
+    for (const auto host : {"localhost", "127.0.0.1", "127.12.0.3", "::1"})
+        check(openwindow::isLoopbackHost(host));
+    for (const auto host : {"example.org", "127.example.org", "192.168.1.2", "0.0.0.0", "", "127.", "127.1", "127.999.999.999", "127.1.1.1.1",
+                            "127.0.0.1.", "127.0..1"})
+        check(!openwindow::isLoopbackHost(host));
+    check(openwindow::isPong(R"({"jsonrpc":"2.0","id":1,"result":{}})"));
+    check(!openwindow::isPong(R"({"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Unknown method"}})"));
+    check(!openwindow::isPong("<html>another server</html>"));
+}};
+
+const Scenario onlyAnInitializationSaysAClientJoined{"Only an initialization says a client joined", {"app", "terminal", "mcp"}, [] {
+    check(mcp::isInitialize(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})"));
+    for (const auto body : {R"({"jsonrpc":"2.0","method":"initialize"})", R"({"jsonrpc":"2.0","method":"notifications/initialized"})",
+                            R"({"jsonrpc":"2.0","id":1,"method":"server/discover"})", R"({"id":1,"method":"initialize"})",
+                            R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":[]})", "not JSON"})
+        check(!mcp::isInitialize(body));
+}};

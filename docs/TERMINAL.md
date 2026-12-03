@@ -32,6 +32,10 @@ commandes, ses raccourcis et sa connexion au fournisseur : SiliconForge ne les v
   pas la fenêtre. Ils sont lancés avec `--standalone` et `--no-daemon` quand leur version le propose
   ([détails et versions vérifiées](AGENT-MCP.md#clients-à-service-partagé)). `SILICONFORGE_MCP_URL` et
   `SILICONFORGE_PROJECT` hérités d’une autre fenêtre sont retirés.
+- **Client non connecté.** Un client qui n’a pas rejoint le serveur MCP de la fenêtre après 20 s est signalé
+  ([détails](AGENT-MCP.md#client-qui-na-pas-rejoint-la-fenêtre)).
+- **Pas de seconde fenêtre.** Depuis ce terminal, `siliconforge` refuse d’ouvrir une autre fenêtre sans
+  `--new-window` ([détails](AGENT-MCP.md#une-seule-fenêtre)).
 - **Une session par client.** Elle survit au rechargement de la page, au retour à l’onglet **Bench** (**Hide**) et au
   changement de client. **Open** rattache la session qui tourne et rejoue sa sortie récente.
 - **Fermeture.** **Close client** termine le client et ses processus au premier plan. Le banc, la simulation et les
