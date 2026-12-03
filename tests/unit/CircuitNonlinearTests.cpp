@@ -480,3 +480,17 @@ const Scenario anRcChargesThroughADiodeAndDischargesWithoutIt{"An RC charges thr
         });
     });
 }};
+
+const Scenario theCurrentsOfAPortAreAddedUp{"The currents of the pins of a port are added up, what they give apart from what they take", {"circuit", "nonlinear"}, [] {
+    given("D6 high into D7 low through 1 kohm, both on port D", [&] {
+        auto bench = benchWith(board({part("r", "resistor", {{"a", "a14"}, {"b", "a18"}}, {{"resistance", 1000}})}, {wire("b18", "b15")}), 0xC0, 0x40);
+        then("port D gives what D6 gives and takes what D7 takes, and the other ports carry nothing", [&] {
+            const auto ports = bench.circuit().portCurrents();
+            const auto d     = std::ranges::find_if(ports, [](const auto& p) { return p.port == "D"; });
+            require(d != ports.end());
+            checkEqual(d->sourced, approx(bench.circuit().pinCurrent("D6")).epsilon(1e-9));
+            checkEqual(d->sunk, approx(-bench.circuit().pinCurrent("D7")).epsilon(1e-9));
+            check(std::ranges::all_of(ports, [](const auto& p) { return p.port == "D" || (p.sourced == 0 && p.sunk == 0); }));
+        });
+    });
+}};

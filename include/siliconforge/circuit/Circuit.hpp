@@ -137,6 +137,15 @@ public:
     [[nodiscard]] int solverIterations() const noexcept;
     /// What the pin gives (positive) or takes (negative) in the last solution, in amperes: an output, or an input clipped by its protection diodes; 0 otherwise.
     [[nodiscard]] double pinCurrent(std::string_view pin) const;
+    /// What the pins of one port of the MCU give and take together, in amperes, both positive. The two are kept apart: the
+    /// data sheets limit each on its own.
+    struct PortCurrent {
+        std::string port;  ///< "B" for PB0 to PB7.
+        double      sourced{0};
+        double      sunk{0};
+    };
+    /// The sums by port of what pinCurrent says, for every port of the chip plugged in, in alphabetical order.
+    [[nodiscard]] std::vector<PortCurrent> portCurrents() const;
     /// Nets where two sources impose different voltages, described for a human.
     [[nodiscard]] const std::vector<std::string>& shorts() const noexcept { return shortCircuits; }
     /// Elements with memory faster than the clock can step, solved in steady state: "/components/3: time constant 1.2 µs

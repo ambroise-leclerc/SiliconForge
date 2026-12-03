@@ -606,6 +606,25 @@ window.SiliconForgeInspector = (api, editor) => {
     return row;
   };
 
+  // The currents of the chip (#137): each pin that carries any, then the sums by port, as the electrical model has them now.
+  const milliamps = (amperes) => `${(amperes * 1000).toFixed(Math.abs(amperes) < 0.01 ? 2 : 1)} mA`;
+  let currentsState = null;  // The last state received.
+  const fillCurrents = (section) => {
+    const rows = (currentsState?.pins ?? [])
+      .filter((pin) => Math.abs(pin.amps ?? 0) >= 1e-5)  // Under 10 µA is nothing to read.
+      .map((pin) => [pin.label || pin.name, `${pin.amps > 0 ? "gives" : "takes"} ${milliamps(Math.abs(pin.amps))}`]);
+    for (const port of currentsState?.ports ?? []) {
+      if (port.sourced < 1e-5 && port.sunk < 1e-5) continue;
+      rows.push([`Port ${port.port}`, `gives ${milliamps(port.sourced)}, takes ${milliamps(port.sunk)}`]);
+    }
+    if (!rows.length) rows.push(["Currents", "no pin carries any"]);
+    const drawn = JSON.stringify(rows);
+    if (section.dataset.drawn === drawn) return;
+    section.dataset.drawn = drawn;
+    section.replaceChildren();
+    for (const [label, value] of rows) fact(section, label, value);
+  };
+
   // Terminals: the hole of each one and the name of its net; hovering a row lights the net on the board ---------------
   const lightNet = (spec) => {
     const board = context.board;
@@ -711,6 +730,8 @@ window.SiliconForgeInspector = (api, editor) => {
         fields.get("column").element.querySelector(".ins-reset")?.remove();
         supportField(section);
       }
+      const currents = make("section", {class: "ins-section ins-currents", role: "group", "aria-label": "Pin currents"}, card);
+      fillCurrents(currents);
     } else if (model.kind === "parts") {
       const properties = Object.entries(model.description.properties ?? {});
       if (properties.length || model.ids.every(isWire)) {
@@ -805,6 +826,9 @@ window.SiliconForgeInspector = (api, editor) => {
     },
     /** Each frame: the thumbnail shows the state of the part (a lit LED). */
     update(state) {
+      currentsState = state;
+      const currents = shown?.kind === "chip" ? card.querySelector(".ins-currents") : null;
+      if (currents) fillCurrents(currents);
       if (thumb && shown?.ids.length === 1) {
         const componentState = state?.components?.[shown.ids[0]];
         if (componentState) thumb.update(componentState);

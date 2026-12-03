@@ -364,7 +364,10 @@ avertissement dans la console.
   `overdriven`. Sont ajoutés : les composants `diode`, `bjt` et `mosfet` (catégorie « Semiconductors »).
 - **Broches du MCU** (#137). Une sortie est une source de Thévenin : son rail derrière `outputResistanceHigh` ou
   `outputResistanceLow` (champ facultatif `electrical` de `mcus/*.json`, 25 Ω sans lui). Le courant de chaque broche
-  se lit par `circuit.pinCurrent("D13")` et alimente le diagnostic `pin-overcurrent` (20 mA, 40 mA). Un court-circuit est
+  se lit par `circuit.pinCurrent("D13")` et alimente le diagnostic `pin-overcurrent` (20 mA, 40 mA). `circuit.portCurrents()` en donne la somme par port, ce que
+  les broches fournissent à part de ce qu’elles absorbent. L’état envoyé à la page porte `amps` sur chaque broche et
+  `ports` (`port`, `sourced`, `sunk`, en ampères), et l’inspecteur de la puce les affiche. Ce sont les valeurs de
+  l’instant, non la moyenne de la trame ; aucun diagnostic ne porte encore sur la somme d’un port. Un court-circuit est
   un courant au-delà de `pinCurrentLimit` (40 mA) alors qu'un rail, une sonde ou une autre sortie tient le net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`). Les entrées
   ont des **diodes de protection** vers les rails, prises en compte dès qu'une tension dépasse un rail de 0,4 V (sauf si une source idéale tient le net de la broche : sa tension est alors imposée et le courant des diodes n'est pas calculé ; à travers 1 Ω ou plus, il l'est) : 9 V à
   travers 10 kΩ se lit un seuil de diode au-dessus de 5 V. Les valeurs de résistance de sortie (25 Ω pour l'ATmega328P et
