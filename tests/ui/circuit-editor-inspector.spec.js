@@ -321,7 +321,7 @@ describe("Circuit editor inspector", () => {
       }
       await inspect([":chip"]);
       expect(inspector().fields).toEqual(["column"]);
-      expect([...card().querySelectorAll(".ins-fact-value")].map((value) => value.textContent)).toEqual(["ATmega328P", "PDIP28"]);
+      expect([...card().querySelectorAll(".ins-properties .ins-fact-value")].map((value) => value.textContent)).toEqual(["ATmega328P", "PDIP28"]);
     }
     expect(consoleErrors).toEqual([]);
     expect(seen.size).toBe(15);
