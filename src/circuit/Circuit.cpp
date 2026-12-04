@@ -2945,15 +2945,6 @@ std::optional<double> Circuit::state(std::string_view id, std::string_view name)
     return entry == component->state.end() ? std::nullopt : std::optional{entry->value};
 }
 
-std::string Circuit::interactiveSignature() const {
-    std::string signature;
-    for (const auto& component : model->components)
-        for (const auto& entry : component.state)
-            if (entry.interactive)
-                signature += std::format("{:g},", entry.value);
-    return signature;
-}
-
 bool Circuit::averaged(std::string_view id, std::string_view name) const {
     const auto component = std::ranges::find(model->components, id, &Model::Component::id);
     if (component == model->components.end())

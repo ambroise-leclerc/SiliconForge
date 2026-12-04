@@ -2077,28 +2077,17 @@ private:
                 targets.emplace_back(id, client);
             epoch = serialEpoch;
             const auto now = mcu.cycles();
-            // The diagnostics of the circuit (#128): worked out again when the circuit, a pin drive or a setting changed (and every 100 ms of simulated time),
-            // shown once they held 150 ms of simulated time (at once when the emulation is paused), sent with every frame.
+            // The diagnostics of the circuit (#128): worked out again for every frame (a power or a voltage moves with time alone,
+            // and the hold must see what is there now), shown once they held 150 ms of simulated time (at once when the
+            // emulation is paused), sent with every frame.
             if (circuit) {
-                std::string signature = std::format("{}:{}:", circuitRevision, chipRevision);
-                for (const auto& pin : mcu.pins())
-                    signature += static_cast<char>('0' + static_cast<int>(pin.state()) + (pin.isOutput() ? 4 : 0) + (pin.hasPullUp() ? 8 : 0));
-                // What a person or the agent sets by hand changes the currents: every interactive state of every part.
-                signature += circuit->interactiveSignature();
-                // A power or a voltage also moves with time alone (a capacitor charging): looked at again every 100 ms of
-                // simulated time.
-                signature += std::format(":{}", now * 10 / mcu.clockHz());
-                if (signature != diagnosticsSignature) {
-                    diagnosticsSignature = std::move(signature);
-                    diagnosticsFound     = circuit->diagnose();
-                }
+                diagnosticsFound = circuit->diagnose();
                 const auto seconds = static_cast<double>(now) / static_cast<double>(mcu.clockHz());
                 if (simulation.isRunning() ? diagnosticsMonitor.update(diagnosticsFound, seconds) : diagnosticsMonitor.settle(diagnosticsFound))
                     ++diagnosticsRevision;
             } else if (!diagnosticsMonitor.shown().empty()) {
                 diagnosticsMonitor.clear();
                 diagnosticsFound.clear();
-                diagnosticsSignature.clear();
                 ++diagnosticsRevision;
             }
             state = {
@@ -2213,8 +2202,7 @@ private:
     bool                               agentToolsRegistered{false};
     std::string                        circuitView{"null"};
     circuit::diagnostics::Monitor      diagnosticsMonitor;
-    std::vector<circuit::Diagnostic>   diagnosticsFound;      // What the rules found at the last signature
-    std::string                        diagnosticsSignature;
+    std::vector<circuit::Diagnostic>   diagnosticsFound;      // What the rules found at the last frame
     unsigned                           diagnosticsRevision{0};  // Counts the changes of the list shown
     unsigned                           circuitRevision{0};
     static constexpr std::size_t       historyDepth{200};  // Descriptions kept for undo (ADR 0013, decision 3).
