@@ -177,11 +177,11 @@ describe("Circuit editor, palette", () => {
       key("ArrowDown", {}, field());
       expect(dialog().querySelector(".pal-title")).not.toBeNull();
       const drawn = await until(() => Boolean(dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg")), `the preview of ${type}`, 3000).then(() => true, () => false);
-      if (!drawn) undrawn.push(type);
+      // A type that cannot be drawn would show the initials of its name: none may.
+      if (!drawn || dialog().querySelector(".pal-big").shadowRoot.querySelector("[data-fallback], .bb-preview-fallback")) undrawn.push(type);
     }
     expect(errors.slice(count)).toEqual([]);
-    // The parts the page draws every day have their preview; a type that cannot be drawn has the initials of its name instead.
-    expect(undrawn.filter((name) => ["led", "resistor", "push-button", "potentiometer"].includes(name))).toEqual([]);
+    expect(undrawn).toEqual([]);
     type("7-segment");
     await until(() => palette().active === "seven-segment", "the 7-segment display");
     await until(() => dialog().querySelector(".pal-used"), "the circuits that use it");
@@ -189,6 +189,44 @@ describe("Circuit editor, palette", () => {
     key("Escape", {}, field());
     key("Escape", {}, field());
   }, 60000);
+
+  it("animates the preview of the parts that light, switch or turn", async () => {
+    const drawn = () => dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg")?.outerHTML.replace(/bb-preview-glow-\d+/g, "glow");
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    for (const [query, name] of [["rgb", "rgb-led"], ["7-segment", "seven-segment"], ["dip", "dip-switch-2"], ["keypad", "keypad-4x4"], ["servo", "servo"], ["relay", "relay-module"], ["ws2812", "ws2812-strip"]]) {
+      type(query);
+      await until(() => palette().active === name, name);
+      await until(() => dialog().querySelector(".pal-title") && drawn(), `the preview of ${name}`);
+      const first = drawn();
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        await until(() => drawn() && drawn() !== first, `${name} moving`, 4000);
+      }
+    }
+    key("Escape", {}, field());
+    key("Escape", {}, field());
+  }, 40000);
+
+  it("reaches the variants, the circuits and the suggestions from the keyboard", async () => {
+    key("a");
+    await until(() => palette().isOpen, "the palette");
+    type("resistor");
+    await until(() => dialog().querySelector(".pal-preset"), "the variants");
+    field().setSelectionRange(field().value.length, field().value.length);
+    key("ArrowRight", {}, field());
+    expect(document.activeElement.className).toBe("pal-preset");
+    key("ArrowLeft", {}, document.activeElement);
+    expect(document.activeElement).toBe(field());
+    type("xyzzy");
+    field().setSelectionRange(5, 5);
+    key("ArrowRight", {}, field());
+    expect(document.activeElement.className).toBe("pal-near");
+    key("Tab", {}, document.activeElement);
+    expect(document.activeElement.className).toBe("pal-near");
+    key("Escape", {}, document.activeElement);
+    key("Escape", {}, field());
+    expect(palette().isOpen).toBe(false);
+  });
 
   it("answers a search without a result with a message and three suggestions", async () => {
     key("a");
@@ -216,6 +254,9 @@ describe("Circuit editor, palette", () => {
     const typing = performance.now();
     type("res");
     const typed = performance.now() - typing;
+    // The targets are 100 ms and 16 ms; the limits below leave room for the machine of the CI.
+    console.log(`palette of 500 types: opened in ${opened.toFixed(0)} ms, a keystroke in ${typed.toFixed(0)} ms`);
+    expect(dialog().querySelector(".pal-list").classList.contains("pal-windowed")).toBe(true);
     expect(opened).withContext("opening").toBeLessThan(400);
     expect(typed).withContext("a keystroke").toBeLessThan(60);
     expect(palette().rows.length).toBeGreaterThan(0);

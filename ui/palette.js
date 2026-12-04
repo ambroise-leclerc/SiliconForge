@@ -58,7 +58,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   live.setAttribute("aria-live", "polite");
   live.setAttribute("role", "status");
   const foot = $make("div", "pal-foot");
-  foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> place</span><span><kbd>⇥</kbd> category</span><span><kbd>Shift</kbd>+<kbd>↵</kbd> place several</span>";
+  foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> place</span><span><kbd>⇥</kbd> category</span><span><kbd>→</kbd> variants</span><span><kbd>Shift</kbd>+<kbd>↵</kbd> place several</span>";
   body.append(categories, list, preview);
   panel.append(head, body, foot, live);
   veil.append(panel);
@@ -192,6 +192,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     renderCategories(all);
     results = all.filter((result) => inCategory(result.type, category));
     lazy?.disconnect();  // The rows about to go are not observed any more
+    // Past 200 rows, those out of sight are not laid out or painted: the window is the browser's (content-visibility).
+    list.classList.toggle("pal-windowed", results.length > 200);
     list.replaceChildren();
     if (!results.length) {
       const nothing = $make("div", "pal-none");
@@ -207,7 +209,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
         }
       }
       const link = $make("a", "pal-doc", "How to add a component type");
-      link.href = "docs/CIRCUITS.md#ajouter-un-type-de-composant";
+      // The documentation is not served by the application: the link goes to the repository.
+      link.href = "https://github.com/ambroise-leclerc/SiliconForge/blob/develop/docs/CIRCUITS.md#ajouter-un-type-de-composant";
       link.target = "_blank";
       link.rel = "noopener";
       nothing.append(link);
@@ -254,13 +257,39 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
 
   // The preview, drawn live ----------------------------------------------------------------------------------------------
-  /** The states a part runs through in a loop of 2 s: a number or a boolean of its state that a person turns, lights or presses. */
+  /** What a part does in a loop of 2 s, from the names of its state: it lights, is pressed, turns, switches. Returns a
+      function of the phase (0 to 1) giving the state to draw, or null for a part with nothing to show. */
   const cycleOf = (entry) => {
-    const states = entry.state ?? {};
-    for (const name of ["brightness", "pressed", "position", "lit", "level"]) {
-      const schema = states[name];
+    const names = Object.keys(entry.state ?? {});
+    const wave = (phase, shift = 0) => 0.5 - 0.5 * Math.cos((phase + shift) * 2 * Math.PI);
+    const one = (phase, list) => list[Math.min(list.length - 1, Math.floor(phase * list.length))];
+    const channels = names.filter((name) => name.endsWith(".brightness"));
+    if (channels.length) return (phase) => Object.fromEntries(channels.map((name, at) => [name, wave(phase, -at / channels.length)]));
+    const levers = names.filter((name) => /^on\d+$/.test(name));
+    if (levers.length) return (phase) => Object.fromEntries(levers.map((name, at) => [name, phase * levers.length > at]));
+    const keys = names.filter((name) => name.startsWith("key"));
+    if (keys.length) return (phase) => Object.fromEntries(keys.map((name) => [name, name === one(phase, keys)]));
+    const pixels = names.filter((name) => /^pixel\d+$/.test(name));
+    if (pixels.length) {
+      const colours = [0xff0000, 0xff8800, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0x8800ff, 0xff00ff];
+      const step = (phase) => Math.floor(phase * colours.length);
+      return (phase) => Object.fromEntries(pixels.map((name, at) => [name, colours[(at + step(phase)) % colours.length]]));
+    }
+    if (names.includes("angle")) return (phase) => ({angle: 180 * wave(phase), powered: true});
+    if (names.includes("energized")) return (phase) => ({energized: phase >= 0.5, powered: true});
+    if (names.includes("outputs")) {
+      return (phase) => {
+        const bit = Math.min(7, Math.floor(phase * 8));
+        return {powered: true, outputs: 1 << bit, ...Object.fromEntries(Array.from({length: 8}, (_, at) => [`q${at}.enabled`, true]))};
+      };
+    }
+    if (names.includes("sounding")) return (phase) => ({sounding: phase >= 0.5, frequency: phase >= 0.5 ? 440 : 0});
+    for (const name of ["pressed", "position", "lit", "level", "light", "voltage", "current"]) {
+      const schema = entry.state?.[name];
       if (!schema) continue;
-      return {name, boolean: schema.type === "boolean", low: schema.minimum ?? 0, high: schema.maximum ?? 1};
+      if (schema.type === "boolean") return (phase) => ({[name]: phase >= 0.5});
+      const low = schema.minimum ?? 0, high = schema.maximum ?? {voltage: 5, current: 0.05}[name] ?? 1;
+      return (phase) => ({[name]: low + (high - low) * wave(phase)});
     }
     return null;
   };
@@ -309,8 +338,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     // 2 s loop, in steps: the part lights and goes out, the button is pressed, the knob turns.
     const cycle = cycleOf(entry);
     const draw = (phase) => {
-      const value = cycle ? (cycle.boolean ? phase >= 0.5 : cycle.low + (cycle.high - cycle.low) * (0.5 - 0.5 * Math.cos(phase * 2 * Math.PI))) : null;
-      const state = cycle ? {[cycle.name]: cycle.boolean ? Number(value) : value} : {};
+      const state = cycle?.(phase) ?? {};
       if (token === previewToken) thumbnail(big, result.type, result.properties, {state}).catch(() => {});
     };
     draw(0);
@@ -379,6 +407,18 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       const next = items[(at + (event.shiftKey ? -1 : 1) + items.length) % items.length];
       event.preventDefault();
       next.focus();
+      return;
+    }
+    // Tab is for the categories: ArrowRight, with the caret at the end of the search, goes to what the preview (or the
+    // answer without a result) offers, ArrowLeft comes back to the search.
+    if (event.key === "ArrowRight" && event.target === field && field.selectionStart === field.value.length && field.selectionEnd === field.value.length) {
+      const first = (results.length ? preview : list).querySelector("button, a[href]");
+      if (first) { event.preventDefault(); first.focus(); }
+      return;
+    }
+    if (event.key === "ArrowLeft" && event.target.closest?.(".pal-preview, .pal-near, .pal-doc")) {
+      event.preventDefault();
+      field.focus();
       return;
     }
     if (event.target.closest?.(".pal-preview, .pal-near, .pal-doc") && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;

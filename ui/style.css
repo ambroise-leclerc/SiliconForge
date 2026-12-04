@@ -928,6 +928,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-list { overflow-y: auto; position: relative; }
 .pal-heading { position: sticky; top: 0; z-index: 1; padding: 4px 12px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 .pal-row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; cursor: pointer; }
+.pal-windowed .pal-row { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .pal-row[aria-selected="true"] { background: color-mix(in srgb, var(--edit-select) 20%, transparent); }
 .pal-thumb { flex: none; width: 32px; height: 32px; display: block; }
 .pal-text { display: flex; flex-direction: column; min-width: 0; }
