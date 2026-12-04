@@ -1060,3 +1060,12 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .sc-list dd { margin: 0; }
 .sc-list kbd { font: 11px var(--mono); padding: 1px 5px; margin-right: 3px; border: 1px solid var(--panel-edge); border-radius: 4px; background: var(--panel-raised); }
 .sc-none { color: var(--muted); }
+
+/* The supports of the New card (#129): one tile each, its drawing then its name. */
+.sf-card-support .sf-support-tile { flex: 1 1 100%; gap: 8px; }
+.sf-support-thumb { width: 48px; height: 24px; flex: none; }
+.sf-thumb-plate { fill: var(--surface, #e8e4d8); stroke: var(--muted); stroke-width: .75; }
+.sf-thumb-board { fill: #1f6f6a; }
+.sf-thumb-hole { fill: var(--muted); }
+.sf-thumb-chip { fill: #222; }
+.sf-thumb-rail { fill: #c0453a; }

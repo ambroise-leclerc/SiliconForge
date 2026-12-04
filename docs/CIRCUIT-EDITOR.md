@@ -504,7 +504,11 @@ redémarre le microcontrôleur.
   la plaque (message dans une bulle, la carte revient).
 - **Carte seule** : sans plaque (`"breadboard": false`), le circuit se dessine, s'enregistre et se rouvre ; les gabarits
   de départ ont besoin d'une plaque et se désactivent.
-- **Inspecteur** : la puce affiche la carte et sa place ; le support ne se change pas depuis là.
+- **Inspecteur** : la puce affiche la carte et sa place, et le champ **Support** change de support (vers une plaque, un
+  adaptateur ou une autre carte). Les fils qui vont aux points d’une carte autonome sont listés avant d’être retirés, en une
+  seule édition.
+- **Choix du support** : la carte *New circuit* propose une tuile dessinée par support (`ui/supports.js`), et la palette
+  du catalogue liste les cartes du microcontrôleur courant dans la catégorie *Boards*.
 - Limites : pas de capture de thème dans cette PR (rendu relu en CSS seulement) ; `VIN` n'est pas alimenté.
 
 ## Les diagnostics en direct

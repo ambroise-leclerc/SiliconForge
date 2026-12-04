@@ -15,6 +15,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
 
   let catalog = null;
+  let parts = null;            // The catalog of the components, which the boards are added to
+  let injected = false;        // A spec gave its own catalog
   let results = [];            // The rows of the list, in order: {type, name, label, properties, marks}
   let category = "";           // The category chosen in the column ("" = All)
   let active = -1;             // The row in the light
@@ -65,6 +67,10 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
 
   // Drawing a type in a shadow root with the style sheet of the page: the parts it draws are not parts of the board.
   const thumbnail = async (host, type, properties, {state = {}} = {}) => {
+    if (type.startsWith("board:")) {  // A board is no component: its drawing is that of a support (ui/supports.js)
+      host.replaceChildren(window.SiliconForge.supports.thumbnail(type, entryOf(type)?.board));
+      return;
+    }
     const key = `${type}:${JSON.stringify(properties)}:${JSON.stringify(state)}`;
     let markup = thumbnails.get(key);
     if (!markup) {
@@ -154,7 +160,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     row.addEventListener("click", () => choose(result.type, result.properties));
     // A drag from a row carries the part: the palette closes at once and the ghost takes over.
     row.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || entryOf(result.type)?.board) return;  // A board is chosen, not dragged
       const start = {x: event.clientX, y: event.clientY};
       const move = (e) => {
         if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
@@ -349,10 +355,35 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     }
   };
 
+  // The boards (#129): those that carry the current microcontroller are listed with the parts, as the category "Boards".
+  // Choosing one changes the support of the chip; when it cannot, the chip is selected, whose inspector says why.
+  const loadCatalog = async () => {
+    parts ??= await api.catalog();
+    const circuit = board()?.circuit;
+    const boards = circuit ? await Promise.resolve(api.boards?.(circuit.chip.mcu ?? "") ?? []).catch(() => []) : [];
+    catalog = {...parts, types: [...parts.types, ...boards.map((carrier) => ({
+      type: `board:${carrier.id}`, name: carrier.name, description: carrier.description, terminals: [], properties: {}, board: carrier,
+      catalog: {category: "boards", keywords: carrier.catalog?.keywords ?? []},
+    }))]};
+  };
+  const mount = async (type) => {
+    const circuit = board().circuit, supports = window.SiliconForge.supports;
+    if (supports.of(circuit) === type) return;
+    try {
+      if (supports.stranded(circuit, type).length) throw new Error("Wires go to the board");
+      const list = supports.operations(circuit, board().chip.half, type, [entryOf(type).board]);
+      await api.circuitEditor.edit(list.length === 1 ? list[0] : {op: "batch", operations: list});
+    } catch {
+      api.circuitEditor.select([":chip"]);
+    }
+  };
+
   // Choosing ---------------------------------------------------------------------------------------------------------------
   const choose = (type, properties = {}, {several = false} = {}) => {
     if (!entryOf(type)) return;
+    const {board: carrier} = entryOf(type);
     close({restore: false});
+    if (carrier) { mount(type).catch(() => {}); return; }
     arm(type, properties, {several});  // Enter places once, Shift+Enter keeps the part armed for several places
     onChoose(type, properties);
   };
@@ -362,7 +393,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   const open = async () => {
     if (opened) { field.focus(); return; }
     opener = document.activeElement;
-    catalog ??= await api.catalog();
+    if (!injected) await loadCatalog();
     opened = true;
     board().container.append(veil);
     veil.hidden = false;
@@ -452,15 +483,15 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     get element() { return panel; },
     get field() { return field; },
     /** The results of a query, as the list shows them: `[{type, name, label, properties, marks}]`. */
-    search: async (text) => { catalog ??= await api.catalog(); return Search.search(catalog, text, {recents}); },
+    search: async (text) => { if (!catalog) await loadCatalog(); return Search.search(catalog, text, {recents}); },
     /** Arms a type as a click on its row does. */
-    choose: async (type, properties = {}) => { catalog ??= await api.catalog(); choose(type, properties); },
+    choose: async (type, properties = {}) => { if (!catalog) await loadCatalog(); choose(type, properties); },
     /** The rows of the list now, in order (types). */
     get rows() { return results.map((result) => result.type); },
     get active() { return results[active]?.type ?? null; },
     /** Lets the dock tell the types placed lately, the latest first, for the ties of the ranking. */
     setRecents(types) { recents = [...types]; },
     /** Replaces the catalog (a spec injects one of 500 types). */
-    useCatalog(next) { catalog = next; },
+    useCatalog(next) { catalog = next; injected = true; },
   };
 };

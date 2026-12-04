@@ -39,6 +39,7 @@
         {"id": "power", "label": "Power", "description": "Transistors and drivers that switch a load."}
       ]
     },
+    {"id": "boards", "label": "Boards", "description": "The boards that carry the microcontroller: an adapter on the breadboard, or a board of its own beside it."},
     {"id": "logic", "label": "Logic", "description": "Logic gates, shift registers and other digital chips."},
     {"id": "communication", "label": "Communication", "description": "Modules that talk to another device: serial, radio, network."},
     {

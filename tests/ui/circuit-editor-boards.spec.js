@@ -113,4 +113,34 @@ describe("Circuit editor, support of the circuit", () => {
     expect(circuit.chipBoard.points.length).toBe(14);
     await until(() => document.querySelector("#breadboard .bb-chip-board .bb-board-pad") !== null, "the board drawn under the chip");
   }, 30000);
+
+  const press = (target, type, at) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 31, ...at}));
+
+  it("places a LED on a mini breadboard with the pointer, and keeps its holes on a half one", async () => {
+    await create({name: "Pointer", layout: "mini"});
+    await editor().dock.arm("led");
+    const svg = document.querySelector("#breadboard svg.breadboard");
+    const {x, y} = window.SiliconForge.breadboardDrawing.hole("b5");
+    const point = new DOMPoint(x, y).matrixTransform(svg.querySelector(".bb-world").getScreenCTM());
+    const at = {clientX: point.x, clientY: point.y};
+    press(svg, "pointermove", at);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    press(svg, "pointerdown", at);
+    press(svg, "pointerup", at);
+    await until(async () => (await sf().circuit()).components.length === 1, "the LED placed by the pointer");
+    const placed = (await sf().circuit()).components[0].at;
+    await editor().settled();
+    await chooseSupport("half");
+    await until(async () => (await sf().circuit()).board.layout === "half", "the half board");
+    expect((await sf().circuit()).components[0].at).toEqual(placed);
+  }, 30000);
+
+  it("lists the boards of the microcontroller in the palette, and mounts the one chosen", async () => {
+    await create({name: "Palette", mcu: "attiny424", columns: 30});
+    const before = document.querySelector("#breadboard svg.breadboard");
+    expect((await editor().palette.search("breakout")).map((result) => result.type)).toContain("board:breakout-soic14");
+    await editor().palette.choose("board:breakout-soic14");
+    await until(async () => (await sf().circuit()).chip.board === "breakout-soic14", "the board mounted");
+    await drawnAnew(before);
+  }, 30000);
 });

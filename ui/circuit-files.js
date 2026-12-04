@@ -239,8 +239,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       support.append(supportLegend);
       const fillSupport = async () => {
         const boards = await api.boards(mcu.value || state?.mcuId || "").catch(() => []);
-        const choices = [["full", "Breadboard"], ["half", "Half breadboard, 30 columns"], ["mini", "Mini breadboard, 17 columns, no rails"],
-                         ...boards.map((board) => [`board:${board.id}`, board.mount === "standalone" ? `${board.name}, with a half breadboard beside it` : `${board.name}, adapter`])];
+        const supports = window.SiliconForge.supports;
+        const choices = [...supports.formats, ...boards.map((board) => [`board:${board.id}`, supports.label(board)])];
         const standalone = (value) => boards.some((board) => `board:${board.id}` === value && board.mount === "standalone");
         const preselected = boards.length ? `board:${boards[0].id}` : "full";
         support.replaceChildren(supportLegend, ...choices.map(([value, text]) => {
@@ -251,7 +251,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
           radio.checked = value === preselected;
           radio.addEventListener("change", () => { lengths.hidden = (value !== "full" && !value.startsWith("board:")) || standalone(value); });
           const label = document.createElement("label");
-          label.append(radio, ` ${text}`);
+          label.className = "sf-support-tile";
+          label.append(radio, supports.thumbnail(value, boards.find((board) => `board:${board.id}` === value)), ` ${text}`);
           return label;
         }));
         lengths.hidden = standalone(preselected);

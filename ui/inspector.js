@@ -652,53 +652,50 @@ window.SiliconForgeInspector = (api, editor) => {
     }
   };
 
-  // The support of the chip (#129): a format of breadboard, or a board that carries it. A change that leaves parts or wires
-  // without their holes lists them, and offers to remove them and switch in one operation, which is undone in one step.
+  // The support of the chip (#129): a format of breadboard, or a board that carries it (ui/supports.js). A change that
+  // leaves parts or wires without their holes or points lists them, and offers to remove them and switch in one operation,
+  // which is undone in one step.
   const supportField = (section) => {
+    const supports = window.SiliconForge.supports;
     const circuit0 = context.board.circuit;
     const row = make("div", {class: "ins-field ins-support"}, section);
     const id = "ins-support";
     make("label", {class: "ins-label", for: id}, row, "Support");
     const select = make("select", {id, class: "ins-input", "data-field": "support"}, row);
     const problem = make("div", {class: "ins-error ins-support-problem", role: "alert", hidden: ""}, section);
-    const current = circuit0.chip.board ? `board:${circuit0.chip.board}` : (circuit0.board.layout ?? "full");
-    const choices = [["full", "Breadboard"], ["half", "Half breadboard, 30 columns"], ["mini", "Mini breadboard, 17 columns"]];
-    for (const [value, text] of choices) select.append(new Option(text, value, false, value === current));
+    const current = supports.of(circuit0);
+    for (const [value, text] of supports.formats) select.append(new Option(text, value, false, value === current));
     let known = [];
-    Promise.resolve(api.boards?.(context.board.circuit.chip.mcu ?? "") ?? []).then((boards) => {
+    Promise.resolve(api.boards?.(circuit0.chip.mcu ?? "") ?? []).then((boards) => {
       known = boards;
-      for (const board of boards.filter((candidate) => candidate.mount === "plug-in")) select.append(new Option(`${board.name}, adapter`, `board:${board.id}`, false, `board:${board.id}` === current));
+      for (const board of boards) select.append(new Option(supports.label(board), `board:${board.id}`, false, `board:${board.id}` === current));
       select.value = current;
     }).catch(() => {});
     select.value = current;
-    const operations = (choice) => {
-      const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
-      if (choice.startsWith("board:")) {
-        // The chip slides back when the adapter is wider than what is left of the board from its column.
-        const width = known.find((board) => board.id === choice.slice(6))?.size?.[0] ?? 1;
-        return [{op: "setChip", column: Math.max(1, Math.min(circuit.chip.column, circuit.board.columns - width + 1)), board: choice.slice(6)}];
-      }
-      const columns = choice === "half" ? 30 : choice === "mini" ? 17 : circuit.board.columns;
-      // The chip slides back when the board becomes too short for it (its legs go to the last columns at most).
-      const column = Math.max(1, Math.min(circuit.chip.column, columns - context.board.chip.half + 1));
-      // The rails of a full breadboard, and their cut, stay as they were: only the format and the length are changed here.
-      const kept = choice === "full" ? Object.fromEntries(["rails", "railSplit"].filter((key) => key in circuit.board).map((key) => [key, circuit.board[key]])) : {};
-      return [...(circuit.chip.board || column !== circuit.chip.column ? [{op: "setChip", column, board: circuit.chip.board ? null : undefined}] : []), {op: "setBoard", board: {columns, layout: choice, ...kept}}];
+    const offer = (choice, ids, text) => {
+      problem.replaceChildren();
+      problem.hidden = false;
+      make("span", {class: "ins-support-list"}, problem, text);
+      const button = make("button", {type: "button", class: "ins-button ins-support-remove"}, problem, "Remove them and switch");
+      button.addEventListener("click", () => apply(choice, ids));
+      select.value = current;
     };
     const apply = (choice, remove = []) => {
-      const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...operations(choice)];
+      const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
+      // The wires to the points of a board that stands beside the breadboard have nowhere to go without it.
+      const stranded = remove.length ? [] : supports.stranded(circuit, choice);
+      if (stranded.length) {
+        offer(choice, stranded, `${stranded.length} ${stranded.length === 1 ? "wire goes" : "wires go"} to the board: ${stranded.join(", ")}`);
+        return;
+      }
+      const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...supports.operations(circuit, context.board.chip.half, choice, known)];
       send("chip/support", list.length === 1 ? list[0] : {op: "batch", operations: list}, {
         accepted: () => { problem.hidden = true; problem.replaceChildren(); },
         refused: (text) => {
           const misfit = /(\d+) parts? (?:do|does) not fit: ([^.]*)/.exec(text);
-          problem.replaceChildren();
-          problem.hidden = false;
-          if (!misfit) { problem.textContent = text; select.value = current; return; }
+          if (!misfit) { problem.replaceChildren(); problem.hidden = false; problem.textContent = text; select.value = current; return; }
           const ids = misfit[2].split(/[,\s]+/).filter((name) => identifier.test(name));
-          make("span", {class: "ins-support-list"}, problem, `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
-          const button = make("button", {type: "button", class: "ins-button ins-support-remove"}, problem, "Remove them and switch");
-          button.addEventListener("click", () => apply(choice, ids));
-          select.value = current;
+          offer(choice, ids, `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
         },
       });
     };
@@ -720,9 +717,10 @@ window.SiliconForgeInspector = (api, editor) => {
       if (chip.package) fact(section, "Package", chip.package);
       const last = context.board.columns - chip.half + 1;
       const carrier = context.board.circuit.chipBoard;
-      if (carrier?.mount === "standalone") {  // Its place is where it is dragged; its support is not changed from here
+      if (carrier?.mount === "standalone") {  // Its place is where it is dragged
         fact(section, "Board", carrier.name);
         fact(section, "Place", `${carrier.at[0]}, ${carrier.at[1]}`);
+        supportField(section);
       } else {
         fields.set("column", field(section, "column", {type: "number", default: context.board.circuit.chip.column, minimum: 1, maximum: last,
                                                        description: "The board column of the first leg of the chip."},
