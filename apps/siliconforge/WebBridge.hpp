@@ -2077,7 +2077,7 @@ private:
                 targets.emplace_back(id, client);
             epoch = serialEpoch;
             const auto now = mcu.cycles();
-            // The diagnostics of the circuit (#128): worked out again only when the circuit, a pin drive or a button changed,
+            // The diagnostics of the circuit (#128): worked out again when the circuit, a pin drive or a setting changed (and every 100 ms of simulated time),
             // shown once they held 150 ms of simulated time (at once when the emulation is paused), sent with every frame.
             if (circuit) {
                 std::string signature = std::format("{}:{}:", circuitRevision, chipRevision);
@@ -2085,6 +2085,9 @@ private:
                     signature += static_cast<char>('0' + static_cast<int>(pin.state()) + (pin.isOutput() ? 4 : 0) + (pin.hasPullUp() ? 8 : 0));
                 // What a person or the agent sets by hand changes the currents: every interactive state of every part.
                 signature += circuit->interactiveSignature();
+                // A power or a voltage also moves with time alone (a capacitor charging): looked at again every 100 ms of
+                // simulated time.
+                signature += std::format(":{}", now * 10 / mcu.clockHz());
                 if (signature != diagnosticsSignature) {
                     diagnosticsSignature = std::move(signature);
                     diagnosticsFound     = circuit->diagnose();
