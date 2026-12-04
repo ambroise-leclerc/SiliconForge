@@ -215,6 +215,11 @@ describe("Circuit editor, palette", () => {
     field().setSelectionRange(field().value.length, field().value.length);
     key("ArrowRight", {}, field());
     expect(document.activeElement.className).toBe("pal-preset");
+    key("ArrowDown", {}, document.activeElement);
+    expect(document.activeElement).toBe(field());
+    key("ArrowUp", {}, field());
+    key("ArrowRight", {}, field());
+    expect(document.activeElement.className).toBe("pal-preset");
     key("ArrowLeft", {}, document.activeElement);
     expect(document.activeElement).toBe(field());
     type("xyzzy");

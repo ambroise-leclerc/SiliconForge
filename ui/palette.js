@@ -344,7 +344,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     draw(0);
     if (cycle && !reduced()) {
       const started = performance.now();
-      previewTimer = setInterval(() => draw(((performance.now() - started) % 2000) / 2000), 250);
+      // Eight frames to the cycle, always the same ones: the drawings are made once and kept.
+      previewTimer = setInterval(() => draw((Math.floor((performance.now() - started) / 250) % 8) / 8), 250);
     }
   };
 
@@ -424,6 +425,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     if (event.target.closest?.(".pal-preview, .pal-near, .pal-doc") && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      // The preview is about to be drawn again: a focus inside it goes back to the search first.
+      if (event.target !== field) field.focus();
       if (results.length) light((active + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
     } else if (event.key === "Enter" && results[active]) {
       event.preventDefault();
