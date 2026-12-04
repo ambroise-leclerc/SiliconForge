@@ -369,69 +369,92 @@ const Scenario aZenerRegulates{"A 3.3 V Zener regulates a divider fed with 5 V",
     });
 }};
 
-const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state", {"circuit", "nonlinear", "robustness"}, [] {
+const Scenario theSolverNeverFails{"1000 random circuits of every type solve to a finite state", {"circuit", "nonlinear", "robustness"}, [] {
     std::mt19937 random{20260101};
     const auto   pick = [&](std::size_t bound) { return static_cast<std::size_t>(random() % bound); };
     const auto   between = [&](double low, double high) { return low + (high - low) * static_cast<double>(random() % 100000) / 99999.0; };
-    const std::vector<std::string> kinds{"resistor", "led", "diode", "bjt", "mosfet", "capacitor", "inductor", "potentiometer", "resistor", "led", "bjt", "mosfet"};
-    int solved = 0, attempts = 0, unsettled = 0;
+    // Every type of the library, placed as its catalog places it, slid along the board. Wires are drawn apart.
+    std::vector<std::pair<std::string, Json>> descriptions;
+    for (const auto& type : circuit::Library::builtin().types()) {
+        if (type == "wire")
+            continue;
+        std::ifstream file{sourceDir / "components" / type / "component.json"};
+        descriptions.emplace_back(type, Json::parse(file));
+    }
+    std::set<std::string> drawn;
+    int solved = 0, attempts = 0, unsettled = 0, mostIterations = 0;
+    std::size_t mostParts = 0, fewestParts = 100;
     while (solved < 1000 && attempts < 20000) {
         ++attempts;
-        std::set<std::string>    used;
         std::vector<Json>        parts;
         std::vector<Json>        wires;
-        const auto               count = 5 + pick(26);
-        const auto               hole  = [&](char row, unsigned column) { return std::string{row} + std::to_string(column); };
-        // Parts in the free columns 17 to 29, rows a to e; each gets its own columns so that holes never clash.
-        unsigned column = 17;
-        for (std::size_t i = 0; i < count && column < 28; ++i) {
-            const auto kind = kinds[pick(kinds.size())];
-            const auto id   = std::format("p{}", i);
-            const char row  = static_cast<char>('a' + pick(5));
-            if (kind == "bjt" || kind == "mosfet" || kind == "potentiometer") {
-                if (column + 3 > 29)
-                    break;
-                const Json at = kind == "bjt" ? Json{{"collector", hole(row, column)}, {"base", hole(row, column + 1)}, {"emitter", hole(row, column + 2)}}
-                              : kind == "mosfet" ? Json{{"drain", hole(row, column)}, {"gate", hole(row, column + 1)}, {"source", hole(row, column + 2)}}
-                                                 : Json{{"a", hole(row, column)}, {"wiper", hole(row, column + 1)}, {"b", hole(row, column + 2)}};
-                Json properties = Json::object();
-                if (kind == "bjt")
-                    properties = {{"polarity", pick(2) ? "npn" : "pnp"}, {"gain", between(20, 400)}};
-                if (kind == "mosfet")
-                    properties = {{"polarity", pick(2) ? "n" : "p"}, {"threshold", between(0.5, 4)}, {"transconductance", between(0.01, 10)}};
-                parts.push_back(part(id, kind, at, properties));
-                column += 3;
-            } else {
-                if (column + 2 > 29)
-                    break;
-                const auto distance = kind == "led" ? 1u : kind == "diode" ? 3u : 2u;
-                const Json at       = kind == "led" || kind == "diode" ? Json{{"anode", hole(row, column)}, {"cathode", hole(row, column + distance)}}
-                                                                       : Json{{"a", hole(row, column)}, {"b", hole(row, column + distance)}};
-                Json properties = Json::object();
-                if (kind == "resistor")
-                    properties = {{"resistance", std::pow(10.0, between(0, 6))}};
-                if (kind == "capacitor")
-                    properties = {{"capacitance", std::pow(10.0, between(-9, -5))}};
-                if (kind == "inductor")
-                    properties = {{"inductance", std::pow(10.0, between(-4, -1))}};
-                if (kind == "diode")
-                    properties = {{"kind", std::vector<std::string>{"silicon", "schottky", "zener"}[pick(3)]}, {"breakdownVoltage", between(2, 12)}};
-                parts.push_back(part(id, kind, at, properties));
-                column += distance + 1;
+        std::vector<std::pair<unsigned, std::string>> strips;  // column and free rows of every strip that has a terminal
+        std::set<std::string>    types;
+        const auto               count  = 5 + pick(26);
+        unsigned                 column = 20;  // past the chip
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& [type, description] = descriptions[pick(descriptions.size())];
+            Json     at    = Json::object();
+            unsigned width = 0;
+            for (const auto& [terminal, hole] : description.at("catalog").at("placement").items()) {
+                const auto spec  = hole.get<std::string>();
+                const auto row   = spec.front();
+                const auto local = static_cast<unsigned>(std::stoul(spec.substr(1)));
+                width            = std::max(width, local);
+                at[terminal]     = std::string{row} + std::to_string(column + local - 1);
+                // The rows of the same strip that this terminal leaves free.
+                std::string rows = row >= 'f' ? "fghij" : "abcde";
+                std::erase(rows, row);
+                strips.emplace_back(column + local - 1, rows);
             }
+            Json properties = Json::object();
+            const auto& presets = description.at("catalog").value("presets", Json::array());
+            if (!presets.empty())
+                properties = presets[pick(presets.size())].at("properties");
+            if (type == "resistor")
+                properties = {{"resistance", std::pow(10.0, between(0, 6))}};
+            if (type == "capacitor")
+                properties = {{"capacitance", std::pow(10.0, between(-9, -5))}};
+            if (type == "inductor")
+                properties = {{"inductance", std::pow(10.0, between(-4, -1))}};
+            if (type == "diode")
+                properties = {{"kind", std::vector<std::string>{"silicon", "schottky", "zener"}[pick(3)]}, {"breakdownVoltage", between(2, 12)}};
+            if (type == "bjt")
+                properties = {{"polarity", pick(2) ? "npn" : "pnp"}, {"gain", between(20, 400)}};
+            if (type == "mosfet")
+                properties = {{"polarity", pick(2) ? "n" : "p"}, {"threshold", between(0.5, 4)}, {"transconductance", between(0.01, 10)}};
+            parts.push_back(part(std::format("p{}", i), type, at, properties));
+            types.insert(type);
+            column += width + 1;
         }
-        // Wires between the strips of those columns, the rails and the pins of the chip.
-        const std::vector<std::string> ends{"T+20", "B-20", "T-21", "B+21", "e6", "e7", "e14", "e15", "e16"};
-        for (std::size_t i = 0; i < 4 + pick(8); ++i) {
-            const auto a = pick(3) ? hole(static_cast<char>('a' + pick(5)), static_cast<unsigned>(17 + pick(12))) : ends[pick(ends.size())];
-            const auto b = pick(3) ? hole(static_cast<char>('a' + pick(5)), static_cast<unsigned>(17 + pick(12))) : ends[pick(ends.size())];
-            if (a != b)
+        // Wires from those strips to others, to the rails and to the chip, within the 24 holes of a wire; one wire per hole.
+        std::set<std::string> taken;
+        const auto            take = [&](const std::string& hole) { return taken.insert(hole).second; };
+        for (std::size_t i = 0; i < count + pick(8) && !strips.empty(); ++i) {
+            const auto [from, rows] = strips[pick(strips.size())];
+            const auto a            = std::string{rows[pick(rows.size())]} + std::to_string(from);
+            std::string b;
+            if (pick(4) == 0) {
+                b = std::vector<std::string>{"T+", "T-", "B+", "B-"}[pick(4)] + std::to_string(from);
+            } else if (from < 36 && pick(2) == 0) {
+                b = std::vector<std::string>{"e6", "e7", "e14", "e15", "e16"}[pick(5)];
+            } else {
+                std::vector<std::pair<unsigned, std::string>> near;
+                for (const auto& strip : strips)
+                    if (strip.first != from && strip.first + 20 > from && from + 20 > strip.first)
+                        near.push_back(strip);
+                if (near.empty())
+                    continue;
+                const auto [to, others] = near[pick(near.size())];
+                b                       = std::string{others[pick(others.size())]} + std::to_string(to);
+            }
+            if (a != b && !taken.contains(a) && !taken.contains(b) && take(a) && take(b))
                 wires.push_back(wire(a, b));
         }
         auto description = board(parts, wires);
+        description["board"]["columns"] = 400;
         testing::Bench bench{mcu::create("atmega328p")};
-        const auto loaded = circuit::Circuit::create(description, circuit::Library::builtin());
-        if (!loaded)
+        if (!circuit::Circuit::create(description, circuit::Library::builtin()))
             continue;
         bench.attach(description);
         AvrAssembler firmware;
@@ -440,24 +463,38 @@ const Scenario theSolverNeverFails{"1000 random circuits solve to a finite state
         bench.load(firmware.rjmp(-1).image());
         bench.mcu().run(2000);
         bench.circuit().update();
+        mostIterations = std::max(mostIterations, bench.circuit().solverIterations());
         if (pick(2))
             (void)bench.circuit().force("D2", between(0, 5));
         bench.circuit().update();
+        mostIterations = std::max(mostIterations, bench.circuit().solverIterations());
         ++solved;
+        drawn.insert(types.begin(), types.end());
+        mostParts   = std::max(mostParts, parts.size());
+        fewestParts = std::min(fewestParts, parts.size());
         for (const auto& found : bench.circuit().diagnose())
             unsettled += found.rule == "not-converged";
-        for (unsigned c = 6; c < 30; ++c)
-            for (const char row : {'a', 'f'})
-                if (const auto volts = bench.circuit().voltageAt(std::string{row} + std::to_string(c)))
-                    check(std::isfinite(*volts));
-        for (const auto& id : bench.circuit().componentIds())
-            for (const auto* name : {"current", "voltage", "collectorCurrent", "baseCurrent", "vce", "drainCurrent", "vgs", "vds", "region"})
+        for (const auto& [at, rows] : strips)
+            if (const auto volts = bench.circuit().voltageAt(std::string{rows.front()} + std::to_string(at)))
+                check(std::isfinite(*volts));
+        for (const auto& placed : parts) {
+            const auto id   = placed.at("id").get<std::string>();
+            const auto type = placed.at("type").get<std::string>();
+            const auto of   = std::ranges::find(descriptions, type, [](const auto& entry) { return entry.first; });
+            const auto state = of->second.value("state", Json::object());
+            for (const auto& [name, unused] : state.items())
                 if (const auto value = bench.circuit().state(id, name))
                     check(std::isfinite(*value));
+        }
     }
     checkEqual(solved, 1000);
+    checkEqual(drawn.size(), descriptions.size());
+    checkEqual(fewestParts, std::size_t{5});
+    checkEqual(mostParts, std::size_t{30});
+    check(mostIterations > 0);
+    check(mostIterations <= 50);
     // A circuit may fail to settle; it then says so, and nothing is lost. Most settle.
-    check(unsettled <= 6);  // 4 of 1000 today (the same four circuits): a regression shows
+    checkEqual(unsettled, 0);
 }};
 
 const Scenario anRcChargesThroughADiodeAndDischargesWithoutIt{"An RC charges through a diode, then discharges along its exponential (#136 and #137 together)", {"circuit", "nonlinear", "transient"}, [] {
