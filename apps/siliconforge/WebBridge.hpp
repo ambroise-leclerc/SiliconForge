@@ -2083,11 +2083,8 @@ private:
                 std::string signature = std::format("{}:{}:", circuitRevision, chipRevision);
                 for (const auto& pin : mcu.pins())
                     signature += static_cast<char>('0' + static_cast<int>(pin.state()) + (pin.isOutput() ? 4 : 0) + (pin.hasPullUp() ? 8 : 0));
-                // What a person or the agent sets by hand changes the currents: a button, a knob, a load, a supply, a generator.
-                for (const auto& id : circuit->componentIds())
-                    for (const auto* name : {"pressed", "position", "resistance", "enabled", "voltage", "waveform", "frequency", "amplitude", "offset", "duty"})
-                        if (const auto value = circuit->state(id, name))
-                            signature += std::format("{:g},", *value);
+                // What a person or the agent sets by hand changes the currents: every interactive state of every part.
+                signature += circuit->interactiveSignature();
                 if (signature != diagnosticsSignature) {
                     diagnosticsSignature = std::move(signature);
                     diagnosticsFound     = circuit->diagnose();

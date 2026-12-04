@@ -240,6 +240,54 @@ const Scenario theDemonstrationCircuitsAreClean{"The circuits provided have no e
     }
 }};
 
+const Scenario theExamplesStayCleanWhileTheyRun{"The circuits provided have no error and no warning with their firmware running", {"circuit", "diagnostics"}, [] {
+    const std::pair<const char*, const char*> examples[] = {
+        {"arduino-demo", "demo"},          {"arduino-demo", "pwm"},                 {"seven-segment", "counter"},          {"led-buttons", "buttons"},
+        {"rgb-fade", "rgb_fade"},          {"buzzer-melody", "buzzer_melody"},      {"tft-spi-demo", "tft_spi"},           {"lcd1602-demo", "lcd1602"},
+        {"lcd1602-i2c-demo", "lcd1602_i2c"}, {"shift-register-chase", "shift_register_chase"}, {"servo-sweep", "servo_sweep"}, {"ws2812-rainbow", "ws2812_rainbow"},
+        {"thermostat", "thermostat"},      {"attiny424-demo", "attiny424_tca"},     {"atmega2560-demo", "blink_mega"},
+    };
+    for (const auto& [name, firmware] : examples) {
+        const auto path = firmwareDir / (std::string{firmware} + ".hex");
+        if (!std::filesystem::exists(path))
+            continue;
+        const auto note = info(std::string{name} + " + " + firmware);
+        testing::Bench bench{mcu::create(circuit::builtinDescription(name).at("chip").at("mcu").get<std::string>())};
+        bench.attach(circuit::builtinDescription(name));
+        bench.load(std::filesystem::path{path});
+        dg::Monitor monitor;
+        // 2 s of emulation, looked at every 10 ms: what is shown is what held 150 ms.
+        for (int step = 1; step <= 200; ++step) {
+            bench.mcu().run(bench.mcu().clockHz() / 100);
+            bench.circuit().update();
+            monitor.update(bench.circuit().diagnose(), step * 0.01);
+            for (const auto& diagnostic : monitor.shown()) {
+                const auto what = info(diagnostic.rule + ": " + diagnostic.message);
+                check(diagnostic.severity == "info");
+            }
+        }
+    }
+}};
+
+const Scenario aDimmedLedSaysNothing{"A LED on a PWM output at 50 % with its resistor shows no diagnostic for 2 s", {"circuit", "diagnostics"}, [] {
+    const auto path = firmwareDir / "pwm.hex";
+    if (!std::filesystem::exists(path))
+        skip(path.string(), " is missing: build the firmware (see firmware/README.md)");
+    testing::Bench bench{mcu::create("atmega328p")};
+    bench.attach(circuit::builtinDescription("arduino-demo"));
+    bench.load(std::filesystem::path{path});
+    dg::Monitor monitor;
+    int         changes = 0;
+    for (int step = 1; step <= 2000; ++step) {
+        bench.mcu().run(bench.mcu().clockHz() / 1000 + 7);  // Not in step with the PWM
+        bench.circuit().update();
+        changes += monitor.update(bench.circuit().diagnose(), step * 0.001);
+        for (const auto& diagnostic : monitor.shown())
+            check(diagnostic.severity == "info");
+    }
+    check(changes <= 1);  // The infos of the circuit appear once, and nothing comes and goes
+}};
+
 const Scenario theCorrectionOfALedWithoutAResistor{"The correction of a LED without a resistor is an ordinary operation: the diagnostic goes, the LED still lights", {"circuit", "diagnostics"}, [] {
     const auto path = firmwareDir / "blink.hex";
     if (!std::filesystem::exists(path))
@@ -324,4 +372,41 @@ const Scenario aPartCanIgnoreARule{"A part that ignores a rule (view.ignored) no
     auto model  = build(edited->circuit);
     require(model->attach(*device));
     check(named(model->diagnose(), "led-without-resistor") == nullptr);
+}};
+
+const Scenario aPartThatDissipatesTooMuchOverheats{"A part beyond the power of its package overheats", {"circuit", "diagnostics"}, [] {
+    given("a 22 ohm resistor straight across 5 V (1.14 W)", [&] {
+        const auto board = [](double ohms) {
+            return Json{{"formatVersion", 1}, {"name", "Hot"}, {"board", {{"type", "breadboard"}, {"columns", 30}}},
+                        {"chip", {{"mcu", "atmega328p"}, {"column", 3}}},
+                        {"components", Json::array({{{"id", "r-1"}, {"type", "resistor"}, {"at", {{"a", "a20"}, {"b", "a24"}}}, {"properties", {{"resistance", ohms}}}}})},
+                        {"wires", Json::array({{{"from", "T+20"}, {"to", "b20"}}, {{"from", "B-24"}, {"to", "b24"}}})}};
+        };
+        const auto diagnose = [&](double ohms) {
+            testing::Bench bench{mcu::create("atmega328p")};
+            bench.attach(board(ohms));
+            bench.circuit().update();
+            return bench.circuit().diagnose();
+        };
+        then("it says what it dissipates and what it stands", [&] {
+            const auto found = diagnose(22);
+            const auto* hot = named(found, "overheating");
+            require(hot != nullptr);
+            checkEqual(hot->components.front(), std::string{"r-1"});
+            check(hot->message.contains("1.14 W"));
+        });
+        then("with 220 ohm (0.11 W) nothing is said", [&] { check(named(diagnose(220), "overheating") == nullptr); });
+    });
+}};
+
+const Scenario aShortOfAPinShowsWhereToLook{"A short of an output points at the wires of its net", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.nets   = {net(false, false, {"D2"})};
+    facts.pins   = {{"D2", 0, true, false, 0.1}};
+    facts.wires  = {{"wire-1", "e5", "B-5", 0}};
+    facts.shorts = {"Short circuit: output D2 (5 V) and the ground rail (0 V) are connected together; output D2 carries 0.2 A"};
+    const auto found = dg::shortCircuit(facts);
+    require(found.size() == 1u);
+    checkEqual(found.front().components, std::vector<std::string>{"wire-1"});
+    checkEqual(found.front().holes.size(), 2u);
 }};

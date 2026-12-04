@@ -2945,6 +2945,15 @@ std::optional<double> Circuit::state(std::string_view id, std::string_view name)
     return entry == component->state.end() ? std::nullopt : std::optional{entry->value};
 }
 
+std::string Circuit::interactiveSignature() const {
+    std::string signature;
+    for (const auto& component : model->components)
+        for (const auto& entry : component.state)
+            if (entry.interactive)
+                signature += std::format("{:g},", entry.value);
+    return signature;
+}
+
 bool Circuit::averaged(std::string_view id, std::string_view name) const {
     const auto component = std::ranges::find(model->components, id, &Model::Component::id);
     if (component == model->components.end())
@@ -3247,6 +3256,25 @@ diagnostics::Facts Circuit::facts() const {
             for (const auto& rule : view->at("ignored"))
                 if (rule.is_string())
                     part.ignored.push_back(rule.get<std::string>());
+        const auto read = [&](const char* name) { return state(component.id, name).value_or(0.0); };
+        if (component.type == "resistor" && component.terminals.size() == 2) {
+            const auto a = voltageAt(placed.at("at").value("a", std::string{}));
+            const auto b = voltageAt(placed.at("at").value("b", std::string{}));
+            const auto ohms = component.properties.value("resistance", 0.0);
+            if (a && b && ohms > 0) {
+                part.power      = (*a - *b) * (*a - *b) / ohms;
+                part.ratedPower = resistorRatingWatts;
+            }
+        } else if (component.type == "diode") {
+            part.power      = std::abs(read("voltage") * read("current"));
+            part.ratedPower = packageRatingWatts;
+        } else if (component.type == "bjt") {
+            part.power      = std::abs(read("vce") * read("collectorCurrent"));  // The base junction adds little
+            part.ratedPower = packageRatingWatts;
+        } else if (component.type == "mosfet") {
+            part.power      = std::abs(read("vds") * read("drainCurrent"));
+            part.ratedPower = packageRatingWatts;
+        }
         const auto* type = Library::builtin().find(component.type);
         for (std::size_t t = 0; type && t < component.terminals.size() && t < type->at("terminals").size(); ++t) {
             const auto name = type->at("terminals")[t].at("name").get<std::string>();

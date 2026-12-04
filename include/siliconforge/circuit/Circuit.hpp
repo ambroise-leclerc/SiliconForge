@@ -90,6 +90,8 @@ public:
     /// Whether frame() reports a state entry as its time average (the brightness of an LED the MCU may modulate), its
     /// present value following every pulse.
     [[nodiscard]] bool averaged(std::string_view id, std::string_view name) const;
+    /// The values of every interactive state of every part, as one text: it changes when a person or the agent sets one.
+    [[nodiscard]] std::string interactiveSignature() const;
     /// Changes an interactive state entry (a button press, a potentiometer position) and solves the circuit again.
     std::expected<void, SetError> set(std::string_view id, std::string_view name, double value);
 
