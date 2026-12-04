@@ -344,8 +344,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     draw(0);
     if (cycle && !reduced()) {
       const started = performance.now();
-      // Eight frames to the cycle, always the same ones: the drawings are made once and kept.
-      previewTimer = setInterval(() => draw((Math.floor((performance.now() - started) / 250) % 8) / 8), 250);
+      // Sixteen frames to the cycle, one per key of a keypad, always the same ones: the drawings are made once and kept.
+      previewTimer = setInterval(() => draw((Math.floor((performance.now() - started) / 125) % 16) / 16), 125);
     }
   };
 
