@@ -488,7 +488,7 @@ Trouver n’importe quel composant en trois frappes, ou flâner dans un catalogu
 - **Données** : `sf.catalog` rend aussi, pour chaque type, son `state` (le schéma de ses états, qui sert à animer l’aperçu) et `usedIn` (les circuits fournis qui l’emploient).
 - **Automatisation** : `siliconForge.circuitEditor.palette` : `open()`, `close()`, `search(text)` (les résultats), `choose(type, properties)`, `isOpen`, `rows`, `active`.
 
-Au-delà de 200 résultats, la liste est fenêtrée par le navigateur (`content-visibility: auto`) : les lignes hors de vue ne sont ni disposées ni peintes ; les vignettes sont créées à la demande (`IntersectionObserver`) et gardées en cache. L’animation de l’aperçu est faite de huit images par cycle, d’après les états du type : les luminosités à tour de rôle (LED RGB, afficheur 7 segments), les leviers et les touches un par un, les pixels d’un ruban, l’angle d’un servo, le collage d’un relais, sinon `pressed`, `position`, `lit`, `level`, `light`, `voltage` ou `current`.
+Au-delà de 200 résultats, la liste est fenêtrée par le navigateur (`content-visibility: auto`) : les lignes hors de vue ne sont ni disposées ni peintes ; les vignettes sont créées à la demande (`IntersectionObserver`) et gardées en cache. L’animation de l’aperçu est faite de huit images par cycle, d’après les états du type : les luminosités à tour de rôle (LED RGB, afficheur 7 segments), les leviers et les touches un par un, les pixels d’un ruban, l’angle d’un servo, le collage d’un relais, sinon `brightness`, `pressed`, `position`, `lit`, `level`, `light`, `voltage` ou `current`.
 
 ## La carte du microcontrôleur à côté de la plaque (#130)
 

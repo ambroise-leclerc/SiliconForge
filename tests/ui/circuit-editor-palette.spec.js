@@ -194,7 +194,7 @@ describe("Circuit editor, palette", () => {
     const drawn = () => dialog().querySelector(".pal-big")?.shadowRoot?.querySelector("svg")?.outerHTML.replace(/bb-preview-glow-\d+/g, "glow");
     key("a");
     await until(() => palette().isOpen, "the palette");
-    for (const [query, name] of [["rgb", "rgb-led"], ["7-segment", "seven-segment"], ["dip", "dip-switch-2"], ["keypad", "keypad-4x4"], ["servo", "servo"], ["relay", "relay-module"], ["ws2812", "ws2812-strip"]]) {
+    for (const [query, name] of [["led", "led"], ["rgb", "rgb-led"], ["7-segment", "seven-segment"], ["dip", "dip-switch-2"], ["keypad", "keypad-4x4"], ["servo", "servo"], ["relay", "relay-module"], ["ws2812", "ws2812-strip"]]) {
       type(query);
       await until(() => palette().active === name, name);
       await until(() => dialog().querySelector(".pal-title") && drawn(), `the preview of ${name}`);
