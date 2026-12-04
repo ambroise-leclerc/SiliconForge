@@ -3260,7 +3260,11 @@ diagnostics::Facts Circuit::facts() const {
             part.power      = std::abs(read("voltage") * read("current"));
             part.ratedPower = packageRatingWatts;
         } else if (component.type == "bjt") {
-            part.power      = std::abs(read("vce") * read("collectorCurrent"));  // The base junction adds little
+            // Both junctions: a base driven hard heats the transistor even when its collector carries nothing.
+            const auto base    = voltageAt(placed.at("at").value("base", std::string{}));
+            const auto emitter = voltageAt(placed.at("at").value("emitter", std::string{}));
+            part.power         = std::abs(read("vce") * read("collectorCurrent"))
+                         + (base && emitter ? std::abs((*base - *emitter) * read("baseCurrent")) : 0.0);
             part.ratedPower = packageRatingWatts;
         } else if (component.type == "mosfet") {
             part.power      = std::abs(read("vds") * read("drainCurrent"));
