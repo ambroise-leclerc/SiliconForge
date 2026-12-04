@@ -306,8 +306,15 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       const description = pin.labels.filter(Boolean).map((label) => label.split(":")[0]).join(" · ");
       el("title", {}, leg, `Pin ${pin.n}: ${description}`);
       // Beyond 300 % the leg says all its functions, written up the body of the chip (#127).
-      const y = bottom ? chipBottom - 4 : chipTop + 4;
-      pinFunctions.push({x: columnX(column) + 1, y, anchor: bottom ? "start" : "end", text: description});
+      // Each side has its half of the body: the functions wrap into short lines, side by side, so that two facing pins
+      // never run into each other.
+      const lines = [];
+      for (const name of description.split(" · ")) {
+        const last = lines.at(-1);
+        if (last !== undefined && last.length + name.length + 3 <= 12) lines[lines.length - 1] = `${last} · ${name}`;
+        else lines.push(name);
+      }
+      pinFunctions.push({x: columnX(column), y: bottom ? chipBottom - 3 : chipTop + 3, anchor: bottom ? "start" : "end", lines, text: description});
       if (pin.port) {
         legs.set(port, leg);
         leg.classList.add("bb-io");
@@ -316,8 +323,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       }
     }
     el("rect", {x: chipLeft, y: chipTop, width: chipRight - chipLeft, height: chipBottom - chipTop, rx: 2, class: "bb-chip-body"}, chipLayer);
-    for (const {x, y, anchor, text} of pinFunctions)
-      el("text", {x, y, class: "bb-pin-function", "text-anchor": anchor, transform: `rotate(-90 ${x} ${y})`, "aria-hidden": "true"}, chipLayer, text);
+    for (const {x, y, anchor, lines, text} of pinFunctions) {
+      const label = el("g", {class: "bb-pin-function", "data-functions": text, "aria-hidden": "true"}, chipLayer);
+      lines.forEach((line, at) => {
+        const across = x + (at - (lines.length - 1) / 2) * 2.9 + 1;
+        el("text", {x: across, y, "text-anchor": anchor, transform: `rotate(-90 ${across} ${y})`}, label, line);
+      });
+    }
     el("path", {d: `M ${chipLeft} ${168 - 7} a 7 7 0 0 1 0 14`, class: "bb-chip-notch"}, chipLayer);
     el("circle", {cx: columnX(first), cy: chipBottom - 7, r: 2.2, class: "bb-chip-dot"}, chipLayer);
     el("text", {x: (chipLeft + chipRight) / 2, y: 172, class: "bb-chip-name", "text-anchor": "middle"}, chipLayer, chip.name.toLowerCase());

@@ -120,10 +120,18 @@ describe("Circuit editor, view", () => {
   it("writes all the functions of the pins on the chip beyond 300 %", async () => {
     const pins = () => [...board().querySelectorAll(".bb-pin-function")];
     expect(pins().length).toBe(28);
-    expect(pins()[1].textContent).toBe("PD0 · PCINT16 · RXD · D0");
+    expect(pins()[1].dataset.functions).toBe("PD0 · PCINT16 · RXD · D0");
     expect(getComputedStyle(pins()[1]).display).toBe("none");
     camera().zoomAtScreen(at("e6").clientX, at("e6").clientY, 3.5);
     expect(getComputedStyle(pins()[1]).display).not.toBe("none");
+    // No label runs into another, facing pins and neighbours included.
+    const boxes = pins().map((label) => label.getBoundingClientRect());
+    for (let i = 0; i < boxes.length; ++i)
+      for (let j = i + 1; j < boxes.length; ++j) {
+        const a = boxes[i], b = boxes[j];
+        const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        expect(overlap).withContext(`${pins()[i].dataset.functions} / ${pins()[j].dataset.functions}`).toBe(false);
+      }
   });
 
   it("selects and drags a part at 50 %, 100 % and 400 %", async () => {
