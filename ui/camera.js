@@ -26,15 +26,16 @@ window.SiliconForgeCamera = (() => {
   const constrain = (state, board, view) => {
     const scale = state.scale;
     const need = (extent, space) => visibleShare * Math.min(extent * scale, space);
-    const fit = (offset, start, extent, space) => {
-      const low = offset + start * scale;
+    // `origin` is where the view begins: a screen above the board moves it there.
+    const fit = (offset, start, extent, origin, space) => {
+      const low = offset + start * scale - origin;
       const high = low + extent * scale;
       const required = need(extent, space);
       if (high < required) return offset + (required - high);
       if (low > space - required) return offset - (low - (space - required));
       return offset;
     };
-    return {scale, x: fit(state.x, board.x, board.width, view.width), y: fit(state.y, board.y, board.height, view.height)};
+    return {scale, x: fit(state.x, board.x, board.width, view.x ?? 0, view.width), y: fit(state.y, board.y, board.height, view.y ?? 0, view.height)};
   };
   /** The state after a zoom by `factor` that leaves the point of the view `at` where it is. */
   const zoomAbout = (state, at, factor, low = minScale, high = maxScale) => {
@@ -47,7 +48,7 @@ window.SiliconForgeCamera = (() => {
     const width = Math.max(rect.width, 1);
     const height = Math.max(rect.height, 1);
     const scale = clamp(Math.min((view.width - 2 * margin) / width, (view.height - 2 * margin) / height), minScale, ceiling);
-    return {scale, x: (view.width - width * scale) / 2 - rect.x * scale, y: (view.height - height * scale) / 2 - rect.y * scale};
+    return {scale, x: (view.x ?? 0) + (view.width - width * scale) / 2 - rect.x * scale, y: (view.y ?? 0) + (view.height - height * scale) / 2 - rect.y * scale};
   };
   /** A scale pushed beyond its limits resists: what is added past the limit counts for a fraction, and it springs back. */
   const resist = (scale) => (scale > maxScale ? maxScale * (scale / maxScale) ** 0.4 : scale < minScale ? minScale * (scale / minScale) ** 0.4 : scale);
@@ -57,6 +58,7 @@ window.SiliconForgeCamera = (() => {
     const memory = new Map();           // Circuit -> last state
     let board = null, key = "bare", abort = null;
     let state = {x: 0, y: 0, scale: 1};
+    let resizes = null;   // Follows the size of the drawing on the screen: the handles keep theirs
     let animation = 0, inertia = 0, settleTimer = 0, edge = null, saveTimer = 0;
     const storageKey = (id) => `siliconforge.camera.${id}`;
 
@@ -93,7 +95,8 @@ window.SiliconForgeCamera = (() => {
       if (!board) return;
       board.world.setAttribute("transform", `translate(${state.x} ${state.y}) scale(${state.scale})`);
       const svg = board.svg;
-      svg.style.setProperty("--bb-zoom", String(state.scale));
+      // Pixels of the screen per unit of the board: what is divided by it keeps its size in pixels.
+      svg.style.setProperty("--bb-screen", String(state.scale * pixel()));
       svg.classList.toggle("bb-zoom-near", state.scale > near);
       svg.classList.toggle("bb-zoom-far", state.scale < far);
       if (state.scale > near) holeNames();
@@ -405,6 +408,11 @@ window.SiliconForgeCamera = (() => {
         for (const morphology of board.svg.querySelectorAll("feMorphology:not([data-radius])")) morphology.dataset.radius = morphology.getAttribute("radius");
         restore();
         apply();
+        resizes?.disconnect();
+        if (typeof ResizeObserver === "function") {
+          resizes = new ResizeObserver(() => board.svg.style.setProperty("--bb-screen", String(state.scale * pixel())));
+          resizes.observe(board.svg);
+        }
         bindEvents();
       },
       /** The state, a copy. */

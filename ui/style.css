@@ -897,8 +897,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-zoom-near .bb-hole-names { display: block; }
 .bb-hole-name { font: 3.6px var(--mono); fill: var(--bb-label); }
 .bb-zoom-far .bb-label { opacity: 0; }
+.bb-pin-function { display: none; font: 2.6px var(--mono); fill: #e8e8e8; pointer-events: none; }
+.bb-zoom-near .bb-pin-function { display: block; }
+.bb-zoom-near .bb-chip-name { opacity: .25; }
 /* The handles keep the size they have at 100 %, and a hit area of 44 units for a finger (the page has no other size). */
-.bb-handle, .bb-handle-hit { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 / var(--bb-zoom, 1))); }
+.bb-handle, .bb-handle-hit { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 / var(--bb-screen, 1))); }
 .bb-handle-hit { fill: transparent; pointer-events: all; cursor: crosshair; }
 
 /* The palette of the catalog (ui/palette.js, #125): a dialog of 720 x 480 px at most, centred, 12 % from the top of the

@@ -297,6 +297,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const chipBottom = rowY.e + 6;
   const legs = new Map();  // Port name -> leg element
   if (!standalone) {
+    const pinFunctions = [];
     for (const pin of chip.pins) {
       const bottom = pin.n <= half;
       const column = bottom ? first + pin.n - 1 : first + pinCount - pin.n;
@@ -304,6 +305,9 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       const leg = el("rect", {x: columnX(column) - 4, y: bottom ? chipBottom - 2 : chipTop - 6, width: 8, height: 8, rx: 1.5, class: "bb-leg"}, chipLayer);
       const description = pin.labels.filter(Boolean).map((label) => label.split(":")[0]).join(" · ");
       el("title", {}, leg, `Pin ${pin.n}: ${description}`);
+      // Beyond 300 % the leg says all its functions, written up the body of the chip (#127).
+      const y = bottom ? chipBottom - 4 : chipTop + 4;
+      pinFunctions.push({x: columnX(column) + 1, y, anchor: bottom ? "start" : "end", text: description});
       if (pin.port) {
         legs.set(port, leg);
         leg.classList.add("bb-io");
@@ -312,6 +316,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       }
     }
     el("rect", {x: chipLeft, y: chipTop, width: chipRight - chipLeft, height: chipBottom - chipTop, rx: 2, class: "bb-chip-body"}, chipLayer);
+    for (const {x, y, anchor, text} of pinFunctions)
+      el("text", {x, y, class: "bb-pin-function", "text-anchor": anchor, transform: `rotate(-90 ${x} ${y})`, "aria-hidden": "true"}, chipLayer, text);
     el("path", {d: `M ${chipLeft} ${168 - 7} a 7 7 0 0 1 0 14`, class: "bb-chip-notch"}, chipLayer);
     el("circle", {cx: columnX(first), cy: chipBottom - 7, r: 2.2, class: "bb-chip-dot"}, chipLayer);
     el("text", {x: (chipLeft + chipRight) / 2, y: 172, class: "bb-chip-name", "text-anchor": "middle"}, chipLayer, chip.name.toLowerCase());

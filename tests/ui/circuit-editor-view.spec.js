@@ -60,6 +60,9 @@ describe("Circuit editor, view", () => {
     const kept = math.constrain({scale: 2, x: -50000, y: 0}, rect, view);
     expect(kept.x + 2 * rect.width).toBeGreaterThanOrEqual(0.2 * view.width - 1e-6);
     expect(math.constrain({scale: 1, x: 0, y: 0}, rect, view)).toEqual({scale: 1, x: 0, y: 0});
+    // A view that begins above the board (a screen hangs there): fitting counts from where it begins.
+    const above = {x: 0, y: -100, width: 1000, height: 400};
+    expect(math.fitRect({x: 0, y: -100, width: 1000, height: 400}, above, 0, 1)).toEqual({scale: 1, x: 0, y: 0});
     const fitted = math.fitRect(rect, view, 24, 1);
     expect(fitted.scale).toBeLessThanOrEqual(1);
     expect(fitted.x).toBeGreaterThanOrEqual(24 - 1e-6);
@@ -113,6 +116,122 @@ describe("Circuit editor, view", () => {
       await editor().settled();
     }
   });
+
+  it("writes all the functions of the pins on the chip beyond 300 %", async () => {
+    const pins = () => [...board().querySelectorAll(".bb-pin-function")];
+    expect(pins().length).toBe(28);
+    expect(pins()[1].textContent).toBe("PD0 · PCINT16 · RXD · D0");
+    expect(getComputedStyle(pins()[1]).display).toBe("none");
+    camera().zoomAtScreen(at("e6").clientX, at("e6").clientY, 3.5);
+    expect(getComputedStyle(pins()[1]).display).not.toBe("none");
+  });
+
+  it("selects and drags a part at 50 %, 100 % and 400 %", async () => {
+    const resistor = async () => (await sf().circuit()).components.find((part) => part.id === "r-probe");
+    await editor().edit({op: "add", type: "resistor", id: "r-probe", at: {a: "i18", b: "i21"}});
+    await editor().settled();
+    for (const scale of [0.5, 1, 4]) {
+      camera().set({x: 0, y: 0, scale: 1});
+      camera().zoomAtScreen(at("i20").clientX, at("i20").clientY, scale);
+      editor().select([]);
+      const body = {clientX: (at("i19").clientX + at("i20").clientX) / 2, clientY: at("i19").clientY};
+      const target = document.elementFromPoint(body.clientX, body.clientY);
+      expect(target.closest("[data-id]")?.dataset.id).withContext(`under the pointer at ${scale * 100} %`).toBe("r-probe");
+      const shift = at("h19").clientY - at("i19").clientY;
+      expect(await changes(() => {
+        pointer(target, "pointerdown", body);
+        pointer(board(), "pointermove", {clientX: body.clientX + 6, clientY: body.clientY + 6});
+        pointer(board(), "pointermove", {clientX: body.clientX, clientY: body.clientY + shift});
+        pointer(board(), "pointerup", {clientX: body.clientX, clientY: body.clientY + shift});
+      })).withContext(`dragged at ${scale * 100} %`).toBe(true);
+      expect((await resistor()).at).withContext(`holes aimed at ${scale * 100} %`).toEqual({a: "h18", b: "h21"});
+      await editor().undo();
+      await editor().settled();
+    }
+    editor().select([]);
+    await editor().undo();
+    await editor().settled();
+  }, 30000);
+
+  it("scrolls by itself when a part is dragged to the edge, up to column 60", async () => {
+    await editor().edit({op: "setBoard", board: {columns: 60}});
+    await editor().edit({op: "add", type: "resistor", id: "r-far", at: {a: "i18", b: "i21"}});
+    await editor().settled();
+    camera().set({x: 0, y: 0, scale: 1});
+    camera().zoomAtScreen(at("i18").clientX, at("i18").clientY, 3);
+    const body = {clientX: (at("i19").clientX + at("i20").clientX) / 2, clientY: at("i19").clientY};
+    const target = document.elementFromPoint(body.clientX, body.clientY);
+    const edge = {clientX: board().getBoundingClientRect().right - 4, clientY: body.clientY};
+    pointer(target, "pointerdown", body);
+    pointer(board(), "pointermove", {clientX: body.clientX + 8, clientY: body.clientY});
+    pointer(board(), "pointermove", edge);
+    // The view follows until the last column is in reach of the pointer.
+    await until(() => at("i60").clientX < edge.clientX - 40, "column 60 in sight", 20000);
+    // The grab was at column 19.5 of a part of columns 18 to 21: aimed at 58.5, it ends on 57 to 60.
+    const aim = {clientX: (at("i58").clientX + at("i59").clientX) / 2, clientY: body.clientY};
+    expect(await changes(() => {
+      pointer(board(), "pointermove", aim);
+      pointer(board(), "pointerup", aim);
+    })).toBe(true);
+    expect((await sf().circuit()).components.find((part) => part.id === "r-far").at).toEqual({a: "i57", b: "i60"});
+    editor().select([]);
+    for (let i = 0; i < 3; ++i) await editor().undo();
+    await editor().settled();
+  }, 40000);
+
+  it("fits a floating screen with the circuit", async () => {
+    await sf().selectCircuit("tft-spi-demo");
+    await until(() => document.querySelector("#breadboard .bb-plate, #breadboard [data-plate]") !== null, "the screen", 20000);
+    await editor().settled();
+    camera().set({x: 0, y: 0, scale: 4});
+    camera().fit();
+    const view = board().getBoundingClientRect();
+    for (const item of world().querySelectorAll("[data-plate], .bb-board")) {
+      const box = item.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(view.left - 3);
+      expect(box.right).toBeLessThanOrEqual(view.right + 3);
+      expect(box.top).toBeGreaterThanOrEqual(view.top - 3);
+      expect(box.bottom).toBeLessThanOrEqual(view.bottom + 3);
+    }
+    await sf().selectCircuit("arduino-demo");
+    await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board again", 20000);
+  }, 40000);
+
+  it("zooms and pans 200 parts by moving the root group only", async () => {
+    const operations = [{op: "setBoard", board: {columns: 140}}];
+    let count = 0;
+    for (const row of ["a", "b", "c", "h", "i", "j", "d", "g"]) {
+      for (let column = 40; column + 2 <= 140 && count < 200; column += 4) {
+        operations.push({op: "add", type: "resistor", id: `r-many-${count++}`, at: {a: `${row}${column}`, b: `${row}${column + 2}`}});
+      }
+    }
+    expect(count).toBe(200);
+    await editor().edit({op: "batch", operations});
+    await editor().settled();
+    await until(() => board().querySelectorAll('[data-id^="r-many-"]').length >= 200, "the 200 parts", 20000);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    let drawn = 0;
+    // Elements only: the running emulation rewrites the text of the tooltips.
+    const elements = (nodes) => [...nodes].filter((node) => node.nodeType === Node.ELEMENT_NODE).length;
+    const observer = new MutationObserver((records) => { for (const record of records) drawn += elements(record.addedNodes) + elements(record.removedNodes); });
+    observer.observe(world().querySelector(".bb-parts"), {childList: true, subtree: true});
+    const times = [];
+    for (let i = 0; i < 30; ++i) {
+      const started = performance.now();
+      camera().set({x: -i * 20, y: 0, scale: 1 + (i % 10) / 10});
+      world().getBoundingClientRect();  // Forces the layout of the frame
+      times.push(performance.now() - started);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    observer.disconnect();
+    expect(drawn).withContext("parts drawn again").toBe(0);
+    times.sort((a, b) => a - b);
+    console.log(`200 parts: a camera change takes ${times[15].toFixed(1)} ms (median), ${times[29].toFixed(1)} ms at worst`);
+    // The target is a frame of 16 ms; the limit leaves room for the machine of the CI.
+    expect(times[15]).toBeLessThan(50);
+    await editor().undo();
+    await editor().settled();
+  }, 60000);
 
   it("pans with the wheel, Shift + wheel and the Hand tool, and never loses the board", async () => {
     camera().zoomAtScreen(at("e6").clientX, at("e6").clientY, 3);
@@ -237,7 +356,9 @@ describe("Circuit editor, view", () => {
     const normal = size();
     expect(Math.abs(small - normal)).toBeLessThan(0.5);
     expect(Math.abs(large - normal)).toBeLessThan(0.5);
+    expect(Math.abs(normal - 8)).toBeLessThan(1.5);  // 8 px on the screen, the stroke aside
     expect(document.querySelectorAll("#breadboard .bb-handle-hit").length).toBe(2);
+    expect(Math.abs(document.querySelector("#breadboard .bb-handle-hit").getBoundingClientRect().width - 44)).toBeLessThan(2);
     // The outline filter follows the scale: as thick on the screen at 400 % as at 100 %.
     camera().set({x: 0, y: 0, scale: 4});
     expect(Number(board().querySelector("feMorphology").getAttribute("radius"))).toBeCloseTo(4.5 / 4, 6);
@@ -245,6 +366,8 @@ describe("Circuit editor, view", () => {
   });
 
   it("remembers the view of the circuit, and works without storage", async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400));  // The saves of the circuits drawn before are done
+    for (const name of Object.keys(localStorage)) if (name.startsWith("siliconforge.camera.")) localStorage.removeItem(name);
     camera().set({x: 0, y: 0, scale: 2});
     camera().set({x: -100, y: -20, scale: 2});
     await new Promise((resolve) => setTimeout(resolve, 400));
