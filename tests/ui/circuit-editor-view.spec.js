@@ -367,6 +367,13 @@ describe("Circuit editor, view", () => {
     expect(Math.abs(normal - 8)).toBeLessThan(1.5);  // 8 px on the screen, the stroke aside
     expect(document.querySelectorAll("#breadboard .bb-handle-hit").length).toBe(2);
     expect(Math.abs(document.querySelector("#breadboard .bb-handle-hit").getBoundingClientRect().width - 44)).toBeLessThan(2);
+    // Ends closer than a finger: each handle is still the one under the pointer at its centre.
+    camera().set({x: 0, y: 0, scale: 0.5});
+    await frame();
+    for (const handle of document.querySelectorAll("#breadboard .bb-handle")) {
+      const box = handle.getBoundingClientRect();
+      expect(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)).toBe(handle);
+    }
     // The outline filter follows the scale: as thick on the screen at 400 % as at 100 %.
     camera().set({x: 0, y: 0, scale: 4});
     expect(Number(board().querySelector("feMorphology").getAttribute("radius"))).toBeCloseTo(4.5 / 4, 6);
