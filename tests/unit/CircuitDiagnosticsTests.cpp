@@ -161,6 +161,11 @@ const Scenario aPinBeyondTwentyMilliampsIsWarned{"A pin that carries more than 2
     second.current = 0.030;
     facts.parts    = {first, second};
     checkEqual(dg::pinOvercurrent(facts)[0].severity, "error");
+    facts.pins     = {{"D13", 0, true, false, 0.015}};  // Two LEDs in series: the pin carries what each does, not twice it
+    first.current  = 0.015;
+    second.current = 0.015;
+    facts.parts    = {first, second};
+    check(dg::pinOvercurrent(facts).empty());
     facts.pins = {{"D13", 0, false, false}};  // An input carries nothing
     check(dg::pinOvercurrent(facts).empty());
     facts.pins = {{"D13", 0, false, false, 0.05}};  // ... but the current of its protection diodes counts
