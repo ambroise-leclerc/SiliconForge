@@ -225,7 +225,9 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
                 // Only a board beside the breadboard has a place, and its internal points have none on it.
                 if (board.contains("at") && point.contains("at") && "@" + point.value("name", std::string{}) == nearHole) {
                     const int column = board.at("at").at(0).get<int>() + point.at("at").at(0).get<int>();
-                    nearHole         = std::format("j{}", std::clamp(column, 1, static_cast<int>(columns)));
+                    // The half of the breadboard on the side of the point: it spans the rows 0 to 16, rails included.
+                    const int row    = board.at("at").at(1).get<int>() + point.at("at").at(1).get<int>();
+                    nearHole         = std::format("{}{}", row > 8 ? 'a' : 'j', std::clamp(column, 1, static_cast<int>(columns)));
                 }
         }
         if (const auto hole = circuit::parseHole(nearHole)) {
