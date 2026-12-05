@@ -1366,9 +1366,9 @@ const Scenario aPlaceIsFoundNearAPointOfTheBoard{"circuit_find_place finds a pla
     TestApp         web;
     app::WebBridge  bridge{web, simulation, "", "atmega2560", circuit::builtinDescription("atmega2560-demo"), "atmega2560-demo", "127.0.0.1", directory.path};
     check(!tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", "@LED-L"}}).is_null());  // A point with no place on the board
-    for (const auto* near : {"D13", "@D13"}) {
-        const auto note    = info(near);
-        const auto offered = data(tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", near}}));
+    for (const auto* where : {"D13", "@D13"}) {
+        const auto note    = info(where);
+        const auto offered = data(tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", where}}));
         check(!offered.at("places").empty());
     }
 }};
