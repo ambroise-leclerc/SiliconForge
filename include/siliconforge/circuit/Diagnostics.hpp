@@ -94,6 +94,7 @@ struct Pin {
     bool        output{false};
     bool        pullUp{false};
     double      current{0};  ///< Amperes the pin gives or takes, as the solution of the circuit has it (an output, or an input clipped by its protection diodes).
+    bool        read{true};  ///< False when a firmware runs and has not read the pin since its reset (Pin::ignoredByFirmware).
 };
 struct Wire {
     std::string id;

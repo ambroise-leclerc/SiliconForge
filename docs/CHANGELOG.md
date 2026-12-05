@@ -14,12 +14,15 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Glisser une carte depuis la palette vers l’endroit où la poser (#190, `docs/CIRCUIT-EDITOR.md`).
 - Voir les noms des broches du 74HC595 au zoom, le contact du relais basculer, les halos du ruban WS2812B, et régler la température du DS18B20 et du LM75 au-dessus du composant sélectionné (#133).
 - Poser un encodeur rotatif, donner un rebond reproductible à tout contact mécanique, choisir les touches du clavier (`layout`), et essayer les exemples `encoder` et `keypad` (#132, `docs/CIRCUITS.md`).
 - Manipuler sur la plaque : inverseur glissé, clavier flottant, curseurs au-dessus des capteurs sélectionnés ; les trois DIP forment une entrée du catalogue (#132).
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Changed
+- Le diagnostic d’entrée flottante ne porte plus que sur les broches que le firmware lit (#190, `docs/CIRCUIT-EDITOR.md`).
+- La palette tient ses budgets avec 500 types et un zoom coûte moins de travail par image ; la période d’image n’est pas tenue partout (#190, `docs/CIRCUIT-EDITOR.md`).
 - Les sorties du 74HC595 ont la résistance et les limites de leur fiche technique et ne sont plus écrêtées à 35 mA : un diagnostic signale le dépassement (#133, `docs/CIRCUITS.md`).
 - La bobine du relais est une inductance commandée par un transistor, avec sa diode de roue libre : les contacts changent quelques millisecondes après la commande (#133).
 - Les capacités des composants d’un fil de bus s’ajoutent ; le thermostat écrit la température à quatre décimales (`T=25.0000`) (#133).

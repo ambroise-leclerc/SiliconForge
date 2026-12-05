@@ -52,11 +52,17 @@ window.SiliconForge.boards.define("mega2560", {
     el("circle", {cx: chip.x - 42, cy: chip.y - 42, r: 3.6, class: "mega-chip-dot"}, body);
     el("text", {x: chip.x, y: chip.y - 4, class: "mega-chip-name", "text-anchor": "middle"}, body, "ATMEGA2560");
     el("text", {x: chip.x, y: chip.y + 10, class: "mega-chip-name small", "text-anchor": "middle"}, body, "16AU");
-    // The quartz of 16 MHz, and two capacitors beside it.
-    const quartz = spot(10.5, 11);
-    el("rect", {x: quartz.x - 22, y: quartz.y - 8, width: 44, height: 16, rx: 8, class: "mega-quartz"}, body);
-    el("text", {x: quartz.x, y: quartz.y + 3, class: "mega-quartz-text", "text-anchor": "middle"}, body, "16.000");
-    for (const dx of [-30, 30]) el("rect", {x: quartz.x + dx - 4, y: quartz.y - 6, width: 8, height: 12, rx: 1, class: "mega-cap"}, body);
+    // The quartz of the clock, as the parts soldered on the board describe it, and two capacitors beside it (drawn only).
+    const crystal = (board.components ?? []).find((part) => part.type === "crystal");
+    if (crystal) {
+      const quartz = spot(10.5, 11);
+      const can = group("mega-crystal", body);
+      can.dataset.part = crystal.id;
+      el("rect", {x: quartz.x - 22, y: quartz.y - 8, width: 44, height: 16, rx: 8, class: "mega-quartz"}, can);
+      el("text", {x: quartz.x, y: quartz.y + 3, class: "mega-quartz-text", "text-anchor": "middle"}, can, (crystal.properties.frequency / 1e6).toFixed(3));
+      el("title", {}, can, `Crystal, ${crystal.properties.frequency / 1e6} MHz`);
+      for (const dx of [-30, 30]) el("rect", {x: quartz.x + dx - 4, y: quartz.y - 6, width: 8, height: 12, rx: 1, class: "mega-cap"}, body);
+    }
     // The USB socket and the power jack on the left edge.
     const usb = spot(0, 5.5);
     el("rect", {x: usb.x - 4, y: usb.y, width: 62, height: 58, rx: 3, class: "mega-usb"}, body);

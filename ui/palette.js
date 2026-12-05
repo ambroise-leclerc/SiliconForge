@@ -23,8 +23,10 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   let opener = null;           // What had the focus before
   let recents = [];
   let previewTimer = 0;
+  let previewFrame = 0;
   let previewToken = 0;
   let opened = false;
+  let waiting = [];            // The nodes of a long list not built yet, in order: functions that make them
   const thumbnails = new Map();   // Key -> the <svg> markup drawn, kept
 
   // The structure ----------------------------------------------------------------------------------------------------------
@@ -161,12 +163,13 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     row.addEventListener("click", () => choose(result.type, result.properties));
     // A drag from a row carries the part: the palette closes at once and the ghost takes over.
     row.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || entryOf(result.type)?.board) return;  // A board is chosen, not dragged
+      if (event.button !== 0) return;
       const start = {x: event.clientX, y: event.clientY};
       const move = (e) => {
         if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
         stop();
         close({restore: false});
+        if (entryOf(result.type)?.board) { carry(result.type, e); return; }  // A board is dropped where it is to lie
         arm(result.type, result.properties, {dragged: true});
         onChoose(result.type);
       };
@@ -192,8 +195,27 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       return item;
     }));
   };
+  // A long list is built as it is looked at: the first rows now, the next ones when the list is scrolled near its end (or
+  // when the keyboard goes there). A keystroke then neither makes nor removes hundreds of rows out of sight.
+  const firstRows = 16;     // The list shows about nine of them
+  /** Appends the next `count` nodes that wait. */
+  const build = (count = Infinity) => {
+    const fragment = document.createDocumentFragment();
+    for (const make of waiting.splice(0, count)) fragment.append(make());
+    list.append(fragment);
+  };
+  const buildToScroll = () => {
+    while (waiting.length && list.scrollHeight - list.scrollTop - list.clientHeight < 600) build(firstRows);
+  };
+  list.addEventListener("scroll", buildToScroll, {passive: true});
+  /** A list taller than what is built has nothing to scroll: rows are built until it overflows. */
+  const fill = () => {
+    while (waiting.length && list.clientHeight > 0 && list.scrollHeight <= list.clientHeight) build(firstRows);
+  };
+  new ResizeObserver(fill).observe(list);
   const refresh = () => {
     if (!catalog) return;
+    waiting = [];
     const query = field.value;
     const all = Search.search(catalog, query, {recents});
     renderCategories(all);
@@ -207,7 +229,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       return true;
     });
     lazy?.disconnect();  // The rows about to go are not observed any more
-    // Past 200 rows, those out of sight are not laid out or painted: the window is the browser's (content-visibility).
+    // Past 200 rows, those out of sight are neither built (see build) nor painted (content-visibility).
     list.classList.toggle("pal-windowed", results.length > 200);
     list.replaceChildren();
     if (!results.length) {
@@ -237,38 +259,44 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       let group = null;
       const grouped = !query.trim() && !category;
       // Sticky headings, the common parts first under "Common".
-      const frame = document.createDocumentFragment();
       let index = 0;
       const commons = grouped ? results.filter((result) => Number.isInteger(entryOf(result.type)?.catalog?.common))
         .sort((a, b) => entryOf(a.type).catalog.common - entryOf(b.type).catalog.common) : [];
-      const heading = (text) => { const h = $make("div", "pal-heading", text); h.setAttribute("role", "presentation"); frame.append(h); };
+      const heading = (text) => waiting.push(() => { const h = $make("div", "pal-heading", text); h.setAttribute("role", "presentation"); return h; });
+      const add = (result) => { const at = index++; ordered.push(result); waiting.push(() => rowFor(result, at)); };
       const ordered = [];
-      if (commons.length) { heading("Common"); for (const result of commons) { ordered.push(result); frame.append(rowFor(result, index++)); } }
+      if (commons.length) { heading("Common"); commons.forEach(add); }
       for (const result of results) {
         if (commons.includes(result)) continue;  // Listed already, under "Common"
         if (grouped) {
           const label = categoryLabel(pathOf(result.type));
           if (label !== group) { group = label; heading(label); }
         }
-        ordered.push(result);
-        frame.append(rowFor(result, index++));
+        add(result);
       }
-      list.append(frame);
       results = ordered;
       active = Math.min(Math.max(active, 0), results.length - 1);
-      light(active, {scroll: false});
+      build(results.length > 200 ? firstRows : Infinity);
+      list.scrollTop = 0;
+      if (waiting.length) requestAnimationFrame(() => setTimeout(fill, 0));  // Once shown: not part of the keystroke
+      light(active, {scroll: false, later: results.length > 200});
     }
     live.textContent = results.length ? `${results.length} component${results.length === 1 ? "" : "s"}` : "No component matches";
   };
-  const light = (index, {scroll = true} = {}) => {
+  /** `later`: the preview is drawn with the next image, so that the list answers the keystroke at once. */
+  const light = (index, {scroll = true, later = false} = {}) => {
     active = index;
     for (const row of list.querySelectorAll(".pal-row")) row.setAttribute("aria-selected", String(Number(row.id.slice(8)) === index));
+    // The keyboard goes beyond what is built: up to there (to the end on ArrowUp from the first).
+    while (waiting.length && !list.querySelector(`#pal-row-${index}`)) build(index === results.length - 1 ? Infinity : firstRows);
     const row = list.querySelector(`#pal-row-${index}`);
     if (row) {
       field.setAttribute("aria-activedescendant", row.id);
       if (scroll) row.scrollIntoView({block: "nearest"});
     }
-    showPreview(results[index] ?? null);
+    cancelAnimationFrame(previewFrame);
+    if (later) previewFrame = requestAnimationFrame(() => showPreview(results[active] ?? null));
+    else showPreview(results[index] ?? null);
   };
 
   // The preview, drawn live ----------------------------------------------------------------------------------------------
@@ -384,10 +412,46 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       catalog: {category: "boards", keywords: carrier.catalog?.keywords ?? []},
     }))]};
   };
-  const mount = async (type) => {
+  const mount = async (type, place = null) => {
     const editor = window.siliconForge.circuitEditor;
-    if (window.SiliconForge.supports.of(board().circuit) === type) return;
-    editor.inspector.attemptSupport(type, [entryOf(type).board], (ids) => editor.select(ids));
+    // Choosing the board already there does nothing; dropping it elsewhere moves it.
+    if (!place && window.SiliconForge.supports.of(board().circuit) === type) return;
+    editor.inspector.attemptSupport(type, [entryOf(type).board], (ids) => editor.select(ids), place);
+  };
+  /** Carries a board from its row to the canvas: its drawing follows the pointer; released over the breadboard view it
+      becomes the support, there; released elsewhere, or on Escape, nothing changes. */
+  const carry = (type, first) => {
+    const carrier = entryOf(type).board;
+    const ghost = $make("div", "pal-carried");
+    ghost.dataset.type = type;
+    ghost.append(window.SiliconForge.supports.thumbnail(type, carrier));
+    document.body.append(ghost);
+    const follow = (e) => { ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`; };
+    const done = () => {
+      ghost.remove();
+      document.removeEventListener("pointermove", follow);
+      document.removeEventListener("pointerup", drop, true);
+      document.removeEventListener("pointercancel", done, true);
+      document.removeEventListener("keydown", cancel, true);
+    };
+    const drop = (e) => {
+      done();
+      const view = board();
+      if (!view?.svg.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+      const point = view.pointIn(e);
+      if (point) mount(type, window.SiliconForge.supports.placeOf(carrier, point, view)).catch(() => {});
+    };
+    const cancel = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      done();
+    };
+    follow(first);
+    document.addEventListener("pointermove", follow);
+    document.addEventListener("pointerup", drop, true);
+    document.addEventListener("pointercancel", done, true);
+    document.addEventListener("keydown", cancel, true);
   };
 
   // Choosing ---------------------------------------------------------------------------------------------------------------
@@ -417,10 +481,14 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     active = 0;
     refresh();
     field.focus();
+    const shown = catalog;
+    requestAnimationFrame(() => setTimeout(() => Search.prepare(shown), 0));  // Once the palette is on the screen
   };
   const close = ({restore = true} = {}) => {
     if (!opened) return;
     opened = false;
+    waiting = [];
+    cancelAnimationFrame(previewFrame);
     clearInterval(previewTimer);
     veil.hidden = true;
     veil.remove();

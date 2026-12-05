@@ -330,8 +330,10 @@ void Device::makeAdc(const Json& p) {
                       state->event        = scheduler.schedule(core.cycles + duration, [=, this](Cycles) {
                           state->event         = 0;
                           const auto   channel = static_cast<unsigned>(data.raw(mux) & 15);
-                          if (channel < channels.size())
+                          if (channel < channels.size()) {
+                              channels[channel]->markRead();
                               channels[channel]->sample();  // A circuit that integrates in time reaches this instant first.
+                          }
                           const double volts  = channel < channels.size() ? channels[channel]->voltage(supplyVoltage) : channel == bandgap ? bandgapVolts : 0.0;
                           const auto   result = static_cast<u16>(std::clamp(volts / supplyVoltage * 1024.0, 0.0, 1023.0));
                           if (data.raw(mux) & 0x20) {
@@ -375,6 +377,8 @@ void Device::load(const ProgramImage& image) {
     }
     symbols = image.symbols;
     reset();
+    for (auto& pin : pinList)
+        pin.trackReads();
 }
 void Device::reset() {
     scheduler.clear();

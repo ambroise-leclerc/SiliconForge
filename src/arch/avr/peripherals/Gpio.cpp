@@ -16,7 +16,8 @@ GpioPort::GpioPort(DataSpace& data, Registers registers, std::array<Pin*, 8> pin
                             // Writing a logic one to PINxn toggles PORTxn.
                             this->data.raw(regs.port) ^= static_cast<u8>(value & mask & this->implementedMask);
                             refresh();
-                        }});
+                        },
+                        [this](u8 bits) { noteRead(bits); }});
     data.map(regs.ddr, {[this] { return ddr(); }, [this](u8 value, u8 mask) {
                             auto& ddrValue = this->data.raw(regs.ddr);
                             ddrValue       = static_cast<u8>(((ddrValue & ~mask) | (value & mask)) & this->implementedMask);
@@ -56,7 +57,8 @@ void GpioPort::mapPortBlock(const PortBlock& block) {
     data.map(block.in, {[this] { return input(); }, [this](u8 value, u8 mask) {
                             data.raw(regs.port) ^= static_cast<u8>(value & mask & implementedMask);
                             refresh();
-                        }});
+                        },
+                        [this](u8 bits) { noteRead(bits); }});
     for (const auto control : block.pinControls)
         if (control != 0)
             data.map(control, {nullptr, [this, control](u8 value, u8 mask) {
@@ -75,6 +77,9 @@ void GpioPort::reset(bool preserveRegisters) {
         claims.clear();
     outputOverrides.fill(std::nullopt);
     drainOverrides.fill(std::nullopt);
+    for (auto* pin : pins)
+        if (pin)
+            pin->forgetReads();
     refresh();
 }
 
@@ -111,6 +116,12 @@ void GpioPort::openDrain(unsigned bit, std::optional<bool> level) {
 void GpioPort::refresh() {
     for (unsigned bit = 0; bit < 8; ++bit)
         update(bit);
+}
+
+void GpioPort::noteRead(u8 bits) noexcept {
+    for (unsigned bit = 0; bit < 8; ++bit)
+        if (pins[bit] && (bits & (1u << bit)))
+            pins[bit]->markRead();
 }
 
 u8 GpioPort::input() const noexcept {

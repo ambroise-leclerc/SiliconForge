@@ -143,4 +143,39 @@ describe("Circuit editor, support of the circuit", () => {
     await until(async () => (await sf().circuit()).chip.board === "breakout-soic14", "the board mounted");
     await drawnAnew(before);
   }, 30000);
+
+  it("mounts a board dragged from the palette where it is dropped, and nothing when dropped elsewhere", async () => {
+    await create({name: "Dragged", mcu: "attiny424", columns: 30});
+    const svg = () => document.querySelector("#breadboard svg.breadboard");
+    const pointer = (target, type, at) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 23, ...at}));
+    const onScreen = (spec) => {
+      const {x, y} = window.SiliconForge.breadboardDrawing.hole(spec);
+      const at = new DOMPoint(x, y).matrixTransform(svg().querySelector(".bb-world").getScreenCTM());
+      return {clientX: at.x, clientY: at.y};
+    };
+    /** Takes the row of the adapter in the palette and carries it a few pixels: the palette closes, its drawing follows. */
+    const take = async () => {
+      await editor().palette.open();
+      await until(() => document.querySelector('.pal-row[data-type="board:breakout-soic14"]'), "the row of the adapter");
+      const row = document.querySelector('.pal-row[data-type="board:breakout-soic14"]');
+      pointer(row, "pointerdown", {clientX: 100, clientY: 100});
+      pointer(document, "pointermove", {clientX: 120, clientY: 110});
+      expect(editor().palette.isOpen).toBe(false);
+      expect(document.querySelector(".pal-carried")).not.toBeNull();
+    };
+    editor().camera.set({x: 0, y: 0, scale: 1});
+    await take();
+    pointer(document.body, "pointerup", {clientX: 1, clientY: 1});
+    expect(document.querySelector(".pal-carried")).toBeNull();
+    await take();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+    expect(document.querySelector(".pal-carried")).toBeNull();
+    await editor().settled();
+    expect((await sf().circuit()).chip.board).toBeUndefined();
+    await take();
+    pointer(svg(), "pointerup", onScreen("e12"));
+    await until(async () => (await sf().circuit()).chip.board === "breakout-soic14", "the adapter mounted");
+    expect((await sf().circuit()).chip.column).toBe(9);  // Seven columns wide, centred on column 12
+    expect(document.querySelector(".pal-carried")).toBeNull();
+  }, 40000);
 });

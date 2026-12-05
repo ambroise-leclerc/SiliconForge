@@ -13,9 +13,16 @@
 //   is the emulation of the PWM and of the circuit;
 // - rc-pwm: the same with 2.04 uF from A0 to ground (ten periods): the transient model never rests.
 //
+// "diagnose_us" is the time of one Circuit::diagnose() on the circuit of the case as it then is, and
+// "diagnostics_percent" what that costs a connected page: one call at each frame, at most one every 33 ms
+// (apps/siliconforge/WebBridge.hpp), during which the emulation waits (#128, target below 2 %).
+//
+// - faulty: the demonstration with a LED without its resistor and a loose input (two diagnostics and their corrections).
+//
 // A case whose components the binary does not know (a build from before #136) is reported as unsupported.
 
 #include <siliconforge/circuit/Circuit.hpp>
+#include <siliconforge/circuit/Description.hpp>
 #include <siliconforge/core/loader/ProgramImage.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
@@ -70,6 +77,8 @@ ProgramImage pwmFirmware() {
 struct Measure {
     double        mhz{0};
     std::uint64_t steps{0};  ///< Steps of the elements with memory scheduled during the measure.
+    double        diagnoseMicros{0};  ///< One Circuit::diagnose().
+    std::size_t   diagnostics{0};     ///< What it found.
 };
 
 /// The steps scheduled by a model, 0 for a model that has none (a build from before #136).
@@ -93,7 +102,13 @@ std::optional<Measure> run(const Case& benchCase, double seconds) {
     const auto start  = Clock::now();
     bench.mcu().run(cycles);
     const auto elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    return Measure{static_cast<double>(cycles) / elapsed / 1e6, stepsOf(bench.circuit()) - before};
+    Measure measure{static_cast<double>(cycles) / elapsed / 1e6, stepsOf(bench.circuit()) - before};
+    constexpr int calls    = 100;
+    const auto    diagnose = Clock::now();
+    for (int call = 0; call < calls; ++call)
+        measure.diagnostics = bench.circuit().diagnose().size();
+    measure.diagnoseMicros = std::chrono::duration<double, std::micro>(Clock::now() - diagnose).count() / calls;
+    return measure;
 }
 
 double median(std::vector<double> values) {
@@ -131,12 +146,24 @@ int main(int argc, char** argv) {
         std::println(stderr, "counter.hex: {}", counter.error().message);
         return 1;
     }
+    // The demonstration circuit with two things to say, each with a correction to try on the circuit: the LED of D13
+    // wired without its resistor, and a push-button on a pin that nothing drives.
+    auto faulty = circuit::apply(circuit::builtinDescription("arduino-demo"),
+                                 Json::parse(R"({"op":"batch","operations":[{"op":"remove","ids":["r-d13"]},{"op":"addWire","from":"j15","to":"j22"},
+                                                 {"op":"add","type":"push-button","id":"loose","at":{"a":"h27","b":"h29"}},{"op":"addWire","from":"j27","to":"j10"}]})"));
+    if (!faulty) {
+        std::println(stderr, "faulty: {} {}", faulty.error().error.path, faulty.error().error.message);
+        return 1;
+    }
     const std::vector<Case> cases{{"demo", circuit::builtinDescription("arduino-demo"), *demo}, {"decoupling", decoupled, *demo},
                                   {"seven-segment", circuit::builtinDescription("seven-segment"), *counter},
-                                  {"pwm", pwmFilter(false), pwmFirmware()},        {"rc-pwm", pwmFilter(true), pwmFirmware()}};
+                                  {"pwm", pwmFilter(false), pwmFirmware()},        {"rc-pwm", pwmFilter(true), pwmFirmware()},
+                                  {"faulty", faulty->circuit, *demo}};
 
     std::map<std::string, std::vector<double>> mhz;
     std::map<std::string, std::uint64_t>       steps;
+    std::map<std::string, std::vector<double>> micros;
+    std::map<std::string, std::size_t>         found;
     std::vector<std::string>                   order;
     for (int round = 0; round < rounds; ++round)
         for (std::size_t k = 0; k < cases.size(); ++k) {
@@ -145,6 +172,8 @@ int main(int argc, char** argv) {
             if (const auto measure = run(benchCase, seconds)) {
                 mhz[benchCase.name].push_back(measure->mhz);
                 steps[benchCase.name] = measure->steps;
+                micros[benchCase.name].push_back(measure->diagnoseMicros);
+                found[benchCase.name] = measure->diagnostics;
             }
         }
     Json result = {{"seconds", seconds}, {"rounds", rounds}, {"order", order}, {"MHz", Json::object()}, {"median_MHz", Json::object()}};
@@ -157,6 +186,9 @@ int main(int argc, char** argv) {
         result["median_MHz"][benchCase.name] = median(mhz[benchCase.name]);
         result["realtime"][benchCase.name]   = median(mhz[benchCase.name]) / 16.0;
         result["scheduledSteps"][benchCase.name] = steps[benchCase.name];
+        result["diagnostics"][benchCase.name]    = found[benchCase.name];
+        result["diagnose_us"][benchCase.name]    = median(micros[benchCase.name]);
+        result["diagnostics_percent"][benchCase.name] = median(micros[benchCase.name]) / 33'000.0 * 100.0;
     }
     std::println("{}", result.dump(2));
     if (!realtime.empty() && (!mhz.contains(realtime) || median(mhz[realtime]) < 16.0)) {

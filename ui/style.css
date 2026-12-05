@@ -942,6 +942,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pal-list { overflow-y: auto; position: relative; }
 .pal-heading { position: sticky; top: 0; z-index: 1; padding: 4px 12px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+/* WebKit lays the text of an SVG out again at each change of scale, to hint it for the new size: at each image of a zoom,
+   for the hundreds of names of a board. Geometric precision keeps one layout and scales it. */
+.breadboard .bb-world text { text-rendering: geometricPrecision; }
+.pal-carried { position: fixed; z-index: 1000; width: 96px; transform: translate(-50%, -50%); pointer-events: none; opacity: .85; }
+.pal-carried svg { width: 100%; display: block; }
 .pal-row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; cursor: pointer; }
 .pal-windowed .pal-row { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .pal-row[aria-selected="true"] { background: color-mix(in srgb, var(--edit-select) 20%, transparent); }

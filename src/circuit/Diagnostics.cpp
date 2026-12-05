@@ -362,7 +362,7 @@ std::vector<Diagnostic> notConverged(const Facts& facts) {
 std::vector<Diagnostic> floatingInput(const Facts& facts) {
     std::vector<Diagnostic> found;
     for (const auto& pin : facts.pins) {
-        if (pin.output || pin.pullUp || pin.net < 0)
+        if (pin.output || pin.pullUp || pin.net < 0 || !pin.read)  // A floating input matters when the firmware reads it
             continue;
         const auto& net = facts.nets[static_cast<std::size_t>(pin.net)];
         // Something is wired to it (it is not a pin left alone), and no source reaches it.

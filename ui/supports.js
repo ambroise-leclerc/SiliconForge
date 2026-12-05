@@ -41,17 +41,28 @@ window.SiliconForge.supports = (() => {
     return (circuit.wires ?? []).filter((wire) => [wire.from, wire.to].some((end) => end.startsWith("@"))).map((wire) => wire.id);
   };
 
-  /** The operations of `circuit::apply` that give `circuit` the support `choice`. `half` is half the legs of the chip. */
-  const operations = (circuit, half, choice, boards) => {
+  /** Where a board dragged from the palette is dropped on the view of the breadboard, from the point of the world under
+      the pointer: the place of a board of its own, centred on it (`at`, in hole pitches), or the column of an adapter. */
+  const placeOf = (carrier, point, view) => {
+    const x = (point.x - view.hole("j1").x) / view.pitch + 1;
+    const y = (point.y - view.hole("T-1").y) / view.pitch;
+    const [width = 1, height = 1] = carrier.size ?? [];
+    if (carrier.mount === "standalone") return {at: [Math.round(x - width / 2), Math.round(y - height / 2)]};
+    return {column: Math.max(1, Math.round(x - (width - 1) / 2))};
+  };
+
+  /** The operations of `circuit::apply` that give `circuit` the support `choice`. `half` is half the legs of the chip.
+      `place` ({at} or {column}, see placeOf) says where the board was dropped; without it, the usual place. */
+  const operations = (circuit, half, choice, boards, place = null) => {
     const standalone = circuit.chipBoard?.mount === "standalone";
     const columns = circuit.board?.columns ?? 30;
     // A board of its own can be alone: a half breadboard comes first for anything that is plugged.
     const breadboard = circuit.board ? [] : [{op: "setBoard", board: {columns: 30, layout: "half"}}];
     if (choice.startsWith("board:")) {
       const id = choice.slice(6), board = boards.find((candidate) => candidate.id === id);
-      if (board?.mount === "standalone") return [{op: "setChip", board: id, at: [circuit.board ? columns + 3 : 0, 0]}];
+      if (board?.mount === "standalone") return [{op: "setChip", board: id, at: place?.at ?? [circuit.board ? columns + 3 : 0, 0]}];
       // The chip slides back when the adapter is wider than what is left of the board from its column.
-      const column = Math.max(1, Math.min(circuit.chip.column ?? 1, columns - (board?.size?.[0] ?? 1) + 1));
+      const column = Math.max(1, Math.min(place?.column ?? circuit.chip.column ?? 1, columns - (board?.size?.[0] ?? 1) + 1));
       return [...breadboard, {op: "setChip", column, board: id}];
     }
     const length = choice === "half" ? 30 : choice === "mini" ? 17 : columns;
@@ -64,5 +75,5 @@ window.SiliconForge.supports = (() => {
     return [...chip, {op: "setBoard", board: {columns: length, layout: choice, ...kept}}];
   };
 
-  return {formats, of, label, thumbnail, stranded, operations};
+  return {formats, of, label, thumbnail, stranded, placeOf, operations};
 })();

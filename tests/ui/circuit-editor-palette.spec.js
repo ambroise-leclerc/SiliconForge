@@ -254,21 +254,66 @@ describe("Circuit editor, palette", () => {
       big.types.push(type);
     }
     palette().useCatalog(big);
+    // Each time includes the layout: what is on the screen, not only the elements made.
+    const laidOut = () => dialog().querySelector(".pal-list").getBoundingClientRect();
+    const painted = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const opening = performance.now();
     palette().open();
-    await until(() => palette().isOpen && dialog().querySelectorAll(".pal-row").length === 500, "500 rows");
+    await until(() => palette().isOpen && dialog().querySelectorAll(".pal-row").length > 0, "the rows");
+    laidOut();
     const opened = performance.now() - opening;
-    const typing = performance.now();
-    type("res");
-    const typed = performance.now() - typing;
-    // The targets are 100 ms and 16 ms; the limits below leave room for the machine of the CI.
-    console.log(`palette of 500 types: opened in ${opened.toFixed(0)} ms, a keystroke in ${typed.toFixed(0)} ms`);
+    // The slowest of three keystrokes, each once the list before it is on the screen.
+    let typed = 0;
+    for (const query of ["r", "re", "res"]) {
+      await painted();
+      const typing = performance.now();
+      type(query);
+      laidOut();
+      typed = Math.max(typed, performance.now() - typing);
+    }
+    console.log(`palette of 500 types: opened in ${opened.toFixed(0)} ms, a keystroke in ${typed.toFixed(0)} ms at worst`);
+    // The 500 are listed, those in sight are built; the others come as the list is scrolled or the keyboard goes there.
     expect(dialog().querySelector(".pal-list").classList.contains("pal-windowed")).toBe(true);
-    expect(opened).withContext("opening").toBeLessThan(400);
-    expect(typed).withContext("a keystroke").toBeLessThan(60);
+    type("");
+    expect(palette().rows.length).toBe(500);
+    const built = () => dialog().querySelectorAll(".pal-row").length;
+    expect(built()).toBeLessThan(500);
+    const before = built();
+    const list = dialog().querySelector(".pal-list");
+    list.scrollTop = list.scrollHeight;
+    await until(() => built() > before, "more rows as the list is scrolled");
+    key("ArrowUp", {}, field());  // From the first row to the last
+    expect(built()).toBe(500);
+    expect(dialog().querySelector("#pal-row-499").getAttribute("aria-selected")).toBe("true");
+    // A list taller than the rows built first has no scroll to ask for the others: it is filled until it overflows.
+    type("");
+    list.style.flex = "none";
+    list.style.height = "3000px";
+    await until(() => list.scrollHeight > list.clientHeight, "a tall list filled until it scrolls");
+    expect(built()).toBeLessThan(500);
+    list.style.flex = list.style.height = "";
+    expect(opened).withContext("opening").toBeLessThanOrEqual(100);
+    expect(typed).withContext("a keystroke").toBeLessThanOrEqual(16);
     expect(palette().rows.length).toBeGreaterThan(0);
     palette().close();
     palette().useCatalog(original);
+  }, 30000);
+
+  it("is captured in both themes", async () => {
+    const theme = document.documentElement.dataset.theme;
+    await palette().open();
+    type("");
+    try {
+      for (const shown of ["dark", "light"]) {
+        document.documentElement.dataset.theme = shown;
+        await new Promise((resolve) => setTimeout(resolve, 600));  // The thumbnails and the preview are drawn
+        expect(dialog().querySelectorAll(".pal-row").length).toBeGreaterThan(20);
+        if (window.webFrontCapture) await webFrontCapture.screenshot(`palette-${shown}`);
+      }
+    } finally {
+      palette().close();
+      if (theme === undefined) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    }
   }, 30000);
 
   it("exposes open, close, search and choose", async () => {

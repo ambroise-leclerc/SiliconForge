@@ -1,0 +1,46 @@
+{
+ "description": "Cost of the diagnostics (#128, #190): tests/bench/CircuitBench.cpp, Release, Linux, 5 rounds of 2 s per case, on a machine shared with other work. diagnose_us is one Circuit::diagnose(); diagnostics_percent is that time at one frame every 33 ms, during which the emulation waits (target below 2 %). faulty is the case with diagnostics and corrections to try. read_tracking: emulated MHz with the record of the pins read by the firmware against the same build without it, run alternately six times each, pinned to one core.",
+ "machine": "AMD Ryzen 9 3900X 12-Core Processor",
+ "diagnostics": {
+  "decoupling": 0,
+  "demo": 0,
+  "faulty": 3,
+  "pwm": 0,
+  "rc-pwm": 0,
+  "seven-segment": 0
+ },
+ "diagnose_us": {
+  "decoupling": 27.0,
+  "demo": 25.4,
+  "faulty": 176.7,
+  "pwm": 6.4,
+  "rc-pwm": 8.3,
+  "seven-segment": 34.5
+ },
+ "diagnostics_percent": {
+  "decoupling": 0.082,
+  "demo": 0.077,
+  "faulty": 0.535,
+  "pwm": 0.019,
+  "rc-pwm": 0.025,
+  "seven-segment": 0.105
+ },
+ "median_MHz": {
+  "decoupling": 295.7,
+  "demo": 296.7,
+  "faulty": 308.5,
+  "pwm": 354.7,
+  "rc-pwm": 307.9,
+  "seven-segment": 178.8
+ },
+ "read_tracking": {
+  "median_of_paired_ratios_percent": {
+   "decoupling": 0.09,
+   "demo": -0.44,
+   "faulty": -0.37,
+   "pwm": 0.02,
+   "rc-pwm": 0.14,
+   "seven-segment": -1.08
+  }
+ }
+}
