@@ -208,6 +208,11 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     while (waiting.length && list.scrollHeight - list.scrollTop - list.clientHeight < 600) build(firstRows);
   };
   list.addEventListener("scroll", buildToScroll, {passive: true});
+  /** A list taller than what is built has nothing to scroll: rows are built until it overflows. */
+  const fill = () => {
+    while (waiting.length && list.clientHeight > 0 && list.scrollHeight <= list.clientHeight) build(firstRows);
+  };
+  new ResizeObserver(fill).observe(list);
   const refresh = () => {
     if (!catalog) return;
     waiting = [];
@@ -273,6 +278,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       active = Math.min(Math.max(active, 0), results.length - 1);
       build(results.length > 200 ? firstRows : Infinity);
       list.scrollTop = 0;
+      if (waiting.length) requestAnimationFrame(() => setTimeout(fill, 0));  // Once shown: not part of the keystroke
       light(active, {scroll: false, later: results.length > 200});
     }
     live.textContent = results.length ? `${results.length} component${results.length === 1 ? "" : "s"}` : "No component matches";

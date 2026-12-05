@@ -285,6 +285,13 @@ describe("Circuit editor, palette", () => {
     key("ArrowUp", {}, field());  // From the first row to the last
     expect(built()).toBe(500);
     expect(dialog().querySelector("#pal-row-499").getAttribute("aria-selected")).toBe("true");
+    // A list taller than the rows built first has no scroll to ask for the others: it is filled until it overflows.
+    type("");
+    list.style.flex = "none";
+    list.style.height = "3000px";
+    await until(() => list.scrollHeight > list.clientHeight, "a tall list filled until it scrolls");
+    expect(built()).toBeLessThan(500);
+    list.style.flex = list.style.height = "";
     expect(opened).withContext("opening").toBeLessThanOrEqual(100);
     expect(typed).withContext("a keystroke").toBeLessThanOrEqual(16);
     expect(palette().rows.length).toBeGreaterThan(0);
