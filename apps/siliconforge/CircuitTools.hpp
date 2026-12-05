@@ -322,6 +322,119 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
     return result;
 }
 
+/// What a list of operations that was applied did: its words for the journal of the window ("Added led-1, r-1 and 2 wires;
+/// removed 2 wires") and the parts and wires of the circuit it made or changed, by the ids they have now (":chip" for the
+/// chip), which the board shows. `before` and `after` are the circuit around the edit.
+struct Done {
+    std::string summary;
+    Json        touched = Json::array();
+};
+inline Done done(const Json& before, const Json& after, const Json& operations, const std::vector<std::string>& created) {
+    const auto idsOf = [](const Json& circuit, const char* list) {
+        std::set<std::string> ids;
+        for (const auto& entry : circuit.value(list, Json::array()))
+            ids.insert(entry.value("id", std::string{}));
+        return ids;
+    };
+    const auto wiresBefore = idsOf(before, "wires"), wiresAfter = idsOf(after, "wires"), partsAfter = idsOf(after, "components");
+    // The verbs in the order of the sentence; for each, the parts it names and how many wires it counts. An id is followed
+    // through the renames of the list, so that what is added and then removed by it is not said at all.
+    struct Group {
+        std::string_view         verb;
+        std::vector<std::string> ids;
+    };
+    std::vector<Group> groups{{"added", {}}, {"removed", {}}, {"moved", {}}, {"turned", {}}, {"set", {}}, {"renamed", {}}};
+    std::vector<std::string> others;
+    std::set<std::string>    wires = wiresBefore;
+    wires.insert(wiresAfter.begin(), wiresAfter.end());
+    const auto note = [&](std::size_t group, const std::string& id) {
+        auto& ids = groups[group].ids;
+        if (std::ranges::find(ids, id) == ids.end() && std::ranges::find(groups[0].ids, id) == groups[0].ids.end())
+            ids.push_back(id);
+    };
+    const auto rename = [&](const std::string& from, const std::string& to) {
+        for (auto& group : groups)
+            std::ranges::replace(group.ids, from, to);
+        if (wires.contains(from))
+            wires.insert(to);
+    };
+    std::size_t next = 0;  // The ids created, in the order of the operations that add
+    const auto  walk = [&](const auto& self, const Json& operation) -> void {
+        const auto name = operation.value("op", std::string{});
+        const auto id   = operation.value("id", std::string{});
+        if (name == "batch") {
+            for (const auto& inner : operation.value("operations", Json::array()))
+                self(self, inner);
+        } else if ((name == "add" || name == "addWire") && next < created.size()) {
+            if (name == "addWire")
+                wires.insert(created[next]);
+            groups[0].ids.push_back(created[next++]);
+        } else if (name == "remove") {
+            for (const auto& gone : operation.value("ids", Json::array())) {
+                const auto removed = gone.get<std::string>();
+                if (std::erase(groups[0].ids, removed))
+                    continue;  // Added by this list: as if it had never been there
+                for (std::size_t group = 2; group < groups.size(); ++group)
+                    std::erase(groups[group].ids, removed);
+                note(1, removed);
+            }
+        } else if (name == "move" || name == "setProperty" || name == "setView") {
+            note(name == "move" ? 2 : 4, id);
+        } else if (name == "rotate") {
+            for (const auto& turned : operation.value("ids", Json::array()))
+                note(3, turned.get<std::string>());
+        } else if (name == "rename") {
+            const auto to = operation.value("to", std::string{});
+            rename(id, to);
+            note(5, to);
+        } else if (name == "setChip") {
+            others.emplace_back("changed the chip");
+        } else if (name == "setBoard") {
+            others.emplace_back("changed the breadboard");
+        } else if (name == "setName") {
+            others.emplace_back("renamed the circuit");
+        }
+    };
+    for (const auto& operation : operations)
+        walk(walk, operation);
+
+    Done                     result;
+    std::vector<std::string> clauses;
+    std::set<std::string>    touched;
+    for (const auto& group : groups) {
+        std::vector<std::string> named;
+        std::size_t              counted = 0;
+        for (const auto& id : group.ids) {
+            if (wires.contains(id))
+                ++counted;
+            else
+                named.push_back(id);
+            if ((partsAfter.contains(id) || wiresAfter.contains(id)) && touched.insert(id).second)
+                result.touched.push_back(id);
+        }
+        if (counted)
+            named.push_back(std::format("{} wire{}", counted, counted == 1 ? "" : "s"));
+        if (named.empty())
+            continue;
+        std::string clause{group.verb};
+        for (std::size_t i = 0; i < named.size(); ++i)
+            clause += (i == 0 ? " " : i + 1 == named.size() ? " and " : ", ") + named[i];
+        clauses.push_back(std::move(clause));
+    }
+    if (before.value("chip", Json::object()) != after.value("chip", Json::object()))
+        result.touched.push_back(":chip");
+    for (auto& other : others)
+        if (std::ranges::find(clauses, other) == clauses.end())
+            clauses.push_back(std::move(other));
+    for (const auto& clause : clauses)
+        result.summary += (result.summary.empty() ? "" : "; ") + clause;
+    if (result.summary.empty())
+        result.summary = "Edited the circuit";
+    else
+        result.summary[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(result.summary[0])));
+    return result;
+}
+
 /// Why a list of operations was refused, for a model: the rank (from 1) of the operation at fault, the rule, the hole, and
 /// what to call next. Each operation is tried alone on the circuit as the ones before it left it; when every one is fine on
 /// its own, the refusal is the batch's, and the message is that of the rule broken by the whole.
@@ -353,6 +466,8 @@ inline std::string refusal(const Json& description, const Json& operations, cons
             text += " Call circuit_get to list the ids of the circuit.";
         else if (kind == circuit::EditError::Kind::UnknownType)
             text += " Call catalog_search to find the type.";
+        else
+            text += " Call circuit_get for the circuit as it is, and catalog_search for the terminals and properties of a type.";
         return text;
     }
     return path.empty() ? std::format("The operations are refused together, nothing was applied: {}.", message)

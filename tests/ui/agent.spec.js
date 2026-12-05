@@ -125,6 +125,31 @@ describe("The agent in the window", () => {
     await until(() => agent().drives === true, "the switch back");
   });
 
+  it("shows an edit of the agent in the journal, with a halo, and takes it back by Undo or Ctrl+Z (#134)", async () => {
+    tab("bench-tab").click();
+    const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
+    const parts = async () => (await sf().circuit()).components.map((part) => part.id);
+    const operations = [{op: "add", id: "r-agent", type: "resistor", at: {a: "h24", b: "h28"}}];
+    const add = async () => {
+      tab("terminal-toggle").click();
+      const entry = await tool("circuit_edit", {operations});
+      tab("bench-tab").click();
+      expect(entry.ok).withContext(entry.summary).toBe(true);
+      await until(() => layer("r-agent")?.classList.contains("ce-agent-new"), "the halo of the agent");
+      const line = tab("agent").querySelector("[data-list=activity] li");
+      expect(line.querySelector(".agent-result").textContent).toBe("Added r-agent");
+      return line;
+    };
+    await add();
+    await until(() => tab("agent").querySelector("[data-list=activity] .agent-undo")?.disabled === false, "the Undo of the line");
+    tab("agent").querySelector("[data-list=activity] .agent-undo").click();
+    await until(async () => !(await parts()).includes("r-agent"), "the edit undone from its line");
+    await add();
+    document.activeElement?.blur();  // On the board, not on the tab just clicked: Ctrl+Z there is the board's
+    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "z", ctrlKey: true, bubbles: true, cancelable: true}));
+    await until(async () => !(await parts()).includes("r-agent"), "the edit undone by Ctrl+Z");
+  });
+
   it("opens the run of a scenario the agent starts in the Bench panel", async () => {
     const entry = await tool("bench_run", {scenario: "pwm-setpoint.json"});
     expect(entry.ok).toBe(true);

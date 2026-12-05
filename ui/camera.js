@@ -60,6 +60,7 @@ window.SiliconForgeCamera = (() => {
     let state = {x: 0, y: 0, scale: 1};
     let resizes = null;   // Follows the size of the drawing on the screen: the handles keep theirs
     let animation = 0, inertia = 0, settleTimer = 0, edge = null, saveTimer = 0;
+    let wheeled = -Infinity;  // When the wheel last moved or zoomed the view
     const storageKey = (id) => `siliconforge.camera.${id}`;
 
     const view = () => {
@@ -114,6 +115,7 @@ window.SiliconForgeCamera = (() => {
       if (!board) return;
       cancelAnimationFrame(animation);
       cancelAnimationFrame(inertia);
+      animation = inertia = 0;
       const target = constrain({...next, scale: clamp(next.scale, minScale, maxScale)}, boardRect(), view());
       if (!animate || reduced()) { state = target; publish(); return; }
       const from = state, started = performance.now();
@@ -295,6 +297,7 @@ window.SiliconForgeCamera = (() => {
       const host = board.container;
       host.addEventListener("wheel", (event) => {
         if (event.ctrlKey) {
+          wheeled = performance.now();
           // Ctrl + wheel, or a pinch on a trackpad (which the browser sends as Ctrl + wheel): zoom under the pointer.
           event.preventDefault();
           const scale = event.deltaMode === 1 ? 0.05 : 0.0025;
@@ -303,6 +306,7 @@ window.SiliconForgeCamera = (() => {
         }
         if (fits()) return;   // The whole view is in sight: the wheel scrolls the page, as before
         event.preventDefault();
+        wheeled = performance.now();
         stopDrift();
         const lines = event.deltaMode === 1 ? 16 : 1;
         const dx = event.shiftKey ? (event.deltaX || event.deltaY) : event.deltaX;
@@ -427,6 +431,10 @@ window.SiliconForgeCamera = (() => {
       fit,
       fitSelection,
       reset,
+      /** Brings `rect` (board units) in sight, centred, zooming out when it does not fit but never in. */
+      show(rect, opts = {}) {
+        if (board && rect) set(fitRect(rect, view(), fitMargin / pixel(), state.scale), opts);
+      },
       panBy,
       get drifting() { return Boolean(edge); },
       /** Ends a drag of the view now (the tool changed under it); nothing when there is none. */
@@ -437,7 +445,7 @@ window.SiliconForgeCamera = (() => {
         board.svg.classList.remove("ce-panning");
       },
       /** Whether the person is handling the view now (a pan, a pinch, an animation): the agent's edits do not move it then. */
-      get touched() { return Boolean(pan || pinch || edge || animation || inertia); },
+      get touched() { return Boolean(pan || pinch || edge || animation || inertia) || performance.now() - wheeled < 1000; },
       /** The key of the camera: true when it was used. */
       key(event) {
         if (!board || event.altKey) return false;

@@ -351,16 +351,25 @@
   let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
   let chipRequest = 0;
   let pendingRevision = null;
+  let deferred = 0;  // The timer that draws the board again once a drag of the person has ended (#134)
   let chipRetryAt = 0;
   function renderViews(s) {
     const revision = `${s.chipRevision}:${s.circuitRevision}`;
     const sameChip = boardRevision && boardRevision.split(":")[0] === String(s.chipRevision);
+    // An edit that arrives while the person drags (the agent's, another page's) waits for the drag to end: the board is
+    // not drawn again under it, and what it then asks is checked by the C++ like any placement.
+    if (boardRevision !== revision && circuitEditor?.busy) {
+      deferred ||= setTimeout(() => { deferred = 0; renderViews(state); }, 50);
+      for (const view of views || []) view.update(s);
+      circuitEditor.update(s);
+      return;
+    }
     // An edit of the circuit (same chip, same circuit epoch): only the parts that changed are drawn again (ADR 0013).
     if (boardRevision !== revision && pendingRevision !== revision && sameChip && boardEpoch === s.circuitEpoch && breadboardView && circuit && !rebuild) {
       pendingRevision = revision;
       const request = ++chipRequest;
       api.circuit().then((plugged) => {
-        if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
+        if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision || circuitEditor?.busy) return;
         const changed = breadboardView.setCircuit(plugged);
         // The board itself changed (the chip slid): built again on the next frame, for the same chip, so that the pins
         // driven from this page stay driven (the C++ keeps them too).
@@ -917,7 +926,7 @@
     // A run of the agent opens in the Bench panel, as a run of the person would.
     onActivity: (entry) => {
       if (entry.run) bench.open(entry.run).catch(() => {});
-      if (entry.created?.length) circuitEditor?.showAgentEdit(entry.created);
+      if (entry.touched?.length || entry.created?.length) circuitEditor?.showAgentEdit(entry.created ?? [], entry.touched ?? entry.created);
     },
     undo: () => api.circuitEditor.undo(),
     revision: () => state?.circuitRevision,

@@ -105,10 +105,12 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   // The camera (#127, ui/camera.js): zoom, pan and fit of the board, and its controls at the bottom right.
   /** The box of the selection in board units, null when nothing is selected. */
-  const selectionBox = () => {
-    if (!board || !selection.length) return null;
+  const selectionBox = () => (selection.length ? boxOf(selection) : null);
+  /** The box around parts in board units, whatever is drawn over their nodes (a wire beyond its holes); null for none. */
+  const boxOf = (ids) => {
+    if (!board) return null;
     let box = null;
-    for (const id of selection) {
+    for (const id of ids) {
       const layer = layerOf(id);
       if (!layer) continue;
       const rect = layer.getBoundingClientRect();
@@ -264,6 +266,23 @@ window.SiliconForgeCircuitEditor = (api) => {
     return selection;
   };
   const inspect = () => inspector?.show({board, selection: [...selection], layerOf});
+
+  // What the agent adds (#134) ---------------------------------------------------------------------------------------
+  const awaited = new Set();  // The ids it added that have not had their turn to appear
+  const hideAwaited = () => { for (const id of awaited) layerOf(id)?.classList.add("ce-agent-pending"); };
+  /** A part is posed as one placed by hand; a wire is stretched from its first end to the other. */
+  const poseByAgent = (layer, type) => {
+    if (reducedMotion()) return;
+    if (type !== "wire") { layer.classList.add("ce-agent-posed"); return; }
+    const timing = {duration: 200, easing: "ease-out"};
+    for (const path of layer.querySelectorAll("path.bb-wire-outline, path.bb-wire-core")) {
+      const length = path.getTotalLength();
+      path.animate([{strokeDasharray: `${length} ${length}`, strokeDashoffset: length},
+                    {strokeDasharray: `${length} ${length}`, strokeDashoffset: 0}], timing);
+    }
+    const ends = layer.querySelectorAll("circle.bb-wire-end");
+    ends[ends.length - 1]?.animate([{opacity: 0}, {opacity: 0, offset: 0.9}, {opacity: 1}], timing);  // Where it arrives
+  };
   const setHelp = (text) => {
     const next = text ?? (drawing ? (drawing.drag ? "Release on a free hole to place the wire · Esc to cancel" : "Click a free hole to end the wire · Esc to cancel")
       : tool === "wire" ? "Click a hole to start a wire · Esc to cancel"
@@ -1699,7 +1718,8 @@ window.SiliconForgeCircuitEditor = (api) => {
         if (ghost && !gesture) followGhost();
       });
       if (ghost) drawGhost();
-      board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); rove(); };
+      hideAwaited();
+      board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); rove(); hideAwaited(); };
       board.onRefused = (text) => { toast(text); announce(text); };
       selection = selection.filter((id) => id === chipId ? Boolean(board.circuit) : board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       setHelp();
@@ -1724,6 +1744,7 @@ window.SiliconForgeCircuitEditor = (api) => {
         }
       }
       flashNext = false;
+      hideAwaited();
     },
     update(state) {
       if (undoToast && (!undoToast.isConnected || (state && state.circuitRevision !== undoToast.revision))) { undoToast.remove(); undoToast = null; }
@@ -1772,35 +1793,54 @@ window.SiliconForgeCircuitEditor = (api) => {
     },
     /** Whether a part is being dragged on the board, or a ghost carried over it (the dock fades under the pointer). */
     get dragging() { return Boolean(gesture?.dragging) || Boolean(ghost && hover); },
+    /** Whether a drag of the person is under way (a part, a wire, a lasso): the board is not drawn again under it. */
+    get busy() { return Boolean(gesture?.dragging) || Boolean(drawing?.drag); },
     /**
-     * What the agent just made (#134) appears as what the person makes does: parts and wires come in one after the other,
-     * 80 ms apart (1.5 s at most for the whole), as the C++ made them all at once, each with a halo of the accent that
-     * fades in 1.2 s. The view moves to show them unless the person is handling it.
+     * What the agent just did (#134) appears as what the person does: what it added comes in one after the other, 80 ms
+     * apart (1.5 s at most for the whole), as the C++ made them all at once, a part with the pose of a part placed by
+     * hand and a wire stretched from one end to the other in 200 ms; what it added or changed has a halo of the accent
+     * that fades in 1.2 s. The view moves to show it unless the person is handling it. A drag of the person ends first:
+     * the board is drawn again after it.
      */
-    async showAgentEdit(ids) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await api.circuitEditor.settled().catch(() => {});
-      if (!board) return;
-      const layers = ids.map((id) => layerOf(id)).filter(Boolean);
-      if (!layers.length) return;
-      const step = reducedMotion() ? 0 : Math.min(80, 1500 / layers.length);
-      for (const layer of layers) layer.classList.add("ce-agent-pending");
-      for (const [index, layer] of layers.entries()) {
-        await new Promise((resolve) => setTimeout(resolve, index ? step : 0));
-        layer.classList.remove("ce-agent-pending");
-        layer.classList.add("ce-agent-new");
+    async showAgentEdit(created, touched = created) {
+      for (const id of created) awaited.add(id);  // Hidden as soon as it is drawn, until its turn comes
+      const ids = [...new Set([...created, ...touched])];
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        for (let attempt = 0; attempt < 3; ++attempt) {
+          while (this.busy) await new Promise((resolve) => setTimeout(resolve, 50));
+          try { await api.circuitEditor.settled(); break; } catch { /* A drag began meanwhile, or the page is slow */ }
+        }
+        if (!board) return;
+        const shown = ids.filter((id) => layerOf(id));
+        if (!shown.length) return;
+        hideAwaited();
+        if (!gesture && !drawing && !(ghost && hover) && !camera.touched) {
+          const view = board.svg.getBoundingClientRect();
+          const outside = shown.some((id) => {
+            const rect = layerOf(id).getBoundingClientRect();
+            return rect.left < view.left || rect.right > view.right || rect.top < view.top || rect.bottom > view.bottom;
+          });
+          // Nothing to do when what was done is in sight already.
+          if (outside) camera.show(boxOf(shown), {animate: !reducedMotion()});
+        }
+        const step = reducedMotion() ? 0 : Math.min(80, 1500 / shown.length);
+        for (const [index, id] of shown.entries()) {
+          await new Promise((resolve) => setTimeout(resolve, index ? step : 0));
+          awaited.delete(id);
+          const layer = layerOf(id);
+          if (!layer) continue;
+          layer.classList.remove("ce-agent-pending");
+          layer.classList.add("ce-agent-new");
+          if (created.includes(id)) poseByAgent(layer, board.entry(id)?.component.type);
+          setTimeout(() => layer.classList.remove("ce-agent-new", "ce-agent-posed"), 1300);
+        }
+      } finally {
+        for (const id of created) {
+          awaited.delete(id);
+          layerOf(id)?.classList.remove("ce-agent-pending");
+        }
       }
-      if (!gesture && !camera.touched) {
-        const box = layers.reduce((union, layer) => {
-          const rect = layer.getBoundingClientRect();
-          return union ? {x0: Math.min(union.x0, rect.left), y0: Math.min(union.y0, rect.top), x1: Math.max(union.x1, rect.right), y1: Math.max(union.y1, rect.bottom)}
-                       : {x0: rect.left, y0: rect.top, x1: rect.right, y1: rect.bottom};
-        }, null);
-        const view = board.svg.getBoundingClientRect();
-        // Nothing to do when what was made is in sight already.
-        if (box.x0 < view.left || box.x1 > view.right || box.y0 < view.top || box.y1 > view.bottom) camera.fit({animate: !reducedMotion()});
-      }
-      setTimeout(() => { for (const layer of layers) layer.classList.remove("ce-agent-new"); }, 1300);
     },
     /** Lights parts of the board while the pointer is on a line of the journal of the agent. */
     highlight(ids, on) {

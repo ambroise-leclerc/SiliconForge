@@ -1022,10 +1022,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 /* What the agent makes (#134): it appears as what the person makes does, with a halo of the accent that fades in 1.2 s. */
 .ce-agent-pending { opacity: 0; }
 .ce-agent-new { animation: ce-agent-halo 1200ms ease-out; }
+.ce-agent-new.ce-agent-posed { animation: ce-drop 140ms cubic-bezier(.2, .8, .2, 1), ce-agent-halo 1200ms ease-out; transform-box: fill-box; transform-origin: center; }
 @keyframes ce-agent-halo { 0% { filter: drop-shadow(0 0 7px var(--accent)); } 100% { filter: drop-shadow(0 0 0 transparent); } }
 .ce-agent-lit { filter: drop-shadow(0 0 6px var(--accent)); }
 .agent-undo { margin-left: auto; font: inherit; }
-@media (prefers-reduced-motion: reduce) { .ce-agent-new { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ce-agent-new, .ce-agent-new.ce-agent-posed { animation: none; } }
 
 /* Components of the first batch (#131): the capacitor, the inductor, the RGB LED and the buzzer. */
 .bb-capacitor-can { fill: #25324a; stroke: #111827; stroke-width: 1; }
