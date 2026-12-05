@@ -652,6 +652,7 @@ window.SiliconForgeInspector = (api, editor) => {
     }
   };
 
+  let attemptSupport = null;  // Tries a support from the card of the chip, which says why when it cannot
   // The support of the chip (#129): a format of breadboard, or a board that carries it (ui/supports.js). A change that
   // leaves parts or wires without their holes or points lists them, and offers to remove them and switch in one operation,
   // which is undone in one step.
@@ -672,20 +673,20 @@ window.SiliconForgeInspector = (api, editor) => {
       select.value = current;
     }).catch(() => {});
     select.value = current;
-    const offer = (choice, ids, text) => {
+    const offer = (choice, ids, text) => {  // `ids` is everything a click removes
       problem.replaceChildren();
       problem.hidden = false;
       make("span", {class: "ins-support-list"}, problem, text);
       const button = make("button", {type: "button", class: "ins-button ins-support-remove"}, problem, "Remove them and switch");
-      button.addEventListener("click", () => apply(choice, ids));
+      button.addEventListener("click", () => apply(choice, ids));  // With those already agreed to
       select.value = current;
     };
     const apply = (choice, remove = []) => {
       const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
       // The wires to the points of a board that stands beside the breadboard have nowhere to go without it.
-      const stranded = remove.length ? [] : supports.stranded(circuit, choice);
+      const stranded = supports.stranded(circuit, choice).filter((id) => !remove.includes(id));
       if (stranded.length) {
-        offer(choice, stranded, `${stranded.length} ${stranded.length === 1 ? "wire goes" : "wires go"} to the board: ${stranded.join(", ")}`);
+        offer(choice, [...remove, ...stranded], `${stranded.length} ${stranded.length === 1 ? "wire goes" : "wires go"} to the board: ${stranded.join(", ")}`);
         return;
       }
       const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...supports.operations(circuit, context.board.chip.half, choice, known)];
@@ -695,11 +696,12 @@ window.SiliconForgeInspector = (api, editor) => {
           const misfit = /(\d+) parts? (?:do|does) not fit: ([^.]*)/.exec(text);
           if (!misfit) { problem.replaceChildren(); problem.hidden = false; problem.textContent = text; select.value = current; return; }
           const ids = misfit[2].split(/[,\s]+/).filter((name) => identifier.test(name));
-          offer(choice, ids, `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
+          offer(choice, [...new Set([...remove, ...ids])], `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
         },
       });
     };
     select.addEventListener("change", () => apply(select.value));
+    attemptSupport = (choice, boards) => { known = boards; apply(choice); };
   };
 
   // Building and updating the card ----------------------------------------------------------------------------------
@@ -839,6 +841,14 @@ window.SiliconForgeInspector = (api, editor) => {
       if (first) first.focus();
       else card.querySelector("#ins-id, input, select, button, [tabindex]")?.focus();
       return card.contains(document.activeElement);
+    },
+    /** Selects the chip and tries the support `choice` from its card, which lists what is in the way or says why not. */
+    attemptSupport(choice, boards, select) {
+      attemptSupport = null;
+      select([]);
+      select([":chip"]);
+      const run = (left) => { if (attemptSupport) attemptSupport(choice, boards); else if (left) requestAnimationFrame(() => run(left - 1)); };
+      run(30);
     },
     get visible() { return !card.hidden; },
     get element() { return card; },

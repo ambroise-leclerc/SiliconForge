@@ -356,7 +356,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
 
   // The boards (#129): those that carry the current microcontroller are listed with the parts, as the category "Boards".
-  // Choosing one changes the support of the chip; when it cannot, the chip is selected, whose inspector says why.
+  // Choosing one changes the support of the chip from its inspector, which says why when it cannot.
   const loadCatalog = async () => {
     parts ??= await api.catalog();
     const circuit = board()?.circuit;
@@ -367,15 +367,9 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     }))]};
   };
   const mount = async (type) => {
-    const circuit = board().circuit, supports = window.SiliconForge.supports;
-    if (supports.of(circuit) === type) return;
-    try {
-      if (supports.stranded(circuit, type).length) throw new Error("Wires go to the board");
-      const list = supports.operations(circuit, board().chip.half, type, [entryOf(type).board]);
-      await api.circuitEditor.edit(list.length === 1 ? list[0] : {op: "batch", operations: list});
-    } catch {
-      api.circuitEditor.select([":chip"]);
-    }
+    const editor = window.siliconForge.circuitEditor;
+    if (window.SiliconForge.supports.of(board().circuit) === type) return;
+    editor.inspector.attemptSupport(type, [entryOf(type).board], (ids) => editor.select(ids));
   };
 
   // Choosing ---------------------------------------------------------------------------------------------------------------
