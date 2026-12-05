@@ -1442,7 +1442,7 @@ private:
         agent.add({"circuit_get", "Read the circuit", "The circuit in use: its board and chip, its components (id, type, `at`: the hole of each terminal, "
                    "properties) and wires, and `nets`: for each hole used, what its net carries (an MCU pin such as \"D13\", \"5 V\", \"GND\" or null). "
                    "Holes are written like e6 (row a-j, column), T+12 or B-3 (a power rail), and a point of a board beside the breadboard @D13. A strip of five holes (a-e or f-j of a column) is ONE conductor, and "
-                   "so is a power rail: parts and wires on the same strip are connected.",
+                   "so is a power rail: parts and wires on the same strip are connected. The rails are always powered: T+ and B+ are 5 V, T- and B- are GND.",
                    schema(), false, [this](const Json&) {
                        return simulation.access([&](Mcu& mcu) {
                            const auto base = circuit ? description : editable(mcu);
