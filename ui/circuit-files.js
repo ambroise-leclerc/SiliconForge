@@ -240,7 +240,10 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       const fillSupport = async () => {
         const boards = await api.boards(mcu.value || state?.mcuId || "").catch(() => []);
         const supports = window.SiliconForge.supports;
-        const choices = [...supports.formats, ...boards.map((board) => [`board:${board.id}`, supports.label(board)])];
+        // A microcontroller that comes soldered on a board of its own is not offered bare on a breadboard (#130): no real
+        // setup does that. A file that already does is still read and drawn.
+        const soldered = boards.some((board) => board.mount === "standalone");
+        const choices = [...(soldered ? [] : supports.formats), ...boards.map((board) => [`board:${board.id}`, supports.label(board)])];
         const standalone = (value) => boards.some((board) => `board:${board.id}` === value && board.mount === "standalone");
         const preselected = boards.length ? `board:${boards[0].id}` : "full";
         support.replaceChildren(supportLegend, ...choices.map(([value, text]) => {

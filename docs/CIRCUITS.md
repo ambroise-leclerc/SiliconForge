@@ -100,7 +100,7 @@ page, et `Circuit::view()` donne la carte de la puce (`chipBoard`) que la vue de
 
 Une carte `mount: "standalone"` est posée **à côté de la plaque** et reliée par des fils. `boards/mega2560/board.json`
 est généré par `tools/boards/mega2560.py` (les 82 connecteurs du format Mega : `D0`…`D53`, `A0`…`A15`, `5V`, `3V3`,
-`GND` ×5, `VIN`, `RESET`, `IOREF`, SCL/SDA, AREF, et les points internes) : relancer l'outil plutôt que d'éditer le JSON.
+`GND` ×4, `VIN`, `RESET`, SCL/SDA, AREF, et les points internes) : relancer l'outil plutôt que d'éditer le JSON.
 
 | Champ du circuit | Rôle |
 | --- | --- |
