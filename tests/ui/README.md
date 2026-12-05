@@ -58,6 +58,10 @@ cmake --build build
 ctest --test-dir build -L ui --output-on-failure
 ```
 
+`UI-CircuitEditorView` and `UI-CircuitEditorMcuBoard` require the work of an image to take at most 16 ms, 9 times in 10.
+The interval between images, painting included (at most 17 ms), is only reported there: it is required on a machine with a
+GPU, from its desktop session, with `tests/ui/measure-frame-period.sh [build directory]` (Linux; keep the windows visible).
+
 `UI-CircuitEditorView` et `UI-CircuitEditorMcuBoard` also measure the interval between images, painting included (at most
 17 ms): it depends on the machine, and is not held on the Linux CI runner (see « Coût d’une image » in
 [CIRCUIT-EDITOR.md](../../docs/CIRCUIT-EDITOR.md)).
