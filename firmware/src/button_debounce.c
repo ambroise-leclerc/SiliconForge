@@ -12,14 +12,17 @@
 static volatile uint8_t presses;
 
 ISR(TIMER0_COMPA_vect) {
-    static uint8_t low, down;
-    if (PIND & _BV(PIND2)) {
-        low  = 0;
-        down = 0;
-    } else if (!down && ++low >= 5) {
-        down = 1;
-        ++presses;
-        PINB = _BV(PINB5);
+    static uint8_t held, down;  // `held` counts the milliseconds the pin has disagreed with `down`
+    const uint8_t  low = !(PIND & _BV(PIND2));
+    if (low == down) {
+        held = 0;
+    } else if (++held >= 5) {  // A release must last as a press must, before the next one counts
+        held = 0;
+        down = low;
+        if (down) {
+            ++presses;
+            PINB = _BV(PINB5);
+        }
     }
 }
 

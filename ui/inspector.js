@@ -246,9 +246,13 @@ window.SiliconForgeInspector = (api, editor) => {
     sound.oscillator.stop();
     sound.context.close().catch(() => {});
     sound = null;
+    soundRevision = null;
   };
+  let soundRevision = null;  // The circuit the sound was asked for: another one starts silent
   const playing = (state) => {
     if (!sound) return;
+    soundRevision ??= state?.circuitEpoch ?? null;
+    if ((state?.circuitEpoch ?? null) !== soundRevision) { silence(); return; }
     const heard = state?.components?.[sound.id];
     if (!heard) { silence(); return; }
     const frequency = heard.sounding && state.running ? heard.frequency : 0;
