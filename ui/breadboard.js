@@ -745,6 +745,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const type = circuit?.types?.[component.type];
     const value = component.type === "wire" ? component.properties?.color
       : Object.entries(type?.properties ?? {}).filter(([, property]) => property.unit && property.type === "number")
+        .filter(([name, property]) => name !== "bounce" || Number(component.properties?.[name] ?? property.default) !== 0)
         .map(([name, property]) => `${component.properties?.[name] ?? property.default} ${property.unit}`)[0];
     const specs = Object.values(holes);
     const where = specs.length === 2 ? `from ${specs[0]} to ${specs[1]}` : `on ${specs.join(", ")}`;

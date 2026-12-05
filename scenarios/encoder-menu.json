@@ -1,0 +1,68 @@
+{
+  "formatVersion": 1,
+  "name": "Encoder menu",
+  "description": "Three detents forwards then back, read by the firmware from the quadrature and written on the LCD.",
+  "circuit": "../circuits/encoder-menu.json",
+  "firmware": "../firmware/prebuilt/encoder.hex",
+  "steps": [
+    {
+      "label": "started",
+      "waitFor": {
+        "serial": "value 0"
+      },
+      "timeout": "500ms"
+    },
+    {
+      "set": {
+        "component": "encoder",
+        "state": "steps",
+        "value": 3
+      }
+    },
+    {
+      "label": "three detents",
+      "waitFor": {
+        "serial": "value 3"
+      },
+      "timeout": "100ms"
+    },
+    {
+      "wait": "20ms"
+    },
+    {
+      "screen": {
+        "component": "lcd",
+        "text": [
+          "Turn the knob",
+          "3"
+        ]
+      }
+    },
+    {
+      "set": {
+        "component": "encoder",
+        "state": "steps",
+        "value": 0
+      }
+    },
+    {
+      "label": "and back",
+      "waitFor": {
+        "serial": "value 0"
+      },
+      "timeout": "100ms"
+    },
+    {
+      "wait": "20ms"
+    },
+    {
+      "screen": {
+        "component": "lcd",
+        "text": [
+          "Turn the knob",
+          "0"
+        ]
+      }
+    }
+  ]
+}

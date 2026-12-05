@@ -1298,6 +1298,22 @@ const Scenario anAgentBuildsACircuitWithTheToolsAlone{"An agent builds a circuit
     });
 }};
 
+const Scenario anAgentSetsAKeyByItsCharacter{"set_component holds a key of a keypad by its character, and a hand-set state survives another edit and its undo", {"app", "bridge", "mcp"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("keypad-lock"), "keypad-lock", "127.0.0.1", directory.path};
+    data(tool(bridge, "set_component", {{"component", "pad"}, {"state", "key"}, {"value", "#"}}));
+    const auto before = data(tool(bridge, "status")).dump();
+    check(refusalOf(tool(bridge, "set_component", {{"component", "pad"}, {"state", "key"}, {"value", "Z"}})).size() > 0);
+    checkEqual(data(tool(bridge, "status")).at("components"), Json::parse(before).at("components"));
+    data(tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "setName"}, {"name", "Other"}}})}}));
+    data(tool(bridge, "circuit_undo"));
+    checkEqual(data(tool(bridge, "status")).at("components"), Json::parse(before).at("components"));
+    data(tool(bridge, "set_component", {{"component", "pad"}, {"state", "key"}, {"value", ""}}));
+    check(data(tool(bridge, "status")).at("components") != Json::parse(before).at("components"));
+}};
+
 const Scenario aRefusedEditNamesTheOperationAndChangesNothing{"An edit of four operations whose third is invalid changes nothing and names rank 3, the rule and the hole", {"app", "bridge", "mcp"}, [] {
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};

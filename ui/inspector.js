@@ -291,24 +291,27 @@ window.SiliconForgeInspector = (api, editor) => {
       const row = make("label", {class: "ins-field ins-environment-field"}, section);
       make("span", {class: "ins-label"}, row, name);
       const boolean = descriptor.type === "boolean";
+      // A choice (a key of a keypad): the characters of the property the state names, 0 for none.
+      const words = descriptor.choices ? [...String(model.parts[0]?.properties?.[descriptor.choices] ?? "")].filter((c) => c !== "/") : null;
       // A slider only where it reaches every value one wants: a fraction of 0 to 1, a state named temperature. Anything else (a waveform,
       // a voltage, a period, a resistance) is typed.
       const {minimum, maximum} = descriptor;
       const span = minimum !== undefined && maximum !== undefined ? maximum - minimum : Infinity;
       const ranged = span <= 1 || name === "temperature";
       const step = span <= 1 ? 0.005 : 0.0625;
-      const input = make("input", boolean ? {type: "checkbox", "data-state": name}
-        : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : "any"}, row);
+      const input = words ? make("select", {"data-state": name}, row) : make("input", boolean ? {type: "checkbox", "data-state": name}
+        : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : descriptor.integer ? 1 : "any"}, row);
+      if (words) ["none", ...words].forEach((word, at) => make("option", {value: at}, input, word));
       const output = make("output", {class: "ins-environment-value"}, row);
       const unit = descriptor.unit ?? "";
       const show = (value) => {
-        output.textContent = boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
+        output.textContent = words ? words[value - 1] ?? "none" : boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
         input.setAttribute("aria-valuetext", output.textContent);
       };
       let actual = descriptor.default ?? 0;  // What the part last said it is
       const give = (value) => { actual = value; if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
       give(descriptor.default ?? 0);
-      input.addEventListener(boolean || !ranged ? "change" : "input", () => {
+      input.addEventListener(words || boolean || !ranged ? "change" : "input", () => {
         const value = boolean ? Number(input.checked) : Number(input.value);
         show(value);
         input.removeAttribute("aria-invalid");

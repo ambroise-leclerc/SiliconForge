@@ -1,0 +1,130 @@
+{
+  "formatVersion": 1,
+  "name": "Keypad lock",
+  "description": "A 4x4 keypad (rows on D4-D7, columns on D8-D11) and the LED of D13: with keypad.hex, the code 1234 lights it, * puts it out.",
+  "board": {
+    "type": "breadboard",
+    "columns": 40
+  },
+  "chip": {
+    "mcu": "atmega328p",
+    "column": 6
+  },
+  "components": [
+    {
+      "id": "xtal",
+      "type": "crystal",
+      "at": {
+        "a": "d14",
+        "b": "d15"
+      },
+      "properties": {
+        "frequency": 16000000
+      }
+    },
+    {
+      "id": "pad",
+      "type": "keypad-4x4",
+      "at": {
+        "r1": "c24",
+        "r2": "c25",
+        "r3": "c26",
+        "r4": "c27",
+        "c1": "c28",
+        "c2": "c29",
+        "c3": "c30",
+        "c4": "c31"
+      }
+    },
+    {
+      "id": "r-led",
+      "type": "resistor",
+      "at": {
+        "a": "h15",
+        "b": "h22"
+      },
+      "properties": {
+        "resistance": 220
+      }
+    },
+    {
+      "id": "led",
+      "type": "led",
+      "at": {
+        "anode": "f22",
+        "cathode": "f23"
+      },
+      "properties": {
+        "color": "yellow",
+        "forwardVoltage": 2.0
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from": "b12",
+      "to": "B+12",
+      "color": "red"
+    },
+    {
+      "from": "a13",
+      "to": "B-13",
+      "color": "black"
+    },
+    {
+      "from": "i14",
+      "to": "T+14",
+      "color": "red"
+    },
+    {
+      "from": "j12",
+      "to": "T-12",
+      "color": "black"
+    },
+    {
+      "from": "j23",
+      "to": "T-23",
+      "color": "black"
+    },
+    {
+      "from": "a11",
+      "to": "a24",
+      "color": "yellow"
+    },
+    {
+      "from": "a16",
+      "to": "a25",
+      "color": "yellow"
+    },
+    {
+      "from": "a17",
+      "to": "a26",
+      "color": "yellow"
+    },
+    {
+      "from": "a18",
+      "to": "a27",
+      "color": "yellow"
+    },
+    {
+      "from": "a19",
+      "to": "a28",
+      "color": "green"
+    },
+    {
+      "from": "h19",
+      "to": "b29",
+      "color": "green"
+    },
+    {
+      "from": "h18",
+      "to": "b30",
+      "color": "green"
+    },
+    {
+      "from": "h17",
+      "to": "b31",
+      "color": "green"
+    }
+  ]
+}

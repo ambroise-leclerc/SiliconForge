@@ -249,7 +249,9 @@ describe("Circuit editor, palette", () => {
     const big = {categories: original.categories, types: []};
     for (let i = 0; i < 500; ++i) {
       const base = original.types[i % original.types.length];
-      big.types.push({...structuredClone(base), type: `${base.type}-${i}`, name: `${base.name} ${i}`});
+      const type = {...structuredClone(base), type: `${base.type}-${i}`, name: `${base.name} ${i}`};
+      delete type.catalog?.family;  // Each of the 500 is a row of its own, not the variant of a family
+      big.types.push(type);
     }
     palette().useCatalog(big);
     const opening = performance.now();

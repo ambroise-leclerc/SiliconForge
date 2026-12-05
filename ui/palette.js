@@ -151,7 +151,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     const thumb = $make("span", "pal-thumb");
     thumb.__thumb = {type: result.type, properties: result.properties};
     const text = $make("span", "pal-text");
-    const name = result.label === result.name ? marked(result.name, result.marks) : $make("span", "pal-name", result.label);
+    const family = entry.catalog?.family?.name;
+    const name = family ? $make("span", "pal-name", family) : result.label === result.name ? marked(result.name, result.marks) : $make("span", "pal-name", result.label);
     const description = $make("span", "pal-description", (entry.description || "").split(/(?<=\.)\s/)[0]);
     text.append(name, description);
     row.append(thumb, text);
@@ -196,7 +197,15 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     const query = field.value;
     const all = Search.search(catalog, query, {recents});
     renderCategories(all);
-    results = all.filter((result) => inCategory(result.type, category));
+    // The types of a family (the DIP switches of 2, 4 and 8 levers) are one entry, whose variants the preview offers.
+    const families = new Set();
+    results = all.filter((result) => inCategory(result.type, category)).filter((result) => {
+      const family = entryOf(result.type)?.catalog?.family?.name;
+      if (!family) return true;
+      if (families.has(family)) return false;
+      families.add(family);
+      return true;
+    });
     lazy?.disconnect();  // The rows about to go are not observed any more
     // Past 200 rows, those out of sight are not laid out or painted: the window is the browser's (content-visibility).
     list.classList.toggle("pal-windowed", results.length > 200);
@@ -273,8 +282,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     if (channels.length) return (phase) => Object.fromEntries(channels.map((name, at) => [name, wave(phase, -at / channels.length)]));
     const levers = names.filter((name) => /^on\d+$/.test(name));
     if (levers.length) return (phase) => Object.fromEntries(levers.map((name, at) => [name, phase * levers.length > at]));
-    const keys = names.filter((name) => name.startsWith("key"));
-    if (keys.length) return (phase) => Object.fromEntries(keys.map((name) => [name, name === one(phase, keys)]));
+    if (names.includes("key")) return (phase) => ({key: 1 + Math.min(15, Math.floor(phase * 16))});
+    if (names.includes("steps")) return (phase) => ({steps: Math.floor(phase * 8)});
     const pixels = names.filter((name) => /^pixel\d+$/.test(name));
     if (pixels.length) {
       const colours = [0xff0000, 0xff8800, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0x8800ff, 0xff00ff];
@@ -319,8 +328,17 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       preview.append(table);
     }
     const presets = entry.catalog?.presets ?? [];
-    if (presets.length) {
+    const family = entry.catalog?.family?.name;
+    const siblings = family ? catalog.types.filter((other) => other.catalog?.family?.name === family) : [];
+    if (presets.length || siblings.length) {
       const bar = $make("div", "pal-presets");
+      for (const sibling of siblings) {
+        const pill = $make("button", "pal-preset", sibling.catalog.family.variant);
+        pill.type = "button";
+        pill.dataset.type = sibling.type;
+        pill.addEventListener("click", () => choose(sibling.type, {}));
+        bar.append(pill);
+      }
       for (const preset of presets) {
         const pill = $make("button", "pal-preset", preset.label);
         pill.type = "button";

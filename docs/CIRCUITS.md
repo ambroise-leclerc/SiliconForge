@@ -236,6 +236,7 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `slide-switch` | `fixed` | 3 colonnes | Inverseur à glissière (#132) |
   | `dip-switch-2`, `dip-switch-4`, `dip-switch-8` | `fixed` | 2, 4 ou 8 colonnes sur deux rangées | Interrupteurs DIP, un dessin pour les trois (#132) |
   | `keypad-4x4` | `fixed` | 8 colonnes | Clavier matriciel de 16 touches (#132) |
+  | `rotary-encoder` | `fixed` | 5 colonnes | Encodeur rotatif à poussoir (#132) |
   | `photoresistor`, `thermistor-ntc` | `span` | 1 à 3 trous | Capteurs de lumière et de température (#132) |
   | `tft-kmrtm28028` | `fixed` | 9 colonnes | Module TFT 2,8" 240 × 320, ILI9341, SPI (#64) |
   | `tft-mcufriend` | `fixed` | 15 colonnes | Shield TFT 3,5" 320 × 480, ILI9481, bus parallèle 8 bits (#64) |
@@ -777,24 +778,87 @@ Exemples des composants discrets (#131) :
   changement de broche ne sont pas émulées).
 
 L’inspecteur d’une pièce montre sous **Environment** chacun de ses états interactifs (lumière, température, position,
-leviers), réglables au clavier. Exemple `night_light` : une photorésistance sur A0 allume la LED de D13 dans le noir.
+leviers, crans, touche), réglables au clavier. Exemple `night_light` : une photorésistance sur A0 allume la LED de D13 dans le noir.
 
 Exemple `lm75_read` : un LM75 lu par le TWI, la température sur le port série. L’inspecteur d’un module montre le nombre
 d’erreurs de protocole qu’il a comptées.
 
 ## Entrées et capteurs (#132)
 
-Un élément `switch` peut nommer son état en entier (`"state": "on3"`) et s’inverser (`"invert": true`, fermé tant que l’état est faux) : c’est ce qui fait l’inverseur (`slide-switch` : deux contacts sur l’état `position`) et les interrupteurs et touches d’un composant qui en a plusieurs. Deux éléments de capteur, `photoresistor` et `thermistor`, sont des résistances dont la valeur suit un état.
+Un élément `switch` peut nommer son état en entier (`"state": "on3"`), s’inverser (`"invert": true`, fermé tant que
+l’état est faux : c’est ce qui fait l’inverseur) ou n’être fermé que pour une valeur d’un état numérique
+(`"equals": 6` : une touche de clavier). Deux éléments de capteur, `photoresistor` et `thermistor`, sont des résistances
+dont la valeur suit un état ; l’élément `encoder` relie `a` et `b` à `common` selon la quadrature.
 
 | Type | Modèle | États interactifs | Limites |
 | --- | --- | --- | --- |
-| `slide-switch` | `common` relié à `a` (`position` faux) ou à `b` | `position` | Pas de rebond (la propriété `bounce` n’est pas livrée) |
-| `dip-switch-2/4/8` | N interrupteurs indépendants `a<i>`–`b<i>` | `on1`…`onN` | Idem ; les trois types partagent un même dessin (généré) |
-| `keypad-4x4` | 16 interrupteurs entre une ligne et une colonne | `key0`…`key9`, `keyA`…`keyD`, `keyStar`, `keyHash` | Un état par touche (l’état `key` unique de la story demanderait un état texte) ; la plaque n’est pas flottante |
-| `photoresistor` | Résistance de `darkResistance` à `lightResistance`, **en échelle logarithmique**, selon `light` (0 à 1) | `light` | Réponse instantanée (pas de `responseTime`) ; pas d’auto-échauffement ni de tolérance |
-| `thermistor-ntc` | Équation bêta, R = R0·e^(B(1/T − 1/T0)), T0 = 25 °C | `temperature` (−40 à 125 °C) | Idem |
+| `slide-switch` | `common` relié à `a` (`position` faux) ou à `b` | `position` | Les deux contacts rebondissent ensemble, jamais fermés tous les deux ; pas de résistance de contact |
+| `dip-switch-2`, `-4`, `-8` | N interrupteurs indépendants `a<i>`–`b<i>` | `on1`…`onN` | Pas de résistance de contact |
+| `rotary-encoder` | `a` et `b` vers `common` en quadrature, poussoir entre `sw1` et `sw2` ; propriétés `detents` (20), `transitionTime` (1 ms), `bounce` | `steps` (entier cumulé, −100 000 à 100 000), `pressed` | Pas de résistance de contact ; `detents` ne sert qu’au dessin |
+| `keypad-4x4` | 16 interrupteurs entre une ligne et une colonne ; propriété `layout` (`123A/456B/789C/*0#D`) | `key` (la touche tenue, 0 pour aucune) | Une touche à la fois ; pas de touches fantômes ni de résistance de contact |
+| `photoresistor` | Résistance de `darkResistance` à `lightResistance`, **en échelle logarithmique**, selon `light` (0 à 1) ; `responseTime` (30 ms), `darkResponseTime` (300 ms) | `light` | Pas d’auto-échauffement, de tolérance de fabrication ni de réponse spectrale |
+| `thermistor-ntc` | Équation bêta, R = R0·e^(B(1/T − 1/T0)), T0 = 25 °C ; `responseTime` (5 s) | `temperature` (−40 à 125 °C) | Pas d’auto-échauffement ni de tolérance de fabrication |
 
-Non livré : l’encodeur rotatif, le rebond des contacts, le temps de réponse des capteurs, la section « Environment » de l’inspecteur, les trois exemples et leurs scénarios.
+Les trois types DIP forment une seule entrée du catalogue (`catalog.family`), dont l’aperçu propose les variantes ; ils
+partagent un même `render.js` (`render-from`).
+
+### Rebond des contacts
+
+Le poussoir, l’inverseur, les interrupteurs DIP, les touches du clavier et les contacts de l’encodeur ont une propriété
+`bounce` (ms, 0 par défaut, 50 au plus) ; la variante « Realistic (5 ms bounce) » la met à 5. Non nulle, un changement
+est appliqué aussitôt puis suivi d’une à quatre paires d’allers-retours, à des seizièmes distincts de la durée, planifiés
+au cycle. Le tirage ne dépend que de l’identifiant du composant, du contact et du rang du changement depuis la
+réinitialisation : deux exécutions donnent les mêmes fronts. La loi du rebond est un choix de simulation, pas la mesure
+d’un contact réel. Le rebond du poussoir de l’encodeur suit la même propriété.
+
+### Quadrature de l’encodeur
+
+Une unité de `steps` joue quatre transitions : `a` se ferme, `b` se ferme, `a` s’ouvre, `b` s’ouvre ; en arrière, `b`
+mène. Les deux contacts sont ouverts au repos. La première transition a lieu aussitôt (ou `transitionTime` après la
+précédente), les suivantes toutes les `transitionTime`. Plusieurs crans se jouent à la suite ; un changement en cours de
+route repart de la position atteinte.
+
+### Temps de réponse des capteurs
+
+La grandeur réglée est suivie par un élément `first-order` (état `sensed`) : 63 % de l’écart en `responseTime`. La
+photorésistance prend `darkResponseTime` quand la lumière baisse. 0 répond immédiatement. Les valeurs par défaut de la
+photorésistance sont un choix de simulation.
+
+### Ce qui reste d’un réglage
+
+Un état réglé à la main survit à une édition, à une annulation et à la reprise d’une session : le composant est alors
+rétabli dans son état final (`Circuit::restore`), sans rebond ni rotation rejouée ; la grandeur qu’un capteur avait
+atteinte est conservée. Il en va de même des réglages `initial` d’un scénario.
+
+### Réglages par un scénario ou un agent
+
+Chaque état interactif se règle par une étape `set` d’un scénario et par l’outil `set_component` de l’agent. `key`
+accepte aussi le caractère de la touche (`"5"`), `""` pour aucune.
+
+### Sur la plaque
+
+Les gestes se font sur le composant : levier, touche, bouton et curseur restent actifs quand il est sélectionné ; on le
+déplace par le reste de son dessin. L’inverseur se glisse ou bascule d’un clic ; un glisser bascule les leviers DIP
+survolés ; l’encodeur tourne à la molette ou par un glisser circulaire (flèches gauche et droite au clavier, `Entrée`
+pour le poussoir), un clic sans rotation l’appuie 150 ms ; le clavier est une plaque flottante reliée par une nappe, qui
+entend les caractères de son `layout` quand il a le focus. Un capteur sélectionné montre son curseur au-dessus de lui.
+L’inspecteur les reprend sous **Environment**.
+Un `render.js` marque de la classe `bb-control` ce qui garde ses gestes quand le composant est sélectionné.
+
+![Entrées et capteurs, thème sombre](images/inputs-dark.png)
+![Entrées et capteurs, thème clair](images/inputs-light.png)
+![Les gestes, image par image](images/inputs-gestures.gif)
+
+### Exemples
+
+| Exemple | Circuit | Scénario |
+| --- | --- | --- |
+| `encoder` : l’encodeur fait défiler une valeur sur le LCD 16×2 | `encoder-menu` | `scenarios/encoder-menu.json` |
+| `keypad` : le code 1234 allume la LED de D13, `*` l’éteint | `keypad-lock` | `scenarios/keypad-lock.json` |
+| `night_light` : la photorésistance en pont sur A0 allume la LED dans le noir | `night-light` | `scenarios/night-light.json` |
+
+Les interruptions externes et de changement de broche n’étant pas émulées, `encoder.c` décode la quadrature dans
+l’interruption du Timer0 (toutes les 250 µs). `input_probe.c` sert aux tests (fronts avec et sans anti-rebond, A0).
 
 ## Composants à protocole (#133)
 
