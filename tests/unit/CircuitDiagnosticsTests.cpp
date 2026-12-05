@@ -426,28 +426,29 @@ const Scenario theAdcFollowsTheDutyCycle{"The ADC of the PWM DAC follows the dut
         bench.attach(circuit::builtinDescription("pwm-dac"));
         bench.load(dac);
         // (OCR0A + 1) / 256 of 5 V, on a converter of 1024 counts.
-        const std::pair<double, double> steps[] = {{0.95, 104}, {1.95, 512}, {2.95, 920}};
-        double                          at      = 0;
-        for (const auto& [seconds, count] : steps) {
-            bench.mcu().run(static_cast<std::uint64_t>((seconds - at) * static_cast<double>(bench.mcu().clockHz())));
-            bench.circuit().update();
-            at = seconds;
-            const auto volts = bench.circuit().state("c-filter", "voltage");
-            require(volts);
-            check(std::abs(*volts / 5.0 * 1024.0 - count) <= 2.0);
+        bench.mcu().run(bench.mcu().clockHz() * 33 / 10);
+        // What the firmware read and wrote on the serial port: (OCR0A + 1) / 256 of 5 V, on a converter of 1024 counts.
+        const auto& output = bench.serial().output();
+        const auto  note   = info(output);
+        for (const auto& [duty, count] : {std::pair{"D=10 A=", 104}, std::pair{"D=50 A=", 512}, std::pair{"D=90 A=", 920}}) {
+            const auto at = output.find(duty);
+            require(at != std::string::npos);
+            check(std::abs(std::stoi(output.substr(at + std::string_view{duty}.size(), 4)) - count) <= 2);
         }
     });
-    given("the transistor switch with a 24 ohm load", [&] {
+    given("the transistor switch with its 25 ohm load, the pin high", [&] {
         testing::Bench bench{mcu::create("atmega328p")};
         bench.attach(circuit::builtinDescription("transistor-switch"));
-        require(bench.circuit().set("load", "resistance", 24).has_value());
         bench.load(sw);
         bench.mcu().run(bench.mcu().clockHz() / 10);
         bench.circuit().update();
         then("it saturates, the load takes 200 mA and the pin less than 5 mA", [&] {
-            const auto note = info(std::format("load {} A, {} V, vce {}, region {}, base {}", bench.circuit().state("load", "current").value_or(-1), bench.circuit().state("load", "voltage").value_or(-1), bench.circuit().state("q1", "vce").value_or(-1), bench.circuit().state("q1", "region").value_or(-1), bench.circuit().state("q1", "baseCurrent").value_or(-1)));
-            checkEqual(bench.circuit().state("q1", "region").value_or(-1), 2.0);
-            check(bench.circuit().state("load", "current").value_or(0) > 0.19);
+            const auto at   = [&](const char* name) { return bench.circuit().state("q1", name).value_or(-1); };
+            const auto note = info(std::format("collector {} A, vce {}, region {}, base {}", at("collectorCurrent"), at("vce"), at("region"), at("baseCurrent")));
+            checkEqual(at("region"), 2.0);
+            check(at("collectorCurrent") > 0.19);
+            check(at("collectorCurrent") < 0.21);
+            check(at("overheating") == 0.0);
             check(std::abs(bench.circuit().pinCurrent("D5")) < 0.005);
         });
     });

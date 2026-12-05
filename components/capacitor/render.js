@@ -35,8 +35,8 @@ SiliconForge.components.define("capacitor", {
     return {
       update(state) {
         const volts = state.voltage ?? 0;
-        const reversed = polarized && volts < -0.1;
-        const over = Math.abs(volts) > rated;
+        const reversed = Boolean(state.reversed);
+        const over = Boolean(state.overvoltage);
         ctx.layer.dataset.voltage = volts.toFixed(3);
         ctx.layer.dataset.reversed = String(reversed);
         ctx.layer.dataset.overvoltage = String(over);

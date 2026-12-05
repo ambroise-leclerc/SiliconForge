@@ -10,6 +10,7 @@
 
 #include <webfront/testing/Bdd.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -81,7 +82,7 @@ const Scenario theChannelsOfAnRgbLedAreIndependent{"The three channels of an RGB
         // Each channel through its resistor, from the strip a pin is wired to: a LED straight on a source has nothing to limit it.
         const auto circuitDescription = boardWith(Json::array({
             Json{{"op", "add"}, {"id", "rgb"}, {"type", "rgb-led"}, {"at", {{"red", "f36"}, {"common", "f37"}, {"green", "f38"}, {"blue", "f39"}}},
-                 {"properties", {{"commonAnode", anode}}}},
+                 {"properties", {{"common", anode ? "anode" : "cathode"}}}},
             Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h32"}, {"b", "h36"}}}},
             Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h33"}, {"b", "h38"}}}},
             Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h34"}, {"b", "h39"}}}}}), {{"D3", "j32"}, {"D5", "j33"}, {"D6", "j34"}});
@@ -195,4 +196,156 @@ const Scenario theDiagnosticsKnowTheNewParts{"The diagnostics know the RGB LED p
     caps.parts[0].polarized = false;
     caps.parts[0].voltage   = -3.3;
     check(dg::capacitorStress(caps).empty());
+}};
+
+const Scenario everyPresetGivesTheParametersOfItsName{"Every variant of the eight types gives the parameters of its name", {"circuit", "components", "catalog"}, [] {
+    const std::pair<const char*, Json> expected[] = {
+        {"capacitor", {{"100 nF ceramic", {{"capacitance", 1e-7}, {"polarized", false}, {"ratedVoltage", 50}}},
+                       {"1 µF", {{"capacitance", 1e-6}, {"polarized", false}, {"ratedVoltage", 50}}},
+                       {"10 µF electrolytic", {{"capacitance", 1e-5}, {"polarized", true}, {"ratedVoltage", 16}}},
+                       {"100 µF electrolytic", {{"capacitance", 1e-4}, {"polarized", true}, {"ratedVoltage", 16}}}}},
+        {"inductor", {{"100 µH", {{"inductance", 1e-4}}}, {"1 mH", {{"inductance", 1e-3}}}, {"10 mH", {{"inductance", 1e-2}}}}},
+        {"diode", {{"1N4148-like", {{"kind", "silicon"}, {"forwardVoltage", 0.72}, {"nominalCurrent", 0.01}, {"breakdownVoltage", 0}}},
+                   {"Schottky", {{"kind", "schottky"}, {"forwardVoltage", 0.3}, {"nominalCurrent", 0.01}, {"breakdownVoltage", 0}}},
+                   {"3.3 V Zener", {{"kind", "zener"}, {"breakdownVoltage", 3.3}}},
+                   {"5.1 V Zener", {{"kind", "zener"}, {"breakdownVoltage", 5.1}}}}},
+        {"transistor-npn", {{"General purpose NPN", {{"gain", 100}}}}},
+        {"transistor-pnp", {{"General purpose PNP", {{"gain", 100}}}}},
+        {"mosfet-n", {{"Logic-level N-MOSFET", {{"threshold", 2.0}, {"onResistance", 0.33}}}}},
+        {"rgb-led", {{"Common cathode", {{"common", "cathode"}}}, {"Common anode", {{"common", "anode"}}}}},
+        {"buzzer", {{"Active buzzer", {{"kind", "active"}, {"resonance", 2700}}}, {"Passive buzzer", {{"kind", "passive"}, {"resonance", 2000}}}}},
+    };
+    for (const auto& [type, presets] : expected) {
+        const auto note  = info(std::string{type});
+        const auto entry = entryOf(type);
+        Json       found = Json::object();
+        for (const auto& item : entry.at("catalog").at("presets"))
+            found[item.at("label").get<std::string>()] = item.at("properties");
+        checkEqual(found.dump(), presets.dump());
+        check(entry.at("catalog").at("category") != "uncategorized");
+    }
+}};
+
+namespace {
+/// A circuit of `parts` on a board with its two rails, solved as it stands.
+std::unique_ptr<circuit::Circuit> built(const Json& parts, const Json& wires) {
+    auto empty = circuit::empty("atmega328p", 40, "Parts");
+    require(empty);
+    Json operations = parts;
+    for (const auto& wire : wires)
+        operations.push_back(Json{{"op", "addWire"}, {"from", wire[0]}, {"to", wire[1]}});
+    auto edited = circuit::apply(*empty, Json{{"op", "batch"}, {"operations", operations}});
+    if (!edited)
+        fail(edited.error().error.path, ": ", edited.error().error.message);
+    auto model = circuit::Circuit::create(edited->circuit);
+    require(model);
+    (*model)->update();
+    return std::move(*model);
+}
+Json part(const char* type, const char* id, Json at, Json properties = Json::object()) {
+    return {{"op", "add"}, {"type", type}, {"id", id}, {"at", std::move(at)}, {"properties", std::move(properties)}};
+}
+}  // namespace
+
+const Scenario aZenerRegulatesAndTellsItsStates{"A 3.3 V Zener holds its voltage as its current changes, and a diode tells that it conducts", {"circuit", "components"}, [] {
+    for (const double ohms : {220.0, 470.0}) {
+        const auto model = built(Json::array({part("resistor", "r", {{"a", "h32"}, {"b", "h36"}}, {{"resistance", ohms}}),
+                                              part("diode", "z", {{"anode", "g39"}, {"cathode", "g36"}}, {{"kind", "zener"}, {"breakdownVoltage", 3.3}}),
+                                              part("diode", "d", {{"anode", "d36"}, {"cathode", "d39"}})}),
+                                 Json::array({Json{"j32", "T+32"}, Json{"j39", "T-39"}}));
+        const auto note = info(std::format("{} ohms: {} V, {} A", ohms, model->state("z", "voltage").value_or(0), model->state("z", "current").value_or(0)));
+        check(model->state("z", "voltage").value_or(0) == approx(-3.3).margin(0.15));
+        checkEqual(model->state("z", "breakdown").value_or(-1), 1.0);
+        checkEqual(model->state("z", "conducting").value_or(-1), 0.0);
+        checkEqual(model->state("d", "conducting").value_or(-1), 0.0);  // The other leg of the board: d goes nowhere
+    }
+    const auto forward = built(Json::array({part("resistor", "r", {{"a", "h32"}, {"b", "h36"}}), part("diode", "d", {{"anode", "g36"}, {"cathode", "g39"}})}),
+                               Json::array({Json{"j32", "T+32"}, Json{"j39", "T-39"}}));
+    checkEqual(forward->state("d", "conducting").value_or(-1), 1.0);
+    checkEqual(forward->state("d", "breakdown").value_or(-1), 0.0);
+}};
+
+const Scenario aCapacitorTellsItIsReversedOrOverRated{"A polarized capacitor mounted backwards says so, and any capacitor beyond its rating", {"circuit", "components"}, [] {
+    const auto path = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex";
+    if (!std::filesystem::exists(path))
+        skip(path.string(), " is missing: build the firmware (see firmware/README.md)");
+    // Charged through 220 ohms for 50 ms of the MCU clock: the capacitor starts empty and takes its time.
+    const auto charged = [&](bool backwards, const Json& properties) {
+        const auto model = built(Json::array({part("resistor", "r", {{"a", "h32"}, {"b", "h36"}}),
+                                              part("capacitor", "c", backwards ? Json{{"a", "g39"}, {"b", "g36"}} : Json{{"a", "g36"}, {"b", "g39"}}, properties)}),
+                                 Json::array({Json{"j32", "T+32"}, Json{"j39", "T-39"}}));
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(model->description());
+        bench.load(path);
+        bench.runFor(50ms);
+        bench.circuit().update();
+        return std::pair{bench.circuit().state("c", "reversed").value_or(-1), bench.circuit().state("c", "overvoltage").value_or(-1)};
+    };
+    const Json electrolytic{{"capacitance", 1e-5}, {"polarized", true}, {"ratedVoltage", 16}};
+    checkEqual(charged(true, electrolytic).first, 1.0);
+    checkEqual(charged(false, electrolytic).first, 0.0);
+    checkEqual(charged(false, electrolytic).second, 0.0);
+    checkEqual(charged(false, {{"capacitance", 1e-5}, {"ratedVoltage", 3}}).second, 1.0);
+}};
+
+const Scenario theTransistorsTellRegionPowerAndHeat{"The transistors of the catalog tell their region and power, overheat, and the diagnostics say so", {"circuit", "components", "diagnostics"}, [] {
+    // A 10 ohm load between the supply and the collector or the drain; the base through 1 kohm, or the gate straight, on the supply.
+    const auto  npn   = built(Json::array({part("transistor-npn", "q", {{"collector", "h36"}, {"base", "h37"}, {"emitter", "h38"}}),
+                                           part("resistor", "load", {{"a", "g32"}, {"b", "g36"}}, {{"resistance", 10}}),
+                                           part("resistor", "rb", {{"a", "i33"}, {"b", "i37"}}, {{"resistance", 47000}})}),
+                              Json::array({Json{"j32", "T+32"}, Json{"j33", "T+33"}, Json{"j38", "T-38"}}));
+    const auto  at    = [](const circuit::Circuit& model, const char* name) { return model.state("q", name).value_or(-1); };
+    checkEqual(at(*npn, "region"), 1.0);
+    check(at(*npn, "collectorCurrent") > 0.005);
+    check(at(*npn, "power") == approx(at(*npn, "collectorCurrent") * (5.0 - 10 * at(*npn, "collectorCurrent"))).margin(0.001));
+    checkEqual(at(*npn, "overheating"), 0.0);
+    // 2.2 kohm: some 0.2 A with about 3 V left on the transistor, beyond the 0.5 W of its package.
+    const auto hot = built(Json::array({part("transistor-npn", "q", {{"collector", "h36"}, {"base", "h37"}, {"emitter", "h38"}}),
+                                        part("resistor", "load", {{"a", "g32"}, {"b", "g36"}}, {{"resistance", 10}}),
+                                        part("resistor", "rb", {{"a", "i33"}, {"b", "i37"}}, {{"resistance", 2200}})}),
+                           Json::array({Json{"j32", "T+32"}, Json{"j33", "T+33"}, Json{"j38", "T-38"}}));
+    check(at(*hot, "power") > 0.5);
+    checkEqual(at(*hot, "overheating"), 1.0);
+    check(std::ranges::any_of(hot->diagnose(), [](const circuit::Diagnostic& item) { return item.rule == "overheating" && item.components == std::vector<std::string>{"q"}; }));
+    // A PNP with its emitter on the supply, and its base to the ground.
+    const auto pnp = built(Json::array({part("transistor-pnp", "q", {{"collector", "h36"}, {"base", "h37"}, {"emitter", "h38"}}),
+                                        part("resistor", "load", {{"a", "g32"}, {"b", "g36"}}, {{"resistance", 220}}),
+                                        part("resistor", "rb", {{"a", "i33"}, {"b", "i37"}}, {{"resistance", 1000}})}),
+                           Json::array({Json{"j32", "T-32"}, Json{"j33", "T-33"}, Json{"j38", "T+38"}}));
+    checkEqual(at(*pnp, "region"), 2.0);
+    // The on resistance of the N-channel MOSFET is the one it has with 5 V on its gate.
+    const auto mos = built(Json::array({part("mosfet-n", "q", {{"drain", "h36"}, {"gate", "h37"}, {"source", "h38"}}, {{"onResistance", 2.0}}),
+                                        part("resistor", "load", {{"a", "g32"}, {"b", "g36"}}, {{"resistance", 1000}})}),
+                           Json::array({Json{"j32", "T+32"}, Json{"j37", "T+37"}, Json{"j38", "T-38"}}));
+    const double volts = at(*mos, "vds"), amperes = at(*mos, "drainCurrent");
+    checkEqual(at(*mos, "region"), 1.0);
+    check(volts / amperes == approx(2.0).margin(0.02));
+    check(at(*mos, "power") == approx(volts * amperes).margin(1e-6));
+}};
+
+const Scenario anRgbLedOfTheFirstReleaseIsReadAsItIsNow{"An RGB LED saved with commonAnode and one forwardVoltage is read as common and a threshold per colour", {"circuit", "components"}, [] {
+    const auto model = built(Json::array({part("rgb-led", "rgb", {{"red", "f36"}, {"common", "f37"}, {"green", "f38"}, {"blue", "f39"}},
+                                               {{"commonAnode", true}, {"forwardVoltage", 2.4}})}),
+                             Json::array());
+    const auto properties = model->description().at("components").at(0).at("properties");
+    checkEqual(properties.at("common"), "anode");
+    checkEqual(properties.at("greenForwardVoltage"), 2.4);
+    check(!properties.contains("commonAnode"));
+    check(!properties.contains("forwardVoltage"));
+}};
+
+const Scenario theBuzzerHearsTheNoteATimerPlays{"A passive buzzer hears 440 Hz within 1 % from the square wave of a timer", {"circuit", "components"}, [] {
+    const auto path = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "buzzer_melody.hex";
+    if (!std::filesystem::exists(path))
+        skip(path.string(), " is missing: build the firmware (see firmware/README.md)");
+    testing::Bench bench{mcu::create("atmega328p")};
+    bench.attach(circuit::builtinDescription("buzzer-melody"));
+    bench.load(path);
+    bench.runFor(100ms);
+    (void)bench.circuit().frame();
+    check(bench.circuit().state("buzzer", "frequency").value_or(0) == approx(440.0).margin(4.4));
+    // 300 ms later the second note: the window starts again with it, so no blend of the two is ever heard.
+    bench.runFor(300ms);
+    (void)bench.circuit().frame();
+    check(bench.circuit().state("buzzer", "frequency").value_or(0) == approx(520.83).margin(5.2));
 }};

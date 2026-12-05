@@ -66,7 +66,7 @@ ElementRule ruleFor(std::string_view type) {
     if (type == "bjt")
         return {3, {"gain", "reverseGain", "saturationCurrent"}, "collectorCurrent", "number", {{"baseCurrent", "number"}, {"vce", "number"}, {"region", "number"}}};
     if (type == "mosfet")
-        return {3, {"threshold", "transconductance"}, "drainCurrent", "number", {{"vgs", "number"}, {"vds", "number"}, {"region", "number"}}};
+        return {3, {"threshold"}, "drainCurrent", "number", {{"vgs", "number"}, {"vds", "number"}, {"region", "number"}}};
     if (type == "switch")
         return {2, {}, "pressed", "boolean"};
     if (type == "potentiometer")
@@ -246,8 +246,19 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             const std::string property = element.at("swapWhen");
             if (type != "led")
                 fail(path + "/swapWhen", "Only a led can be reversed");
-            if (!properties.contains(property) || properties.at(property).at("type") != "boolean")
-                fail(path + "/swapWhen", "A reversed led needs the boolean property '" + property + "'");
+            const auto named = properties.contains(property) ? properties.at(property) : Json::object();
+            const auto kind  = named.value("type", std::string{});
+            if (kind != "boolean"
+                && !(kind == "string" && named.contains("enum") && std::find(named.at("enum").begin(), named.at("enum").end(), Json("anode")) != named.at("enum").end()))
+                fail(path + "/swapWhen", "A reversed led needs the boolean property '" + property + "', or a choice with the value 'anode'");
+        }
+        if (type == "mosfet" && !(properties.contains("transconductance") && properties.at("transconductance").at("type") == "number")
+            && !(properties.contains("onResistance") && properties.at("onResistance").at("type") == "number"))
+            fail(path + "/type", "A mosfet needs the numeric property 'transconductance' or 'onResistance'");
+        if (element.contains("polarity")) {
+            const std::string polarity = element.at("polarity");
+            if (!(type == "bjt" && (polarity == "npn" || polarity == "pnp")) && !(type == "mosfet" && (polarity == "n" || polarity == "p")))
+                fail(path + "/polarity", "Only a bjt (npn, pnp) or a mosfet (n, p) has a polarity");
         }
         if (element.contains("state") && type != "switch")
             fail(path + "/state", "Only a switch names its state");

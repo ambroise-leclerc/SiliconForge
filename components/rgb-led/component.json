@@ -2,67 +2,44 @@
   "formatVersion": 1,
   "type": "rgb-led",
   "name": "RGB LED",
-  "description": "A 5 mm LED with three colours in one dome and a common lead, common cathode by default. The three channels are independent LEDs sharing the common terminal; each needs its resistor. Not simulated: a different forward voltage per colour (one value for the three).",
+  "description": "A 5 mm LED with three colours in one dome and a common lead, common cathode by default. The three channels are independent LEDs sharing the common terminal, each with its own threshold; each needs its resistor. Not simulated: the colour shift with the current, thermal effects.",
   "catalog": {
     "category": "opto/leds",
-    "keywords": [
-      "rgb",
-      "tricolor",
-      "tricolour",
-      "three colours",
-      "couleur",
-      "multicolore",
-      "diode",
-      "del",
-      "lumière"
-    ],
-    "placement": {
-      "red": "f1",
-      "common": "f2",
-      "green": "f3",
-      "blue": "f4"
-    },
-    "presets": [
-      {
-        "label": "Common cathode",
-        "properties": {
-          "commonAnode": false
-        }
-      },
-      {
-        "label": "Common anode",
-        "properties": {
-          "commonAnode": true
-        }
-      }
-    ]
+    "keywords": ["rgb", "tricolor", "tricolour", "three colours", "couleur", "multicolore", "diode", "del", "lumière"],
+    "placement": {"red": "f1", "common": "f2", "green": "f3", "blue": "f4"},
+    "presets": [{"label": "Common cathode", "properties": {"common": "cathode"}}, {"label": "Common anode", "properties": {"common": "anode"}}]
   },
-  "terminals": [
-    {
-      "name": "red"
-    },
-    {
-      "name": "common"
-    },
-    {
-      "name": "green"
-    },
-    {
-      "name": "blue"
-    }
-  ],
+  "terminals": [{"name": "red"}, {"name": "common"}, {"name": "green"}, {"name": "blue"}],
   "properties": {
-    "commonAnode": {
-      "type": "boolean",
-      "default": false,
-      "description": "The common lead is the anode: a channel lights when its lead is pulled low."
+    "common": {
+      "type": "string",
+      "default": "cathode",
+      "enum": ["cathode", "anode"],
+      "description": "What the common lead is. With a common anode, a channel lights when its lead is pulled low."
     },
-    "forwardVoltage": {
+    "redForwardVoltage": {
       "type": "number",
       "unit": "V",
       "default": 2.0,
       "minimum": 0.5,
-      "maximum": 5.0
+      "maximum": 5.0,
+      "description": "Threshold of the red channel, at nominalCurrent."
+    },
+    "greenForwardVoltage": {
+      "type": "number",
+      "unit": "V",
+      "default": 3.0,
+      "minimum": 0.5,
+      "maximum": 5.0,
+      "description": "Threshold of the green channel, at nominalCurrent."
+    },
+    "blueForwardVoltage": {
+      "type": "number",
+      "unit": "V",
+      "default": 3.0,
+      "minimum": 0.5,
+      "maximum": 5.0,
+      "description": "Threshold of the blue channel, at nominalCurrent."
     },
     "nominalCurrent": {
       "type": "number",
@@ -71,97 +48,36 @@
       "minimum": 0.0001,
       "maximum": 1.0,
       "description": "Current at which a channel is rendered at full brightness."
+    },
+    "commonAnode": {"type": "boolean", "default": false, "deprecated": true, "description": "Read as common = anode (circuits of 0.1.0)."},
+    "forwardVoltage": {
+      "type": "number",
+      "unit": "V",
+      "default": 2.0,
+      "minimum": 0.5,
+      "maximum": 5.0,
+      "deprecated": true,
+      "description": "Read as the three thresholds (circuits of 0.1.0)."
     }
   },
   "footprint": {
     "kind": "fixed",
-    "offsets": {
-      "red": [
-        0,
-        0
-      ],
-      "common": [
-        1,
-        0
-      ],
-      "green": [
-        2,
-        0
-      ],
-      "blue": [
-        3,
-        0
-      ]
-    },
+    "offsets": {"red": [0, 0], "common": [1, 0], "green": [2, 0], "blue": [3, 0]},
     "description": "Four legs in a row, the common one the longest."
   },
   "model": {
     "elements": [
-      {
-        "type": "led",
-        "name": "red",
-        "between": [
-          "red",
-          "common"
-        ],
-        "swapWhen": "commonAnode"
-      },
-      {
-        "type": "led",
-        "name": "green",
-        "between": [
-          "green",
-          "common"
-        ],
-        "swapWhen": "commonAnode"
-      },
-      {
-        "type": "led",
-        "name": "blue",
-        "between": [
-          "blue",
-          "common"
-        ],
-        "swapWhen": "commonAnode"
-      }
+      {"type": "led", "name": "red", "between": ["red", "common"], "swapWhen": "common"},
+      {"type": "led", "name": "green", "between": ["green", "common"], "swapWhen": "common"},
+      {"type": "led", "name": "blue", "between": ["blue", "common"], "swapWhen": "common"}
     ]
   },
   "state": {
-    "red.brightness": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1,
-      "default": 0
-    },
-    "green.brightness": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1,
-      "default": 0
-    },
-    "blue.brightness": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1,
-      "default": 0
-    },
-    "red.current": {
-      "type": "number",
-      "minimum": 0,
-      "default": 0,
-      "description": "Current through the channel, in amperes."
-    },
-    "green.current": {
-      "type": "number",
-      "minimum": 0,
-      "default": 0,
-      "description": "Current through the channel, in amperes."
-    },
-    "blue.current": {
-      "type": "number",
-      "minimum": 0,
-      "default": 0,
-      "description": "Current through the channel, in amperes."
-    }
+    "red.brightness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
+    "green.brightness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
+    "blue.brightness": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
+    "red.current": {"type": "number", "minimum": 0, "default": 0, "description": "Current through the channel, in amperes."},
+    "green.current": {"type": "number", "minimum": 0, "default": 0, "description": "Current through the channel, in amperes."},
+    "blue.current": {"type": "number", "minimum": 0, "default": 0, "description": "Current through the channel, in amperes."}
   }
 }

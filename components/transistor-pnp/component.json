@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "type": "transistor-pnp",
+  "name": "PNP transistor",
+  "description": "A general purpose PNP bipolar transistor in a TO-92 package (Ebers-Moll transport model): cut-off, active (the collector current is the gain times the base current) and saturation. Not simulated: the Early effect, junction capacitances and switching times, thermal effects, breakdown.",
+  "catalog": {
+    "category": "semiconductors/transistors",
+    "keywords": ["pnp", "bipolar", "transistor bipolaire", "switch", "interrupteur", "amplifier", "amplificateur", "2n2907", "2n3906", "bc557"],
+    "placement": {"collector": "f1", "base": "f2", "emitter": "f3"},
+    "presets": [{"label": "General purpose PNP", "properties": {"gain": 100}}]
+  },
+  "terminals": [{"name": "collector"}, {"name": "base"}, {"name": "emitter"}],
+  "properties": {
+    "gain": {"type": "number", "default": 100, "minimum": 5, "maximum": 1000, "description": "Forward current gain (beta F, hFE)."},
+    "reverseGain": {"type": "number", "default": 1, "minimum": 0.1, "maximum": 100, "description": "Reverse current gain (beta R)."},
+    "saturationCurrent": {
+      "type": "number",
+      "unit": "A",
+      "default": 1e-14,
+      "minimum": 1e-18,
+      "maximum": 1e-09,
+      "description": "Is of the transport model: the usual value for a small-signal part."
+    }
+  },
+  "footprint": {"kind": "fixed", "offsets": {"collector": [0, 0], "base": [1, 0], "emitter": [2, 0]}},
+  "model": {"elements": [{"type": "bjt", "between": ["collector", "base", "emitter"], "polarity": "pnp"}]},
+  "state": {
+    "collectorCurrent": {"unit": "A", "type": "number", "default": 0, "description": "Collector current in the direction of normal operation, in amperes."},
+    "baseCurrent": {"type": "number", "default": 0, "description": "Base current in the direction of normal operation, in amperes."},
+    "vce": {"type": "number", "default": 0, "description": "Collector-emitter voltage in the direction of normal operation, in volts."},
+    "region": {"values": ["cutoff", "active", "saturation"], "type": "number", "default": 0, "minimum": 0, "maximum": 2, "description": "0 cut-off, 1 linear, 2 saturation."},
+    "power": {"unit": "W", "type": "number", "default": 0, "description": "Power dissipated, in watts."},
+    "overheating": {"type": "boolean", "default": false, "description": "More than the 0.5 W a TO-92 package stands."}
+  }
+}
