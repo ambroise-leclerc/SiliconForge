@@ -901,10 +901,9 @@
     applyMode(JSON.parse(await call("sf.mode")));
     return mode;
   });
-  // The root page of the service (mode "lobby") only asks for a session and leaves for it (#152): what the modules start once
-  // the link is up (the lists of the bench, of the agent, of the terminal...) is not started there. Those calls were in flight
-  // while the page was replaced, and the harness of the tests, or a browser that follows the redirect too soon, waited for a page
-  // that never finished loading. `sessionReady` never settles in the lobby.
+  // A page of the service outside any session (mode "lobby": /index.html, the root `/` having left before connecting, see
+  // /lobby/gate.js) only asks for a session and leaves for it: what the modules start once the link is up (the lists of the
+  // bench, of the agent, of the terminal...) is not started there (#152). `sessionReady` never settles in the lobby.
   const sessionReady = modeReady.then((session) => (session.mode === "lobby" ? new Promise(() => {}) : undefined));
   bench = window.SiliconForgeBench($("bench"), {call, ready: sessionReady});
   side = sideTabs();

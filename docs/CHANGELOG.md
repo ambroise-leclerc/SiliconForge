@@ -9,6 +9,9 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ## Unreleased
 
+### Fixed
+- En mode `--saas`, la page racine `/` part pour une nouvelle session avant de se connecter, et n’en réserve plus qu’une (#152).
+
 ## [0.1.0] - 2026-12-05
 
 Première version de SiliconForge, un banc d’essai simulé pour microcontrôleurs sur lequel un agent de programmation peut

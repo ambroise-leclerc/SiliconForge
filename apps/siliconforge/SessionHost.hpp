@@ -34,7 +34,7 @@
 /// space under /s/<id>/ with its own emulation thread, its own bridge and its own working directory.
 ///
 /// - `/new/` hands out a session and redirects to its URL (303). The session waits in memory (session::Store); the root
-///   page `/` of the service goes there by itself.
+///   page `/` of the service goes there by itself (`/lobby/gate.js`).
 /// - The first page of /s/<id>/ creates the space; the first WebSocket of the space opens the session: its directory is
 ///   created and its emulation started. A robot that only follows the link costs a space without an emulation, which is
 ///   dropped after the life of a waiting session.
@@ -168,7 +168,21 @@ public:
             reply.headers.emplace_back("Cache-Control", "no-store");
             return reply;
         });
-        // The root page `/` is the interface outside any session: it asks for one. A session registers its own sf.mode.
+        // The root page `/` is the interface outside any session, and WebFront takes no route there: index.html loads this
+        // script first. It stops the parser before WebFront.js, so the root page leaves without ever connecting (#152).
+        gate = app.addRoute("/lobby/", [](const webfront::http::RouteRequest& request) {
+            if (request.path != "/lobby/gate.js")
+                return webfront::http::textReply(webfront::http::Response::notFound, "Not Found\n");
+            auto reply = webfront::http::textReply(webfront::http::Response::ok,
+                                                   "if (location.pathname === \"/\" && !location.search) {\n"
+                                                   "  window.stop();\n"
+                                                   "  location.replace(\"/new/\");\n"
+                                                   "}\n",
+                                                   "text/javascript; charset=utf-8");
+            reply.headers.emplace_back("Cache-Control", "no-store");
+            return reply;
+        });
+        // Any other page outside a session (/index.html) asks for one over its link. A session registers its own sf.mode.
         app.cppFunction("sf.mode", [] { return std::string{R"({"mode":"lobby","session":"/new/"})"}; });
         purger = std::jthread([this](std::stop_token stop) {
             std::mutex                  mutex;
@@ -448,6 +462,7 @@ private:
     std::mutex                                   stoppingMutex;
     std::set<std::string, std::less<>>           stopping;    // Sessions whose emulation is stopping and saving.
     std::optional<webfront::http::RouteTable::Registration> handOut;
+    std::optional<webfront::http::RouteTable::Registration> gate;
     std::jthread                                 purger;
 };
 
