@@ -179,7 +179,8 @@ describe("Circuit editor, board of the microcontroller", () => {
     const measured = `work: median ${busy[30]} ms, 9 in 10 within ${busy[53]} ms; images every ${spaced[30].toFixed(1)} ms (median)`;
     console.log(`Mega board: ${measured}`);
     expect(busy[53]).withContext(measured).toBeLessThanOrEqual(16);
-    expect(spaced[30]).withContext(measured).toBeLessThanOrEqual(17);
+    // The period includes the painting: it is required only on a machine with a GPU (tests/ui/measure-frame-period.sh).
+    if (window.siliconForgeFramePeriod) expect(spaced[30]).withContext(measured).toBeLessThanOrEqual(17);
     editor().camera.set({x: 0, y: 0, scale: 1});
   }, 30000);
 
