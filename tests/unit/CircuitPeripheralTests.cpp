@@ -118,18 +118,45 @@ const Scenario aRelayModuleChangesOver{"A relay module changes over COM between 
             require(valid);
             testing::Bench bench{mcu::create("atmega2560")};
             bench.attach(description);
+            bench.load(std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink_mega.hex");  // The coil needs time to pass
             level(bench, ser, activeLow);  // The level that does not energize
+            bench.runFor(std::chrono::milliseconds{20});
             then("at rest COM is joined to NC", [&] {
                 check(!(bench.component("k1").state("energized") > 0.5));
                 check(bench.circuit().voltageAt("h7").value_or(0) > 4.0);
                 check(bench.circuit().voltageAt("h6").value_or(5) < 1.0);
             });
             level(bench, ser, !activeLow);
+            bench.runFor(std::chrono::microseconds{500});
+            then("the current of the coil rises: half a millisecond later the contacts have not moved", [&] {
+                check(!(bench.component("k1").state("energized") > 0.5));
+                check(bench.component("k1").state("coil.current") > 0.005);
+                check(bench.component("k1").state("coil.current") < 0.75 * 5.0 / 70.0);
+            });
+            bench.runFor(std::chrono::milliseconds{10});
+            then("IN takes about a milliampere, the coil about 70 mA from VCC through the transistor", [&] {
+                const double input = (activeLow ? 5.0 - bench.circuit().voltageAt("h3").value_or(0) : bench.circuit().voltageAt("h3").value_or(0)) / 3300.0;
+                check(input > 0.0008 && input < 0.002);
+                check(bench.component("k1").state("coil.current") > 0.060 && bench.component("k1").state("coil.current") < 0.0715);
+                checkEqual(bench.component("k1").state("transistor.region"), 2.0);
+            });
             then("the other level energizes it: COM is joined to NO", [&] {
                 check(bench.component("k1").state("energized") > 0.5);
                 check(bench.circuit().voltageAt("h6").value_or(0) > 4.0);
                 check(bench.circuit().voltageAt("h7").value_or(5) < 1.0);
                 checkEqual(bench.component("k1").state("clicks"), 1.0);
+            });
+            level(bench, ser, activeLow);
+            bench.runFor(std::chrono::microseconds{300});
+            then("released, the current goes on through the flyback diode and the contacts hold for a moment", [&] {
+                check(bench.component("k1").state("energized") > 0.5);
+                check(bench.component("k1").state("flyback.current") > 0.01);
+                check(bench.component("k1").state("transistor.vce") < 7.0);  // No spike: the diode takes the current
+            });
+            bench.runFor(std::chrono::milliseconds{20});
+            then("then they let go", [&] {
+                check(!(bench.component("k1").state("energized") > 0.5));
+                checkEqual(bench.component("k1").state("clicks"), 2.0);
             });
         });
     }
@@ -247,5 +274,208 @@ const Scenario twoLm75OnTheSameBusAnswerAtTheirOwnAddress{"Two LM75 on one I2C b
             checkEqual(bench.component("t2").state("address"), 73.0);
             checkEqual(bench.component("t1").state("address"), 72.0);
         });
+    });
+}};
+
+namespace {
+std::string messages(testing::Bench& bench) {
+    std::string all;
+    for (const auto& diagnostic : circuit::diagnostics::all(bench.circuit().facts()))
+        all += diagnostic.rule + ": " + diagnostic.message + "\n";
+    return all;
+}
+const std::filesystem::path hex(const char* name) { return std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / (std::string{name} + ".hex"); }
+}  // namespace
+
+const Scenario eightLedsWithoutResistorsShowOnTheOutputs{"Eight LEDs straight on the outputs of a 74HC595 show its output resistance and its limits", {"circuit", "peripheral", "595", "diagnostics"}, [] {
+    const Json u1 = {{"id", "u1"}, {"type", "shift-register-74hc595"},
+                     {"at", {{"qb", "f1"}, {"qc", "f2"}, {"qd", "f3"}, {"qe", "f4"}, {"qf", "f5"}, {"qg", "f6"}, {"qh", "f7"}, {"gnd", "f8"},
+                             {"vcc", "e1"}, {"qa", "e2"}, {"ser", "e3"}, {"oe", "e4"}, {"rclk", "e5"}, {"srclk", "e6"}, {"srclr", "e7"}, {"qhs", "e8"}}}};
+    Json parts = Json::array({u1});
+    Json wires = Json::array({wire("@5V", "T+1"), wire("@GND", "T-1"), wire("a1", "T+2"), wire("j8", "T-8"), wire("a7", "T+7"),
+                              wire("@D2", "a3"), wire("@D3", "a6"), wire("@D4", "a5"), wire("@D5", "a4")});
+    // A LED on each output, its cathode to the ground rail.
+    const char* outputs[] = {"a2", "j1", "j2", "j3", "j4", "j5", "j6", "j7"};
+    for (int i = 0; i < 8; ++i) {
+        const auto column = std::to_string(12 + 2 * i), next = std::to_string(13 + 2 * i);
+        parts.push_back({{"id", "led" + std::to_string(i)}, {"type", "led"}, {"at", {{"anode", "h" + column}, {"cathode", "h" + next}}}});
+        wires.push_back(wire(i == 0 ? "b2" : outputs[i], "i" + column));
+        wires.push_back(wire("j" + next, "T-" + next));
+    }
+    const auto description = onTheMega(parts, wires);
+    const auto valid = circuit::validateCircuit(description);
+    checkEqual(valid ? std::string{} : valid.error().path + ": " + valid.error().message, std::string{});
+    require(valid);
+    given("all eight outputs high", [&] {
+        testing::Bench bench{mcu::create("atmega2560")};
+        bench.attach(description);
+        level(bench, "PE3", false);  // OE
+        for (int i = 0; i < 8; ++i)
+            sendBit(bench, true);
+        pulse(bench, rclk);
+        const double current = bench.component("u1").state("q0.outputCurrent");
+        then("an output gives what its 33 ohm and the LED let through, beyond 35 mA", [&] { check(current > 0.035 && current < 0.100); });
+        then("a diagnostic names it", [&] { check(messages(bench).find("of u1 carries") != std::string::npos); });
+        for (int i = 0; i < 8; ++i)
+            sendBit(bench, false);
+        pulse(bench, rclk);
+        then("a low output sinks: 28 ohm to ground", [&] {
+            checkEqual(bench.component("u1").state("rq0.resistance"), 28.0);
+        });
+        for (int i = 0; i < 8; ++i)
+            sendBit(bench, true);
+        pulse(bench, rclk);
+        level(bench, "PE3", true);
+        then("OE high leaves the outputs in high impedance: the LEDs go dark", [&] {
+            check(bench.component("led0").brightness() < 0.05);
+            check(std::abs(bench.component("u1").state("q0.outputCurrent")) < 1e-6);
+        });
+    });
+}};
+
+const Scenario aLowOutputOfA595SinksTheCurrentOfALed{"A LED from the 5 V rail into a low output of a 74HC595 lights: the output sinks", {"circuit", "peripheral", "595"}, [] {
+    const Json parts = Json::array({
+        {{"id", "u1"}, {"type", "shift-register-74hc595"},
+         {"at", {{"qb", "f1"}, {"qc", "f2"}, {"qd", "f3"}, {"qe", "f4"}, {"qf", "f5"}, {"qg", "f6"}, {"qh", "f7"}, {"gnd", "f8"},
+                 {"vcc", "e1"}, {"qa", "e2"}, {"ser", "e3"}, {"oe", "e4"}, {"rclk", "e5"}, {"srclk", "e6"}, {"srclr", "e7"}, {"qhs", "e8"}}}},
+        {{"id", "r"}, {"type", "resistor"}, {"at", {{"a", "c2"}, {"b", "c12"}}}, {"properties", {{"resistance", 330}}}},
+        {{"id", "led"}, {"type", "led"}, {"at", {{"anode", "d13"}, {"cathode", "d12"}}}},
+    });
+    const Json wires = Json::array({wire("@5V", "T+1"), wire("@GND", "T-1"), wire("a1", "T+2"), wire("j8", "T-8"), wire("a4", "T-4"), wire("a7", "T+7"),
+                                    wire("a13", "T+13"), wire("@D2", "a3"), wire("@D3", "a6"), wire("@D4", "a5")});
+    given("the register latched to zero", [&] {
+        testing::Bench bench{mcu::create("atmega2560")};
+        bench.attach(onTheMega(parts, wires));
+        pulse(bench, rclk);
+        then("the LED is lit and the output takes its current", [&] {
+            check(bench.component("led").brightness() > 0.3);
+            check(bench.component("u1").state("q0.outputCurrent") < -0.003);
+        });
+    });
+}};
+
+const Scenario eightWhiteLedsDrawTheirCurrentFromTheLabSupply{"A strip of eight LEDs at full white draws its current from the bench supply", {"circuit", "peripheral", "ws2812", "firmware"}, [] {
+    auto description = circuit::builtinDescription("ws2812-rainbow");
+    description["board"]["columns"] = 45;
+    description["components"].push_back({{"id", "psu"}, {"type", "bench-supply"}, {"at", {{"positive", "g30"}, {"negative", "g32"}}}});
+    for (auto& link : description["wires"])
+        if (link.at("from") == "h23")
+            link = wire("h23", "h30");  // The strip takes its 5 V from the supply instead of the rail
+    description["wires"].push_back(wire("h32", "T-32"));
+    given("the firmware that keeps every LED white", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(description);
+        bench.set("psu", "currentLimit", 1.0);
+        bench.set("psu", "enabled", 1);
+        bench.load(hex("ws2812_white"));
+        bench.runFor(std::chrono::milliseconds{120});
+        const double expected = 8 * 0.061;  // 20 mA a colour and 1 mA of quiescent current a LED
+        then("the supply delivers 488 mA within 5 %", [&] {
+            checkEqual(bench.component("strip").state("pixel7"), 16777215.0);
+            check(std::abs(bench.component("psu").state("outputCurrent") - expected) < 0.05 * expected);
+        });
+    });
+}};
+
+const Scenario theThermometerIsReadToASixteenth{"The firmware reads the DS18B20 to 0.0625 degree with its CRC, and nothing without a pull-up", {"circuit", "peripheral", "1-wire", "firmware"}, [] {
+    given("a thermostat at 21.4375 degrees, then -10.125", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(circuit::builtinDescription("thermostat"));
+        bench.set("sensor", "temperature", 21.4375);
+        bench.load(hex("thermostat"));
+        then("both are read in full", [&] {
+            check(bench.waitForSerial("T=21.4375\r\n", std::chrono::seconds{3}));
+            bench.set("sensor", "temperature", -10.125);
+            check(bench.waitForSerial("T=-10.1250\r\n", std::chrono::seconds{3}));
+        });
+    });
+    given("the same without its pull-up resistor", [&] {
+        auto description = circuit::builtinDescription("thermostat");
+        auto& parts = description.at("components");
+        for (auto it = parts.begin(); it != parts.end(); ++it)
+            if (it->at("id") == "pullup") {
+                parts.erase(it);
+                break;
+            }
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(description);
+        bench.load(hex("thermostat"));
+        bench.runFor(std::chrono::seconds{3});
+        then("the line stays low and no temperature is read", [&] {
+            check(bench.serial().output().find("T=25") == std::string::npos);
+        });
+    });
+}};
+
+const Scenario theFirmwareReadsTwoLm75{"The firmware reads two LM75 on one bus, each its own temperature, and nothing through 1 Mohm pull-ups", {"circuit", "peripheral", "lm75", "firmware"}, [] {
+    auto two = circuit::builtinDescription("lm75-demo");
+    two["board"]["columns"] = 45;
+    two["components"].push_back({{"id", "t2"}, {"type", "lm75"},
+                                 {"at", {{"vcc", "g33"}, {"gnd", "g34"}, {"sda", "g35"}, {"scl", "g36"}, {"a0", "g37"}, {"a1", "g38"}, {"a2", "g39"}}}});
+    for (const auto& [from, to] : {std::pair{"j33", "T+33"}, std::pair{"j34", "T-34"}, std::pair{"j22", "h35"}, std::pair{"j23", "h36"},
+                                   std::pair{"j37", "T+37"}, std::pair{"j38", "T-38"}, std::pair{"j39", "T-39"}})
+        two["wires"].push_back(wire(from, to));
+    given("two sensors at 31.5 and -10 degrees, A0 of the second tied to VCC", [&] {
+        const auto valid = circuit::validateCircuit(two);
+        checkEqual(valid ? std::string{} : valid.error().path + ": " + valid.error().message, std::string{});
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(two);
+        bench.set("t1", "temperature", 31.5);
+        bench.set("t2", "temperature", -10);
+        bench.load(hex("lm75_read"));
+        bench.runFor(std::chrono::milliseconds{700});
+        then("each is read at its own address", [&] {
+            check(bench.serial().output().find("T=31.5\r\n") != std::string::npos);
+            check(bench.serial().output().find("T1=-10.0\r\n") != std::string::npos);
+        });
+    });
+    given("one sensor with pull-ups of 1 Mohm", [&] {
+        auto description = circuit::builtinDescription("lm75-demo");
+        for (auto& component : description.at("components"))
+            if (component.at("type") == "resistor")
+                component["properties"]["resistance"] = 1e6;
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(description);
+        bench.load(hex("lm75_read"));
+        bench.runFor(std::chrono::milliseconds{1200});
+        then("the lines rise too slowly for 100 kHz: no temperature is read", [&] {
+            check(bench.serial().output().find("T=25.0") == std::string::npos);
+        });
+    });
+}};
+
+const Scenario aServoOnAPinOverloadsIt{"A servo that moves or a white strip powered from a pin of the MCU puts it in overload", {"circuit", "peripheral", "servo", "diagnostics"}, [] {
+    given("a servo whose VCC is D13, high with blink, given pulses of 2 ms", [&] {
+        const auto description = onTheMega(Json::array({{{"id", "p1"}, {"type", "servo"}, {"at", {{"gnd", "f1"}, {"vcc", "f2"}, {"signal", "f3"}}}}}),
+                                           Json::array({wire("@GND", "T-1"), wire("j1", "T-2"), wire("@D13", "j2"), wire("@D2", "j3")}));
+        testing::Bench bench{mcu::create("atmega2560")};
+        bench.attach(description);
+        bench.load(hex("blink_mega"));
+        bool        overloaded = false;
+        std::string seen;
+        for (int i = 0; i < 30; ++i) {
+            level(bench, ser, true);
+            bench.runFor(std::chrono::microseconds{2000});
+            level(bench, ser, false);
+            bench.runFor(std::chrono::microseconds{18000});
+            seen += messages(bench);
+            overloaded = overloaded || seen.find("pin-overcurrent") != std::string::npos;
+        }
+        then("the pin is said to carry more than it may", [&] { checkEqual(overloaded ? std::string{} : seen, std::string{}); });
+    });
+    given("a strip whose VCC is D7, high, kept white", [&] {
+        auto description = circuit::builtinDescription("ws2812-rainbow");
+        for (auto& link : description["wires"])
+            if (link.at("from") == "h23")
+                link = wire("b18", "h23");  // D7, pin 13 of the DIP whose pin 1 is at column 6
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(description);
+        bench.load(hex("ws2812_white"));
+        std::string seen;
+        for (int i = 0; i < 40; ++i) {
+            bench.runFor(std::chrono::milliseconds{5});
+            seen += messages(bench);
+        }
+        then("the pin is said to carry more than it may", [&] { check(seen.find("pin-overcurrent") != std::string::npos); });
     });
 }};

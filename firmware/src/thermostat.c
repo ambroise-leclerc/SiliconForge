@@ -1,6 +1,6 @@
 // A thermostat (circuits/thermostat.json), the subject of scenarios/thermostat.json: a DS18B20 on D4 (1-Wire, 4.7 kohm
 // pull-up) is read every second; the relay module on D5 (active low) heats below 23.5 degrees and stops above 24.5; the
-// temperature goes to the serial port as "T=24.3" lines at 9600 baud, "T=ERR" when the sensor does not answer or the CRC fails.
+// temperature goes to the serial port as "T=24.3125" lines at 9600 baud, the sixteenths of the scratchpad in full, "T=ERR" when the sensor does not answer or the CRC fails.
 #include <avr/io.h>
 #include <stdint.h>
 #include <util/crc16.h>
@@ -76,8 +76,7 @@ static int16_t measure(void) {
         return INT16_MIN;
     writeByte(0xCC);  // Skip ROM
     writeByte(0x44);  // Convert T
-    while (!readBit()) {
-    }  // The sensor reads 0 while it converts (750 ms)
+    _delay_ms(750);  // The conversion at 12 bits: waited out, the bus left quiet (polling its busy bit would also work)
     if (!reset())
         return INT16_MIN;
     writeByte(0xCC);
@@ -99,10 +98,9 @@ static void print(int16_t sixteenths) {
         uartPut('-');
         sixteenths = (int16_t)-sixteenths;
     }
-    const uint16_t tenths = (uint16_t)(((uint32_t)sixteenths * 10u + 8u) / 16u);
     char           digits[6];
     uint8_t        count = 0;
-    uint16_t       whole = tenths / 10u;
+    uint16_t       whole = (uint16_t)sixteenths / 16u;
     do {
         digits[count++] = (char)('0' + whole % 10u);
         whole /= 10u;
@@ -110,7 +108,11 @@ static void print(int16_t sixteenths) {
     while (count)
         uartPut(digits[--count]);
     uartPut('.');
-    uartPut((char)('0' + tenths % 10u));
+    uint16_t fraction = (uint16_t)(((uint16_t)sixteenths % 16u) * 625u);  // Ten-thousandths of a degree
+    for (uint16_t unit = 1000; unit; unit /= 10u) {
+        uartPut((char)('0' + fraction / unit));
+        fraction %= unit;
+    }
     uartPuts("\r\n");
 }
 

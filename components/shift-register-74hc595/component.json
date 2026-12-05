@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "shift-register-74hc595",
   "name": "74HC595 shift register",
-  "description": "An 8-bit serial-in, parallel-out shift register with output latches (DIP-16). SER is shifted into the register on the rising edge of SRCLK, the register is copied to the outputs on the rising edge of RCLK, SRCLR low clears the register at once and OE high puts the outputs in high impedance; QH' (QHS) chains a second register. Each output is a voltage source on its net, limited to 35 mA. Not simulated: the propagation delays and the output resistance (an output is an ideal source up to its current limit, so eight LEDs with no resistor are held at 35 mA each), the 6 V limit of the supply, an OE or SRCLR left floating (read as OE low and SRCLR high).",
+  "description": "An 8-bit serial-in, parallel-out shift register with output latches (DIP-16). SER is shifted into the register on the rising edge of SRCLK, the register is copied to the outputs on the rising edge of RCLK, SRCLR low clears the register at once and OE high puts the outputs in high impedance; QH' (QHS) chains a second register. Each output is a voltage source behind its output resistance (33 ohm high and 28 low on QA to QH, 50 and 42 on QH'): past 35 mA on an output, or 70 mA through VCC or GND, a diagnostic says so. Not simulated: the propagation delays, the current the outputs draw from VCC, the 6 V limit of the supply, an OE or SRCLR left floating (read as OE low and SRCLR high).",
   "catalog": {
     "category": "logic",
     "keywords": [
@@ -160,6 +160,17 @@
     }
   },
   "model": {
+    "nodes": [
+      "q0-drive",
+      "q1-drive",
+      "q2-drive",
+      "q3-drive",
+      "q4-drive",
+      "q5-drive",
+      "q6-drive",
+      "q7-drive",
+      "qhs-drive"
+    ],
     "elements": [
       {
         "type": "shift-register-74hc595",
@@ -178,72 +189,153 @@
         "type": "supply",
         "name": "q0",
         "between": [
-          "qa",
+          "q0-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq0",
+        "between": [
+          "q0-drive",
+          "qa"
         ]
       },
       {
         "type": "supply",
         "name": "q1",
         "between": [
-          "qb",
+          "q1-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq1",
+        "between": [
+          "q1-drive",
+          "qb"
         ]
       },
       {
         "type": "supply",
         "name": "q2",
         "between": [
-          "qc",
+          "q2-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq2",
+        "between": [
+          "q2-drive",
+          "qc"
         ]
       },
       {
         "type": "supply",
         "name": "q3",
         "between": [
-          "qd",
+          "q3-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq3",
+        "between": [
+          "q3-drive",
+          "qd"
         ]
       },
       {
         "type": "supply",
         "name": "q4",
         "between": [
-          "qe",
+          "q4-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq4",
+        "between": [
+          "q4-drive",
+          "qe"
         ]
       },
       {
         "type": "supply",
         "name": "q5",
         "between": [
-          "qf",
+          "q5-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq5",
+        "between": [
+          "q5-drive",
+          "qf"
         ]
       },
       {
         "type": "supply",
         "name": "q6",
         "between": [
-          "qg",
+          "q6-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq6",
+        "between": [
+          "q6-drive",
+          "qg"
         ]
       },
       {
         "type": "supply",
         "name": "q7",
         "between": [
-          "qh",
+          "q7-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rq7",
+        "between": [
+          "q7-drive",
+          "qh"
         ]
       },
       {
         "type": "supply",
         "name": "qhs",
         "between": [
-          "qhs",
+          "qhs-drive",
           "gnd"
+        ],
+        "sinks": true
+      },
+      {
+        "type": "variable-resistor",
+        "name": "rqhs",
+        "between": [
+          "qhs-drive",
+          "qhs"
         ]
       }
     ]
@@ -285,8 +377,8 @@
     },
     "q0.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q0.enabled": {
       "type": "boolean",
@@ -308,6 +400,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq0.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq0.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq0.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q1.voltage": {
       "type": "number",
       "default": 0,
@@ -315,8 +424,8 @@
     },
     "q1.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q1.enabled": {
       "type": "boolean",
@@ -338,6 +447,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq1.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq1.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq1.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q2.voltage": {
       "type": "number",
       "default": 0,
@@ -345,8 +471,8 @@
     },
     "q2.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q2.enabled": {
       "type": "boolean",
@@ -368,6 +494,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq2.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq2.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq2.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q3.voltage": {
       "type": "number",
       "default": 0,
@@ -375,8 +518,8 @@
     },
     "q3.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q3.enabled": {
       "type": "boolean",
@@ -398,6 +541,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq3.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq3.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq3.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q4.voltage": {
       "type": "number",
       "default": 0,
@@ -405,8 +565,8 @@
     },
     "q4.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q4.enabled": {
       "type": "boolean",
@@ -428,6 +588,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq4.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq4.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq4.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q5.voltage": {
       "type": "number",
       "default": 0,
@@ -435,8 +612,8 @@
     },
     "q5.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q5.enabled": {
       "type": "boolean",
@@ -458,6 +635,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq5.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq5.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq5.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q6.voltage": {
       "type": "number",
       "default": 0,
@@ -465,8 +659,8 @@
     },
     "q6.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q6.enabled": {
       "type": "boolean",
@@ -488,6 +682,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq6.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq6.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq6.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "q7.voltage": {
       "type": "number",
       "default": 0,
@@ -495,8 +706,8 @@
     },
     "q7.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "q7.enabled": {
       "type": "boolean",
@@ -518,6 +729,23 @@
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
     },
+    "rq7.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rq7.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rq7.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
+    },
     "qhs.voltage": {
       "type": "number",
       "default": 0,
@@ -525,8 +753,8 @@
     },
     "qhs.currentLimit": {
       "type": "number",
-      "default": 0.035,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "default": 1,
+      "description": "Current limit of the output, in amperes (the output does not clip: its resistance sets the current)."
     },
     "qhs.enabled": {
       "type": "boolean",
@@ -547,6 +775,23 @@
       "type": "number",
       "default": 0,
       "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "rqhs.resistance": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 1000000000.0,
+      "default": 33,
+      "description": "Output resistance of the level driven, written by the device."
+    },
+    "rqhs.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across it."
+    },
+    "rqhs.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current through it, in amperes."
     }
   }
 }

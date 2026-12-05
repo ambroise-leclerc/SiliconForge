@@ -208,6 +208,7 @@ struct Circuit::Model {
         int         voltageIndex{-1};  ///< Supply: voltage obtained; load: voltage across.
         int         modeIndex{-1};     ///< Supply: 0 off, 1 constant voltage, 2 constant current.
         bool        generator{false};  ///< A supply whose setpoint (stateIndex) follows a wave scheduled on the MCU clock.
+        bool        sinks{false};      ///< A supply that is the push-pull output of a part: it takes current as well as it gives it.
         int         waveformIndex{-1}, frequencyIndex{-1}, amplitudeIndex{-1}, offsetIndex{-1}, dutyIndex{-1}, periodIndex{-1}, countIndex{-1};
         int         run{-1};           ///< Generator: index in Model::runs.
         int         screen{-1};        ///< Display: index in Model::screens.
@@ -406,6 +407,7 @@ struct Circuit::Model {
         double                     capacitance{50e-12};  ///< Of the bus the device is on (F).
         std::map<std::string, double> lastLow;           ///< Per bus terminal: the last date at which it was low (s).
         bool                       wasEnergized{false};
+        bool                       stripOn{false};  ///< The strip has been powered and has not lost its supply since.
         std::size_t                clicks{0};
     };
 
@@ -662,8 +664,8 @@ struct Circuit::Model {
             bool changed     = false;
             const bool oneWay = round >= free;
             for (std::size_t i = 0; i < elements.size(); ++i) {
-                if (elements[i].kind != Kind::Supply || elements[i].generator)
-                    continue;  // A generator is an ideal source that sources and sinks current: it keeps its mode.
+                if (elements[i].kind != Kind::Supply || elements[i].generator || elements[i].sinks)
+                    continue;  // A generator and a push-pull output source and sink current: they keep their mode.
                 const auto setpoint = entryOf(elements[i], elements[i].stateIndex)->value;
                 const auto limit    = entryOf(elements[i], elements[i].limitIndex)->value;
                 if (opened[i]) {
@@ -1648,6 +1650,7 @@ struct Circuit::Model {
             device.wire = initial.wire; device.sensor = initial.sensor;
             device.lastLow.clear();
             device.wasEnergized = false;
+            device.stripOn      = false;
             device.clicks       = 0;
         }
         if (deviceEvent && mcu)
@@ -2118,6 +2121,17 @@ struct Circuit::Model {
         for (const auto& other : devices)
             if (other.type == Device::Type::Lm75 && other.sensor.pullsSda())
                 ++pullers[net(other.node.at("sda"))];
+        // The capacitance of a wire of a bus: that of every device on it.
+        std::map<std::size_t, double> capacitance;
+        for (const auto& other : devices) {
+            std::set<std::size_t> wires;
+            if (other.type == Device::Type::Ds18b20)
+                wires = {net(other.node.at("dq"))};
+            else if (other.type == Device::Type::Lm75)
+                wires = {net(other.node.at("sda")), net(other.node.at("scl"))};
+            for (const auto target : wires)
+                capacitance[target] += other.capacitance;
+        }
         for (auto& device : devices) {
             auto& states = components[device.component].state;
             const auto volts  = [&](const char* name) { return solution.voltage[net(device.node.at(name))]; };
@@ -2146,8 +2160,10 @@ struct Circuit::Model {
                 return driven(name) && volts(name) > gnd + (vcc - gnd) * fraction;
             };
             const auto high = [&](const char* name) { return above(name, 0.5); };
-            const auto load = [&](double amperes, bool powered) {  // The supply current, as a load between VCC and GND
-                drive("load.resistance", powered && amperes > 1e-6 ? std::max(1.0, (vcc - gnd) / amperes) : 1e9);
+            // The supply current, as a load between VCC and GND: the resistance that draws `amperes` at 5 V. It stays while
+            // there is any voltage, so that a part fed by a pin keeps overloading it as its supply collapses.
+            const auto load = [&](double amperes) {
+                drive("load.resistance", vcc - gnd > 0.1 && amperes > 1e-6 ? std::max(1.0, 5.0 / amperes) : 1e9);
             };
             switch (device.type) {
                 case Device::Type::Shift595: {
@@ -2159,7 +2175,10 @@ struct Circuit::Model {
                     for (unsigned bit = 0; bit < 8; ++bit) {
                         drive(std::format("q{}.voltage", bit), (latched >> bit) & 1u ? vcc - gnd : 0.0);
                         drive(std::format("q{}.enabled", bit), device.shift.outputsEnabled() ? 1.0 : 0.0);
+                        // TI SCLS041J 6.5, typical at VCC 4.5 V and 6 mA: VOH 4.3 V (33 ohm), VOL 0.17 V (28 ohm).
+                        drive(std::format("rq{}.resistance", bit), (latched >> bit) & 1u ? 33.0 : 28.0);
                     }
+                    drive("rqhs.resistance", device.shift.serialOut() ? 50.0 : 42.0);  // QH' at 4 mA
                     drive("qhs.voltage", device.shift.serialOut() ? vcc - gnd : 0.0);
                     drive("qhs.enabled", powered ? 1.0 : 0.0);
                     put("outputs", latched);
@@ -2181,7 +2200,8 @@ struct Circuit::Model {
                     put("errors", static_cast<double>(device.servo.errors()));
                     put("moving", device.servo.moving() ? 1 : 0);
                     // 10 mA at rest, about 250 mA while the horn moves (SG90 at 5 V).
-                    load(device.servo.moving() ? 0.250 : 0.010, powered);
+                    // A servo that wants to move and cannot (its supply collapsed) stalls, and draws the same.
+                    load(std::abs(device.servo.target() - device.servo.angle()) > 1e-9 ? 0.250 : 0.010);
                     if (device.servo.moving())
                         wake(seconds + 0.005);
                     break;
@@ -2189,22 +2209,30 @@ struct Circuit::Model {
                 case Device::Type::Relay: {
                     const bool powered = vcc - gnd >= 3.0 && std::abs(gnd) < 0.5;
                     // An input nothing drives is inactive: the module holds it so (an opto-coupler with a pull).
-                    const bool energized = powered && driven("in") && (device.activeLow ? !high("in") : high("in"));
+                    const bool active = powered && driven("in") && (device.activeLow ? !high("in") : high("in"));
+                    drive("drive.voltage", active ? vcc - gnd : 0.0);
+                    drive("drive.enabled", powered ? 1.0 : 0.0);
+                    // The contacts follow the current of the coil: Songle SRD-05VDC-SL-C, pick-up 75 % at most and drop-out
+                    // 10 % at least of the nominal 5 V (71.4 mA in 70 ohm).
+                    constexpr double nominal = 5.0 / 70.0;
+                    const auto       coil    = std::abs(get("coil.current", 0));
+                    const bool energized = device.wasEnergized ? coil > 0.10 * nominal : coil >= 0.75 * nominal;
                     if (energized != device.wasEnergized) {
                         ++device.clicks;
                         device.wasEnergized = energized;
                     }
-                    drive("energized", energized ? 1.0 : 0.0);
-                    if (devicesChanged)
+                    if (get("energized", 0) != (energized ? 1.0 : 0.0))
                         topologyDirty = true;  // Its contacts join nets: the nets are worked out again
+                    drive("energized", energized ? 1.0 : 0.0);
                     put("powered", powered ? 1 : 0);
                     put("clicks", static_cast<double>(device.clicks));
-                    load(energized ? 0.070 : 0.0, powered);  // The coil: 70 mA through the transistor of the module
                     break;
                 }
                 case Device::Type::Ws2812: {
                     const bool powered = vcc - gnd >= 3.5 && std::abs(gnd) < 0.5;
-                    device.strip.power(powered);
+                    // Once powered it keeps what it latched while any voltage is left (a brown-out is not simulated further).
+                    device.stripOn = device.stripOn ? vcc - gnd > 0.1 : powered;
+                    device.strip.power(device.stripOn);
                     device.strip.line(above("din", 0.7), seconds);  // VIH of the data sheet: 0.7 VDD
                     device.strip.advance(seconds);
                     if (const auto at = device.strip.wake())
@@ -2221,14 +2249,14 @@ struct Circuit::Model {
                     put("frames", static_cast<double>(device.strip.frames()));
                     put("powered", powered ? 1 : 0);
                     put("current", device.strip.current());
-                    load(device.strip.current(), powered);
+                    load(device.strip.current());
                     break;
                 }
                 case Device::Type::Ds18b20: {
                     const bool powered = vcc - gnd >= 3.0 && std::abs(gnd) < 0.5;
                     const auto target  = net(device.node.at("dq"));
                     // 1.2 RC to reach 0.7 VDD, with the pull-up of the bus and its capacitance.
-                    const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vdd"))) * device.capacitance;
+                    const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vdd"))) * capacitance[target];
                     device.wire.setRiseDelay(rise);
                     device.wire.setTemperature(get("temperature", 25));
                     device.wire.power(powered, seconds);
@@ -2258,10 +2286,10 @@ struct Circuit::Model {
                     const auto sda = net(device.node.at("sda")), scl = net(device.node.at("scl"));
                     const auto others = pullers.contains(sda) ? pullers.at(sda) - (device.sensor.pullsSda() ? 1 : 0) : 0;
                     const bool held   = others > 0 || (backpackHeld.contains(sda) && backpackHeld.at(sda) <= gnd + 0.1);  // Another device holds SDA low
-                    device.sensor.bus(high("scl"), high("sda") && !held);
+                    device.sensor.bus(high("scl"), high("sda") && !held, seconds);
                     if (powered) {
                         for (const auto& [name, target] : {std::pair<const char*, std::size_t>{"sda", sda}, {"scl", scl}}) {
-                            const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vcc"))) * device.capacitance;  // Each wire has its own pull-up
+                            const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vcc"))) * capacitance[target];  // Each wire has its own pull-up
                             auto& last   = device.lastLow[name];
                             const bool pulled = std::string_view{name} == "sda" && device.sensor.pullsSda();
                             if (!high(name) || pulled)
@@ -2424,6 +2452,9 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             terminals[name]        = node(placed.at("at").at(name));
             component.terminals.push_back(terminals[name]);
         }
+        // The private nodes of a model (the output of a source behind its resistance, the low side of a relay coil).
+        for (const auto& name : type.at("model").value("nodes", Json::array()))
+            terminals[name.get<std::string>()] = static_cast<int>(model.nodeCount()), ++model.pointNodes;
         for (const auto& [name, entry] : type.at("state").items()) {
             if (entry.at("type") == "bytes")
                 continue;
@@ -2459,8 +2490,12 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             const auto found = std::ranges::find(component.state, name, &Model::StateEntry::name);
             return found == component.state.end() ? -1 : static_cast<int>(found - component.state.begin());
         };
-        const auto number = [&](const char* name) { return component.properties.at(name).get<double>(); };
+        const Json* values = nullptr;  // What the element under way fixes by itself, instead of a property of the component.
+        const auto  number = [&](const char* name) {
+            return values && values->contains(name) ? values->at(name).get<double>() : component.properties.at(name).get<double>();
+        };
         for (const auto& described : type.at("model").at("elements")) {
+            values = described.contains("values") ? &described.at("values") : nullptr;
             const std::string kind   = described.at("type");
             if (kind == "shift-register-74hc595" || kind == "servo" || kind == "relay-module" || kind == "ws2812-strip" || kind == "ds18b20" || kind == "lm75") {
                 Model::Device device;
@@ -2734,6 +2769,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "supply" || kind == "generator") {
                 element.kind         = Model::Kind::Supply;
                 element.generator    = kind == "generator";
+                element.sinks        = described.value("sinks", false);
                 if (element.generator) {
                     element.waveformIndex  = stateIndex(prefix + "waveform");
                     element.frequencyIndex = stateIndex(prefix + "frequency");
@@ -3706,6 +3742,16 @@ diagnostics::Facts Circuit::facts() const {
         } else if (component.type == "bjt" || component.type == "mosfet" || component.type.starts_with("transistor-") || component.type == "mosfet-n") {
             part.power      = read("power");
             part.ratedPower = packageRatingWatts;
+        }
+        if (component.type == "shift-register-74hc595") {  // TI SCLS041J 6.1: +-35 mA per output, +-70 mA through VCC or GND
+            for (int output = 0; output < 9; ++output) {
+                const auto name = output < 8 ? std::format("q{}", output) : std::string{"qhs"};
+                const auto amps = state(component.id, name + ".outputCurrent").value_or(0.0);
+                const auto pin  = output < 8 ? std::format("Q{}", static_cast<char>('A' + output)) : std::string{"QH'"};
+                part.outputs.emplace_back(pin, amps);
+            }
+            part.outputLimit = 0.035;
+            part.supplyLimit = 0.070;
         }
         const auto* type = Library::builtin().find(component.type);
         for (std::size_t t = 0; type && t < component.terminals.size() && t < type->at("terminals").size(); ++t) {

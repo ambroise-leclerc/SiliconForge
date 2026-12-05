@@ -10,7 +10,7 @@ OBJCOPY:= avr-objcopy
 CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
 
 FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint rgb_fade buzzer_melody tft_spi tft_parallel lcd1602 lcd1602_i2c \
-            shift_register_chase servo_sweep ws2812_rainbow thermostat \
+            shift_register_chase servo_sweep ws2812_rainbow ws2812_white thermostat \
             pwm_dac transistor_switch button_debounce night_light lm75_read encoder keypad input_probe attiny424_tca atmega2560_far blink_mega
 # Variants are built for the tests only and are not committed: blink with a 250 ms half-period (2 Hz).
 VARIANTS := blink_250ms
@@ -40,6 +40,9 @@ $(BUILD)/%.elf: src/%.c | $(BUILD)
 
 $(BUILD)/blink_250ms.elf: src/blink.c | $(BUILD)
 	$(CC) $(CFLAGS) -DBLINK_HALF_PERIOD_MS=250 -o $@ $<
+
+$(BUILD)/ws2812_white.elf: src/ws2812_rainbow.c | $(BUILD)
+	$(CC) $(CFLAGS) -DWHITE -o $@ $<
 
 $(BUILD)/%.hex: $(BUILD)/%.elf
 	$(OBJCOPY) -O ihex -R .eeprom $< $@

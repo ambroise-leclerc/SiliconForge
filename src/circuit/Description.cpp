@@ -229,9 +229,10 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
         if (between.size() != rule.terminals)
             fail(path + "/between", "A " + type + " connects " + std::to_string(rule.terminals) + " terminals");
         std::set<std::string> connected;
+        const auto            nodes = component.at("model").value("nodes", Json::array());
         for (std::size_t k = 0; k < between.size(); ++k) {
             const std::string terminal = between[k];
-            if (!terminals.contains(terminal))
+            if (!terminals.contains(terminal) && std::ranges::find(nodes, Json(terminal)) == nodes.end())
                 fail(at(path + "/between", k), "Unknown terminal: " + terminal);
             if (!connected.insert(terminal).second)
                 fail(at(path + "/between", k), "Terminal used twice by the same element");
@@ -242,7 +243,8 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
         if (!names.insert(name).second)
             fail(path + "/name", "Duplicate element name");
         for (const auto property : rule.properties)
-            if (!properties.contains(property) || properties.at(std::string(property)).at("type") != "number")
+            if (!(element.contains("values") && element.at("values").contains(property))
+                && (!properties.contains(property) || properties.at(std::string(property)).at("type") != "number"))
                 fail(path + "/type", "A " + type + " needs the numeric property '" + std::string(property) + "'");
         if (element.contains("swapWhen")) {
             const std::string property = element.at("swapWhen");
@@ -291,6 +293,7 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
         // What an element with memory divides by: above zero in every value the property can take.
         for (const auto* divisor : {"capacitance", "inductance", "timeConstant"})
             if (std::ranges::find(rule.properties, std::string_view{divisor}) != rule.properties.end()
+                && !(element.contains("values") && element.at("values").value(divisor, 0.0) > 0.0)
                 && (!properties.at(divisor).contains("minimum") || properties.at(divisor).at("minimum").get<double>() <= 0.0))
                 fail(path + "/type", "The property '" + std::string(divisor) + "' of a " + type + " needs a minimum above zero");
         for (const auto& [extra, extraType] : rule.more) {

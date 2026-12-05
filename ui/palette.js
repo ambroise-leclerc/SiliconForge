@@ -299,7 +299,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       };
     }
     if (names.includes("sounding")) return (phase) => ({sounding: phase >= 0.5, frequency: phase >= 0.5 ? 440 : 0});
-    for (const name of ["brightness", "pressed", "position", "lit", "level", "light", "voltage", "current"]) {
+    for (const name of ["brightness", "pressed", "position", "lit", "level", "light", "temperature", "voltage", "current"]) {
       const schema = entry.state?.[name];
       if (!schema) continue;
       if (schema.type === "boolean") return (phase) => ({[name]: phase >= 0.5});

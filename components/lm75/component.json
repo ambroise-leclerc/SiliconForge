@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "lm75",
   "name": "LM75 temperature sensor",
-  "description": "An I2C digital thermometer at 0x48 plus A2 A1 A0 (the three address pins, tied to VCC or GND). A write sets the pointer register (0 temperature, 1 configuration, 2 THYST, 3 TOS); the temperature is read as two bytes, 9 bits in steps of 0.5 degree. A pointer above 3 is not acknowledged and counted in `errors`. SDA and SCL are open drain and need pull-up resistors: their rise time, from the pull-up and `busCapacitance`, is simulated. Not simulated: the over-temperature output (OS), the comparator and interrupt modes, the shutdown mode.",
+  "description": "An I2C digital thermometer at 0x48 plus A2 A1 A0 (the three address pins, tied to VCC or GND). A write sets the pointer register (0 temperature, 1 configuration, 2 THYST, 3 TOS); the temperature is read as two bytes, 9 bits in steps of 0.5 degree. A pointer above 3 is not acknowledged, nor is an address clocked faster than 400 kHz: both are counted in `errors`. SDA and SCL are open drain and need pull-up resistors: their rise time, from the pull-up and `busCapacitance`, is simulated, the capacitances of the devices on a wire adding up. Not simulated: the over-temperature output (OS), the comparator and interrupt modes, the shutdown mode.",
   "catalog": {
     "category": "inputs/sensors",
     "keywords": [
@@ -128,7 +128,7 @@
     "errors": {
       "type": "number",
       "default": 0,
-      "description": "Bytes not acknowledged: a pointer that is not a register."
+      "description": "Bytes not acknowledged (a pointer that is not a register) and transfers clocked faster than 400 kHz."
     },
     "transfers": {
       "type": "number",

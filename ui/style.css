@@ -1079,6 +1079,15 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-thermistor-ntc-body { fill: #1f2530; stroke: #3b82f6; stroke-width: 1.6; }
 @media (prefers-reduced-motion: reduce) { .bb-dip-knob, .bb-keypad-cap { transition: none; } }
 
+/* The parts with a protocol (#133). */
+.bb-pin-function.bb-595-pin { font-size: 2.4px; }
+.bb-ws2812-halo { pointer-events: none; filter: blur(2.5px); }
+.bb-relay-lever { stroke: #f2f2f2; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.bb-relay-flash { fill: #fff6a8; opacity: 0; pointer-events: none; }
+.bb-relay-click { animation: bb-relay-click .25s ease-out; }
+@keyframes bb-relay-click { from { opacity: .9; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bb-relay-click { animation: none; } }
+
 /* The list of the shortcuts (ui/shortcuts.js, #135) reuses the dialog of the palette. */
 .sc-panel { max-height: min(520px, 88%); }
 .sc-body { overflow-y: auto; padding: 8px 14px 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; }

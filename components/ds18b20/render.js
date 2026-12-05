@@ -1,5 +1,6 @@
 // DS18B20 in a TO-92 package: the half-round black body with its flat face, three legs, and the temperature in degrees.
-// Like the thermistor, the keys and the wheel set the temperature (the slider is also in the inspector).
+// Like the thermistor, selected it shows a slider above it; the keys and the wheel set the temperature too, and the
+// inspector (Environment).
 "use strict";
 
 SiliconForge.components.define("ds18b20", {
@@ -21,8 +22,10 @@ SiliconForge.components.define("ds18b20", {
     for (const p of points) ctx.el("circle", {cx: p.x, cy: p.y, r: 4, class: "bb-probe-ring"}, ctx.layer);
     const title = ctx.el("title", {}, ctx.layer, component.id);
     let value = 25;
+    const slider = window.SiliconForge.temperatureSlider(ctx, component.id, {centre: {x: cx, y: top - 50}, min: -55, max: 125, set: (next) => set(next)});
     const show = (next, state = {}) => {
       value = next;
+      slider.mark(next);
       ctx.layer.setAttribute("aria-valuenow", String(+next.toFixed(2)));
       ctx.layer.setAttribute("aria-valuetext", next.toFixed(1) + " °C");
       reading.textContent = next.toFixed(1) + " °C";
@@ -36,6 +39,6 @@ SiliconForge.components.define("ds18b20", {
     });
     ctx.layer.addEventListener("wheel", (event) => { event.preventDefault(); set(value + (event.deltaY < 0 ? 0.5 : -0.5)); }, {passive: false});
     show(value);
-    return { update(state) { show(state.temperature ?? value, state); } };
+    return { update(state) { if (!slider.sliding) show(state.temperature ?? value, state); } };
   },
 });

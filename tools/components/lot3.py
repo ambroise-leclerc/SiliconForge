@@ -15,10 +15,10 @@ def write(type_, data):
     (directory / "component.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def supply_states(name, limit=0.035):
+def supply_states(name, limit, why):
     return {
         f"{name}.voltage": {"type": "number", "default": 0, "description": f"Setpoint of output {name}, in volts: written by the device."},
-        f"{name}.currentLimit": {"type": "number", "default": limit, "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."},
+        f"{name}.currentLimit": {"type": "number", "default": limit, "description": f"Current limit of the output, in amperes ({why})."},
         f"{name}.enabled": {"type": "boolean", "default": False, "description": "The output is driven (OE low and the device powered)."},
         f"{name}.outputVoltage": {"type": "number", "default": 0, "description": "Voltage obtained on the output."},
         f"{name}.outputCurrent": {"type": "number", "default": 0, "description": "Current delivered by the output."},
@@ -34,6 +34,14 @@ def load_states():
     }
 
 
+def load_resistor(name, ohms, description):
+    return {
+        f"{name}.resistance": {"type": "number", "minimum": 0.1, "maximum": 1e9, "default": ohms, "description": description},
+        f"{name}.voltage": {"type": "number", "default": 0, "description": "Voltage across it."},
+        f"{name}.current": {"type": "number", "default": 0, "description": "Current through it, in amperes."},
+    }
+
+
 def row(names, y, x0=0):
     return {name: [x0 + i, y] for i, name in enumerate(names)}
 
@@ -42,7 +50,7 @@ def terminals(names):
     return [{"name": name} for name in names]
 
 
-def common(type_, name, description, category, keywords, placement, presets, names, footprint, properties, elements, state):
+def common(type_, name, description, category, keywords, placement, presets, names, footprint, properties, elements, state, nodes=None):
     write(type_, {
         "formatVersion": 1,
         "type": type_,
@@ -52,7 +60,7 @@ def common(type_, name, description, category, keywords, placement, presets, nam
         "terminals": terminals(names),
         "properties": properties,
         "footprint": footprint,
-        "model": {"elements": elements},
+        "model": {**({"nodes": nodes} if nodes else {}), "elements": elements},
         "state": state,
     })
 
@@ -71,19 +79,23 @@ state = {
     "shifts": {"type": "number", "default": 0, "description": "Rising edges of SRCLK acted on."},
     "latches": {"type": "number", "default": 0, "description": "Rising edges of RCLK acted on."},
 }
-for i in range(8):
-    state.update(supply_states(f"q{i}"))
-state.update(supply_states("qhs"))
+# An output is a voltage source behind its output resistance, like a pin of the microcontroller: from a private node to the
+# terminal. The device writes the resistance of the level it drives (TI SCLS041J, 6.5: typical VOH and VOL at VCC 4.5 V).
+outputs = [(f"q{i}", f"q{'abcdefgh'[i]}") for i in range(8)] + [("qhs", "qhs")]
 elements = [{"type": "shift-register-74hc595", "name": "chip", "between": ["ser", "srclk", "rclk", "oe", "srclr", "vcc", "gnd"]}]
-elements += [{"type": "supply", "name": f"q{i}", "between": [f"q{'abcdefgh'[i]}", "gnd"]} for i in range(8)]
-elements += [{"type": "supply", "name": "qhs", "between": ["qhs", "gnd"]}]
+for source, terminal in outputs:
+    resistor = "r" + source
+    state.update(supply_states(source, 1, "the output does not clip: its resistance sets the current"))
+    state.update(load_resistor(resistor, 33, "Output resistance of the level driven, written by the device."))
+    elements.append({"type": "supply", "name": source, "between": [f"{source}-drive", "gnd"], "sinks": True})
+    elements.append({"type": "variable-resistor", "name": resistor, "between": [f"{source}-drive", terminal]})
 placement = {**{n: f"f{i + 1}" for i, n in enumerate(bottom)}, **{n: f"e{i + 1}" for i, n in enumerate(top)}}
 common("shift-register-74hc595", "74HC595 shift register",
-       "An 8-bit serial-in, parallel-out shift register with output latches (DIP-16). SER is shifted into the register on the rising edge of SRCLK, the register is copied to the outputs on the rising edge of RCLK, SRCLR low clears the register at once and OE high puts the outputs in high impedance; QH' (QHS) chains a second register. Each output is a voltage source on its net, limited to 35 mA. Not simulated: the propagation delays and the output resistance (an output is an ideal source up to its current limit, so eight LEDs with no resistor are held at 35 mA each), the 6 V limit of the supply, an OE or SRCLR left floating (read as OE low and SRCLR high).",
+       "An 8-bit serial-in, parallel-out shift register with output latches (DIP-16). SER is shifted into the register on the rising edge of SRCLK, the register is copied to the outputs on the rising edge of RCLK, SRCLR low clears the register at once and OE high puts the outputs in high impedance; QH' (QHS) chains a second register. Each output is a voltage source behind its output resistance (33 ohm high and 28 low on QA to QH, 50 and 42 on QH'): past 35 mA on an output, or 70 mA through VCC or GND, a diagnostic says so. Not simulated: the propagation delays, the current the outputs draw from VCC, the 6 V limit of the supply, an OE or SRCLR left floating (read as OE low and SRCLR high).",
        "logic", ["74HC595", "595", "shift register", "registre à décalage", "SIPO", "serial", "SPI", "latch", "chenillard", "output expander"],
        placement, [], bottom + top,
        fixed({**row(bottom, 0), **row(top, 1)}, "A DIP-16 across the channel: pins 1 to 8 in row f, pins 16 to 9 in row e."),
-       {}, elements, state)
+       {}, elements, state, nodes=[f"{source}-drive" for source, _ in outputs])
 
 # Servo -------------------------------------------------------------------------------------------------------------
 state = {
@@ -110,9 +122,20 @@ state = {
     "powered": {"type": "boolean", "default": False, "description": "VCC is at least 3 V above GND."},
     "clicks": {"type": "number", "default": 0, "description": "Times the relay changed over."},
 }
-state.update(load_states())
+state.update(supply_states("drive", 0.02, "the base drive of the transistor"))
+state.update(load_resistor("base", 1000, "The base resistor of the transistor."))
+state.update({
+    "coil.current": {"type": "number", "default": 0, "unit": "A", "description": "Current of the coil, from VCC to the transistor."},
+    "coil.voltage": {"type": "number", "default": 0, "description": "Voltage across the coil."},
+    "transistor.collectorCurrent": {"type": "number", "default": 0, "description": "Collector current of the transistor, in amperes."},
+    "transistor.baseCurrent": {"type": "number", "default": 0, "description": "Base current of the transistor, in amperes."},
+    "transistor.vce": {"type": "number", "default": 0, "description": "Collector-emitter voltage, in volts."},
+    "transistor.region": {"type": "number", "default": 0, "minimum": 0, "maximum": 2, "description": "0 cut-off, 1 linear, 2 saturation."},
+    "flyback.current": {"type": "number", "default": 0, "description": "Current of the flyback diode, in amperes."},
+    "flyback.voltage": {"type": "number", "default": 0, "description": "Voltage across the flyback diode, in volts."},
+})
 common("relay-module", "Relay module",
-       "A one-channel relay module: IN drives the LED of an opto-coupler (3.3 kohm, about 1 mA) that turns the relay on, active low by default as on the usual blue modules (`activeLow`). Energized, COM is joined to NO; at rest COM is joined to NC. An IN that nothing drives leaves the relay at rest. The coil takes 70 mA from VCC when energized. Not simulated: the contact bounce, the switching time (the contact changes at once), the flyback diode as a component (the module has its own), the contact rating.",
+       "A one-channel relay module: IN drives the LED of an opto-coupler (3.3 kohm, about 1 mA) that turns the relay on, active low by default as on the usual blue modules (`activeLow`). Energized, COM is joined to NO; at rest COM is joined to NC. An IN that nothing drives leaves the relay at rest. The module drives the coil (70 ohm, 71 mA at 5 V) with its transistor, with a flyback diode across it; the contacts pull in at 75 % of the nominal current and let go at 10 %, so both take the time the current needs. Not simulated: the contact bounce, the travel of the armature, the opto-coupler transistor, the contact rating.",
        "outputs/motion", ["relay", "relais", "module relais", "5V relay", "SRD-05VDC", "opto", "switch", "COM", "NO", "NC"],
        {"gnd": "j1", "vcc": "j2", "in": "j3", "com": "j5", "no": "j6", "nc": "j7"},
        [{"label": "Active low", "properties": {"activeLow": True}}, {"label": "Active high", "properties": {"activeLow": False}}],
@@ -120,10 +143,16 @@ common("relay-module", "Relay module",
        fixed({**row(["gnd", "vcc", "in"], 0), **row(["com", "no", "nc"], 0, 4)}, "The three pins of the header, then the three screw terminals, 2.54 mm apart."),
        {"activeLow": {"type": "boolean", "default": True, "description": "IN low energizes the relay (the usual module); false: IN high does."}},
        [{"type": "relay-module", "name": "chip", "between": ["in", "vcc", "gnd"]},
-        {"type": "relay-coil", "name": "coil", "between": ["in", "vcc", "gnd"]},
-        {"type": "variable-resistor", "name": "load", "between": ["vcc", "gnd"]},
+        {"type": "relay-coil", "name": "input", "between": ["in", "vcc", "gnd"]},
+        {"type": "supply", "name": "drive", "between": ["driver", "gnd"], "sinks": True},
+        {"type": "variable-resistor", "name": "base", "between": ["driver", "gate"]},
+        {"type": "bjt", "name": "transistor", "between": ["low", "gate", "gnd"], "polarity": "npn",
+         "values": {"gain": 100, "reverseGain": 1, "saturationCurrent": 1e-14}},
+        # 70 ohm: Songle SRD-05VDC-SL-C. The data sheet gives no inductance: 100 mH is a choice (L/R = 1.4 ms).
+        {"type": "inductor", "name": "coil", "between": ["vcc", "low"], "values": {"inductance": 0.1, "resistance": 70}},
+        {"type": "diode", "name": "flyback", "between": ["low", "vcc"], "values": {"forwardVoltage": 0.7, "nominalCurrent": 0.07, "breakdownVoltage": 100}},
         {"type": "switch", "name": "no", "between": ["com", "no"], "state": "energized"},
-        {"type": "switch", "name": "nc", "between": ["com", "nc"], "state": "energized", "invert": True}], state)
+        {"type": "switch", "name": "nc", "between": ["com", "nc"], "state": "energized", "invert": True}], state, nodes=["driver", "gate", "low"])
 
 # WS2812 strip -------------------------------------------------------------------------------------------------------
 state = {
@@ -134,7 +163,7 @@ state = {
 }
 for i in range(64):
     state[f"pixel{i}"] = {"type": "number", "default": 0, "minimum": 0, "maximum": 16777215, "description": f"Colour of LED {i + 1} as 0xRRGGBB."}
-state.update(supply_states("dout", 0.02))
+state.update(supply_states("dout", 0.02, "DOUT drives the next strip"))
 state.update(load_states())
 common("ws2812-strip", "WS2812B LED strip",
        "A strip of addressable RGB LEDs on one wire (5 V). Each bit is a pulse on DIN: 0.40 us high for a zero (0.25 to 0.55), 0.80 us for a one (0.65 to 0.95), 1.25 us per bit; a low of more than 50 us latches the frame. Each LED takes 24 bits (green, red, blue) and passes the following bits to DOUT, to chain a second strip. A high time between the ranges (about 0.6 us) is refused and counted in `errors`, like a frame cut inside an LED. The logic input needs 0.7 VDD: a 3.3 V signal on a 5 V strip is not read. It draws 1 mA per LED and up to 60 mA at white. Not simulated: the PWM flicker of the LEDs, the regeneration of the signal by each LED (DOUT repeats the bits as they come), the 6000 ns maximum latch time of some revisions.",
@@ -150,7 +179,7 @@ common("ws2812-strip", "WS2812B LED strip",
 # DS18B20 -----------------------------------------------------------------------------------------------------------
 state = {
     "temperature": {"type": "number", "minimum": -55, "maximum": 125, "default": 25, "interactive": True, "description": "The temperature, in degrees Celsius (read at the end of a conversion, in steps of 0.0625 degree)."},
-    "errors": {"type": "number", "default": 0, "description": "Slots out of tolerance, unsupported ROM commands, and releases slower than 15 us (a pull-up too weak for the bus)."},
+    "errors": {"type": "number", "default": 0, "description": "Slots and lows out of tolerance (a write slot of 15 to 60 us, a low of 120 to 480 us), unsupported ROM commands, and releases slower than 15 us (a pull-up too weak for the bus)."},
     "resets": {"type": "number", "default": 0, "description": "Reset pulses of at least 480 us seen."},
     "converting": {"type": "boolean", "default": False, "description": "A conversion is under way (750 ms at 12 bits)."},
     "powered": {"type": "boolean", "default": False, "description": "VDD is at least 3 V above GND."},
@@ -169,13 +198,13 @@ common("ds18b20", "DS18B20 temperature sensor",
 # LM75 --------------------------------------------------------------------------------------------------------------
 state = {
     "temperature": {"type": "number", "minimum": -55, "maximum": 125, "default": 25, "interactive": True, "description": "The temperature, in degrees Celsius (read in steps of 0.5 degree)."},
-    "errors": {"type": "number", "default": 0, "description": "Bytes not acknowledged: a pointer that is not a register."},
+    "errors": {"type": "number", "default": 0, "description": "Bytes not acknowledged (a pointer that is not a register) and transfers clocked faster than 400 kHz."},
     "transfers": {"type": "number", "default": 0, "description": "Times the address of the sensor was acknowledged."},
     "address": {"type": "number", "default": 72, "description": "The 7-bit address now: 0x48 plus A2 A1 A0."},
     "powered": {"type": "boolean", "default": False, "description": "VCC is at least 2.8 V above GND."},
 }
 common("lm75", "LM75 temperature sensor",
-       "An I2C digital thermometer at 0x48 plus A2 A1 A0 (the three address pins, tied to VCC or GND). A write sets the pointer register (0 temperature, 1 configuration, 2 THYST, 3 TOS); the temperature is read as two bytes, 9 bits in steps of 0.5 degree. A pointer above 3 is not acknowledged and counted in `errors`. SDA and SCL are open drain and need pull-up resistors: their rise time, from the pull-up and `busCapacitance`, is simulated. Not simulated: the over-temperature output (OS), the comparator and interrupt modes, the shutdown mode.",
+       "An I2C digital thermometer at 0x48 plus A2 A1 A0 (the three address pins, tied to VCC or GND). A write sets the pointer register (0 temperature, 1 configuration, 2 THYST, 3 TOS); the temperature is read as two bytes, 9 bits in steps of 0.5 degree. A pointer above 3 is not acknowledged, nor is an address clocked faster than 400 kHz: both are counted in `errors`. SDA and SCL are open drain and need pull-up resistors: their rise time, from the pull-up and `busCapacitance`, is simulated, the capacitances of the devices on a wire adding up. Not simulated: the over-temperature output (OS), the comparator and interrupt modes, the shutdown mode.",
        "inputs/sensors", ["LM75", "I2C", "TWI", "temperature sensor", "capteur de température", "thermomètre", "digital", "0x48"],
        {"vcc": "j1", "gnd": "j2", "sda": "j3", "scl": "j4", "a0": "j5", "a1": "j6", "a2": "j7"},
        [{"label": "0x48 (A2 A1 A0 low)", "properties": {}}],

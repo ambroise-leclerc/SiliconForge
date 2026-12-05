@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace siliconforge::circuit {
@@ -64,6 +65,9 @@ struct Part {
     double                ratedVoltage{0};    ///< Capacitor: the `ratedVoltage` property, 0 when it has none.
     double                power{0};           ///< Watts dissipated (resistor, diode, transistor).
     double                ratedPower{0};      ///< What its package stands, in watts; 0 when the type is not rated.
+    std::vector<std::pair<std::string, double>> outputs{};  ///< The outputs of a part that drives nets: name and amperes sourced (negative when it sinks).
+    double                outputLimit{0};     ///< Absolute maximum of one output, in amperes.
+    double                supplyLimit{0};     ///< Absolute maximum through the supply or the ground of the part, in amperes.
     [[nodiscard]] const Terminal* terminal(std::string_view name) const {
         for (const auto& candidate : terminals)
             if (candidate.name == name)

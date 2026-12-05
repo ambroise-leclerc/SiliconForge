@@ -1,5 +1,6 @@
 // LM75 module: a small blue board with its chip, the seven pins (VCC, GND, SDA, SCL, A0, A1, A2) and the temperature in
-// degrees with the address it answers at. The keys and the wheel set the temperature (the slider is also in the inspector).
+// degrees with the address it answers at. Like the thermistor, selected it shows a slider above it; the keys and the wheel set the temperature too, and the
+// inspector (Environment).
 "use strict";
 
 SiliconForge.components.define("lm75", {
@@ -26,8 +27,10 @@ SiliconForge.components.define("lm75", {
     }
     const title = ctx.el("title", {}, ctx.layer, component.id);
     let value = 25;
+    const slider = window.SiliconForge.temperatureSlider(ctx, component.id, {centre: {x: (left + right) / 2, y: y - 12}, min: -55, max: 125, set: (next) => set(next)});
     const show = (next, state = {}) => {
       value = next;
+      slider.mark(next);
       ctx.layer.setAttribute("aria-valuenow", String(+next.toFixed(2)));
       ctx.layer.setAttribute("aria-valuetext", next.toFixed(1) + " °C");
       reading.textContent = next.toFixed(1) + " °C";
@@ -42,6 +45,6 @@ SiliconForge.components.define("lm75", {
     });
     ctx.layer.addEventListener("wheel", (event) => { event.preventDefault(); set(value + (event.deltaY < 0 ? 0.5 : -0.5)); }, {passive: false});
     show(value);
-    return { update(state) { show(state.temperature ?? value, state); } };
+    return { update(state) { if (!slider.sliding) show(state.temperature ?? value, state); } };
   },
 });
