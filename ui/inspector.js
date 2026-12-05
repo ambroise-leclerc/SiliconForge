@@ -305,14 +305,21 @@ window.SiliconForgeInspector = (api, editor) => {
         output.textContent = boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
         input.setAttribute("aria-valuetext", output.textContent);
       };
-      const give = (value) => { if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
+      let actual = descriptor.default ?? 0;  // What the part last said it is
+      const give = (value) => { actual = value; if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
       give(descriptor.default ?? 0);
       input.addEventListener(boolean || !ranged ? "change" : "input", () => {
         const value = boolean ? Number(input.checked) : Number(input.value);
         show(value);
-        api.setComponent(id, name, value).catch((error) => console.warn(error.message ?? error));
+        input.removeAttribute("aria-invalid");
+        input.title = "";
+        api.setComponent(id, name, value).catch((error) => {  // Refused: the control goes back to what the part is, and says why
+          give(actual);
+          input.setAttribute("aria-invalid", "true");
+          input.title = output.textContent = String(error.message ?? error);
+        });
       });
-      environment.push({name, input, give});
+      environment.push({name, input, give, typed: !boolean && !ranged});
     }
   };
   // The protocol errors a part has counted (#133): a bus that rises too slowly, a pulse out of range.
@@ -326,8 +333,10 @@ window.SiliconForgeInspector = (api, editor) => {
   };
   const followEnvironment = (componentState) => {
     if (errors && "errors" in componentState) errors.textContent = String(componentState.errors);
-    for (const {name, input, give} of environment) {
-      if (name in componentState && document.activeElement !== input) give(componentState[name]);
+    for (const {name, input, give, typed} of environment) {
+      // A number being typed is left alone; a slider or a box shows what the part is, changed from anywhere. A refusal stays
+      // written until the next change.
+      if (name in componentState && !(typed && document.activeElement === input) && !input.hasAttribute("aria-invalid")) give(componentState[name]);
     }
   };
 
