@@ -3267,7 +3267,10 @@ diagnostics::Facts Circuit::facts() const {
                          + (base && emitter ? std::abs((*base - *emitter) * read("baseCurrent")) : 0.0);
             part.ratedPower = packageRatingWatts;
         } else if (component.type == "mosfet") {
-            part.power      = std::abs(read("vds") * read("drainCurrent"));
+            // The channel and the body diode, which conducts when drain and source are the wrong way round (as the element does).
+            const double vds  = read("vds");
+            const double body = semiconductor::evaluate(semiconductor::makeDiode(0.75, 1.0, 1.0, 0.0), -vds).current;
+            part.power        = std::abs(vds * read("drainCurrent")) + std::abs(vds * body);
             part.ratedPower = packageRatingWatts;
         }
         const auto* type = Library::builtin().find(component.type);
