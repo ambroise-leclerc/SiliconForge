@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "name": "Night light",
+  "description": "The LED of D13 lights when the light on the photoresistor falls, and goes out when it comes back.",
+  "circuit": "../circuits/night-light.json",
+  "firmware": "../firmware/prebuilt/night_light.hex",
+  "steps": [
+    {"label": "In half light the LED is out", "wait": "30ms"},
+    {"label": "Out", "waitFor": {"pin": "PB5", "state": "low"}, "timeout": "1ms"},
+    {"label": "Dark", "set": {"component": "ldr", "state": "light", "value": 0.05}},
+    {"label": "Lit", "waitFor": {"pin": "PB5", "state": "high"}, "timeout": "20ms"},
+    {"label": "Daylight", "set": {"component": "ldr", "state": "light", "value": 0.9}},
+    {"label": "Out again", "waitFor": {"pin": "PB5", "state": "low"}, "timeout": "20ms"}
+  ]
+}

@@ -2220,7 +2220,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
         const auto&      type = *library.find(placed.at("type").get<std::string>());
         model.types[placed.at("type").get<std::string>()] = {
             {"name", type.at("name")}, {"description", type.value("description", std::string{})}, {"footprint", type.at("footprint")},
-            {"properties", type.at("properties")}};
+            {"properties", type.at("properties")}, {"state", type.value("state", Json::object())}};
         Model::Component component;
         component.id         = placed.at("id");
         component.type       = placed.at("type");

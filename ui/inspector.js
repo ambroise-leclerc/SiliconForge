@@ -277,6 +277,46 @@ window.SiliconForgeInspector = (api, editor) => {
     });
   };
 
+  // The environment of a part (#132): every interactive state its type describes, with no code of a type here. What the
+  // part is given by hand on the breadboard (light, temperature, a lever) can be set from here and from the keyboard.
+  let environment = [];  // {name, input, output, unit}
+  const environmentSection = (model) => {
+    environment = [];
+    const states = Object.entries(model.description.state ?? {}).filter(([, descriptor]) => descriptor.interactive);
+    if (model.ids.length !== 1 || !states.length) return;
+    const id = model.ids[0];
+    const section = make("section", {class: "ins-section ins-environment", role: "group", "aria-label": "Environment"}, card);
+    make("h4", {class: "ins-environment-title"}, section, "Environment");
+    for (const [name, descriptor] of states) {
+      const row = make("label", {class: "ins-field ins-environment-field"}, section);
+      make("span", {class: "ins-label"}, row, name);
+      const boolean = descriptor.type === "boolean";
+      const ranged = descriptor.minimum !== undefined && descriptor.maximum !== undefined;
+      const input = make("input", boolean ? {type: "checkbox", "data-state": name}
+        : {type: ranged ? "range" : "number", "data-state": name, min: descriptor.minimum, max: descriptor.maximum,
+           step: ranged ? (descriptor.maximum - descriptor.minimum) / 200 : "any"}, row);
+      const output = make("output", {class: "ins-environment-value"}, row);
+      const unit = descriptor.unit ?? "";
+      const show = (value) => {
+        output.textContent = boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
+        input.setAttribute("aria-valuetext", output.textContent);
+      };
+      const give = (value) => { if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
+      give(descriptor.default ?? 0);
+      input.addEventListener(boolean ? "change" : "input", () => {
+        const value = boolean ? Number(input.checked) : Number(input.value);
+        show(value);
+        api.setComponent(id, name, value).catch((error) => console.warn(error.message ?? error));
+      });
+      environment.push({name, input, give});
+    }
+  };
+  const followEnvironment = (componentState) => {
+    for (const {name, input, give} of environment) {
+      if (name in componentState && document.activeElement !== input) give(componentState[name]);
+    }
+  };
+
   const header = (model) => {
     const section = make("section", {class: "ins-section ins-header", role: "group", "aria-labelledby": "ins-type"}, card);
     const picture = make("div", {class: "ins-thumb"}, section);
@@ -751,6 +791,7 @@ window.SiliconForgeInspector = (api, editor) => {
     fields = new Map();
     lightNet(null);
     header(model);
+    environment = [];
     if (model.kind === "chip") {
       const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Chip"}, card);
       const chip = context.board.chip;
@@ -773,6 +814,7 @@ window.SiliconForgeInspector = (api, editor) => {
       fillCurrents(currents);
     } else if (model.kind === "parts") {
       const properties = Object.entries(model.description.properties ?? {});
+      environmentSection(model);
       if (model.type === "buzzer" && model.ids.length === 1) {
         soundButton(make("section", {class: "ins-section", role: "group", "aria-label": "Sound"}, card), model.ids[0]);
       }
@@ -875,6 +917,7 @@ window.SiliconForgeInspector = (api, editor) => {
       if (thumb && shown?.ids.length === 1) {
         const componentState = state?.components?.[shown.ids[0]];
         if (componentState) thumb.update(componentState);
+        if (componentState) followEnvironment(componentState);
       }
     },
     /** Puts the focus in the first field; false when the card is hidden. */

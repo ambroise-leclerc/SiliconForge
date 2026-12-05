@@ -730,6 +730,9 @@ Exemples des composants discrets (#131) : `pwm_dac` (une PWM filtrée par 10 kΩ
 `button_debounce` (filtre RC, appuis comptés par l’interruption du Timer0 : les interruptions externes et de changement de
 broche ne sont pas émulées).
 
+L’inspecteur d’une pièce montre sous **Environment** chacun de ses états interactifs (lumière, température, position,
+leviers), réglables au clavier. Exemple `night_light` : une photorésistance sur A0 allume la LED de D13 dans le noir.
+
 Limites des composants discrets : `diode`, `bjt` et `mosfet` ne simulent ni capacités de jonction, ni temps de recouvrement,
 ni effets thermiques, ni claquage des transistors ; le `mosfet` n’a pas de résistance à l’état passant réglable. Le bouton
 **Sound** de l’inspecteur d’un buzzer restitue sa fréquence en onde carrée (Web Audio) ; il est coupé à chaque chargement.

@@ -67,6 +67,18 @@ describe("Circuit editor, discrete parts", () => {
     expect(editor().inspector.element.querySelector(".ins-sound").getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("sets the light of a photoresistor from the Environment section", async () => {
+    await webFront.cppFunction("sf.loadExample")("night_light");
+    await until(() => document.querySelector('#breadboard [data-id="ldr"]'), "the photoresistor drawn", 20000);
+    await editor().settled();
+    editor().select(["ldr"]);
+    await until(() => editor().inspector.element.querySelector("[data-state=light]"), "the slider of the light");
+    const slider = editor().inspector.element.querySelector("[data-state=light]");
+    slider.value = "0.9";
+    slider.dispatchEvent(new Event("input", {bubbles: true}));
+    await sf().waitFor((state) => Math.abs((state.components?.ldr?.light ?? 0) - 0.9) < 0.01, 10000);
+  });
+
   it("loads the three examples", async () => {
     for (const [example, id] of [["pwm_dac", "c-filter"], ["transistor_switch", "q1"], ["button_debounce", "c-debounce"]]) {
       await webFront.cppFunction("sf.loadExample")(example);

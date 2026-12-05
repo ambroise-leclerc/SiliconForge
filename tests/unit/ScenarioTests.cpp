@@ -974,7 +974,7 @@ const Scenario theExamplesOfTheFirstBatchOfComponentsPass{"The scenarios of the 
 }};
 
 const Scenario theExamplesOfTheDiscretePartsPass{"The scenarios of the PWM DAC, the transistor switch and the debounced button pass on their committed firmware", {"scenario", "components"}, [] {
-    for (const auto* file : {"pwm-dac.json", "transistor-switch.json", "button-debounce.json"}) {
+    for (const auto* file : {"pwm-dac.json", "transistor-switch.json", "button-debounce.json", "night-light.json"}) {
         given(std::string{"scenarios/"} + file, [&] {
             const auto report = scenario::run(scenarioDir / file);
             const auto note = info(scenario::toJson(report).dump(2));
