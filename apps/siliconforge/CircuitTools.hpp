@@ -342,29 +342,37 @@ inline Done done(const Json& original, const Json& after, const Json& operations
     const auto wiresBefore = idsOf(before, "wires"), wiresAfter = idsOf(after, "wires"), partsAfter = idsOf(after, "components");
     // The verbs in the order of the sentence; for each, the parts it names and how many wires it counts. An id is followed
     // through the renames of the list, so that what is added and then removed by it is not said at all.
+    // An id is a part or a wire as the list goes: one removed may be given to the other kind by a later operation.
+    struct Named {
+        std::string id;
+        bool        wire;
+        bool        operator==(const Named&) const = default;
+    };
     struct Group {
-        std::string_view         verb;
-        std::vector<std::string> ids;
+        std::string_view   verb;
+        std::vector<Named> ids;
     };
     std::vector<Group> groups{{"added", {}}, {"removed", {}}, {"moved", {}}, {"turned", {}}, {"set", {}}, {"renamed", {}}};
     std::vector<std::string> others;
     std::set<std::string>    wires = wiresBefore;
-    wires.insert(wiresAfter.begin(), wiresAfter.end());
     // The ids in use as the list goes: an id not given is the one apply() gives then, even if the part is renamed later.
     std::set<std::string> taken = idsOf(before, "components");
     taken.insert(wiresBefore.begin(), wiresBefore.end());
-    const auto note = [&](std::size_t group, const std::string& id) {
-        auto& ids = groups[group].ids;
-        if (std::ranges::find(ids, id) == ids.end() && std::ranges::find(groups[0].ids, id) == groups[0].ids.end())
-            ids.push_back(id);
+    const auto entryOf = [&](const std::string& id) { return Named{id, wires.contains(id)}; };
+    const auto note   = [&](std::size_t group, const std::string& id) {
+        auto&      ids   = groups[group].ids;
+        const auto entry = entryOf(id);
+        if (std::ranges::find(ids, entry) == ids.end() && std::ranges::find(groups[0].ids, entry) == groups[0].ids.end())
+            ids.push_back(entry);
     };
     const auto rename = [&](const std::string& from, const std::string& to) {
+        const auto old = entryOf(from);
         for (std::size_t group = 0; group < groups.size(); ++group)
             if (group != 1)  // What was removed keeps the id it had
-                std::ranges::replace(groups[group].ids, from, to);
+                std::ranges::replace(groups[group].ids, old, Named{to, old.wire});
         taken.erase(from);
         taken.insert(to);
-        if (wires.contains(from))
+        if (wires.erase(from))
             wires.insert(to);
     };
     const auto  walk = [&](const auto& self, const Json& operation) -> void {
@@ -384,16 +392,18 @@ inline Done done(const Json& original, const Json& after, const Json& operations
             taken.insert(added);
             if (name == "addWire")
                 wires.insert(added);
-            groups[0].ids.push_back(added);
+            groups[0].ids.push_back(entryOf(added));
         } else if (name == "remove") {
             for (const auto& gone : operation.value("ids", Json::array())) {
                 const auto removed = gone.get<std::string>();
+                const auto entry = entryOf(removed);
                 taken.erase(removed);
-                if (std::erase(groups[0].ids, removed))
-                    continue;  // Added by this list: as if it had never been there
-                for (std::size_t group = 2; group < groups.size(); ++group)
-                    std::erase(groups[group].ids, removed);
-                note(1, removed);
+                if (!std::erase(groups[0].ids, entry)) {  // Else added by this list: as if it had never been there
+                    for (std::size_t group = 2; group < groups.size(); ++group)
+                        std::erase(groups[group].ids, entry);
+                    note(1, removed);
+                }
+                wires.erase(removed);
             }
         } else if (name == "move" || name == "setProperty" || name == "setView") {
             note(name == "move" ? 2 : 4, id);
@@ -421,12 +431,12 @@ inline Done done(const Json& original, const Json& after, const Json& operations
     for (const auto& group : groups) {
         std::vector<std::string> named;
         std::size_t              counted = 0;
-        for (const auto& id : group.ids) {
-            if (wires.contains(id))
+        for (const auto& [id, wire] : group.ids) {
+            if (wire)
                 ++counted;
             else
                 named.push_back(id);
-            if ((partsAfter.contains(id) || wiresAfter.contains(id)) && touched.insert(id).second)
+            if ((wire ? wiresAfter : partsAfter).contains(id) && touched.insert(id).second)
                 result.touched.push_back(id);
         }
         if (counted)

@@ -1473,6 +1473,16 @@ const Scenario theSummarySaysWhatAnEditDid{"circuit_edit says in words what it a
                                         Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h14"}, {"b", "h18"}}}}}));
     checkEqual(gone.at("summary"), "Added resistor-1");
     checkEqual(gone.at("touched"), Json::array({"resistor-1"}));
+    // The id of a wire given to a part by the same list: each is said for what it was then.
+    edit(Json::array({Json{{"op", "addWire"}, {"id", "wire-2"}, {"from", "j28"}, {"to", "T-28"}}}));
+    const auto reused = edit(Json::array({Json{{"op", "remove"}, {"ids", Json::array({"wire-2"})}},
+                                          Json{{"op", "add"}, {"id", "wire-2"}, {"type", "resistor"}, {"at", {{"a", "h20"}, {"b", "h24"}}}}}));
+    checkEqual(reused.at("summary"), "Added wire-2; removed 1 wire");
+    checkEqual(reused.at("touched"), Json::array({"wire-2"}));
+    // A field an operation does not have refuses it before anything changes.
+    const auto before = data(tool(bridge, "circuit_get"));
+    check(refusalOf(tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "setName"}, {"name", "x"}, {"id", 1}}})}})).size() > 0);
+    checkEqual(data(tool(bridge, "circuit_get")), before);
 }};
 
 const Scenario theExampleOfTheDescriptionIsAccepted{"The example circuit_edit gives to a model is accepted as it is written, with a resistor, a LED and two wires", {"app", "bridge", "mcp"}, [] {
