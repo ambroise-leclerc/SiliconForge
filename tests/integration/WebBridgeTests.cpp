@@ -1467,6 +1467,12 @@ const Scenario theSummarySaysWhatAnEditDid{"circuit_edit says in words what it a
                                          Json{{"op", "setName"}, {"name", "Renamed"}}}));
     checkEqual(mixed.at("summary"), "Added led-1; renamed r-1; renamed the circuit");  // A wire added then removed is not said
     checkEqual(mixed.at("touched"), Json::array({"led-1", "r-1"}));
+    // Added, renamed, then removed under its new id in the same list: nothing is said of it, and nothing lights.
+    const auto gone = edit(Json::array({Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h14"}, {"b", "h18"}}}},
+                                        Json{{"op", "rename"}, {"id", "resistor-1"}, {"to", "r-2"}}, Json{{"op", "remove"}, {"ids", Json::array({"r-2"})}},
+                                        Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h14"}, {"b", "h18"}}}}}));
+    checkEqual(gone.at("summary"), "Added resistor-1");
+    checkEqual(gone.at("touched"), Json::array({"resistor-1"}));
 }};
 
 const Scenario theExampleOfTheDescriptionIsAccepted{"The example circuit_edit gives to a model is accepted as it is written, with a resistor, a LED and two wires", {"app", "bridge", "mcp"}, [] {

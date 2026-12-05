@@ -1509,7 +1509,7 @@ private:
                            if (circuit)
                                for (const auto& diagnostic : circuit->diagnose())
                                    issues.push_back(diagnostic.toJson());
-                           const auto what = circuittools::done(base, description, *found, created);
+                           const auto what = circuittools::done(base, description, *found);
                            return Json{{"created", created}, {"touched", what.touched}, {"revision", circuitRevision}, {"summary", what.summary},
                                        {"diagnostics", std::move(issues)}};
                        });

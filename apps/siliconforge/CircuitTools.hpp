@@ -329,7 +329,10 @@ struct Done {
     std::string summary;
     Json        touched = Json::array();
 };
-inline Done done(const Json& before, const Json& after, const Json& operations, const std::vector<std::string>& created) {
+inline Done done(const Json& original, const Json& after, const Json& operations) {
+    // The circuit before as apply() read it: a wire written without an id has one.
+    const auto identified = circuit::apply(original, Json{{"op", "setName"}, {"name", original.value("name", std::string{})}});
+    const Json& before     = identified ? identified->circuit : original;
     const auto idsOf = [](const Json& circuit, const char* list) {
         std::set<std::string> ids;
         for (const auto& entry : circuit.value(list, Json::array()))
@@ -347,31 +350,45 @@ inline Done done(const Json& before, const Json& after, const Json& operations, 
     std::vector<std::string> others;
     std::set<std::string>    wires = wiresBefore;
     wires.insert(wiresAfter.begin(), wiresAfter.end());
+    // The ids in use as the list goes: an id not given is the one apply() gives then, even if the part is renamed later.
+    std::set<std::string> taken = idsOf(before, "components");
+    taken.insert(wiresBefore.begin(), wiresBefore.end());
     const auto note = [&](std::size_t group, const std::string& id) {
         auto& ids = groups[group].ids;
         if (std::ranges::find(ids, id) == ids.end() && std::ranges::find(groups[0].ids, id) == groups[0].ids.end())
             ids.push_back(id);
     };
     const auto rename = [&](const std::string& from, const std::string& to) {
-        for (auto& group : groups)
-            std::ranges::replace(group.ids, from, to);
+        for (std::size_t group = 0; group < groups.size(); ++group)
+            if (group != 1)  // What was removed keeps the id it had
+                std::ranges::replace(groups[group].ids, from, to);
+        taken.erase(from);
+        taken.insert(to);
         if (wires.contains(from))
             wires.insert(to);
     };
-    std::size_t next = 0;  // The ids created, in the order of the operations that add
     const auto  walk = [&](const auto& self, const Json& operation) -> void {
         const auto name = operation.value("op", std::string{});
         const auto id   = operation.value("id", std::string{});
         if (name == "batch") {
             for (const auto& inner : operation.value("operations", Json::array()))
                 self(self, inner);
-        } else if ((name == "add" || name == "addWire") && next < created.size()) {
+        } else if (name == "add" || name == "addWire") {
+            auto added = id;
+            if (added.empty()) {
+                const auto prefix = name == "add" ? operation.value("type", std::string{}) + "-" : std::string{"wire-"};
+                for (std::size_t n = 1; added.empty(); ++n)
+                    if (!taken.contains(prefix + std::to_string(n)))
+                        added = prefix + std::to_string(n);
+            }
+            taken.insert(added);
             if (name == "addWire")
-                wires.insert(created[next]);
-            groups[0].ids.push_back(created[next++]);
+                wires.insert(added);
+            groups[0].ids.push_back(added);
         } else if (name == "remove") {
             for (const auto& gone : operation.value("ids", Json::array())) {
                 const auto removed = gone.get<std::string>();
+                taken.erase(removed);
                 if (std::erase(groups[0].ids, removed))
                     continue;  // Added by this list: as if it had never been there
                 for (std::size_t group = 2; group < groups.size(); ++group)
