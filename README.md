@@ -323,6 +323,7 @@ Les prochains développements porteront sur les points suivants.
 - [Qualification du cœur : méthode](docs/QUALIFICATION.md) et [matrice par puce](docs/qualification/README.md)
 - [Architecture et contribution](docs/ARCHITECTURE.md)
 - [WebFront 1.3 : passage, adoption et décisions](docs/WEBFRONT-1.3.md) (bilans précédents : [1.2](docs/WEBFRONT-1.2.md), [1.0](docs/WEBFRONT-1.0.md), [0.9](docs/WEBFRONT-0.9.md), [0.8](docs/WEBFRONT-0.8.md), [0.7](docs/WEBFRONT-0.7.md))
+- [Changelog : ce que change chaque version](docs/CHANGELOG.md)
 - [Orientations du projet](docs/adr)
 
 ## Droits d’auteur

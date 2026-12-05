@@ -312,6 +312,7 @@ SiliconForge is a demonstrator. The next developments include:
 - [Core qualification: method (French)](docs/QUALIFICATION.md) and [matrix per chip](docs/qualification/README.md)
 - [Architecture and contributing](docs/ARCHITECTURE.md)
 - [WebFront 1.3: upgrade, adoption and decisions (French)](docs/WEBFRONT-1.3.md) (earlier reports: [1.2](docs/WEBFRONT-1.2.md), [1.0](docs/WEBFRONT-1.0.md), [0.9](docs/WEBFRONT-0.9.md), [0.8](docs/WEBFRONT-0.8.md), [0.7](docs/WEBFRONT-0.7.md))
+- [Changelog: what each version changes](docs/CHANGELOG.md) (in French)
 - [Project direction](docs/adr)
 
 ## Copyright
