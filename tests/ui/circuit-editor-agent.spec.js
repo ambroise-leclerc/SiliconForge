@@ -84,4 +84,105 @@ describe("Circuit editor, edits of the agent", () => {
     await editor().undo();
     editor().camera.set({x: 0, y: 0, scale: 1});
   });
+
+  /** What the application pushes after a circuit_edit whose result is `made` (an edit done here by the editor). */
+  const report = (made, note, touched = made.created) => sf().onAgent(JSON.stringify(
+    {tool: "circuit_edit", arguments: {}, ok: true, summary: "{}", created: made.created, touched, note, edit: made.revision}));
+
+  it("poses a part and stretches a wire from one end to the other, as the agent adds them", async () => {
+    editor().camera.set({x: 0, y: 0, scale: 1});
+    const made = await editor().edit({op: "batch", operations: [
+      {op: "add", type: "resistor", at: {a: "h4", b: "h8"}}, {op: "addWire", from: "j8", to: "T-8"}]});
+    const [part, wire] = made.created;
+    let stretched = [];
+    report(made, "Added resistor-1 and 1 wire");
+    await until(() => layer(part)?.classList.contains("ce-agent-posed"), "the pose of the part");
+    await until(() => (stretched = layer(wire)?.querySelector(".bb-wire-core")?.getAnimations() ?? []).length > 0, "the wire stretching");
+    expect(stretched[0].effect.getTiming().duration).toBe(200);
+    await until(() => !layer(part).classList.contains("ce-agent-new"), "the halo faded", 5000);
+    await editor().undo();
+    await editor().settled();
+  });
+
+  it("offers Undo and lights the part for an edit that creates nothing", async () => {
+    const added = await editor().edit({op: "add", type: "resistor", at: {a: "h4", b: "h8"}});
+    await editor().settled();
+    const made = await editor().edit({op: "setProperty", id: added.created[0], name: "resistance", value: 470});
+    report(made, "Set resistor-1", added.created);
+    await until(() => lines()[0]?.querySelector(".agent-result").textContent === "Set resistor-1", "the line");
+    await until(() => lines()[0].querySelector(".agent-undo")?.disabled === false, "its Undo");
+    await until(() => layer(added.created[0])?.classList.contains("ce-agent-new"), "the halo on the part changed");
+    lines()[0].dispatchEvent(new PointerEvent("pointerenter", {bubbles: false}));
+    expect(layer(added.created[0]).classList.contains("ce-agent-lit")).toBe(true);
+    lines()[0].dispatchEvent(new PointerEvent("pointerleave", {bubbles: false}));
+    lines()[0].querySelector(".agent-undo").click();
+    await until(async () => (await sf().circuit()).components.find((c) => c.id === added.created[0]).properties.resistance !== 470, "the value back");
+    await editor().undo();
+    await editor().settled();
+  });
+
+  it("brings what the agent added in sight, unless the person handles the view", async () => {
+    const inSight = (id) => {
+      const rect = layer(id).getBoundingClientRect(), view = board().getBoundingClientRect();
+      return rect.left >= view.left - 1 && rect.right <= view.right + 1 && rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1;
+    };
+    editor().camera.set({x: -2000, y: -40, scale: 3});
+    const made = await editor().edit({op: "add", type: "resistor", at: {a: "h2", b: "h6"}});
+    report(made, "Added resistor-1");
+    await until(() => layer(made.created[0]) && inSight(made.created[0]), "the part brought in sight");
+    expect(editor().camera.state.scale).toBeLessThanOrEqual(3);
+    await editor().undo();
+    editor().camera.set({x: 0, y: 0, scale: 1});
+  });
+
+  const pointer = (target, type, at) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 9, ...at}));
+  const centre = (element) => {
+    const rect = element.getBoundingClientRect();
+    return {clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2};
+  };
+  const holesOf = async (id) => (await sf().circuit()).components.find((c) => c.id === id)?.at;
+  const frames = () => new Promise((resolve) => setTimeout(resolve, 600));
+
+  /** Drags the resistor of h4-h8 by `columns` while the agent adds a resistor at h14-h18, then drops it. */
+  const dragWhileTheAgentEdits = async (columns) => {
+    editor().camera.set({x: 0, y: 0, scale: 1});
+    const mine = (await editor().edit({op: "add", type: "resistor", at: {a: "h4", b: "h8"}})).created[0];
+    await editor().settled();
+    await until(() => layer(mine) !== null, "the part to drag");
+    const from = centre(layer(mine));
+    const to = {clientX: from.clientX + columns * 18 * board().getScreenCTM().a, clientY: from.clientY};
+    pointer(layer(mine).firstElementChild, "pointerdown", from);
+    pointer(board(), "pointermove", {clientX: from.clientX + 8, clientY: from.clientY});
+    pointer(board(), "pointermove", to);
+    expect(editor().dragging).toBe(true);
+    const made = await editor().edit({op: "add", type: "resistor", at: {a: "h14", b: "h18"}});
+    report(made, "Added resistor-2");
+    await frames();
+    // The gesture goes on, on the board as it was: the part of the agent is not drawn yet.
+    expect(editor().dragging).toBe(true);
+    expect(layer(made.created[0])).toBeNull();
+    pointer(board(), "pointerup", to);
+    await until(() => layer(made.created[0]) !== null, "the part of the agent, once the drag ended");
+    return {mine, theirs: made.created[0]};
+  };
+
+  it("lets a drag of the person finish before an edit of the agent is drawn", async () => {
+    const {mine, theirs} = await dragWhileTheAgentEdits(2);
+    await until(async () => (await holesOf(mine)).a === "h6", "the move of the person applied");
+    expect(await holesOf(theirs)).toEqual({a: "h14", b: "h18"});
+    await editor().undo();
+    await editor().undo();
+    await editor().undo();
+    await editor().settled();
+  });
+
+  it("refuses a drag that the edit of the agent made invalid, like any placement", async () => {
+    const {mine, theirs} = await dragWhileTheAgentEdits(10);
+    await until(() => document.querySelector("#breadboard .ce-toast") !== null, "the refusal said");
+    expect(await holesOf(mine)).toEqual({a: "h4", b: "h8"});
+    expect(await holesOf(theirs)).toEqual({a: "h14", b: "h18"});
+    await editor().undo();
+    await editor().undo();
+    await editor().settled();
+  });
 });

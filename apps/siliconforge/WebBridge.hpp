@@ -745,37 +745,6 @@ private:
         reset();
     }
 
-    /// What an edit of the agent did, in plain words, from the ids it created: "Added led-1, r-1 and 2 wires".
-    [[nodiscard]] std::string summaryOfEdit(const std::vector<std::string>& created, const nlohmann::json& operations) const {
-        std::vector<std::string> parts;
-        std::size_t              wires = 0;
-        for (const auto& id : created) {
-            if (std::ranges::any_of(description.value("wires", nlohmann::json::array()), [&](const nlohmann::json& wire) { return wire.value("id", std::string{}) == id; }))
-                ++wires;
-            else
-                parts.push_back(id);
-        }
-        if (wires)
-            parts.push_back(std::format("{} wire{}", wires, wires == 1 ? "" : "s"));
-        if (parts.empty()) {
-            // Nothing was created: what was removed or changed, by its ids.
-            std::string done;
-            for (const auto& operation : operations) {
-                const auto name = operation.value("op", std::string{});
-                const auto verb = name == "remove" ? "Removed" : name == "move" ? "Moved" : name == "rotate" ? "Turned" : name == "setProperty" ? "Set" : "";
-                if (!*verb)
-                    continue;
-                for (const auto& id : operation.contains("ids") ? operation.at("ids") : nlohmann::json::array({operation.value("id", std::string{})}))
-                    done += std::format("{}{} {}", done.empty() ? "" : ", ", verb, id.get<std::string>());
-            }
-            return done.empty() ? "Edited the circuit" : done;
-        }
-        std::string text = "Added ";
-        for (std::size_t i = 0; i < parts.size(); ++i)
-            text += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
-        return text;
-    }
-
     /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
     /// The simulation lock is held.
     void travel(Mcu& mcu, std::deque<HistoryEntry>& from, std::deque<HistoryEntry>& to) {
@@ -1146,11 +1115,21 @@ private:
         // An edit of the circuit by the agent (#134): what it made, in plain words, for the journal, and the ids the board lights.
         if (event.ok && event.result.is_object() && event.tool == "circuit_edit") {
             entry["created"] = event.result.value("created", nlohmann::json::array());
+            entry["touched"] = event.result.value("touched", nlohmann::json::array());
             entry["note"]    = event.result.value("summary", std::string{});
             entry["edit"]    = event.result.value("revision", 0U);
         } else if (event.ok && (event.tool == "circuit_undo" || event.tool == "circuit_redo" || event.tool == "circuit_new" || event.tool == "circuit_save")) {
             entry["note"] = event.tool == "circuit_undo" ? "Undid the last edit" : event.tool == "circuit_redo" ? "Did the edit again"
                           : event.tool == "circuit_new" ? "Made a new circuit" : "Saved the circuit";
+        } else if (event.ok && event.result.is_object() && event.tool == "circuit_get") {
+            entry["note"] = std::format("Read the circuit: {} parts, {} wires", event.result.value("components", nlohmann::json::array()).size(),
+                                        event.result.value("wires", nlohmann::json::array()).size());
+        } else if (event.ok && event.result.is_object() && event.tool == "catalog_search") {
+            entry["note"] = event.result.contains("types") ? std::format("Searched the catalog: {} types found", event.result.value("count", 0U))
+                                                           : std::string{"Listed the categories of the catalog"};
+        } else if (event.ok && event.result.is_object() && event.tool == "circuit_find_place") {
+            const auto count = event.result.value("places", nlohmann::json::array()).size();
+            entry["note"]    = std::format("Found {} free place{} for {}", count, count == 1 ? "" : "s", event.result.value("type", std::string{"the type"}));
         }
         const auto text = entry.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
         std::vector<UI> targets;
@@ -1462,8 +1441,8 @@ private:
         // Building the circuit as the person does (#134): read it, search the catalog, find a free place, edit, undo.
         agent.add({"circuit_get", "Read the circuit", "The circuit in use: its board and chip, its components (id, type, `at`: the hole of each terminal, "
                    "properties) and wires, and `nets`: for each hole used, what its net carries (an MCU pin such as \"D13\", \"5 V\", \"GND\" or null). "
-                   "Holes are written like e6 (row a-j, column), T+12 or B-3 (a power rail). A strip of five holes (a-e or f-j of a column) is ONE conductor, and "
-                   "so is a power rail: parts and wires on the same strip are connected.",
+                   "Holes are written like e6 (row a-j, column), T+12 or B-3 (a power rail), and a point of a board beside the breadboard @D13. A strip of five holes (a-e or f-j of a column) is ONE conductor, and "
+                   "so is a power rail: parts and wires on the same strip are connected. The rails are always powered: T+ and B+ are 5 V, T- and B- are GND.",
                    schema(), false, [this](const Json&) {
                        return simulation.access([&](Mcu& mcu) {
                            const auto base = circuit ? description : editable(mcu);
@@ -1504,10 +1483,12 @@ private:
                    }});
         agent.add({"circuit_edit", "Edit the circuit", "Applies `operations`, a list of edit operations, all or none (one entry of the history, which Ctrl+Z "
                    "takes back). Each is an object with \"op\": add {type, at: {terminal: hole}, properties?, id?, rotation?}, addWire {from, to, color?}, "
-                   "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename, setView, setChip {column}, setName. "
-                   "A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a connector takes one wire. "
-                   "Example, a LED on D13 with its resistor and two wires: [{\"op\":\"add\",\"type\":\"resistor\",\"at\":{\"a\":\"h15\",\"b\":\"h22\"},\"properties\":{\"resistance\":220}},"
-                   "{\"op\":\"add\",\"type\":\"led\",\"at\":{\"anode\":\"f22\",\"cathode\":\"f23\"}},{\"op\":\"addWire\",\"from\":\"j23\",\"to\":\"T-23\"}]. Remember a strip "
+                   "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename {id, to}, setView {id, view}, setChip {column}, "
+                   "setBoard {board}, setName {name}. A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a "
+                   "connector takes one wire. Example, a LED driven by a pin with its resistor and two wires, when circuit_get says that hole j15 carries D13 "
+                   "(use the hole it gives): [{\"op\":\"add\",\"type\":\"resistor\",\"at\":{\"a\":\"h19\",\"b\":\"h23\"},\"properties\":{\"resistance\":220}},"
+                   "{\"op\":\"add\",\"type\":\"led\",\"at\":{\"anode\":\"f23\",\"cathode\":\"f24\"}},{\"op\":\"addWire\",\"from\":\"i15\",\"to\":\"i19\"},"
+                   "{\"op\":\"addWire\",\"from\":\"j24\",\"to\":\"T-24\"}]. Remember a strip "
                    "of five holes is one conductor. Returns the ids created, the revision and the diagnostics of the circuit now (a LED without a resistor, with the "
                    "correction proposed). A refusal names the operation (its rank from 1), the rule and the hole, and changes nothing.",
                    schema({{"operations", {{"type", "array"}, {"minItems", 1}, {"maxItems", 64}, {"items", {{"type", "object"}}}}}}, {"operations"}), true,
@@ -1528,7 +1509,9 @@ private:
                            if (circuit)
                                for (const auto& diagnostic : circuit->diagnose())
                                    issues.push_back(diagnostic.toJson());
-                           return Json{{"created", created}, {"revision", circuitRevision}, {"summary", summaryOfEdit(created, *found)}, {"diagnostics", std::move(issues)}};
+                           const auto what = circuittools::done(base, description, *found);
+                           return Json{{"created", created}, {"touched", what.touched}, {"revision", circuitRevision}, {"summary", what.summary},
+                                       {"diagnostics", std::move(issues)}};
                        });
                    }});
         agent.add({"circuit_undo", "Undo", "Takes back the last edit of the circuit, whoever made it. Returns the revision.", schema(), true, [this](const Json&) {
