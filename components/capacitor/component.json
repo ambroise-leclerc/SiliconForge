@@ -24,69 +24,18 @@
       "RC",
       "tantalum"
     ],
-    "placement": {
-      "a": "g1",
-      "b": "g2"
-    },
+    "placement": {"a": "g1", "b": "g2"},
     "presets": [
-      {
-        "label": "100 nF ceramic",
-        "properties": {
-          "capacitance": 1e-07,
-          "polarized": false,
-          "ratedVoltage": 50
-        }
-      },
-      {
-        "label": "1 µF",
-        "properties": {
-          "capacitance": 1e-06,
-          "polarized": false,
-          "ratedVoltage": 50
-        }
-      },
-      {
-        "label": "10 µF electrolytic",
-        "properties": {
-          "capacitance": 1e-05,
-          "polarized": true,
-          "ratedVoltage": 16
-        }
-      },
-      {
-        "label": "100 µF electrolytic",
-        "properties": {
-          "capacitance": 0.0001,
-          "polarized": true,
-          "ratedVoltage": 16
-        }
-      }
+      {"label": "100 nF ceramic", "properties": {"capacitance": 1e-07, "polarized": false, "ratedVoltage": 50}},
+      {"label": "1 µF", "properties": {"capacitance": 1e-06, "polarized": false, "ratedVoltage": 50}},
+      {"label": "10 µF electrolytic", "properties": {"capacitance": 1e-05, "polarized": true, "ratedVoltage": 16}},
+      {"label": "100 µF electrolytic", "properties": {"capacitance": 0.0001, "polarized": true, "ratedVoltage": 16}}
     ]
   },
-  "terminals": [
-    {
-      "name": "a"
-    },
-    {
-      "name": "b"
-    }
-  ],
+  "terminals": [{"name": "a"}, {"name": "b"}],
   "properties": {
-    "capacitance": {
-      "type": "number",
-      "unit": "F",
-      "default": 1e-07,
-      "minimum": 1e-12,
-      "maximum": 1
-    },
-    "esr": {
-      "type": "number",
-      "unit": "Ω",
-      "default": 0.05,
-      "minimum": 0.001,
-      "maximum": 1000,
-      "description": "Equivalent series resistance."
-    },
+    "capacitance": {"type": "number", "unit": "F", "default": 1e-07, "minimum": 1e-12, "maximum": 1},
+    "esr": {"type": "number", "unit": "Ω", "default": 0.05, "minimum": 0.001, "maximum": 1000, "description": "Equivalent series resistance."},
     "polarized": {
       "type": "boolean",
       "default": false,
@@ -101,38 +50,13 @@
       "description": "The voltage it stands: beyond it the capacitor is flagged."
     }
   },
-  "footprint": {
-    "kind": "span",
-    "minimum": 1,
-    "maximum": 3,
-    "description": "Radial leads 2.54 mm apart, splayed up to three holes."
-  },
-  "model": {
-    "elements": [
-      {
-        "type": "capacitor",
-        "between": [
-          "a",
-          "b"
-        ]
-      }
-    ]
-  },
+  "footprint": {"kind": "span", "minimum": 1, "maximum": 3, "description": "Radial leads 2.54 mm apart, splayed up to three holes."},
+  "model": {"elements": [{"type": "capacitor", "between": ["a", "b"]}]},
   "state": {
-    "voltage": {
-      "type": "number",
-      "default": 0,
-      "description": "Voltage of a relative to b across the capacitance, in volts."
-    },
-    "current": {
-      "type": "number",
-      "default": 0,
-      "description": "Current from a to b, in amperes."
-    },
-    "charge": {
-      "type": "number",
-      "default": 0,
-      "description": "Charge held, in coulombs."
-    }
+    "voltage": {"type": "number", "default": 0, "description": "Voltage of a relative to b across the capacitance, in volts."},
+    "current": {"type": "number", "default": 0, "description": "Current from a to b, in amperes."},
+    "charge": {"type": "number", "default": 0, "description": "Charge held, in coulombs."},
+    "reversed": {"type": "boolean", "default": false, "description": "A polarized capacitor mounted the wrong way round: more than 0.1 V reversed."},
+    "overvoltage": {"type": "boolean", "default": false, "description": "More than ratedVoltage across it."}
   }
 }

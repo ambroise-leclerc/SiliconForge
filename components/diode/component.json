@@ -8,23 +8,44 @@
     "keywords": ["rectifier", "1n4148", "1n4007", "schottky", "zener", "clamp", "flyback", "freewheel", "redresseur", "diode de roue libre"],
     "placement": {"anode": "f1", "cathode": "f4"},
     "presets": [
-      {"label": "Signal 1N4148", "properties": {"kind": "silicon", "forwardVoltage": 0.72, "nominalCurrent": 0.01, "breakdownVoltage": 0}},
+      {"label": "1N4148-like", "properties": {"kind": "silicon", "forwardVoltage": 0.72, "nominalCurrent": 0.01, "breakdownVoltage": 0}},
       {"label": "Schottky", "properties": {"kind": "schottky", "forwardVoltage": 0.3, "nominalCurrent": 0.01, "breakdownVoltage": 0}},
-      {"label": "Zener 3.3 V", "properties": {"kind": "zener", "breakdownVoltage": 3.3}},
-      {"label": "Zener 5.1 V", "properties": {"kind": "zener", "breakdownVoltage": 5.1}}
+      {"label": "3.3 V Zener", "properties": {"kind": "zener", "breakdownVoltage": 3.3}},
+      {"label": "5.1 V Zener", "properties": {"kind": "zener", "breakdownVoltage": 5.1}}
     ]
   },
   "terminals": [{"name": "anode"}, {"name": "cathode"}],
   "properties": {
-    "kind": {"type": "string", "default": "silicon", "enum": ["silicon", "schottky", "zener"], "description": "The family: it sets the ideality factor (1.0, 1.05) and the series resistance."},
+    "kind": {
+      "type": "string",
+      "default": "silicon",
+      "enum": ["silicon", "schottky", "zener"],
+      "description": "The family: it sets the ideality factor (1.0, 1.05) and the series resistance."
+    },
     "forwardVoltage": {"type": "number", "unit": "V", "default": 0.72, "minimum": 0.1, "maximum": 2.0, "description": "Forward voltage at the nominal current."},
-    "nominalCurrent": {"type": "number", "unit": "A", "default": 0.01, "minimum": 0.0001, "maximum": 10.0, "description": "The current the forward voltage is given at."},
-    "breakdownVoltage": {"type": "number", "unit": "V", "default": 0, "minimum": 0, "maximum": 100, "description": "Zener voltage at 5 mA; 0 for a diode that does not conduct in reverse."}
+    "nominalCurrent": {
+      "type": "number",
+      "unit": "A",
+      "default": 0.01,
+      "minimum": 0.0001,
+      "maximum": 10.0,
+      "description": "The current the forward voltage is given at."
+    },
+    "breakdownVoltage": {
+      "type": "number",
+      "unit": "V",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Zener voltage at 5 mA; 0 for a diode that does not conduct in reverse."
+    }
   },
   "footprint": {"kind": "span", "minimum": 3, "maximum": 5, "description": "Axial part: legs 7.62 to 12.7 mm apart."},
   "model": {"elements": [{"type": "diode", "between": ["anode", "cathode"]}]},
   "state": {
     "current": {"type": "number", "default": 0, "description": "Current from the anode to the cathode, in amperes."},
-    "voltage": {"type": "number", "default": 0, "description": "Voltage from the anode to the cathode, in volts."}
+    "voltage": {"type": "number", "default": 0, "description": "Voltage from the anode to the cathode, in volts."},
+    "conducting": {"type": "boolean", "default": false, "description": "More than 0.1 mA from the anode to the cathode."},
+    "breakdown": {"type": "boolean", "default": false, "description": "A Zener conducting more than 0.1 mA in reverse."}
   }
 }

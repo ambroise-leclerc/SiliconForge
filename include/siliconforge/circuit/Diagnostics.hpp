@@ -41,6 +41,7 @@ inline constexpr double seriesOhms           = 220.0;  ///< The resistor propose
 inline constexpr double pullDownOhms         = 10000.0;  ///< The resistor proposed on a floating input.
 inline constexpr double resistorRatingWatts = 0.25;  ///< A quarter-watt axial resistor.
 inline constexpr double packageRatingWatts  = 0.5;   ///< A TO-92 transistor or a small diode.
+inline constexpr double reversedVolts       = 0.1;   ///< A polarized capacitor this far below zero is mounted the wrong way round.
 inline constexpr double holdSeconds          = 0.150;  ///< A diagnostic must hold this long, in simulated time, to be shown.
 
 /// One terminal of a part: its name, its hole and the net it is on.

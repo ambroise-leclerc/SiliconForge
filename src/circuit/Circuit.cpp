@@ -55,6 +55,7 @@ constexpr double        maximumFrequency  = 100'000.0;
 constexpr double      stepsPerTimeConstant = 40;
 constexpr double      maximumStepSeconds   = 1e-3;
 constexpr double      instantCycles        = minimumStepCycles * 20;
+constexpr double      conductingAmps       = 1e-4;    // A diode that carries more says it conducts.
 constexpr double      restVolts            = 1e-3;    // At rest: less than 1 mV (capacitor, first-order element)...
 constexpr double      restAmperes          = 1e-6;    // ...or 1 uA (inductor) left to move.
 constexpr std::size_t maxFactorizations    = 256;
@@ -216,6 +217,11 @@ struct Circuit::Model {
         semiconductor::Mosfet mosfet;
         int         detailIndex[4]{-1, -1, -1, -1};  ///< The state entries of a transistor or a diode (see detail()).
         int         overdrivenIndex{-1};
+        /// The booleans a part may tell about itself (#131): a transistor [overheating], a capacitor [reversed, overvoltage],
+        /// a diode [conducting, breakdown]. -1 when its type does not declare them.
+        int         flagIndex[2]{-1, -1};
+        bool        polarized{false}, zener{false};
+        double      ratedVoltage{0};
         [[nodiscard]] bool nonlinear() const noexcept { return kind == Kind::Led || kind == Kind::Diode || kind == Kind::Bjt || kind == Kind::Mosfet; }
         // An element with memory: what it carries from one instant to the next, integrated in time.
         int         chargeIndex{-1};  ///< Capacitor: charge.
@@ -239,7 +245,9 @@ struct Circuit::Model {
         int         soundingIndex{-1}, levelIndex{-1};
         bool        wasHigh{false}, risen{false};
         Cycles      lastRise{0};
-        double      heard{0};  ///< Hz, from the last two rising edges; 0 once the signal stopped
+        std::array<Cycles, 9> rises{};  ///< The sliding window: the last rising edges of one same period, oldest first
+        std::size_t riseCount{0};
+        double      heard{0};  ///< Hz, over the periods of the window; 0 once the signal stopped
         Scheduler::EventId quiet_{0};  ///< The call that says the signal stopped, 40 ms after its last rising edge
         [[nodiscard]] bool remembers() const noexcept { return kind == Kind::Capacitor || kind == Kind::Inductor || kind == Kind::FirstOrder; }
     };
@@ -1401,8 +1409,9 @@ struct Circuit::Model {
                 const auto  point = semiconductor::evaluate(element.bjt, u[0], u[1]);
                 result.flow[i]    = {s * point.ic, s * point.ib, -s * (point.ic + point.ib)};
                 result.extra[i]   = point.ic;
-                result.detail[i]  = {point.ib, s * (result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[2])]),
-                                     u[0] < 0.4 ? 0.0 : u[1] > 0.4 ? 2.0 : 1.0, 0.0};
+                const auto  vce   = s * (result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[2])]);
+                // Both junctions: a base driven hard heats the transistor even when its collector carries nothing.
+                result.detail[i]  = {point.ib, vce, u[0] < 0.4 ? 0.0 : u[1] > 0.4 ? 2.0 : 1.0, std::abs(vce * point.ic) + std::abs(u[0] * point.ib)};
             } else if (element.kind == Kind::Mosfet) {
                 const auto  u     = junctions(element);
                 const auto  s     = element.mosfet.polarity;
@@ -1410,7 +1419,8 @@ struct Circuit::Model {
                 const auto  body  = semiconductor::evaluate(element.body, u[2]).current;
                 result.flow[i]    = {s * point.id - s * body, 0.0, -s * point.id + s * body};
                 result.extra[i]   = point.id;
-                result.detail[i]  = {u[0], u[1], static_cast<double>(point.region), 0.0};
+                // The channel and the diode of the structure.
+                result.detail[i]  = {u[0], u[1], static_cast<double>(point.region), std::abs(u[1] * point.id) + std::abs(u[1] * body)};
             } else if (element.kind == Kind::Potentiometer) {
                 result.value[i] = result.voltage[net(element.nodes[1])];
             } else if (element.kind == Kind::Meter) {
@@ -1573,6 +1583,12 @@ struct Circuit::Model {
                 for (std::size_t k = 0; k < 4; ++k)
                     if (element.detailIndex[k] >= 0)
                         states[static_cast<std::size_t>(element.detailIndex[k])].value = solution.detail[i][k];
+                if (element.kind == Kind::Diode) {
+                    tell(states, element.flagIndex[0], solution.extra[i] > conductingAmps);
+                    tell(states, element.flagIndex[1], element.zener && solution.extra[i] < -conductingAmps);
+                } else {
+                    tell(states, element.flagIndex[0], solution.detail[i][3] > diagnostics::packageRatingWatts);
+                }
             } else if (element.kind == Kind::Potentiometer && element.extraIndex >= 0) {
                 states[static_cast<std::size_t>(element.extraIndex)].value = solution.value[i];
             } else if (element.kind == Kind::Meter) {
@@ -1590,6 +1606,8 @@ struct Circuit::Model {
                     states[static_cast<std::size_t>(element.voltageIndex)].value = solution.value[i];
                     states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
                     states[static_cast<std::size_t>(element.chargeIndex)].value  = element.storage * solution.value[i];
+                    tell(states, element.flagIndex[0], element.polarized && solution.value[i] < -diagnostics::reversedVolts);
+                    tell(states, element.flagIndex[1], element.ratedVoltage > 0 && std::abs(solution.value[i]) > element.ratedVoltage);
                 } else if (element.kind == Kind::Inductor) {
                     states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
                     states[static_cast<std::size_t>(element.voltageIndex)].value = solution.value[i];
@@ -1600,6 +1618,11 @@ struct Circuit::Model {
         }
         if (transient)  // Inert capacitors only: no step to pace, nothing to warn about.
             pace(solution);
+    }
+
+    static void tell(std::vector<StateEntry>& states, int index, bool value) {
+        if (index >= 0)
+            states[static_cast<std::size_t>(index)].value = value ? 1.0 : 0.0;
     }
 
     /// A sensor takes the resistance its state says: a photoresistor goes from its dark to its light resistance along a logarithmic
@@ -1616,8 +1639,9 @@ struct Circuit::Model {
     }
 
     /// A buzzer hears the voltage across it: an active one sounds above 3 V; a passive one follows the signal, its frequency
-    /// the inverse of the period between the last two rising edges (through half the supply), which the solutions date to
-    /// the cycle, and nothing once the signal has stopped for 40 ms.
+    /// measured over a sliding window of its rising edges (through half the supply), which the solutions date to the cycle:
+    /// up to eight periods of the last 40 ms, started again when a period differs by more than 5 % (another note), and
+    /// nothing once the signal has stopped for 40 ms.
     void listen(Element& element, double volts) {
         auto&      states = components[element.component].state;
         const auto now    = mcu ? mcu->cycles() : Cycles{0};
@@ -1630,8 +1654,8 @@ struct Circuit::Model {
         } else {
             const bool high = volts > owner->supply / 2.0;
             if (high && !element.wasHigh) {
-                if (element.risen && now > element.lastRise)
-                    element.heard = clock / static_cast<double>(now - element.lastRise);
+                if (!element.risen || now != element.lastRise)
+                    hear(element, now, clock);
                 element.lastRise = now;
                 element.risen    = true;
                 // 40 ms after the last rising edge the buzzer is quiet: a call of its own tells it, since nothing else will.
@@ -1654,6 +1678,32 @@ struct Circuit::Model {
         states[static_cast<std::size_t>(element.stateIndex)].value    = frequency;
         states[static_cast<std::size_t>(element.soundingIndex)].value = sounding ? 1.0 : 0.0;
         states[static_cast<std::size_t>(element.levelIndex)].value    = sounding ? std::clamp(std::abs(volts) / owner->supply, 0.0, 1.0) : 0.0;
+    }
+
+    /// Adds a rising edge to the window of a passive buzzer, and measures its frequency over it.
+    static void hear(Element& element, Cycles now, double clock) {
+        auto&      rises = element.rises;
+        auto&      count = element.riseCount;
+        const auto quiet = static_cast<Cycles>(0.040 * clock);
+        if (count > 0 && (now <= rises[count - 1] || now - rises[count - 1] >= quiet))
+            count = 0;  // Silence before it (or the clock started again): nothing to measure against
+        if (count > 1) {
+            const double mean = static_cast<double>(rises[count - 1] - rises[0]) / static_cast<double>(count - 1);
+            if (std::abs(static_cast<double>(now - rises[count - 1]) - mean) > 0.05 * mean) {
+                rises[0] = rises[count - 1];  // Another note: only the period that ends here belongs to it
+                count    = 1;
+            }
+        }
+        const auto drop = [&] {
+            std::shift_left(rises.begin(), rises.end(), 1);
+            --count;
+        };
+        if (count == rises.size())
+            drop();
+        rises[count++] = now;
+        while (count > 2 && now - rises[0] > quiet)
+            drop();
+        element.heard = count > 1 ? static_cast<double>(count - 1) * clock / static_cast<double>(now - rises[0]) : 0.0;
     }
 
     /// A passive buzzer whose signal stopped goes quiet, though no solution says so (nothing changed any more).
@@ -2165,9 +2215,34 @@ Circuit::~Circuit() {
     }
 }
 
+namespace {
+/// An RGB LED of 0.1.0 says `commonAnode` and one `forwardVoltage`: read as `common` and a threshold per colour.
+void upgradeRgbLeds(Json& description) {
+    if (!description.contains("components"))
+        return;
+    for (auto& component : description.at("components")) {
+        if (component.value("type", std::string{}) != "rgb-led" || !component.contains("properties"))
+            continue;
+        auto& properties = component.at("properties");
+        if (properties.contains("commonAnode")) {
+            if (properties.at("commonAnode").get<bool>() && !properties.contains("common"))
+                properties["common"] = "anode";
+            properties.erase("commonAnode");
+        }
+        if (properties.contains("forwardVoltage")) {
+            for (const auto* own : {"redForwardVoltage", "greenForwardVoltage", "blueForwardVoltage"})
+                if (!properties.contains(own))
+                    properties[own] = properties.at("forwardVoltage");
+            properties.erase("forwardVoltage");
+        }
+    }
+}
+}  // namespace
+
 std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json description, const Library& library) {
     if (auto valid = validateCircuit(description, library); !valid)
         return std::unexpected(valid.error());
+    upgradeRgbLeds(description);
     std::unique_ptr<Circuit> circuit{new Circuit};
     circuit->model  = std::make_unique<Model>();
     auto& model     = *circuit->model;
@@ -2358,12 +2433,18 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "led") {
                 element.kind           = Model::Kind::Led;
                 element.nominalCurrent = number("nominalCurrent");
-                element.diode          = semiconductor::makeDiode(number("forwardVoltage"), element.nominalCurrent, ledIdeality, ledSeriesResistance);
+                // A part of several colours gives each its own threshold (<name>ForwardVoltage).
+                const auto own     = described.value("name", std::string{}) + "ForwardVoltage";
+                element.diode      = semiconductor::makeDiode(number(component.properties.contains(own) ? own.c_str() : "forwardVoltage"), element.nominalCurrent,
+                                                              ledIdeality, ledSeriesResistance);
                 element.stateIndex     = stateIndex(prefix + "brightness");
                 element.extraIndex     = stateIndex(prefix + "current");
                 element.overdrivenIndex = stateIndex(prefix + "overdriven");
-                if (described.contains("swapWhen") && component.properties.at(described.at("swapWhen").get<std::string>()).get<bool>())
-                    std::swap(element.nodes[0], element.nodes[1]);
+                if (described.contains("swapWhen")) {  // A boolean, or a choice of the common lead
+                    const auto& when = component.properties.at(described.at("swapWhen").get<std::string>());
+                    if (when.is_boolean() ? when.get<bool>() : when == "anode")
+                        std::swap(element.nodes[0], element.nodes[1]);
+                }
             } else if (kind == "diode") {
                 // A diode by its family: the ideality and the series resistance of a silicon, a Schottky or a Zener part.
                 const auto family   = component.properties.value("kind", std::string{"silicon"});
@@ -2372,22 +2453,36 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                                                                family == "schottky" ? 0.2 : family == "zener" ? 5.0 : 0.5, family == "zener" ? number("breakdownVoltage") : 0.0);
                 element.extraIndex  = stateIndex(prefix + "current");
                 element.detailIndex[0] = stateIndex(prefix + "voltage");
+                element.zener          = family == "zener";
+                element.flagIndex[0]   = stateIndex(prefix + "conducting");
+                element.flagIndex[1]   = stateIndex(prefix + "breakdown");
             } else if (kind == "bjt") {
                 element.kind       = Model::Kind::Bjt;
-                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), component.properties.value("polarity", std::string{"npn"}) == "pnp");
+                // The polarity is that of the type (transistor-pnp), or the property of the generic transistor.
+                const auto polarity = described.value("polarity", component.properties.value("polarity", std::string{"npn"}));
+                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), polarity == "pnp");
                 element.extraIndex = stateIndex(prefix + "collectorCurrent");
                 element.detailIndex[0] = stateIndex(prefix + "baseCurrent");
                 element.detailIndex[1] = stateIndex(prefix + "vce");
                 element.detailIndex[2] = stateIndex(prefix + "region");
+                element.detailIndex[3] = stateIndex(prefix + "power");
+                element.flagIndex[0]   = stateIndex(prefix + "overheating");
             } else if (kind == "mosfet") {
                 element.kind       = Model::Kind::Mosfet;
-                const bool p       = component.properties.value("polarity", std::string{"n"}) == "p";
-                element.mosfet     = {number("threshold"), number("transconductance"), p ? -1.0 : 1.0};
+                const bool p       = described.value("polarity", component.properties.value("polarity", std::string{"n"})) == "p";
+                // A type that gives the on resistance of a logic-level part gives it at 5 V on the gate: level 1 has
+                // R = 1 / (K (Vgs - Vth)) in the ohmic region.
+                const auto k       = component.properties.contains("onResistance")
+                                         ? 1.0 / (number("onResistance") * std::max(0.5, 5.0 - number("threshold")))
+                                         : number("transconductance");
+                element.mosfet     = {number("threshold"), k, p ? -1.0 : 1.0};
                 element.body       = semiconductor::makeDiode(0.75, 1.0, 1.0, 0.0);  // Same as the body diode of the ngspice references (level 1 has no series resistance for it).
                 element.extraIndex = stateIndex(prefix + "drainCurrent");
                 element.detailIndex[0] = stateIndex(prefix + "vgs");
                 element.detailIndex[1] = stateIndex(prefix + "vds");
                 element.detailIndex[2] = stateIndex(prefix + "region");
+                element.detailIndex[3] = stateIndex(prefix + "power");
+                element.flagIndex[0]   = stateIndex(prefix + "overheating");
             } else if (kind == "buzzer") {
                 element.kind          = Model::Kind::Resistor;
                 element.resistance    = number("resistance");
@@ -2427,6 +2522,10 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "capacitor" || kind == "inductor" || kind == "first-order") {
                 element.kind = kind == "capacitor" ? Model::Kind::Capacitor : kind == "inductor" ? Model::Kind::Inductor : Model::Kind::FirstOrder;
                 if (element.kind == Model::Kind::Capacitor) {
+                    element.polarized    = component.properties.value("polarized", false);
+                    element.ratedVoltage = component.properties.value("ratedVoltage", 0.0);
+                    element.flagIndex[0] = stateIndex(prefix + "reversed");
+                    element.flagIndex[1] = stateIndex(prefix + "overvoltage");
                     element.storage      = number("capacitance");
                     element.resistance   = std::max(number("esr"), minimumResistance);
                     element.voltageIndex = stateIndex(prefix + "voltage");
@@ -3264,18 +3363,8 @@ diagnostics::Facts Circuit::facts() const {
         } else if (component.type == "diode") {
             part.power      = std::abs(read("voltage") * read("current"));
             part.ratedPower = packageRatingWatts;
-        } else if (component.type == "bjt") {
-            // Both junctions: a base driven hard heats the transistor even when its collector carries nothing.
-            const auto base    = voltageAt(placed.at("at").value("base", std::string{}));
-            const auto emitter = voltageAt(placed.at("at").value("emitter", std::string{}));
-            part.power         = std::abs(read("vce") * read("collectorCurrent"))
-                         + (base && emitter ? std::abs((*base - *emitter) * read("baseCurrent")) : 0.0);
-            part.ratedPower = packageRatingWatts;
-        } else if (component.type == "mosfet") {
-            // The channel and the body diode, which conducts when drain and source are the wrong way round (as the element does).
-            const double vds  = read("vds");
-            const double body = semiconductor::evaluate(semiconductor::makeDiode(0.75, 1.0, 1.0, 0.0), -vds).current;
-            part.power        = std::abs(vds * read("drainCurrent")) + std::abs(vds * body);
+        } else if (component.type == "bjt" || component.type == "mosfet" || component.type.starts_with("transistor-") || component.type == "mosfet-n") {
+            part.power      = read("power");
             part.ratedPower = packageRatingWatts;
         }
         const auto* type = Library::builtin().find(component.type);

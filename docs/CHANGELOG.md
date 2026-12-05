@@ -9,7 +9,12 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ## Unreleased
 
+### Added
+- Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
+
 ### Changed
+- La LED RGB se règle par `common` (`cathode`, `anode`) et un seuil par couleur ; les anciens circuits sont lus comme tels et se simulent comme avant (#131).
+- Le buzzer passif mesure sa fréquence sur une fenêtre glissante ; les exemples `pwm_dac` (ondulation visible) et `transistor_switch` (charge de 200 mA incluse) changent de montage (#131).
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
 
 ### Fixed

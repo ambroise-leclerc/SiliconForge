@@ -377,6 +377,18 @@ select {
 .bb-wire-end { fill: #8b8f94; }
 .bb-resistor-body { fill: #d9b98b; stroke: #a8865a; stroke-width: .6; }
 .bb-crystal-body { fill: #c7cbd0; stroke: #8c9096; stroke-width: .8; }
+.bb-diode-body { fill: #1b1c1f; stroke: #7b828c; stroke-width: .8; }  /* The edge keeps a black part visible on a dark tile */
+.bb-diode-body.glass { fill: #d9772b; fill-opacity: .9; stroke: #8a4513; stroke-width: .6; }
+.bb-diode-band { fill: #d9d9d9; }
+.bb-diode-band.glass { fill: #17181a; }
+.bb-diode-glow { fill: var(--accent); pointer-events: none; }
+.bb-diode-breakdown { fill: none; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
+.bb-to92-body { fill: #1c1e22; stroke: #8b929c; stroke-width: 1; }
+.bb-to92-face { fill: none; stroke: #4a505a; stroke-width: .8; }
+.bb-to92-lit { fill: #fff; pointer-events: none; }
+.bb-to92-halo { fill: var(--error); pointer-events: none; }
+.bb-to92-marking { fill: #e6e6e6; font: 600 6.5px var(--mono); pointer-events: none; }
+.bb-pin-function.bb-to92-leg { font-size: 6px; font-weight: 700; fill: #1a1a1a; stroke: #fff; stroke-width: 1.6px; paint-order: stroke; }
 .bb-capacitor-body { fill: #d88a2e; stroke: #8f5413; stroke-width: .8; }
 .bb-inductor-body { fill: #3f7d4f; stroke: #24512f; stroke-width: .6; }
 .bb-inductor-band { fill: #c9a227; }
@@ -1026,7 +1038,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-inductor-flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 5; stroke-linecap: round; animation: bb-inductor-run 600ms linear infinite; filter: drop-shadow(0 0 3px var(--accent)); pointer-events: none; }
 .bb-inductor-flow.reverse { animation-direction: reverse; }
 @keyframes bb-inductor-run { to { stroke-dashoffset: -8; } }
-.bb-buzzer-body { fill: #14161a; stroke: #3a3f48; stroke-width: 1.2; }
+.bb-buzzer-body { fill: #14161a; stroke: #7b828c; stroke-width: 1.2; }
 .bb-buzzer-vent { fill: #000; stroke: #3a3f48; }
 .bb-buzzer-sign { fill: #aab; font: 700 8px var(--mono); }
 .bb-buzzer-wave { fill: none; stroke: var(--accent); stroke-width: 1.4; pointer-events: none; }

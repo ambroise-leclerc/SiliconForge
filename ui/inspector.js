@@ -322,6 +322,29 @@ window.SiliconForgeInspector = (api, editor) => {
       environment.push({name, input, give, hear: (value) => { actual = value; }, typed: !boolean && !ranged});
     }
   };
+  // What a part says of itself that is read, not set (#131): the states with a unit or with words (the region of a
+  // transistor, its current and its power).
+  let readings = [];  // {name, output, descriptor}
+  const readingsSection = (model) => {
+    readings = [];
+    const states = Object.entries(model.description.state ?? {}).filter(([, descriptor]) => descriptor.unit && !descriptor.interactive || descriptor.values);
+    if (model.ids.length !== 1 || !states.length) return;
+    const section = make("section", {class: "ins-section ins-readings", role: "group", "aria-label": "Readings"}, card);
+    for (const [name, descriptor] of states) {
+      const row = fact(section, name, "—");
+      readings.push({name, descriptor, output: row.querySelector(".ins-fact-value")});
+    }
+  };
+  const followReadings = (componentState) => {
+    for (const {name, descriptor, output} of readings) {
+      if (!(name in componentState)) continue;
+      const value = Number(componentState[name]);
+      output.dataset.reading = name;
+      output.textContent = descriptor.values ? descriptor.values[Math.round(value)] ?? String(value)
+        : `${Number((value * 1000).toPrecision(3))} m${descriptor.unit}`;
+    }
+  };
+
   // The protocol errors a part has counted (#133): a bus that rises too slowly, a pulse out of range.
   let errors = null;  // The <output> of the count, when the type has one
   const errorsLine = (model) => {
@@ -808,6 +831,8 @@ window.SiliconForgeInspector = (api, editor) => {
   };
 
   // Building and updating the card ----------------------------------------------------------------------------------
+  /** The properties a person sets: a deprecated one is only read from older circuits. */
+  const shownProperties = (model) => Object.entries(model.description.properties ?? {}).filter(([, descriptor]) => !descriptor.deprecated);
   const valuesOf = (model, name, descriptor) => model.parts.map((part) => part.properties?.[name] ?? descriptor.default);
   const build = (model) => {
     const focused = card.contains(document.activeElement) ? document.activeElement : null;
@@ -817,6 +842,7 @@ window.SiliconForgeInspector = (api, editor) => {
     header(model);
     environment = [];
     errors = null;
+    readings = [];
     if (model.kind === "chip") {
       const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Chip"}, card);
       const chip = context.board.chip;
@@ -838,8 +864,9 @@ window.SiliconForgeInspector = (api, editor) => {
       const currents = make("section", {class: "ins-section ins-currents", role: "group", "aria-label": "Pin currents"}, card);
       fillCurrents(currents);
     } else if (model.kind === "parts") {
-      const properties = Object.entries(model.description.properties ?? {});
+      const properties = shownProperties(model);
       environmentSection(model);
+      readingsSection(model);
       errorsLine(model);
       if (model.type === "buzzer" && model.ids.length === 1) {
         soundButton(make("section", {class: "ins-section", role: "group", "aria-label": "Sound"}, card), model.ids[0]);
@@ -867,7 +894,7 @@ window.SiliconForgeInspector = (api, editor) => {
   const sync = (model) => {
     if (model.kind === "chip") { fields.get("column")?.set([context.board.circuit.chip.column]); return; }
     if (model.kind !== "parts") return;
-    for (const [name, descriptor] of Object.entries(model.description.properties ?? {})) fields.get(name)?.set(valuesOf(model, name, descriptor));
+    for (const [name, descriptor] of shownProperties(model)) fields.get(name)?.set(valuesOf(model, name, descriptor));
     if (model.ids.length === 1) {
       thumb?.setPart(model.parts[0]);
       const length = card.querySelector(".ins-length .ins-fact-value");
@@ -943,7 +970,7 @@ window.SiliconForgeInspector = (api, editor) => {
       if (thumb && shown?.ids.length === 1) {
         const componentState = state?.components?.[shown.ids[0]];
         if (componentState) thumb.update(componentState);
-        if (componentState) followEnvironment(componentState);
+        if (componentState) followEnvironment(componentState), followReadings(componentState);
       }
     },
     /** Puts the focus in the first field; false when the card is hidden. */

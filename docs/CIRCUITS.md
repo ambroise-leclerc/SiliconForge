@@ -231,6 +231,8 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | `inductor` | `span` | 2 à 8 trous | Inductance axiale (#136) |
   | `rgb-led` | `fixed` | 4 colonnes | LED RGB : trois LED à borne commune (#131) |
   | `buzzer` | `span` | 3 à 4 trous | Buzzer actif ou passif (#131) |
+  | `diode` | `span` | 3 à 5 trous | Diode axiale (#137) |
+  | `transistor-npn`, `transistor-pnp`, `mosfet-n`, `bjt`, `mosfet` | `fixed` | 3 colonnes | Boîtier TO-92 (#131, #137) |
   | `slide-switch` | `fixed` | 3 colonnes | Inverseur à glissière (#132) |
   | `dip-switch-2`, `dip-switch-4`, `dip-switch-8` | `fixed` | 2, 4 ou 8 colonnes sur deux rangées | Interrupteurs DIP, un dessin pour les trois (#132) |
   | `keypad-4x4` | `fixed` | 8 colonnes | Clavier matriciel de 16 touches (#132) |
@@ -245,7 +247,7 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   | --- | --- | --- | --- |
   | `wire` | 2 | — | — |
   | `resistor` | 2 | `resistance` | — |
-  | `led` | anode, cathode | `forwardVoltage`, `nominalCurrent` | `brightness` (nombre) |
+  | `led` | anode, cathode | `forwardVoltage` (ou `<nom>ForwardVoltage` pour un élément nommé), `nominalCurrent` | `brightness` (nombre) |
   | `switch` | 2 | — | `pressed` (booléen) |
   | `potentiometer` | extrémité, curseur, extrémité | `resistance` | `position` (nombre) |
   | `capacitor` | 2 | `capacitance` (F), `esr` (Ω) | `voltage`, `current`, `charge` (nombres) |
@@ -257,13 +259,16 @@ Contrôles après le schéma, chacun signalé avec le JSON Pointer de la valeur 
   ses bornes : sa valeur rejoint `target` avec la constante de temps `timeConstant` (temps de réponse d’un capteur,
   persistance d’un afficheur, inertie d’un moteur), sans que le composant écrive son intégration.
 
-  Un élément `led` peut porter `swapWhen`, le nom d'une propriété booléenne qui inverse anode et cathode quand elle
-  est vraie (afficheur à anode commune). Une LED peut aussi déclarer l'état `current` (ampères) et un potentiomètre
+  Un élément `led` peut porter `swapWhen`, le nom d'une propriété qui inverse anode et cathode quand elle est vraie,
+  ou qu'elle vaut `anode` (afficheur ou LED RGB à anode commune). Un élément `bjt` ou `mosfet` peut fixer sa
+  `polarity` pour un type qui n'en a qu'une. Une propriété `deprecated` reste lue dans les anciens circuits et n'est
+  pas montrée. Une LED peut aussi déclarer l'état `current` (ampères) et un potentiomètre
   l'état `voltage` (tension du curseur) : le modèle les renseigne.
 
   Une liste vide décrit une pièce seulement dessinée (quartz). Quand un modèle a plusieurs
   éléments, chacun porte un `name` et son état est préfixé : `a.brightness`.
-- **`state`** : ce que le composant expose à l'interface et aux tests. `interactive: true` marque
+- **`state`** : ce que le composant expose à l'interface et aux tests. `unit` ou `values` (les mots d'un état numérique
+  à choix) le font écrire sous **Readings** dans l'inspecteur. `interactive: true` marque
   ce que l'utilisateur modifie (appui, position). Le type `bytes` est réservé aux états binaires
   volumineux (mémoire d'image d'un écran).
 - **`catalog`** (facultatif) : comment le catalogue de l'éditeur range, cherche et montre le type ; voir
@@ -732,31 +737,50 @@ d’arbitrage et interruption.
 
 ## Composants du premier lot (#131)
 
-Chacun est dans `components/<type>/` (`component.json`, `render.js`) ; les composants **assemblent** les éléments du modèle (ils n’en réimplémentent aucun) : `capacitor`, `inductor`, `led`. Seul `buzzer` a son élément (`Circuit.cpp`).
+Chacun est dans `components/<type>/` (`component.json`, `render.js`) ; les composants **assemblent** les éléments du modèle (ils n’en réimplémentent aucun) : `capacitor`, `inductor`, `diode`, `bjt`, `mosfet`, `led`. Seul `buzzer` a son élément (`Circuit.cpp`).
 
-| Type | Ce qu’il fait | Ce qu’il ne simule pas |
-| --- | --- | --- |
-| `capacitor` | Se charge, se décharge, filtre, découple (élément `capacitor`). `polarized` : l’électrolytique, dont la borne `a` est le plus ; monté à l’envers (`voltage` < −0,1 V) ou au-delà de `ratedVoltage`, il est cerclé de `--error` et le diagnostic `capacitor-reversed` ou `capacitor-overvoltage` est émis. Variantes : 100 nF ceramic, 1 µF, 10 µF et 100 µF electrolytic | Les fuites, l’absorption diélectrique, le dommage d’un montage inversé, la tenue en température |
-| `inductor` | Son courant évolue dans le temps (élément `inductor`) ; un filet lumineux le parcourt, d’autant plus vif que le courant est fort | La saturation, le couplage |
-| `rgb-led` | Trois éléments `led` (`red`, `green`, `blue`) qui partagent la borne `common` ; `commonAnode` retourne les trois. Chaque canal est indépendant. La page mélange les trois luminosités en un dôme (blanc laiteux éteint) dont le halo prend la couleur du mélange. Les diagnostics regardent la résistance de **chaque canal** | Une tension de seuil par couleur : une seule `forwardVoltage` pour les trois |
-| `buzzer` | Une résistance (`resistance`) qui écoute sa tension. Actif : sonne au-dessus de 3 V, à `resonance`. Passif : sa fréquence est celle du signal appliqué, mesurée sur les fronts montants datés au cycle près (et un silence au bout de 40 ms sans front, sans coût sans buzzer dans le circuit). `frequency`, `sounding`, `level` ; la page écrit la note la plus proche (« 440 Hz · A4 ») et fait onduler des ondes à un rythme borné | Le son lui-même (et un bouton « Sound » de l’inspecteur : voir la PR), les harmoniques, la bobine comme inductance |
+| Type | Bornes et propriétés | Ce qu’il fait et dit (état) | Ce qu’il ne simule pas |
+| --- | --- | --- | --- |
+| `capacitor` | `a`, `b` ; `capacitance`, `esr`, `polarized` (la borne `a` est alors le plus), `ratedVoltage`. Variantes : 100 nF ceramic, 1 µF, 10 µF et 100 µF electrolytic | Se charge, se décharge, filtre, découple. `voltage`, `current`, `charge`, `reversed` (à plus de 0,1 V à l’envers), `overvoltage` ; liseré `--error` et diagnostic `capacitor-reversed` ou `capacitor-overvoltage` | Les fuites, l’absorption diélectrique, le dommage d’un montage inversé, la tenue en température |
+| `inductor` | `a`, `b` ; `inductance`, `resistance`. Variantes : 100 µH, 1 mH, 10 mH | `current`, `voltage` ; un filet lumineux d’autant plus vif que le courant est fort | La saturation, le couplage |
+| `diode` | `anode`, `cathode` ; `kind` (`silicon`, `schottky`, `zener`), `forwardVoltage`, `nominalCurrent`, `breakdownVoltage`. Variantes : 1N4148-like, Schottky, 3.3 V et 5.1 V Zener | `current`, `voltage`, `conducting` (plus de 0,1 mA), `breakdown` (Zener, plus de 0,1 mA en inverse). Verre orangé pour la diode de signal (silicium, `nominalCurrent` de 50 mA au plus), corps noir sinon ; lueur en conduction, anneau `--accent` en claquage | Les capacités de jonction, le recouvrement, la température |
+| `transistor-npn`, `transistor-pnp` | `collector`, `base`, `emitter` ; `gain` (100), `reverseGain`, `saturationCurrent` | `region` (0 `cutoff`, 1 `active`, 2 `saturation`), `collectorCurrent`, `baseCurrent`, `vce`, `power` (les deux jonctions), `overheating` au-delà de 0,5 W (TO-92) et diagnostic `overheating` | L’effet Early, les capacités et temps de commutation, la température, le claquage |
+| `mosfet-n` | `drain`, `gate`, `source` ; `threshold` (2 V), `onResistance` (0,33 Ω), la résistance du canal avec 5 V sur la grille (K = 1 / (R·(5 − seuil))) | `region` (`cutoff`, `ohmic`, `saturation`), `drainCurrent`, `vgs`, `vds`, `power` (canal et diode de structure), `overheating` | La modulation de longueur de canal, les capacités (la grille ne tire rien), la température, le claquage |
+| `rgb-led` | `red`, `green`, `blue`, `common` ; `common` (`cathode` ou `anode`), `redForwardVoltage`, `greenForwardVoltage`, `blueForwardVoltage` (2,0 V par défaut ; les variantes du catalogue posent 2,0, 3,0 et 3,0 V, valeurs usuelles et non d’une fiche), `nominalCurrent` | Trois éléments `led` indépendants ; `red.brightness`, `green.brightness`, `blue.brightness` (0 à 1) et `<couleur>.current`. Dôme au mélange additif, blanc laiteux éteint. Les diagnostics regardent la résistance de **chaque canal** | Le décalage de teinte avec le courant, la température |
+| `buzzer` | `plus`, `minus` ; `kind` (`active` ou `passive`), `resonance`, `resistance` | `frequency`, `sounding`, `level`. Actif : sonne au-dessus de 3 V, à `resonance`. Passif : fréquence mesurée sur les fronts montants datés au cycle près, sur une fenêtre glissante d’au plus huit périodes des 40 dernières millisecondes, reprise quand une période s’écarte de plus de 5 % (autre note) ; muet 40 ms après le dernier front ; aucun coût sans buzzer. La page écrit la note la plus proche (« 440 Hz · A4 »). Bouton **Sound** de l’inspecteur (Web Audio, onde carrée), coupé à chaque chargement | Les harmoniques, la réponse en fréquence, la bobine comme inductance |
+
+Les transistors sont dessinés en TO-92 vu de face (pattes nommées au zoom), s’éclaircissent avec le courant et portent un
+halo `--error` en surchauffe ; la région est dans l’infobulle et, avec le courant et la puissance, sous **Readings** dans
+l’inspecteur (un état avec `unit` ou `values` dans `component.json` y est écrit).
+
+Les types génériques `bjt` (**Generic bipolar transistor**) et `mosfet` (**Generic MOSFET**), livrés par #137 et la version
+0.1.0, restent au catalogue : les circuits qui les nomment restent valides, et le canal P n’existe que par `mosfet`. Une
+LED RGB enregistrée par la 0.1.0 (`commonAnode`, un seul `forwardVoltage`) est lue comme `common` et trois seuils ; sans
+réglage, elle se simule comme avant (2,0 V par canal).
+
+Coût sur les circuits existants (`docs/benchmarks/circuit-discretes.json`) : médianes à 1,3 % au plus sous celles du
+commit précédant le lot, pour un critère de 2 %.
+
+![Les variantes en tuiles de 44 px, dans les deux thèmes](images/batch-one-tiles.png)
+![Les composants du lot avec leurs états](images/batch-one.png)
+![Les mêmes dans le thème clair](images/batch-one-light.png)
 
 Exemples (`sf.examples()`) avec firmware dans `firmware/src/`, binaire dans `firmware/prebuilt/` et scénario de banc dans `scenarios/` : `rgb_fade` (trois PWM, dont un logiciel : le seul timer à sorties de l’ATmega328P émulé est Timer0) et `buzzer_melody` (Timer0 en CTC, une mélodie sur un buzzer passif).
 
-Exemples des composants discrets (#131) : `pwm_dac` (une PWM filtrée par 10 kΩ et 10 µF, relue par l’ADC), `transistor_switch`
-(un transistor NPN commute une charge ; réglez la charge variable à 24 Ω pour 200 mA, le scénario le fait) et
-`button_debounce` (filtre RC, appuis comptés par l’interruption du Timer0 : les interruptions externes et de changement de
-broche ne sont pas émulées).
+Exemples des composants discrets (#131) :
+
+- `pwm_dac` : une PWM à 977 Hz filtrée par 10 kΩ et 1 µF, relue par l’ADC (moyenne de 256 conversions) et envoyée sur
+  l’USART ; l’oscilloscope, réglé sur A0 et D6, montre la tension lissée et son ondulation d’environ 0,1 V.
+- `transistor_switch` : D5 commute environ 200 mA (quatre 100 Ω en parallèle, chacune sous son quart de watt) par un
+  transistor NPN ; la broche donne moins de 5 mA.
+- `button_debounce` : filtre RC, appuis comptés par l’interruption du Timer0 (les interruptions externes et de
+  changement de broche ne sont pas émulées).
 
 L’inspecteur d’une pièce montre sous **Environment** chacun de ses états interactifs (lumière, température, position,
 leviers), réglables au clavier. Exemple `night_light` : une photorésistance sur A0 allume la LED de D13 dans le noir.
 
 Exemple `lm75_read` : un LM75 lu par le TWI, la température sur le port série. L’inspecteur d’un module montre le nombre
 d’erreurs de protocole qu’il a comptées.
-
-Limites des composants discrets : `diode`, `bjt` et `mosfet` ne simulent ni capacités de jonction, ni temps de recouvrement,
-ni effets thermiques, ni claquage des transistors ; le `mosfet` n’a pas de résistance à l’état passant réglable. Le bouton
-**Sound** de l’inspecteur d’un buzzer restitue sa fréquence en onde carrée (Web Audio) ; il est coupé à chaque chargement.
 
 ## Entrées et capteurs (#132)
 

@@ -396,7 +396,7 @@ std::vector<Diagnostic> capacitorStress(const Facts& facts) {
         if (part.type != "capacitor" || part.terminals.size() != 2)
             continue;
         const auto holes = std::vector<std::string>{part.terminals[0].hole, part.terminals[1].hole};
-        if (part.polarized && part.voltage < -0.1)
+        if (part.polarized && part.voltage < -reversedVolts)
             found.push_back({"capacitor-reversed", "warning", {part.id}, holes,
                              std::format("{} is polarized and mounted the wrong way round: it has {:.1f} V across it, reversed.", part.id, -part.voltage), nullptr});
         if (part.ratedVoltage > 0 && std::abs(part.voltage) > part.ratedVoltage)

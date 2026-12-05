@@ -7,8 +7,8 @@
   "steps": [
     {"label": "Settling at 10 %", "wait": "50ms"},
     {"label": "10 % on D6", "measure": {"id": "duty10", "pin": "D6", "quantity": "dutyCycle", "window": "10ms", "expect": {"value": 10.16, "tolerance": 0.2}}},
-    {"label": "Reported at 10 %", "waitFor": {"serial": "D=10 A=0"}, "timeout": "1s"},
-    {"label": "Reported at 50 %", "waitFor": {"serial": "D=50 A=0"}, "timeout": "1.1s"},
-    {"label": "Reported at 90 %", "waitFor": {"serial": "D=90 A=0"}, "timeout": "1.1s"}
+    {"label": "Reported at 10 %", "waitFor": {"serial": "D=10 A=0"}, "timeout": "1.2s"},
+    {"label": "Reported at 50 %", "waitFor": {"serial": "D=50 A=0"}, "timeout": "1.2s"},
+    {"label": "Reported at 90 %", "waitFor": {"serial": "D=90 A=0"}, "timeout": "1.2s"}
   ]
 }

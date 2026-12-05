@@ -62,7 +62,41 @@ window.SiliconForge.breadboardDrawing = window.SiliconForge.breadboardDrawing ||
     group.reading = el("text", {x: centre.x, y: centre.y + 27, class: "bb-tag-reading", "text-anchor": "middle"}, group, "");
     return group;
   };
-  return {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag};
+  /**
+   * A TO-92 package seen from the front, on its three legs (#131): the flat face with the marking, the legs named when
+   * zoomed in. It lightens with the current it carries, and a halo in the colour of errors tells it overheats.
+   * `legs` are three terminal names, the middle one placing the package.
+   */
+  const to92 = (ctx, component, {legs, marking, kind, current, regions}) => {
+    const points = legs.map((name) => ctx.at[name]);
+    const offset = component.view.offset ?? [0, -24];
+    const centre = {x: points[1].x + offset[0], y: points[1].y + offset[1]};
+    ctx.layer.classList.add(`bb-${kind}`, "bb-to92");
+    points.forEach((leg, index) => {
+      el("line", {x1: leg.x, y1: leg.y, x2: centre.x + (index - 1) * 8, y2: centre.y + 9, class: "bb-lead"}, ctx.layer);
+      el("text", {x: leg.x + 6, y: leg.y - 7, class: "bb-pin-function bb-to92-leg", "text-anchor": "middle"}, ctx.layer, legs[index][0].toUpperCase());
+    });
+    const halo = el("circle", {cx: centre.x, cy: centre.y - 3, r: 18, class: "bb-to92-halo", filter: `url(#${ctx.glow})`, opacity: 0}, ctx.layer);
+    const outline = `M ${centre.x - 14} ${centre.y + 9} v -18 q 0 -4 4 -6 q 10 -4 20 0 q 4 2 4 6 v 18 z`;
+    el("path", {d: outline, class: "bb-to92-body"}, ctx.layer);
+    const lit = el("path", {d: outline, class: "bb-to92-lit", opacity: 0}, ctx.layer);
+    el("rect", {x: centre.x - 11, y: centre.y - 9, width: 22, height: 16, rx: 1, class: "bb-to92-face"}, ctx.layer);
+    el("text", {x: centre.x, y: centre.y + 2, class: "bb-to92-marking", "text-anchor": "middle"}, ctx.layer, marking);
+    const title = el("title", {}, ctx.layer, component.id);
+    return {
+      update(state) {
+        const region = regions[Math.round(state.region ?? 0)] ?? regions[0];
+        const amperes = state[current] ?? 0;
+        const hot = Boolean(state.overheating);
+        ctx.layer.dataset.region = region;
+        ctx.layer.dataset.overheating = String(hot);
+        lit.setAttribute("opacity", (Math.min(1, Math.abs(amperes) / 0.2) * 0.45).toFixed(3));
+        halo.setAttribute("opacity", hot ? 0.9 : 0);
+        title.textContent = `${component.id}: ${marking}, ${region}, ${(amperes * 1000).toFixed(2)} mA, ${((state.power ?? 0) * 1000).toFixed(0)} mW${hot ? ", OVERHEATING" : ""}`;
+      },
+    };
+  };
+  return {pitch, left, rowY, railY, el, columnX, hole, probe, instrumentTag, to92};
 })();
 
 /**

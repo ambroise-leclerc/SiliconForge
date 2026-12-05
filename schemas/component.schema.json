@@ -137,8 +137,12 @@
                 "description": "A switch only: it is closed while its state is false (the other contact of a changeover switch).",
                 "type": "boolean"
               },
+              "polarity": {
+                "description": "A bjt (npn, pnp) or a mosfet (n, p) only: the polarity of a type made for one.",
+                "enum": ["npn", "pnp", "n", "p"]
+              },
               "swapWhen": {
-                "description": "A led only: name of a boolean property that, when true, reverses the anode and the cathode.",
+                "description": "A led only: name of a property that reverses the anode and the cathode when it is true, or \"anode\" (the common lead).",
                 "$ref": "#/definitions/identifier"
               },
               "between": {
@@ -165,6 +169,8 @@
           "maximum": {"type": "number"},
           "default": {"type": ["number", "boolean"]},
           "interactive": {"type": "boolean", "default": false},
+          "unit": {"description": "A reading with a unit is written in the inspector.", "type": "string", "minLength": 1},
+          "values": {"description": "The words of a number that is a choice (0, 1, 2...): the inspector writes them.", "type": "array", "items": {"type": "string"}, "minItems": 1},
           "description": {"type": "string"}
         }
       }
@@ -184,7 +190,8 @@
             "default": {"type": "number"},
             "minimum": {"type": "number"},
             "maximum": {"type": "number"},
-            "description": {"type": "string"}
+            "description": {"type": "string"},
+            "deprecated": {"description": "Kept so that older circuits stay valid: read, converted, and not shown.", "type": "boolean"}
           }
         },
         {
@@ -195,7 +202,8 @@
             "type": {"const": "string"},
             "default": {"type": "string"},
             "enum": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true},
-            "description": {"type": "string"}
+            "description": {"type": "string"},
+            "deprecated": {"description": "Kept so that older circuits stay valid: read, converted, and not shown.", "type": "boolean"}
           }
         },
         {
@@ -205,7 +213,8 @@
           "properties": {
             "type": {"const": "boolean"},
             "default": {"type": "boolean"},
-            "description": {"type": "string"}
+            "description": {"type": "string"},
+            "deprecated": {"description": "Kept so that older circuits stay valid: read, converted, and not shown.", "type": "boolean"}
           }
         }
       ]

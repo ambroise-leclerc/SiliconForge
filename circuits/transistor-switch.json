@@ -1,14 +1,17 @@
 {
   "formatVersion": 1,
   "name": "Transistor switch",
-  "description": "D5 switches a load through an NPN transistor and its 1 kohm base resistor: set the load to 24 ohms for 200 mA, far more than a pin gives.",
+  "description": "D5 switches about 200 mA (four 100 ohm resistors in parallel) through an NPN transistor and its 1 kohm base resistor, far more than a pin gives.",
   "board": {"type": "breadboard", "columns": 30},
   "chip": {"mcu": "atmega328p", "column": 6},
   "components": [
     {"id": "xtal", "type": "crystal", "at": {"a": "d14", "b": "d15"}, "properties": {"frequency": 16000000}},
     {"id": "r-base", "type": "resistor", "at": {"a": "b16", "b": "b22"}, "properties": {"resistance": 1000}},
-    {"id": "q1", "type": "bjt", "at": {"collector": "d21", "base": "d22", "emitter": "d23"}, "properties": {"polarity": "npn"}},
-    {"id": "load", "type": "variable-load", "at": {"a": "b25", "b": "b21"}}
+    {"id": "q1", "type": "transistor-npn", "at": {"collector": "d21", "base": "d22", "emitter": "d23"}},
+    {"id": "r-load-1", "type": "resistor", "at": {"a": "a21", "b": "a25"}, "properties": {"resistance": 100}},
+    {"id": "r-load-2", "type": "resistor", "at": {"a": "b21", "b": "b25"}, "properties": {"resistance": 100}},
+    {"id": "r-load-3", "type": "resistor", "at": {"a": "c21", "b": "c25"}, "properties": {"resistance": 100}},
+    {"id": "r-load-4", "type": "resistor", "at": {"a": "e21", "b": "e25"}, "properties": {"resistance": 100}}
   ],
   "wires": [
     {"from": "b12", "to": "B+12", "color": "red"},
@@ -16,6 +19,6 @@
     {"from": "i14", "to": "T+14", "color": "red"},
     {"from": "j12", "to": "T-12", "color": "black"},
     {"from": "a23", "to": "B-23", "color": "black"},
-    {"from": "a25", "to": "B+25", "color": "red"}
+    {"from": "d25", "to": "B+25", "color": "red"}
   ]
 }

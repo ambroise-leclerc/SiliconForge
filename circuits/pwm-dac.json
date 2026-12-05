@@ -1,13 +1,13 @@
 {
   "formatVersion": 1,
   "name": "PWM DAC",
-  "description": "The PWM of D6 smoothed by a 10 kohm resistor and a 10 uF capacitor, read back on A0.",
+  "description": "The PWM of D6 smoothed by a 10 kohm resistor and a 1 uF capacitor, read back on A0.",
   "board": {"type": "breadboard", "columns": 30},
   "chip": {"mcu": "atmega328p", "column": 6},
   "components": [
     {"id": "xtal", "type": "crystal", "at": {"a": "d14", "b": "d15"}, "properties": {"frequency": 16000000}},
     {"id": "r-filter", "type": "resistor", "at": {"a": "b17", "b": "b22"}, "properties": {"resistance": 10000}},
-    {"id": "c-filter", "type": "capacitor", "at": {"a": "d22", "b": "d23"}, "properties": {"capacitance": 1e-05, "polarized": true, "ratedVoltage": 16}}
+    {"id": "c-filter", "type": "capacitor", "at": {"a": "d22", "b": "d23"}, "properties": {"capacitance": 1e-06, "ratedVoltage": 50}}
   ],
   "wires": [
     {"from": "b12", "to": "B+12", "color": "red"},
