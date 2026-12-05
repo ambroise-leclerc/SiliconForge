@@ -212,7 +212,8 @@ const Scenario everyPresetGivesTheParametersOfItsName{"Every variant of the eigh
         {"transistor-npn", {{"General purpose NPN", {{"gain", 100}}}}},
         {"transistor-pnp", {{"General purpose PNP", {{"gain", 100}}}}},
         {"mosfet-n", {{"Logic-level N-MOSFET", {{"threshold", 2.0}, {"onResistance", 0.33}}}}},
-        {"rgb-led", {{"Common cathode", {{"common", "cathode"}}}, {"Common anode", {{"common", "anode"}}}}},
+        {"rgb-led", {{"Common cathode", {{"common", "cathode"}, {"redForwardVoltage", 2.0}, {"greenForwardVoltage", 3.0}, {"blueForwardVoltage", 3.0}}},
+                     {"Common anode", {{"common", "anode"}, {"redForwardVoltage", 2.0}, {"greenForwardVoltage", 3.0}, {"blueForwardVoltage", 3.0}}}}},
         {"buzzer", {{"Active buzzer", {{"kind", "active"}, {"resonance", 2700}}}, {"Passive buzzer", {{"kind", "passive"}, {"resonance", 2000}}}}},
     };
     for (const auto& [type, presets] : expected) {

@@ -7,7 +7,7 @@
     "category": "opto/leds",
     "keywords": ["rgb", "tricolor", "tricolour", "three colours", "couleur", "multicolore", "diode", "del", "lumière"],
     "placement": {"red": "f1", "common": "f2", "green": "f3", "blue": "f4"},
-    "presets": [{"label": "Common cathode", "properties": {"common": "cathode"}}, {"label": "Common anode", "properties": {"common": "anode"}}]
+    "presets": [{"label": "Common cathode", "properties": {"common": "cathode", "redForwardVoltage": 2.0, "greenForwardVoltage": 3.0, "blueForwardVoltage": 3.0}}, {"label": "Common anode", "properties": {"common": "anode", "redForwardVoltage": 2.0, "greenForwardVoltage": 3.0, "blueForwardVoltage": 3.0}}]
   },
   "terminals": [{"name": "red"}, {"name": "common"}, {"name": "green"}, {"name": "blue"}],
   "properties": {
@@ -28,7 +28,7 @@
     "greenForwardVoltage": {
       "type": "number",
       "unit": "V",
-      "default": 3.0,
+      "default": 2.0,
       "minimum": 0.5,
       "maximum": 5.0,
       "description": "Threshold of the green channel, at nominalCurrent."
@@ -36,7 +36,7 @@
     "blueForwardVoltage": {
       "type": "number",
       "unit": "V",
-      "default": 3.0,
+      "default": 2.0,
       "minimum": 0.5,
       "maximum": 5.0,
       "description": "Threshold of the blue channel, at nominalCurrent."
