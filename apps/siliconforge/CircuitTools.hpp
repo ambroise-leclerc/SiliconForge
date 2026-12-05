@@ -216,7 +216,17 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
     if (!around.empty()) {
         nearHole = std::string{around};
         if (!circuit::parseHole(around) && model)
-            nearHole = model->pinHole(around).value_or(std::string{});
+            nearHole = around.starts_with('@') ? nearHole : model->pinHole(around).value_or("@" + std::string{around});  // A pin of a board beside it
+        // A point of a board beside the breadboard ("@D13", or the pin of one): the places nearest to its column.
+        if (nearHole.starts_with('@') && model) {
+            const auto view  = model->view();
+            const auto board = view.value("chipBoard", Json::object());
+            for (const auto& point : board.value("points", Json::array()))
+                if ("@" + point.value("name", std::string{}) == nearHole) {
+                    const int column = board.at("at").at(0).get<int>() + point.at("at").at(0).get<int>();
+                    nearHole         = std::format("j{}", std::clamp(column, 1, static_cast<int>(columns)));
+                }
+        }
         if (const auto hole = circuit::parseHole(nearHole)) {
             target = hole->column;
             top    = hole->isRail() ? hole->row == 'T' : hole->row >= 'f';
@@ -323,6 +333,17 @@ inline std::string refusal(const Json& description, const Json& operations, cons
         }
         const auto& [kind, error] = edited.error();
         std::string text = std::format("Operation {} ({}) refused, nothing was applied: {}: {}.", rank + 1, operation.value("op", std::string{"?"}), error.path, error.message);
+        if (const auto at = error.message.find("already used: "); at != std::string::npos) {
+            // Who holds the hole, as the circuit stands before the operation at fault.
+            const auto taken = error.message.substr(at + std::string_view{"already used: "}.size());
+            for (const auto& part : current.value("components", Json::array()))
+                for (const auto& [terminal, hole] : part.value("at", Json::object()).items())
+                    if (hole == taken)
+                        text += std::format(" It holds the {} of {}.", terminal, part.value("id", std::string{}));
+            for (const auto& wire : current.value("wires", Json::array()))
+                if (wire.value("from", std::string{}) == taken || wire.value("to", std::string{}) == taken)
+                    text += std::format(" It holds an end of {}.", wire.value("id", std::string{"a wire"}));
+        }
         if (error.message.contains("already used"))
             text += " Call circuit_find_place for a free spot, or circuit_get to see what holds the hole.";
         else if (kind == circuit::EditError::Kind::UnknownComponent)

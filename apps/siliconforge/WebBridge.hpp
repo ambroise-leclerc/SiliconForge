@@ -743,7 +743,7 @@ private:
     }
 
     /// What an edit of the agent did, in plain words, from the ids it created: "Added led-1, r-1 and 2 wires".
-    [[nodiscard]] std::string summaryOfEdit(const std::vector<std::string>& created) const {
+    [[nodiscard]] std::string summaryOfEdit(const std::vector<std::string>& created, const nlohmann::json& operations) const {
         std::vector<std::string> parts;
         std::size_t              wires = 0;
         for (const auto& id : created) {
@@ -754,8 +754,19 @@ private:
         }
         if (wires)
             parts.push_back(std::format("{} wire{}", wires, wires == 1 ? "" : "s"));
-        if (parts.empty())
-            return "Edited the circuit";
+        if (parts.empty()) {
+            // Nothing was created: what was removed or changed, by its ids.
+            std::string done;
+            for (const auto& operation : operations) {
+                const auto name = operation.value("op", std::string{});
+                const auto verb = name == "remove" ? "Removed" : name == "move" ? "Moved" : name == "rotate" ? "Turned" : name == "setProperty" ? "Set" : "";
+                if (!*verb)
+                    continue;
+                for (const auto& id : operation.contains("ids") ? operation.at("ids") : nlohmann::json::array({operation.value("id", std::string{})}))
+                    done += std::format("{}{} {}", done.empty() ? "" : ", ", verb, id.get<std::string>());
+            }
+            return done.empty() ? "Edited the circuit" : done;
+        }
         std::string text = "Added ";
         for (std::size_t i = 0; i < parts.size(); ++i)
             text += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
@@ -1460,7 +1471,7 @@ private:
                        return circuittools::search(circuit::Library::builtin().catalog(), query, category, static_cast<std::size_t>(limit));
                    }});
         agent.add({"circuit_find_place", "Find a free place for a part", "Up to five places for a part of `type` that circuit_edit will accept, where nothing else "
-                   "arrives, the nearest to `near` first: a hole (\"h12\") or an MCU pin (\"D13\"). Use it instead of trying holes at random. Each place is the `at` "
+                   "arrives, the nearest to `near` first: a hole (\"h12\"), an MCU pin (\"D13\") or a point of a board beside the breadboard (\"@D13\"). Use it instead of trying holes at random. Each place is the `at` "
                    "of an add operation.",
                    schema({{"type", {{"type", "string"}}}, {"near", {{"type", "string"}}}, {"rotation", {{"enum", {0, 90, 180, 270}}}}}, {"type"}), false,
                    [this](const Json& arguments) {
@@ -1482,6 +1493,7 @@ private:
         agent.add({"circuit_edit", "Edit the circuit", "Applies `operations`, a list of edit operations, all or none (one entry of the history, which Ctrl+Z "
                    "takes back). Each is an object with \"op\": add {type, at: {terminal: hole}, properties?, id?, rotation?}, addWire {from, to, color?}, "
                    "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename, setView, setChip {column}, setName. "
+                   "A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a connector takes one wire. "
                    "Example, a LED on D13 with its resistor and two wires: [{\"op\":\"add\",\"type\":\"resistor\",\"at\":{\"a\":\"h15\",\"b\":\"h22\"},\"properties\":{\"resistance\":220}},"
                    "{\"op\":\"add\",\"type\":\"led\",\"at\":{\"anode\":\"f22\",\"cathode\":\"f23\"}},{\"op\":\"addWire\",\"from\":\"j23\",\"to\":\"T-23\"}]. Remember a strip "
                    "of five holes is one conductor. Returns the ids created, the revision and the diagnostics of the circuit now (a LED without a resistor, with the "
@@ -1504,7 +1516,7 @@ private:
                            if (circuit)
                                for (const auto& diagnostic : circuit->diagnose())
                                    issues.push_back(diagnostic.toJson());
-                           return Json{{"created", created}, {"revision", circuitRevision}, {"summary", summaryOfEdit(created)}, {"diagnostics", std::move(issues)}};
+                           return Json{{"created", created}, {"revision", circuitRevision}, {"summary", summaryOfEdit(created, *found)}, {"diagnostics", std::move(issues)}};
                        });
                    }});
         agent.add({"circuit_undo", "Undo", "Takes back the last edit of the circuit, whoever made it. Returns the revision.", schema(), true, [this](const Json&) {
