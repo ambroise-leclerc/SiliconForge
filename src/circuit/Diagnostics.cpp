@@ -299,7 +299,9 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
             if (!part.terminals.empty())
                 holes.push_back(part.terminals.front().hole);
         }
-        const auto total = std::max(parts, pin.current);  // What the solution says the pin carries, or what the parts wired to it draw
+        // What the solution says the pin carries; the parts are only added up when it says nothing (parts in series carry the
+        // same current, so their sum is not the current of the pin).
+        const auto total = pin.output && pin.current > 0 ? pin.current : std::max(parts, pin.current);
         if (total <= pinWarningAmps)
             continue;
         const bool error = total > pinErrorAmps;
