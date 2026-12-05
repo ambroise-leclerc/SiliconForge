@@ -1,0 +1,40 @@
+# Changelog
+
+Les changements notables de SiliconForge, du plus récent au plus ancien. Le format suit
+[Keep a Changelog](https://keepachangelog.com/) et [Common Changelog](https://common-changelog.org/).
+
+Chaque version commence par un court résumé, puis range ses entrées sous `Breaking`, `Added`, `Changed`, `Fixed` et
+`Security` (les catégories vides sont omises). Une entrée dit en une ligne ce qui change pour vous et se termine par ses
+références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull request cités.
+
+## Unreleased
+
+## [0.1.0] - 2026-12-05
+
+Première version de SiliconForge, un banc d’essai simulé pour microcontrôleurs sur lequel un agent de programmation peut
+compiler, essayer et corriger un firmware : émulateur AVR au cycle près, plaque d’essai et éditeur de circuit,
+instruments, scénarios de banc, pilotage par MCP et service en ligne. SiliconForge reste un démonstrateur, à compiler
+depuis les sources. Les recettes de l’éditeur de circuit ne sont pas toutes remplies (#116).
+
+### Added
+- Émuler l’ATmega328P au cycle près, qualifié avec exceptions documentées, et charger un firmware Intel HEX ou ELF, avec pause, pas à pas et vitesse réglable (#48, `docs/QUALIFICATION.md`).
+- Émuler aussi l’ATtiny424 et l’ATmega2560, avec une partie de leurs périphériques, et décrire une puce AVR en JSON, importable depuis un ATDF (#29, #31, #111, `docs/MCU-DESCRIPTIONS.md`).
+- Utiliser l’application native sous Linux, macOS et Windows : carte, brochage, moniteur série, registres et exemples précompilés (#1, #30, `README.md`).
+- Décrire un montage en JSON sur la plaque d’essai, avec un modèle électrique non linéaire et transitoire : diodes, transistors, condensateurs, inductances et courants des broches (#44, #143, #165, #176, `docs/CIRCUITS.md`).
+- Composer un circuit à la souris ou au clavier : palette et dock, câblage, inspecteur, sélection multiple, annulation, zoom et enregistrement (#125, #127, #142, #144, #147, #150, `docs/CIRCUIT-EDITOR.md`).
+- Choisir le support, plaque d’essai de plusieurs formats ou carte tout-en-un, dont une carte au format Arduino Mega 2560 (#129, #130, #182, #183, `docs/CIRCUIT-EDITOR.md`).
+- Suivre en direct les erreurs de montage (court-circuit, surcharge, surchauffe) et appliquer la correction proposée (#128, #181, `docs/CIRCUIT-EDITOR.md`).
+- Monter des composants passifs, semi-conducteurs, interrupteurs, clavier, capteurs, registre à décalage, servo, relais et LED WS2812B (#131, #132, #133, #168, `docs/CIRCUITS.md`).
+- Simuler les écrans TFT ILI9341 et ILI9481 et l’afficheur LCD 1602, en parallèle ou en I2C, avec comparaison à une image de référence (#88, #97, `docs/CIRCUITS.md`).
+- Mesurer avec l’analyseur logique, l’oscilloscope, le multimètre, l’alimentation, la charge et le générateur de signaux, et exporter en VCD (#46, #82, #83, `docs/INSTRUMENTS.md`).
+- Rejouer des scénarios versionnés avec `siliconforge bench`, qui rend un verdict, un rapport et une trace reproductibles (#66, #68, #81, `docs/BANC.md`).
+- Lancer Claude Code, Codex, OpenCode ou Mistral Vibe dans le terminal de la fenêtre, et éditer les sources avec leurs différences Git (#69, #71, `docs/TERMINAL.md`, `docs/EDITOR.md`).
+- Laisser un agent piloter l’émulation et modifier le circuit par MCP, sous les yeux de la personne (#78, #159, #187, `docs/AGENT-MCP.md`).
+- Servir un démonstrateur en ligne avec `--saas` : une session par URL, persistante, déployable derrière un proxy HTTPS (#107, #108, #109, #110, `docs/SAAS.md`).
+
+### Security
+- Le serveur MCP local est authentifié par jeton, et chaque client du terminal demande l’accord avant d’agir hors du projet (#78, #170, #175, `docs/TERMINAL.md`).
+- En mode `--saas`, le terminal et MCP sont absents, les fichiers sont confinés au répertoire de la session et les ressources sont bornées (#107, `docs/SAAS.md`).
+
+[Unreleased]: https://github.com/ambroise-leclerc/SiliconForge/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/ambroise-leclerc/SiliconForge/releases/tag/v0.1.0
