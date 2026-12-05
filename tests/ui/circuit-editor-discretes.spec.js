@@ -90,6 +90,15 @@ describe("Circuit editor, discrete parts", () => {
     expect(editor().inspector.element.querySelector("[data-state=resistance]").type).toBe("number");
   });
 
+  it("reads the LM75 of its example, and shows its protocol errors", async () => {
+    await webFront.cppFunction("sf.loadExample")("lm75_read");
+    await until(() => document.querySelector('#breadboard [data-id="t1"]'), "the sensor drawn", 20000);
+    await editor().settled();
+    editor().select(["t1"]);
+    await until(() => editor().inspector.element.querySelector(".ins-errors-count"), "the count of errors");
+    expect(editor().inspector.element.querySelector("[data-state=temperature]").type).toBe("range");
+  });
+
   it("loads the three examples", async () => {
     for (const [example, id] of [["pwm_dac", "c-filter"], ["transistor_switch", "q1"], ["button_debounce", "c-debounce"]]) {
       await webFront.cppFunction("sf.loadExample")(example);

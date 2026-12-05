@@ -316,7 +316,17 @@ window.SiliconForgeInspector = (api, editor) => {
       environment.push({name, input, give});
     }
   };
+  // The protocol errors a part has counted (#133): a bus that rises too slowly, a pulse out of range.
+  let errors = null;  // The <output> of the count, when the type has one
+  const errorsLine = (model) => {
+    errors = null;
+    if (model.ids.length !== 1 || !model.description.state?.errors) return;
+    const row = make("div", {class: "ins-field ins-errors"}, card);
+    make("span", {class: "ins-label"}, row, "Protocol errors");
+    errors = make("output", {class: "ins-errors-count"}, row, "0");
+  };
   const followEnvironment = (componentState) => {
+    if (errors && "errors" in componentState) errors.textContent = String(componentState.errors);
     for (const {name, input, give} of environment) {
       if (name in componentState && document.activeElement !== input) give(componentState[name]);
     }
@@ -797,6 +807,7 @@ window.SiliconForgeInspector = (api, editor) => {
     lightNet(null);
     header(model);
     environment = [];
+    errors = null;
     if (model.kind === "chip") {
       const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Chip"}, card);
       const chip = context.board.chip;
@@ -820,6 +831,7 @@ window.SiliconForgeInspector = (api, editor) => {
     } else if (model.kind === "parts") {
       const properties = Object.entries(model.description.properties ?? {});
       environmentSection(model);
+      errorsLine(model);
       if (model.type === "buzzer" && model.ids.length === 1) {
         soundButton(make("section", {class: "ins-section", role: "group", "aria-label": "Sound"}, card), model.ids[0]);
       }

@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "name": "LM75 thermometer",
+  "description": "The firmware reads the LM75 and follows the temperature it is given.",
+  "circuit": "../circuits/lm75-demo.json",
+  "firmware": "../firmware/prebuilt/lm75_read.hex",
+  "steps": [
+    {"label": "A first reading", "waitFor": {"serial": "T="}, "timeout": "100ms"},
+    {"label": "31.5 degrees", "set": {"component": "t1", "state": "temperature", "value": 31.5}},
+    {"label": "Read", "waitFor": {"serial": "T=31.5\r\n"}, "timeout": "1.2s"},
+    {"label": "Below zero", "set": {"component": "t1", "state": "temperature", "value": -10}},
+    {"label": "Read again", "waitFor": {"serial": "T=-10.0\r\n"}, "timeout": "1.2s"}
+  ]
+}

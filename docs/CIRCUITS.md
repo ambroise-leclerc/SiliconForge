@@ -733,6 +733,9 @@ broche ne sont pas émulées).
 L’inspecteur d’une pièce montre sous **Environment** chacun de ses états interactifs (lumière, température, position,
 leviers), réglables au clavier. Exemple `night_light` : une photorésistance sur A0 allume la LED de D13 dans le noir.
 
+Exemple `lm75_read` : un LM75 lu par le TWI, la température sur le port série. L’inspecteur d’un module montre le nombre
+d’erreurs de protocole qu’il a comptées.
+
 Limites des composants discrets : `diode`, `bjt` et `mosfet` ne simulent ni capacités de jonction, ni temps de recouvrement,
 ni effets thermiques, ni claquage des transistors ; le `mosfet` n’a pas de résistance à l’état passant réglable. Le bouton
 **Sound** de l’inspecteur d’un buzzer restitue sa fréquence en onde carrée (Web Audio) ; il est coupé à chaque chargement.

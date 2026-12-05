@@ -93,6 +93,8 @@ inline constexpr Example examples[] = {
     {"transistor_switch", "Transistor switch", "transistor-switch", "transistor_switch.hex", "D5 switches a load through an NPN transistor, twice a second; set the load to 24 ohms for 200 mA"},
     {"button_debounce", "Debounced button", "button-debounce", "button_debounce.hex", "A button with its RC filter, counted by a timer interrupt and reported on the serial port"},
     {"night_light", "Night light", "night-light", "night_light.hex", "A photoresistor on A0: the LED of D13 lights in the dark (select the photoresistor to set the light)"},
+    {"lm75_read", "LM75 thermometer", "lm75-demo", "lm75_read.hex", "An LM75 read over I2C twice a second, the temperature on the serial port",
+     R"({"pins": ["A4", "A5"], "trigger": "A4", "rising": false, "span": 0.0006})"},
     {"tft_spi", "SPI display ILI9341", "tft-spi-demo", "tft_spi.hex", "KMRTM28028 module (ILI9341, 240 x 320) on the hardware SPI: initialisation, then four colour quadrants painted in a window",
      R"({"pins": ["D8", "D9", "D10", "D11", "D13"], "trigger": "D9", "rising": true, "span": 0.000012})"},
     {"lcd1602", "Character LCD 1602", "lcd1602-demo", "lcd1602.hex", "LCD1602 (HD44780) on a 4-bit bus, busy flag read back: a greeting, a character from CGRAM and a seconds counter",

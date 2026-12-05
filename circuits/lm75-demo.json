@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "name": "LM75 thermometer",
+  "description": "An LM75 at 0x48 on the I2C bus of the ATmega328P: SDA A4, SCL A5, address leads to the ground, 4.7 kohm pull-ups on the bus.",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "atmega328p", "column": 6},
+  "components": [
+    {"id": "xtal", "type": "crystal", "at": {"a": "d14", "b": "d15"}, "properties": {"frequency": 16000000}},
+    {"id": "t1", "type": "lm75", "at": {"vcc": "g20", "gnd": "g21", "sda": "g22", "scl": "g23", "a0": "g24", "a1": "g25", "a2": "g26"}}
+,
+    {"id": "r-sda", "type": "resistor", "at": {"a": "i22", "b": "i28"}, "properties": {"resistance": 4700}},
+    {"id": "r-scl", "type": "resistor", "at": {"a": "f23", "b": "f29"}, "properties": {"resistance": 4700}}
+  ],
+  "wires": [
+    {"from": "b12", "to": "B+12", "color": "red"},
+    {"from": "a13", "to": "B-13", "color": "black"},
+    {"from": "i14", "to": "T+14", "color": "red"},
+    {"from": "j12", "to": "T-12", "color": "black"},
+    {"from": "j20", "to": "T+20", "color": "red"},
+    {"from": "j21", "to": "T-21", "color": "black"},
+    {"from": "h7", "to": "h22", "color": "blue"},
+    {"from": "h6", "to": "h23", "color": "yellow"},
+    {"from": "j24", "to": "T-24", "color": "black"},
+    {"from": "j25", "to": "T-25", "color": "black"},
+    {"from": "j26", "to": "T-26", "color": "black"},
+    {"from": "j28", "to": "T+28", "color": "red"},
+    {"from": "j29", "to": "T+29", "color": "red"}
+  ]
+}
