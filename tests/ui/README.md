@@ -58,6 +58,10 @@ cmake --build build
 ctest --test-dir build -L ui --output-on-failure
 ```
 
+`UI-CircuitEditorView` et `UI-CircuitEditorMcuBoard` also measure the interval between images, painting included (at most
+17 ms): it depends on the machine, and is not held on the Linux CI runner (see « Coût d’une image » in
+[CIRCUIT-EDITOR.md](../../docs/CIRCUIT-EDITOR.md)).
+
 WebFront runs the specs in native WebKitGTK windows under Xvfb, against the firmware built from `firmware/src` (`firmware/prebuilt` without avr-gcc):
 
 | Test | Spec | Firmware | Checks |

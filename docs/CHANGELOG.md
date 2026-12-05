@@ -22,7 +22,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ### Changed
 - Le diagnostic d’entrée flottante ne porte plus que sur les broches que le firmware lit (#190, `docs/CIRCUIT-EDITOR.md`).
-- La palette répond à la frappe et la vue se zoome sans à-coups sur les gros montages et la carte Mega (#190, `docs/CIRCUIT-EDITOR.md`).
+- La palette tient ses budgets avec 500 types et un zoom coûte moins de travail par image ; la période d’image n’est pas tenue partout (#190, `docs/CIRCUIT-EDITOR.md`).
 - Les sorties du 74HC595 ont la résistance et les limites de leur fiche technique et ne sont plus écrêtées à 35 mA : un diagnostic signale le dépassement (#133, `docs/CIRCUITS.md`).
 - La bobine du relais est une inductance commandée par un transistor, avec sa diode de roue libre : les contacts changent quelques millisecondes après la commande (#133).
 - Les capacités des composants d’un fil de bus s’ajoutent ; le thermostat écrit la température à quatre décimales (`T=25.0000`) (#133).
