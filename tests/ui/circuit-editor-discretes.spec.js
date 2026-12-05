@@ -137,7 +137,7 @@ describe("Circuit editor, discrete parts", () => {
     for (const theme of ["dark", "light"]) {
       document.documentElement.dataset.theme = theme;
       editor().inspector.element.scrollIntoView({block: "end"});
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 1000));  // The card has faded in.
       await webFrontCapture.screenshot(`nonlinear-${theme}`);
       editor().select([]);  // Without the card, which covers the transistors.
       await new Promise((resolve) => setTimeout(resolve, 200));
