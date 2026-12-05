@@ -109,6 +109,8 @@ ElementRule ruleFor(std::string_view type) {
         return {2, {"darkResistance", "lightResistance"}, "light", "number", {{"resistance", "number"}}};
     if (type == "thermistor")
         return {2, {"nominalResistance", "beta"}, "temperature", "number", {{"resistance", "number"}}};
+    if (type == "encoder")
+        return {3, {"detents", "transitionTime"}, "steps", "number"};
     if (type == "buzzer")
         return {2, {"resistance", "resonance"}, "frequency", "number", {{"sounding", "boolean"}, {"level", "number"}}};
     if (type == "first-order")
@@ -264,10 +266,15 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             fail(path + "/state", "Only a switch names its state");
         if (element.contains("invert") && type != "switch")
             fail(path + "/invert", "Only a switch can be inverted");
+        if (element.contains("equals") && type != "switch")
+            fail(path + "/equals", "Only a switch is closed by one value of its state");
         if (!rule.state.empty()) {
             // A switch may name its state in full (a DIP switch has one per lever); the others keep <name>.<state>.
-            const auto key = element.contains("state") ? element.at("state").get<std::string>() : name.empty() ? std::string(rule.state) : name + "." + std::string(rule.state);
-            if (!state.contains(key) || state.at(key).at("type") != std::string(rule.stateType))
+            // An encoder is the one of its component: its steps are "steps".
+            const auto key = element.contains("state") ? element.at("state").get<std::string>() : name.empty() || type == "encoder" ? std::string(rule.state) : name + "." + std::string(rule.state);
+            // A switch closed by one value of its state (a key of a keypad) reads a number.
+            const auto wanted = element.contains("equals") ? std::string("number") : std::string(rule.stateType);
+            if (!state.contains(key) || state.at(key).at("type") != wanted)
                 fail(path + "/type", "A " + type + " needs the " + std::string(rule.stateType) + " state '" + key + "'");
         }
         if (type == "tft-spi" || type == "tft-parallel" || type == "hd44780" || type == "hd44780-i2c")
@@ -298,6 +305,11 @@ void checkState(const Json& component) {
     for (const auto& [name, entry] : component.at("state").items()) {
         const auto        path = child("/state", name);
         const std::string type = entry.at("type");
+        if (entry.contains("choices")) {
+            const std::string property = entry.at("choices");
+            if (type != "number" || !component.at("properties").contains(property) || component.at("properties").at(property).at("type") != "string")
+                fail(path + "/choices", "The choices of a number state are the characters of the string property '" + property + "'");
+        }
         if (entry.contains("minimum") && entry.contains("maximum") && entry.at("minimum").get<double>() > entry.at("maximum").get<double>())
             fail(path + "/minimum", "Minimum is above maximum");
         if (!entry.contains("default"))

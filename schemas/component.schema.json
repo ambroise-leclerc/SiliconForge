@@ -31,6 +31,11 @@
           "propertyNames": {"$ref": "#/definitions/identifier"},
           "additionalProperties": {"type": "string", "pattern": "^([a-j]|[TB][+-])[1-9][0-9]{0,2}$"}
         },
+        "family": {
+          "description": "Types that are variants of one entry of the catalog (the DIP switches of 2, 4 and 8 levers).",
+          "type": "object", "required": ["name", "variant"], "additionalProperties": false,
+          "properties": {"name": {"type": "string", "minLength": 1}, "variant": {"type": "string", "minLength": 1}}
+        },
         "presets": {
           "description": "Variants offered when the type is placed: usual values of a resistor, colours of a LED.",
           "type": "array",
@@ -127,7 +132,7 @@
             "required": ["type", "between"],
             "additionalProperties": false,
             "properties": {
-              "type": {"enum": ["wire", "resistor", "led", "switch", "potentiometer", "supply", "generator", "variable-resistor", "meter", "tft-spi", "tft-parallel", "hd44780", "hd44780-i2c", "shift-register-74hc595", "servo", "relay-module", "relay-coil", "ws2812-strip", "ds18b20", "lm75", "capacitor", "inductor", "first-order", "buzzer", "photoresistor", "thermistor", "diode", "bjt", "mosfet"]},
+              "type": {"enum": ["wire", "resistor", "led", "switch", "potentiometer", "supply", "generator", "variable-resistor", "meter", "tft-spi", "tft-parallel", "hd44780", "hd44780-i2c", "shift-register-74hc595", "servo", "relay-module", "relay-coil", "ws2812-strip", "ds18b20", "lm75", "capacitor", "inductor", "first-order", "buzzer", "photoresistor", "thermistor", "encoder", "diode", "bjt", "mosfet"]},
               "name": {"$ref": "#/definitions/identifier"},
               "state": {
                 "description": "A switch only: the full name of the boolean state entry that closes it, instead of <name>.pressed (a part of several switches each with a state of its own: a DIP switch, a keypad).",
@@ -136,6 +141,10 @@
               "invert": {
                 "description": "A switch only: it is closed while its state is false (the other contact of a changeover switch).",
                 "type": "boolean"
+              },
+              "equals": {
+                "description": "A switch only: it is closed while its state, a number, has this value (a key of a keypad).",
+                "type": "integer", "minimum": 1, "maximum": 512
               },
               "polarity": {
                 "description": "A bjt (npn, pnp) or a mosfet (n, p) only: the polarity of a type made for one.",
@@ -169,6 +178,8 @@
           "maximum": {"type": "number"},
           "default": {"type": ["number", "boolean"]},
           "interactive": {"type": "boolean", "default": false},
+          "integer": {"description": "A number that takes whole values only.", "type": "boolean"},
+          "choices": {"description": "A number that chooses a word: the name of a string property whose characters, '/' aside, are the words of the values 1, 2...; 0 is none. A scenario and an agent may give the word.", "type": "string"},
           "unit": {"description": "A reading with a unit is written in the inspector.", "type": "string", "minLength": 1},
           "values": {"description": "The words of a number that is a choice (0, 1, 2...): the inspector writes them.", "type": "array", "items": {"type": "string"}, "minItems": 1},
           "description": {"type": "string"}

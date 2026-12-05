@@ -1,0 +1,142 @@
+{
+  "formatVersion": 1,
+  "type": "rotary-encoder",
+  "name": "Rotary encoder",
+  "description": "An incremental encoder with a push button: two contacts, a and b, to common, in quadrature, and sw1 joined to sw2 while the knob is pressed. A detent of steps plays four transitions, 1 ms apart in simulated time: a closes, b closes, a opens, b opens; backwards, b leads. Both are open at rest. Not simulated: the contact resistance. With a bounce, each change is a burst of transitions over that time, the same from one run to the next.",
+  "catalog": {
+    "category": "inputs/knobs",
+    "keywords": [
+      "encoder",
+      "rotary",
+      "quadrature",
+      "KY-040",
+      "encodeur",
+      "encodeur rotatif",
+      "codeur",
+      "bouton cranté"
+    ],
+    "placement": {
+      "a": "g1",
+      "common": "g2",
+      "b": "g3",
+      "sw1": "g4",
+      "sw2": "g5"
+    },
+    "presets": [
+      {
+        "label": "Realistic (5 ms bounce)",
+        "properties": {
+          "bounce": 5
+        }
+      }
+    ]
+  },
+  "terminals": [
+    {
+      "name": "a"
+    },
+    {
+      "name": "common"
+    },
+    {
+      "name": "b"
+    },
+    {
+      "name": "sw1"
+    },
+    {
+      "name": "sw2"
+    }
+  ],
+  "properties": {
+    "detents": {
+      "type": "number",
+      "default": 20,
+      "minimum": 4,
+      "maximum": 100,
+      "description": "Detents in a turn of the knob."
+    },
+    "transitionTime": {
+      "type": "number",
+      "unit": "ms",
+      "default": 1,
+      "minimum": 0.1,
+      "maximum": 100,
+      "description": "Time between two transitions of the quadrature."
+    },
+    "bounce": {
+      "type": "number",
+      "unit": "ms",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Duration of the bounce of the contacts; 0 for none."
+    }
+  },
+  "footprint": {
+    "kind": "fixed",
+    "offsets": {
+      "a": [
+        0,
+        0
+      ],
+      "common": [
+        1,
+        0
+      ],
+      "b": [
+        2,
+        0
+      ],
+      "sw1": [
+        3,
+        0
+      ],
+      "sw2": [
+        4,
+        0
+      ]
+    },
+    "description": "Five pins in a row, 2.54 mm apart, as on a module."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "encoder",
+        "between": [
+          "a",
+          "b",
+          "common"
+        ],
+        "name": "knob"
+      },
+      {
+        "type": "switch",
+        "name": "push",
+        "between": [
+          "sw1",
+          "sw2"
+        ],
+        "state": "pressed"
+      }
+    ]
+  },
+  "state": {
+    "steps": {
+      "type": "number",
+      "default": 0,
+      "minimum": -100000,
+      "maximum": 100000,
+      "integer": true,
+      "interactive": true,
+      "unit": "detents",
+      "description": "Detents turned since the start, positive forwards."
+    },
+    "pressed": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true,
+      "description": "The knob is pressed: sw1 is joined to sw2."
+    }
+  }
+}

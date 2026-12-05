@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "slide-switch",
   "name": "Slide switch",
-  "description": "A changeover slide switch: the common lead is joined to a (position 0) or to b (position 1). Interactive: slide it on the board, or set position. Not simulated: the contact resistance, the bounce (not yet).",
+  "description": "A changeover slide switch: the common lead is joined to a (position 0) or to b (position 1). Interactive: slide it on the board, or set position. Not simulated: the contact resistance. With a bounce, each change is a burst of transitions over that time, the same from one run to the next.",
   "catalog": {
     "category": "inputs/buttons",
     "keywords": [
@@ -20,7 +20,14 @@
       "common": "f2",
       "b": "f3"
     },
-    "presets": []
+    "presets": [
+      {
+        "label": "Realistic (5 ms bounce)",
+        "properties": {
+          "bounce": 5
+        }
+      }
+    ]
   },
   "terminals": [
     {
@@ -33,7 +40,16 @@
       "name": "b"
     }
   ],
-  "properties": {},
+  "properties": {
+    "bounce": {
+      "type": "number",
+      "unit": "ms",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Duration of the bounce of the contacts; 0 for none."
+    }
+  },
   "footprint": {
     "kind": "fixed",
     "offsets": {

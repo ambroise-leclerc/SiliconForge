@@ -510,6 +510,14 @@ window.SiliconForgeCircuitEditor = (api) => {
       gesture = {kind: "chip", id: chipId, screen: {x: event.clientX, y: event.clientY}, point, dragging: false, pointerId: event.pointerId};
       return;
     }
+    // A control of a part (a lever, a key, a knob, the slider of a sensor) keeps its gestures, selected or not: the part is
+    // moved by the rest of its drawing, and selected by the focus its control takes.
+    const control = event.target.closest?.(".bb-control");
+    if (control && tool === "select") {
+      const owner = control.closest("[data-plate]")?.dataset.plate ?? control.closest("[data-id]")?.dataset.id;
+      if (owner && board.entry(owner) && !selection.includes(owner)) select(owner);
+      return;
+    }
     const plate = event.target.closest?.("[data-plate]");
     const layer = plate ? null : event.target.closest?.("[data-id]");
     const id = plate?.dataset.plate ?? layer?.dataset.id;

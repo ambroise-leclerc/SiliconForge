@@ -9,7 +9,13 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ## Unreleased
 
+### Breaking
+- Le clavier matriciel a un seul état `key` (la touche tenue, réglable par son caractère) à la place de `key0`…`keyHash` : les scénarios et les appels d’agent qui les nommaient sont à adapter (#132).
+- La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
+
 ### Added
+- Poser un encodeur rotatif, donner un rebond reproductible à tout contact mécanique, choisir les touches du clavier (`layout`), et essayer les exemples `encoder` et `keypad` (#132, `docs/CIRCUITS.md`).
+- Manipuler sur la plaque : inverseur glissé, clavier flottant, curseurs au-dessus des capteurs sélectionnés ; les trois DIP forment une entrée du catalogue (#132).
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Changed

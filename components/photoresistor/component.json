@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "photoresistor",
   "name": "Photoresistor (LDR)",
-  "description": "A light-dependent resistor: its resistance falls from the dark to the light resistance along a logarithmic scale as the light goes from 0 to 1. Not simulated: the response time (instant here), the spectral response, the self-heating and the manufacturing tolerance.",
+  "description": "A light-dependent resistor: its resistance falls from the dark to the light resistance along a logarithmic scale as the light goes from 0 to 1. Not simulated: the spectral response, the self-heating and the manufacturing tolerance. It follows the light with a time constant of 30 ms, 300 ms towards the dark.",
   "catalog": {
     "category": "inputs/sensors",
     "keywords": [
@@ -51,6 +51,22 @@
       "default": 1000,
       "minimum": 10,
       "maximum": 10000000
+    },
+    "responseTime": {
+      "type": "number",
+      "unit": "s",
+      "default": 0.03,
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Time constant when the light rises; 0 answers at once."
+    },
+    "darkResponseTime": {
+      "type": "number",
+      "unit": "s",
+      "default": 0.3,
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Time constant when the light falls: a photoresistor is slower to the dark (a choice of the simulation, not a measure of a part)."
     }
   },
   "footprint": {
@@ -83,6 +99,11 @@
       "type": "number",
       "default": 31622,
       "description": "The resistance now, in ohms."
+    },
+    "sensed": {
+      "type": "number",
+      "default": 0.5,
+      "description": "The light the part has reached."
     }
   }
 }

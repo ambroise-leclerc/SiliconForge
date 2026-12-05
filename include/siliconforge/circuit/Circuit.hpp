@@ -92,6 +92,13 @@ public:
     [[nodiscard]] bool averaged(std::string_view id, std::string_view name) const;
     /// Changes an interactive state entry (a button press, a potentiometer position) and solves the circuit again.
     std::expected<void, SetError> set(std::string_view id, std::string_view name, double value);
+    /// The same, for a setting made before (an edit rebuilt the circuit, a session or a scenario starts): the part is as
+    /// it stands once all the time it needs has passed. No contact bounces, an encoder does not turn, a sensor has reached
+    /// the quantity set.
+    std::expected<void, SetError> restore(std::string_view id, std::string_view name, double value);
+    /// The value of a state that is a choice named by a word (a key of a keypad: "5", or "" for none); nullopt for a word
+    /// that is none of its choices, or a state that is no choice.
+    [[nodiscard]] std::optional<double> choice(std::string_view id, std::string_view name, std::string_view word) const;
 
     /// Why a state entry cannot take `value` now, or nullopt when it can: the reasons Circuit::set would refuse, with the
     /// words to tell the person. Besides the bounds of the type, a signal generator also needs its steps to stay at
@@ -172,6 +179,13 @@ public:
 private:
     Circuit() = default;
     /// The wave of a generator starts again at the present cycle, from its first sample, and its steps are scheduled.
+    std::expected<void, SetError> apply(std::string_view id, std::string_view name, double value, bool settle);
+    /// A mechanical contact goes to `target`, with its bounce unless `settle`.
+    void changeContact(std::size_t index, bool target, bool settle);
+    void scheduleContact(std::size_t index);
+    /// One transition of the quadrature of an encoder towards its steps, and the next one on the clock of the MCU.
+    void turn(std::size_t index);
+    void scheduleTurn(std::size_t index);
     void reprogram(std::size_t element);
     void reprogramAll();
     void scheduleStep(std::size_t element, std::uint64_t step, Cycles now);

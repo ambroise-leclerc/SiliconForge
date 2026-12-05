@@ -93,6 +93,8 @@ inline constexpr Example examples[] = {
     {"transistor_switch", "Transistor switch", "transistor-switch", "transistor_switch.hex", "D5 switches a 200 mA load (four 100 ohm resistors in parallel) through an NPN transistor, twice a second"},
     {"button_debounce", "Debounced button", "button-debounce", "button_debounce.hex", "A button with its RC filter, counted by a timer interrupt and reported on the serial port"},
     {"night_light", "Night light", "night-light", "night_light.hex", "A photoresistor on A0: the LED of D13 lights in the dark (select the photoresistor to set the light)"},
+    {"encoder", "Encoder menu", "encoder-menu", "encoder.hex", "A rotary encoder scrolls a value on an LCD1602: turn the knob with the wheel, click it to bring the value back to 0"},
+    {"keypad", "Keypad lock", "keypad-lock", "keypad.hex", "The code 1234 typed on a 4x4 keypad lights the LED of D13, * puts it out"},
     {"lm75_read", "LM75 thermometer", "lm75-demo", "lm75_read.hex", "An LM75 read over I2C twice a second, the temperature on the serial port",
      R"({"pins": ["A4", "A5"], "trigger": "A4", "rising": false, "span": 0.0006})"},
     {"tft_spi", "SPI display ILI9341", "tft-spi-demo", "tft_spi.hex", "KMRTM28028 module (ILI9341, 240 x 320) on the hardware SPI: initialisation, then four colour quadrants painted in a window",
@@ -211,7 +213,7 @@ public:
         simulation.access([&](Mcu&) {
             for (const auto& [id, states] : components.items())
                 for (const auto& [name, value] : states.items()) {
-                    if (circuit && circuit->set(id, name, value.get<double>()))
+                    if (circuit && circuit->restore(id, name, value.get<double>()))
                         continue;
                     warnings.push_back(std::format("{}.{} could not be set back to {}.", id, name, value.get<double>()));
                 }
@@ -604,8 +606,6 @@ private:
         follow(waves);
         if (!circuit)
             return;  // Back to a bare board (the undo of the first edit of one): nothing to restore
-        if (!carried.is_null())
-            circuit->remember(carried);
         for (const auto& [component, samples, period] : waves)
             (void)circuit->program(component, samples, period);
         // A setting may depend on another (the frequency of a square wave is out of range for the default sine): what
@@ -614,11 +614,14 @@ private:
             progress = false;
             std::erase_if(kept, [&](const auto& setting) {
                 const auto& [component, name, value] = setting;
-                const bool restored = circuit->set(component, name, value).has_value() || !circuit->has(component);
+                const bool restored = circuit->restore(component, name, value).has_value() || !circuit->has(component);
                 progress            = progress || restored;
                 return restored;
             });
         }
+        // After the settings: what the memory holds (a charge, a sensor still warming up) is what the new circuit starts from.
+        if (!carried.is_null())
+            circuit->remember(carried);
         for (const auto& [pin, volts] : probes)
             (void)circuit->force(pin, volts);
     }
@@ -1355,14 +1358,23 @@ private:
                    [this](const Json&) { reset(); return agentStatus(); }});
         agent.add({"set_component", "Act on a component", "Sets a settable state of a component of the circuit, as the person does on the "
                    "breadboard: {component: \"button-d2\", state: \"pressed\", value: 1} holds the button, 0 releases it; a potentiometer "
-                   "position goes from 0 to 1.",
-                   schema({{"component", {{"type", "string"}}}, {"state", {{"type", "string"}}}, {"value", {{"type", "number"}}}}, {"component", "state", "value"}), true,
+                   "position goes from 0 to 1. A choice also takes its word: {state: \"key\", value: \"5\"} holds the key 5 of a keypad, "
+                   "\"\" releases it.",
+                   schema({{"component", {{"type", "string"}}}, {"state", {{"type", "string"}}}, {"value", {{"type", Json::array({"number", "boolean", "string"})}}}}, {"component", "state", "value"}), true,
                    [this, rethrow](const Json& arguments) {
                        return rethrow([&] {
                            const auto component = mcp::text(arguments, "component");
                            const auto state     = mcp::text(arguments, "state");
-                           const auto value     = arguments.contains("value") && arguments.at("value").is_boolean() ? (arguments.at("value").get<bool>() ? 1.0 : 0.0)
-                                                                                                                   : mcp::number(arguments, "value");
+                           double value = 0;
+                           if (arguments.contains("value") && arguments.at("value").is_string()) {
+                               const auto word   = arguments.at("value").get<std::string>();
+                               const auto chosen = simulation.access([&](Mcu&) { return circuit ? circuit->choice(component, state, word) : std::nullopt; });
+                               if (!chosen)
+                                   throw mcp::ToolError{std::format("\"{}\" is not a choice of {}.{}", word, component, state)};
+                               value = *chosen;
+                           } else
+                               value = arguments.contains("value") && arguments.at("value").is_boolean() ? (arguments.at("value").get<bool>() ? 1.0 : 0.0)
+                                                                                                         : mcp::number(arguments, "value");
                            setComponent(component, state, value);
                            return Json{{"component", component}, {"state", state}, {"value", value}};
                        });

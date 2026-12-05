@@ -262,13 +262,20 @@ public:
         : mcu(mcu), model(model), description(circuitDescription), circuitFile(std::move(circuitFile)) {}
 
     /// The description of a state entry an interactive change may target, checked against the type's bounds.
-    void setting(const std::string& id, const std::string& name, const Json& value, const std::string& path) {
-        const auto& entry  = interactiveState(id, name, path);
-        const auto  number = numericValue(value);
+    double setting(const std::string& id, const std::string& name, const Json& value, const std::string& path) {
+        const auto& entry = interactiveState(id, name, path);
+        double      number = 0;
+        if (value.is_string()) {  // A choice named by its word: a key of a keypad.
+            const auto chosen = model.choice(id, name, value.get<std::string>());
+            if (!chosen)
+                reject(Problem::Cause::Capacity, path, std::format("\"{}\" is not a choice of {}.{}", value.get<std::string>(), id, name));
+            number = *chosen;
+        } else
+            number = numericValue(value);
         if (entry.at("type") == "boolean") {
             if (!value.is_boolean() && number != 0.0 && number != 1.0)
                 reject(Problem::Cause::Capacity, path, std::format("{}.{} is a boolean: true, false, 0 or 1", id, name));
-            return;
+            return number;
         }
         if (value.is_boolean())
             reject(Problem::Cause::Schema, path, std::format("{}.{} is a number", id, name));
@@ -288,6 +295,7 @@ public:
         if (const auto reason = model.refusal(id, name, number))
             reject(Problem::Cause::Capacity, path, *reason);
         (void)model.set(id, name, number);
+        return number;
     }
 
     /// The arbitrary wave of a signal generator: rehearsed like any setting.
@@ -759,7 +767,7 @@ struct Scenario::State {
                 notice(at);
             });
         for (const auto& [id, entry, value] : initialComponents)
-            (void)model->set(id, entry, value);
+            (void)model->restore(id, entry, value);
         for (const auto& [pin, volts] : initialProbes)
             model->force(pin, volts);
         device->load(image);
@@ -880,8 +888,7 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
             std::ranges::stable_partition(ordered, [](const auto& item) { return item.first == "waveform"; });
             for (const auto& [entry, value] : ordered) {
                 const auto path = child(child("/initial/components", id), entry);
-                check.setting(id, entry, *value, path);
-                initialComponents.emplace_back(id, entry, numericValue(*value));
+                initialComponents.emplace_back(id, entry, check.setting(id, entry, *value, path));
             }
         }
         for (const auto& [pin, volts] : probes.items()) {
@@ -925,8 +932,7 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
             } else if (set.contains("component")) {
                 step.component = set.at("component").get<std::string>();
                 step.stateName = set.at("state").get<std::string>();
-                check.setting(step.component, step.stateName, set.at("value"), path + "/set");
-                step.value = numericValue(set.at("value"));
+                step.value = check.setting(step.component, step.stateName, set.at("value"), path + "/set");
             } else {
                 step.probe = set.at("probe").get<std::string>();
                 if (!set.at("volts").is_null())

@@ -1,50 +1,72 @@
-// Matrix keypad 4x4: a plate with 16 keys that sink under the pointer or the keys of the computer keyboard when the keypad
-// has the focus (0-9, A-D, * and #; the shortcuts of the editor do not hear them then).
+// Matrix keypad 4x4: a floating plate with 16 keys, linked by a ribbon to its eight holes. A key sinks under the pointer,
+// or under the keys of the computer keyboard while the keypad has the focus (the characters of its layout; the shortcuts of
+// the editor do not hear them then).
 "use strict";
 
 SiliconForge.components.define("keypad-4x4", {
   create(ctx, component) {
-    const layout = [["1", "2", "3", "A"], ["4", "5", "6", "B"], ["7", "8", "9", "C"], ["*", "0", "#", "D"]];
-    const stateOf = (key) => (key === "*" ? "keyStar" : key === "#" ? "keyHash" : "key" + key);
-    const origin = ctx.at.r1;
-    const offset = component.view.offset ?? [0, -112];
-    const left = origin.x + offset[0], top = origin.y + offset[1];
+    const characters = [...String(component.properties?.layout ?? "123A/456B/789C/*0#D")].filter((c) => c !== "/");
+    const names = ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"];
+    const points = names.map((name) => ctx.at[name]);
+    const middle = (Math.min(...points.map((p) => p.x)) + Math.max(...points.map((p) => p.x))) / 2;
+    const left = middle - 46, top = Math.min(...points.map((p) => p.y)) - 150;
     ctx.layer.classList.add("bb-keypad");
     ctx.layer.setAttribute("tabindex", "0");
     ctx.layer.setAttribute("role", "group");
     ctx.layer.setAttribute("aria-label", "Keypad " + component.id);
-    for (const name of ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"])
-      ctx.el("line", {x1: ctx.at[name].x, y1: ctx.at[name].y, x2: left + 6 + (ctx.at[name].x - origin.x) * 0.55, y2: top + 96, class: "bb-lead"}, ctx.layer);
-    ctx.el("rect", {x: left - 4, y: top - 4, width: 100, height: 100, rx: 6, class: "bb-keypad-body"}, ctx.layer);
-    const keys = new Map();
-    layout.forEach((row, r) => row.forEach((label, c) => {
-      const key = ctx.el("g", {class: "bb-keypad-key", role: "button", "aria-label": "Key " + label, "data-key": label}, ctx.layer);
-      ctx.el("rect", {x: left + c * 24, y: top + r * 24, width: 20, height: 20, rx: 3, class: "bb-keypad-cap"}, key);
-      ctx.el("text", {x: left + c * 24 + 10, y: top + r * 24 + 14, class: "bb-keypad-label", "text-anchor": "middle"}, key, label);
-      keys.set(label, key);
-    }));
-    const hold = (label, down) => {
-      const key = keys.get(label);
-      if (!key || key.classList.contains("down") === down) return;
-      key.classList.toggle("down", down);
-      ctx.set(stateOf(label), down ? 1 : 0);
+    const host = ctx.plate?.(component.id) ?? ctx.layer;
+    const ribbon = ctx.el("g", {class: "bb-keypad-ribbon", "pointer-events": "none"}, host);
+    const plate = ctx.el("g", {class: "bb-keypad-module", "data-component": component.id}, host);
+    ctx.el("rect", {x: left - 6, y: top - 6, width: 104, height: 106, rx: 6, class: "bb-keypad-body"}, plate);
+    const leads = names.map((name) => ctx.el("path", {class: "bb-keypad-lead", "data-terminal": name}, ribbon));
+    const place = (dx, dy) => leads.forEach((lead, i) => {
+      const from = {x: middle - 21 + i * 6 + dx, y: top + 100 + dy}, to = points[i];
+      const bend = Math.max(12, Math.abs(to.y - from.y) / 2);
+      lead.setAttribute("d", `M ${from.x} ${from.y} C ${from.x} ${from.y + bend} ${to.x} ${to.y - bend} ${to.x} ${to.y}`);
+    });
+    place(0, 0);
+    ctx.floating?.(plate, component.id, place);
+    for (const point of points) ctx.el("circle", {cx: point.x, cy: point.y, r: 4, class: "bb-probe-ring"}, ctx.layer);
+
+    let held = 0;  // The place of the key held, from 1; 0 for none
+    const keys = [];
+    const show = (value) => { held = value; keys.forEach((key, i) => { key.classList.toggle("down", value === i + 1); key.setAttribute("aria-pressed", String(value === i + 1)); }); };
+    const hold = (index) => { if (held !== index) { show(index); ctx.set("key", index); } };
+    const lift = (index) => { if (held === index) hold(0); };
+    characters.forEach((label, i) => {
+      const x = left + (i % 4) * 24, y = top + Math.floor(i / 4) * 24;
+      const key = ctx.el("g", {class: "bb-keypad-key bb-control", role: "button", "aria-label": "Key " + label, "aria-pressed": "false", "data-key": label}, plate);
+      ctx.el("rect", {x, y, width: 20, height: 20, rx: 3, class: "bb-keypad-cap"}, key);
+      ctx.el("text", {x: x + 10, y: y + 14, class: "bb-keypad-label", "text-anchor": "middle"}, key, label);
+      key.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();  // A key does not drag the plate
+        ctx.layer.focus({preventScroll: true});
+        ctx.capture(key, event);
+        hold(i + 1);
+      });
+      key.addEventListener("pointerup", () => lift(i + 1));
+      key.addEventListener("pointercancel", () => lift(i + 1));
+      keys.push(key);
+    });
+    plate.addEventListener("pointerup", () => ctx.layer.focus({preventScroll: true}));
+    const indexOf = (event) => {
+      if (event.key.length !== 1) return 0;
+      const exact = characters.indexOf(event.key);
+      return exact >= 0 ? exact + 1 : characters.findIndex((c) => c.toUpperCase() === event.key.toUpperCase()) + 1;
     };
-    for (const [label, key] of keys) {
-      key.addEventListener("pointerdown", (event) => { ctx.capture(key, event); hold(label, true); });
-      key.addEventListener("pointerup", () => hold(label, false));
-      key.addEventListener("pointercancel", () => hold(label, false));
-    }
-    const labelOf = (event) => (event.key.length === 1 ? event.key.toUpperCase() : "");
     ctx.layer.addEventListener("keydown", (event) => {
-      const label = labelOf(event);
-      if (!keys.has(label) || event.ctrlKey || event.metaKey || event.altKey) return;
+      const index = indexOf(event);
+      if (!index || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
       event.stopPropagation();
-      hold(label, true);
+      if (!event.repeat) hold(index);
     });
-    ctx.layer.addEventListener("keyup", (event) => { const label = labelOf(event); if (keys.has(label)) { event.stopPropagation(); hold(label, false); } });
-    ctx.layer.addEventListener("blur", () => { for (const label of keys.keys()) hold(label, false); });
-    ctx.el("title", {}, ctx.layer, component.id + ": keypad 4x4");
-    return { update(state) { for (const [label, key] of keys) key.classList.toggle("down", Boolean(state[stateOf(label)])); } };
+    ctx.layer.addEventListener("keyup", (event) => { const index = indexOf(event); if (index) { event.stopPropagation(); lift(index); } });
+    ctx.layer.addEventListener("focus", () => plate.classList.add("focused"));
+    ctx.layer.addEventListener("blur", () => { plate.classList.remove("focused"); if (held) hold(0); });
+    ctx.el("title", {}, plate, component.id + ": keypad 4x4");
+    return { update(state) { show(Number(state.key ?? 0)); } };
   },
 });
