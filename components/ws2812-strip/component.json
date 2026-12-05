@@ -596,7 +596,7 @@
     "dout.currentLimit": {
       "type": "number",
       "default": 0.02,
-      "description": "Current limit of the output, in amperes (35 mA: absolute maximum of the data sheet)."
+      "description": "Current limit of the output, in amperes (DOUT drives the next strip)."
     },
     "dout.enabled": {
       "type": "boolean",

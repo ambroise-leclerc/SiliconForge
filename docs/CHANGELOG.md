@@ -14,11 +14,15 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Voir les noms des broches du 74HC595 au zoom, le contact du relais basculer, les halos du ruban WS2812B, et régler la température du DS18B20 et du LM75 au-dessus du composant sélectionné (#133).
 - Poser un encodeur rotatif, donner un rebond reproductible à tout contact mécanique, choisir les touches du clavier (`layout`), et essayer les exemples `encoder` et `keypad` (#132, `docs/CIRCUITS.md`).
 - Manipuler sur la plaque : inverseur glissé, clavier flottant, curseurs au-dessus des capteurs sélectionnés ; les trois DIP forment une entrée du catalogue (#132).
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Changed
+- Les sorties du 74HC595 ont la résistance et les limites de leur fiche technique et ne sont plus écrêtées à 35 mA : un diagnostic signale le dépassement (#133, `docs/CIRCUITS.md`).
+- La bobine du relais est une inductance commandée par un transistor, avec sa diode de roue libre : les contacts changent quelques millisecondes après la commande (#133).
+- Les capacités des composants d’un fil de bus s’ajoutent ; le thermostat écrit la température à quatre décimales (`T=25.0000`) (#133).
 - La LED RGB se règle par `common` (`cathode`, `anode`) et un seuil par couleur ; les anciens circuits sont lus comme tels et se simulent comme avant (#131).
 - Le buzzer passif mesure sa fréquence sur une fenêtre glissante ; les exemples `pwm_dac` (ondulation visible) et `transistor_switch` (charge de 200 mA incluse) changent de montage (#131).
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).

@@ -43,7 +43,7 @@
         "state": "energized",
         "above": 0.5
       },
-      "timeout": "1ms"
+      "timeout": "20ms"
     },
     {
       "label": "Back to 26 degrees",
@@ -67,7 +67,7 @@
         "state": "energized",
         "below": 0.5
       },
-      "timeout": "1ms"
+      "timeout": "20ms"
     },
     {
       "label": "The relay changed over exactly twice",

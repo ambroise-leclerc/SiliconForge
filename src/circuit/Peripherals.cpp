@@ -182,11 +182,20 @@ void I2cSlave::power(bool on) {
     lastScl = lastSda = true;
 }
 
-void I2cSlave::bus(bool scl, bool sda) {
+void I2cSlave::bus(bool scl, bool sda, double now) {
     if (!supplied) {
         lastScl = scl;
         lastSda = sda;
         return;
+    }
+    if (scl && !lastScl && now >= 0) {
+        // Dates are rounded to cycles: a nanosecond of slack. Only a transfer under way for this device or being addressed.
+        if (state != State::Idle && lastRise >= 0 && minimumPeriod > 0 && now > lastRise && now - lastRise < minimumPeriod - 1e-9) {
+            ++refused;
+            state         = State::Idle;
+            acknowledging = pulling = false;
+        }
+        lastRise = now;
     }
     const auto send = [&](unsigned bit) { pulling = ((outgoing >> bit) & 1u) == 0; };  // A one is SDA released
     if (scl && lastScl && sda != lastSda) {
@@ -395,6 +404,8 @@ void Ds18b20::edge(bool high, double at) {
         presenceTo   = presenceFrom + 120 * us;  // 60 to 240 us long
     } else if (writeSlot && low > 15 * us + 1e-12 && low < 60 * us - 1e-12) {
         ++refused;  // Neither a one (at most 15 us) nor a zero (at least 60 us)
+    } else if (low > 120 * us + 1e-9) {
+        ++refused;  // Longer than a slot (120 us) and shorter than a reset (480 us)
     }
     writeSlot = false;
 }

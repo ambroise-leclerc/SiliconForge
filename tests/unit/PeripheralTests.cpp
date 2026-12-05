@@ -643,3 +643,67 @@ const Scenario anLm75AnswersOnAnI2cBus{"An LM75 answers at its address on an I2C
         then("it does not answer", [&] { check(!answered); });
     });
 }};
+
+const Scenario theLimitsOfTheTimingsAreHeld{"The limits of the 1-Wire slots, the speed of a servo and the clock of an LM75 are held to", {"circuit", "peripheral", "tolerance"}, [] {
+    given("a DS18B20 given write slots at the limits and lows between a slot and a reset", [&] {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        master.reset();
+        const auto low = [&](double seconds) {
+            master.drive(true);
+            master.wait(seconds);
+            master.drive(false);
+            master.wait(80 * us);
+        };
+        for (const double length : {1.0, 15.0, 60.0, 120.0})  // Four bits of a ROM command, each at a limit
+            low(length * us);
+        then("1, 15, 60 and 120 us are slots", [&] { checkEqual(device.errors(), 0u); });
+        low(121 * us);
+        low(479 * us);
+        then("121 and 479 us are neither a slot nor a reset: counted", [&] { checkEqual(device.errors(), 2u); });
+    });
+    given("a servo of 0.15 s for 60 degrees, at 90 degrees, given a pulse for 135", [&] {
+        Servo servo;
+        servo.power(true, 0);
+        servo.signal(true, 0);
+        servo.signal(false, 2000 * us);
+        const double asked = 2000 * us;
+        servo.advance(asked + 0.110);
+        then("after 110 ms the horn is on its way", [&] { check(servo.angle() < 135.0 - 0.5); });
+        servo.advance(asked + 0.1126);
+        then("after 112.5 ms, the time of 45 degrees, it is there", [&] { check(std::abs(servo.angle() - 135.0) < 0.1); });
+    });
+    given("an LM75 addressed with SCL at 400 kHz, then faster", [&] {
+        const auto address = [](Lm75& device, double period) {
+            double     now = 0;
+            bool       sda = true;
+            const auto set = [&](bool scl, bool data) {
+                sda = data;
+                device.bus(scl, sda && !device.pullsSda(), now);
+                now += period / 2;
+            };
+            set(true, true);
+            set(true, false);
+            set(false, false);
+            for (int bit = 7; bit >= 0; --bit) {
+                set(false, ((0x48 << 1) >> bit) & 1);
+                set(true, ((0x48 << 1) >> bit) & 1);
+            }
+            set(false, true);
+            set(true, true);
+            return device.pullsSda();
+        };
+        Lm75 nominal{0}, fast{0};
+        nominal.power(true);
+        fast.power(true);
+        then("it acknowledges at 400 kHz and counts nothing", [&] {
+            check(address(nominal, 2.5 * us));
+            checkEqual(nominal.errors(), 0u);
+        });
+        then("a clock of 1 MHz is not acknowledged and counted", [&] {
+            check(!address(fast, 1 * us));
+            check(fast.errors() > 0u);
+        });
+    });
+}};

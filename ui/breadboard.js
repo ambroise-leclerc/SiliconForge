@@ -126,6 +126,46 @@ window.SiliconForge.boards = window.SiliconForge.boards || (() => {
   };
 })();
 
+/**
+ * The temperature slider above a selected sensor (#132, #133), from blue to red with the degrees: its gestures are its
+ * own, the part does not move with them (class bb-control). `centre` is the point above which it stands. Returns
+ * {mark(value), get sliding()}; `set(value)` is called while the user slides.
+ */
+window.SiliconForge.temperatureSlider = (ctx, id, {centre, min, max, set}) => {
+  const slider = ctx.el("g", {class: "bb-env-slider bb-control"}, ctx.layer);
+  const from = centre.x - 24, rail = centre.y;
+  ctx.el("rect", {x: from - 8, y: rail - 20, width: 64, height: 29, rx: 5, class: "bb-env-card"}, slider);
+  const gradient = ctx.el("linearGradient", {id: "bb-cold-hot-" + id, gradientUnits: "userSpaceOnUse", x1: from, y1: rail, x2: from + 48, y2: rail},
+                          ctx.el("defs", {}, slider));
+  ctx.el("stop", {offset: 0, "stop-color": "hsl(220 80% 55%)"}, gradient);
+  ctx.el("stop", {offset: 1, "stop-color": "hsl(0 80% 55%)"}, gradient);
+  const track = ctx.el("line", {x1: from, y1: rail, x2: from + 48, y2: rail, class: "bb-env-track"}, slider);
+  track.style.stroke = "url(#" + gradient.id + ")";
+  const handle = ctx.el("g", {class: "bb-env-handle"}, slider);
+  const knob = ctx.el("circle", {cx: 0, cy: 0, r: 4.5}, handle);
+  const reading = ctx.el("text", {x: centre.x, y: rail - 11, class: "bb-env-value", "text-anchor": "middle"}, slider);
+  let sliding = false;
+  const slide = (event) => {
+    const matrix = ctx.layer.getScreenCTM?.();
+    if (!matrix) return;
+    const x = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()).x;
+    set(Math.round((min + Math.min(1, Math.max(0, (x - from) / 48)) * (max - min)) * 2) / 2);
+  };
+  slider.addEventListener("pointerdown", (event) => { if (event.button === 0) { ctx.capture(slider, event); sliding = true; slide(event); } });
+  slider.addEventListener("pointermove", (event) => { if (sliding) slide(event); });
+  slider.addEventListener("pointerup", () => (sliding = false));
+  slider.addEventListener("pointercancel", () => (sliding = false));
+  return {
+    mark(value) {
+      const part = (value - min) / (max - min);
+      handle.setAttribute("transform", `translate(${from + part * 48} ${rail})`);
+      knob.setAttribute("fill", "hsl(" + Math.round(220 - part * 220) + " 80% 55%)");
+      reading.textContent = value.toFixed(1) + " °C";
+    },
+    get sliding() { return sliding; },
+  };
+};
+
 window.SiliconForge.components = window.SiliconForge.components || (() => {
   const types = new Map();    // Type -> rendering module
   const loading = new Map();  // Type -> Promise of its script

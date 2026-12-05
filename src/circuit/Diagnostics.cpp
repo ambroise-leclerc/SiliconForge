@@ -311,6 +311,25 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
                          std::format("{} carries {} (the limit of a pin is {}).", pin.label, milliamps(total), milliamps(error ? pinErrorAmps : pinWarningAmps)),
                          nullptr});
     }
+    // The outputs of a part (a shift register) have the absolute maxima of its data sheet, as the pins of the MCU.
+    for (const auto& part : facts.parts) {
+        double sourced = 0, sunk = 0;
+        std::string over;
+        for (const auto& [name, amps] : part.outputs) {
+            (amps > 0 ? sourced : sunk) += std::abs(amps);
+            if (std::abs(amps) > part.outputLimit && over.empty())
+                over = std::format("{} of {} carries {} (the limit of an output is {}).", name, part.id, milliamps(std::abs(amps)), milliamps(part.outputLimit));
+        }
+        if (over.empty() && std::max(sourced, sunk) > part.supplyLimit)
+            over = std::format("The outputs of {} carry {} together (the limit through VCC or GND is {}).", part.id, milliamps(std::max(sourced, sunk)),
+                               milliamps(part.supplyLimit));
+        if (over.empty())
+            continue;
+        std::vector<std::string> holes;
+        if (!part.terminals.empty())
+            holes.push_back(part.terminals.front().hole);
+        found.push_back({"pin-overcurrent", "error", {part.id}, std::move(holes), std::move(over), nullptr});
+    }
     return found;
 }
 
