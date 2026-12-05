@@ -6,6 +6,7 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/AvrAssembler.hpp"
 #include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -206,6 +207,57 @@ const Scenario anInputNothingDrivesFloats{"An input with something wired to it a
         auto alone = facts;
         alone.nets[0].connections = 1;
         check(dg::floatingInput(alone).empty());
+    });
+}};
+
+const Scenario aFloatingInputMattersWhenTheFirmwareReadsIt{"A floating input is noted once the firmware reads it, not before and not for a firmware that never does", {"circuit", "diagnostics"}, [] {
+    // The demonstration circuit with a push-button between D2 (PD2) and nothing else.
+    auto edited = circuit::apply(circuit::builtinDescription("arduino-demo"),
+                                 Json::parse(R"({"op":"batch","operations":[{"op":"add","type":"push-button","id":"loose","at":{"a":"h27","b":"h29"}},
+                                                 {"op":"addWire","from":"j27","to":"j10"}]})"));
+    require(edited);
+    const auto floating = [](testing::Bench& bench) {
+        const auto found = bench.circuit().diagnose();
+        return named(found, "floating-input") != nullptr;
+    };
+    const auto run = [&](test::AvrAssembler& program) {
+        auto bench = std::make_unique<testing::Bench>(mcu::create("atmega328p"));
+        bench->attach(edited->circuit);
+        bench->load(program.image());
+        bench->runFor(1ms);
+        return bench;
+    };
+
+    section("with no firmware, nothing is known of the reads: it is noted", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(edited->circuit);
+        check(floating(bench));
+    });
+    section("a firmware that never reads the port", [&] {
+        test::AvrAssembler program;
+        program.rjmp(-1);
+        check(!floating(*run(program)));
+    });
+    section("IN of PIND reads the pin; a reset forgets it until it is read again", [&] {
+        test::AvrAssembler program;
+        program.in(16, 0x09).rjmp(-1);
+        auto bench = run(program);
+        check(floating(*bench));
+        bench->mcu().reset();
+        check(!floating(*bench));
+    });
+    section("SBIS looks at its own bit only", [&] {
+        test::AvrAssembler other;
+        other.sbis(0x09, 3).rjmp(-1).rjmp(-2);
+        check(!floating(*run(other)));
+        test::AvrAssembler same;
+        same.sbis(0x09, 2).rjmp(-1).rjmp(-2);
+        check(floating(*run(same)));
+    });
+    section("writing to PINx toggles the output and reads nothing", [&] {
+        test::AvrAssembler program;
+        program.sbi(0x09, 2).rjmp(-1);
+        check(!floating(*run(program)));
     });
 }};
 

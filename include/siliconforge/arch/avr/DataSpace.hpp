@@ -19,6 +19,8 @@ namespace siliconforge::avr {
 struct IoHandler {
     std::function<u8()>                   read;
     std::function<void(u8 value, u8 mask)> write;
+    /// Told that the program reads these bits of the register: not called for the peeks of a debugger or of the UI.
+    std::function<void(u8 bits)>          observed{};
 };
 
 /// AVR data address space. On AVRxt the CPU registers are separate and I/O begins at zero.
@@ -42,9 +44,12 @@ public:
         readFlash = std::move(readByte);
     }
 
-    [[nodiscard]] u8 read(Address address) {
+    /// A read by the program. `bits` are those it looks at: one for SBIS and SBIC, the whole register otherwise.
+    [[nodiscard]] u8 read(Address address, u8 bits = 0xFF) {
         if (debugger && debugger->hasWatchpoints())
             debugger->checkAccess(address, Access::Read);
+        if (address >= ioStart && address <= ioEnd && handlers[address].observed)
+            handlers[address].observed(bits);
         return peek(address);
     }
 

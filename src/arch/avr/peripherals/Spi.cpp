@@ -156,6 +156,8 @@ void Spi::start(u8 value, Cycles now) {
     const auto trailing = [this, idle] { pins.port->overrideLevel(pins.sck, idle); };
     // The received bits enter on the side the data leave from.
     const auto sample = [this, lsbFirst] {
+        if (auto* miso = pins.port->pin(pins.miso))
+            miso->markRead();
         const auto line = static_cast<u8>((pins.port->input() >> pins.miso) & 1u);
         shiftIn         = lsbFirst ? static_cast<u8>((shiftIn >> 1) | (line << 7)) : static_cast<u8>((shiftIn << 1) | line);
     };

@@ -68,6 +68,8 @@ public:
 
 private:
     void               update(unsigned bit);
+    /// The program reads these bits of PINx (or of VPORTx.IN, PORTx.IN).
+    void               noteRead(u8 bits) noexcept;
     [[nodiscard]] bool pullUpRequested(unsigned bit, bool portValue) const noexcept;
 
     DataSpace&                         data;

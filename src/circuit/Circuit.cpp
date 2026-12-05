@@ -3781,7 +3781,7 @@ diagnostics::Facts Circuit::facts() const {
         netAt(entry.node).pins.push_back(label);
         const auto k = static_cast<std::size_t>(&entry - m.chip.data());
         facts.pins.push_back({label, netOfNode[static_cast<std::size_t>(entry.node)], entry.pin->isOutput(), entry.pin->hasPullUp(),
-                              k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0});
+                              k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0, !entry.pin->ignoredByFirmware()});
     }
     // Which nets a source reaches, through what conducts always (not through an open switch, nor a capacitor).
     for (auto& net : facts.nets)
@@ -3889,6 +3889,8 @@ Json Circuit::view() const {
         if (const auto* board = BoardLibrary::builtin().find(model->chipBoard)) {  // What the view draws under the chip (#129)
             result["chipBoard"] = {{"id", board->at("id")}, {"name", board->at("name")}, {"mount", board->at("mount")}, {"size", board->at("size")},
                                    {"points", board->at("points")}};
+            if (board->contains("components"))  // The parts soldered on it, which the drawing shows (the quartz)
+                result["chipBoard"]["components"] = board->at("components");
             if (board->at("mount") == "standalone") {
                 const auto [x, y] = boardPosition(source);
                 result["chipBoard"]["at"] = {x, y};
