@@ -132,6 +132,18 @@ const Scenario componentDescriptionsAreCheckedBeyondTheSchema{"Component descrip
         d["properties"]["resistance"]["minimum"] = 1e9;
         expectComponentError(d, "/properties/resistance/minimum", "above maximum");
     });
+    section("a fixed value an element divides by is above zero, whatever the property says", [&] {
+        for (const double inductance : {0.0, -0.1}) {
+            auto d = component("relay-module");
+            for (std::size_t i = 0; i < d["model"]["elements"].size(); ++i) {
+                auto& element = d["model"]["elements"][i];
+                if (element.at("type") != "inductor")
+                    continue;
+                element["values"]["inductance"] = inductance;
+                expectComponentError(d, "/model/elements/" + std::to_string(i) + "/values/inductance", "above zero");
+            }
+        }
+    });
     section("a default value is one of the allowed values", [&] {
         auto d                              = component("led");
         d["properties"]["color"]["default"] = "pink";

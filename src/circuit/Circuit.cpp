@@ -2124,12 +2124,12 @@ struct Circuit::Model {
         // The capacitance of a wire of a bus: that of every device on it.
         std::map<std::size_t, double> capacitance;
         for (const auto& other : devices) {
-            std::set<std::size_t> wires;
+            std::set<std::size_t> busNets;
             if (other.type == Device::Type::Ds18b20)
-                wires = {net(other.node.at("dq"))};
+                busNets = {net(other.node.at("dq"))};
             else if (other.type == Device::Type::Lm75)
-                wires = {net(other.node.at("sda")), net(other.node.at("scl"))};
-            for (const auto target : wires)
+                busNets = {net(other.node.at("sda")), net(other.node.at("scl"))};
+            for (const auto target : busNets)
                 capacitance[target] += other.capacitance;
         }
         for (auto& device : devices) {

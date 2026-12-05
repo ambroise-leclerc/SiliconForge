@@ -290,12 +290,16 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             if (!entry.contains("default") || entry.at("default").get<double>() <= 0.0)
                 fail(path + "/type", "The state '" + key + "' of a variable-resistor needs a default above zero");
         }
-        // What an element with memory divides by: above zero in every value the property can take.
-        for (const auto* divisor : {"capacitance", "inductance", "timeConstant"})
-            if (std::ranges::find(rule.properties, std::string_view{divisor}) != rule.properties.end()
-                && !(element.contains("values") && element.at("values").value(divisor, 0.0) > 0.0)
-                && (!properties.at(divisor).contains("minimum") || properties.at(divisor).at("minimum").get<double>() <= 0.0))
+        // What an element with memory divides by: above zero, as a fixed value or in every value the property can take.
+        for (const auto* divisor : {"capacitance", "inductance", "timeConstant"}) {
+            if (std::ranges::find(rule.properties, std::string_view{divisor}) == rule.properties.end())
+                continue;
+            if (element.contains("values") && element.at("values").contains(divisor)) {
+                if (element.at("values").at(divisor).get<double>() <= 0.0)  // The value the element takes, whatever the property says
+                    fail(path + "/values/" + divisor, "The " + std::string(divisor) + " of a " + type + " must be above zero");
+            } else if (!properties.at(divisor).contains("minimum") || properties.at(divisor).at("minimum").get<double>() <= 0.0)
                 fail(path + "/type", "The property '" + std::string(divisor) + "' of a " + type + " needs a minimum above zero");
+        }
         for (const auto& [extra, extraType] : rule.more) {
             const auto key = name.empty() ? std::string(extra) : name + "." + std::string(extra);
             if (!state.contains(key) || state.at(key).at("type") != std::string(extraType))
