@@ -222,7 +222,8 @@ inline Json findPlace(const Json& description, const circuit::Circuit* model, co
             const auto view  = model->view();
             const auto board = view.value("chipBoard", Json::object());
             for (const auto& point : board.value("points", Json::array()))
-                if ("@" + point.value("name", std::string{}) == nearHole) {
+                // Only a board beside the breadboard has a place, and its internal points have none on it.
+                if (board.contains("at") && point.contains("at") && "@" + point.value("name", std::string{}) == nearHole) {
                     const int column = board.at("at").at(0).get<int>() + point.at("at").at(0).get<int>();
                     nearHole         = std::format("j{}", std::clamp(column, 1, static_cast<int>(columns)));
                 }
