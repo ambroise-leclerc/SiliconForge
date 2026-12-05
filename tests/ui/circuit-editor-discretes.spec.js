@@ -110,6 +110,10 @@ describe("Circuit editor, discrete parts", () => {
   // in the inspector of the chip, captured in both themes.
   it("shows the semiconductors and the currents of the chip, in both themes", async () => {
     const wire = (from, to) => ({from, to, color: "yellow"});
+    // blink drives D13 whatever the earlier tests left: its example first, then the circuit in place of its own.
+    await webFront.cppFunction("sf.loadExample")("blink");
+    await sf().waitFor((state) => state.firmware === "blink.hex", 20000);
+    await editor().settled();
     await sf().loadCircuit("semiconductors.json", JSON.stringify({
       formatVersion: 1, name: "Semiconductors", board: {type: "breadboard", columns: 30}, chip: {mcu: "atmega328p", column: 3},
       components: [
@@ -123,6 +127,7 @@ describe("Circuit editor, discrete parts", () => {
     }));
     await until(() => document.querySelector('#breadboard [data-id="m"]'), "the transistors drawn", 20000);
     await editor().settled();
+    await sf().reset();
     await sf().run();
     await sf().waitFor(() => (sf().component("led")?.current ?? 0) > 0.005, 20000);  // D13 high
     await sf().pause();
