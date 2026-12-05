@@ -48,6 +48,28 @@ describe("Circuit editor, discrete parts", () => {
     }
   });
 
+  // Each variant as a tile of 44 px, dark then light: what the drawings must stay recognisable at.
+  it("draws each variant as a tile of 44 px, in both themes", async () => {
+    const catalog = await sf().catalog();
+    const sheet = document.body.appendChild(document.createElement("div"));
+    sheet.style.cssText = "position: fixed; inset: 0; z-index: 9999; background: var(--panel); display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; padding: 16px";
+    for (const [type] of cases)
+      for (const preset of catalog.types.find((item) => item.type === type).catalog.presets) {
+        const tile = sheet.appendChild(document.createElement("div"));
+        tile.style.cssText = "width: 96px; font: 10px sans-serif; color: var(--text); text-align: center";
+        const thumbnail = await window.SiliconForge.components.preview(type, preset.properties);
+        thumbnail.style.cssText = "width: 44px; height: 44px; display: block; margin: 0 auto 4px";
+        tile.append(thumbnail, preset.label);
+      }
+    for (const theme of ["dark", "light"]) {
+      document.documentElement.dataset.theme = theme;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await webFrontCapture.screenshot(`tiles-${theme}`);
+    }
+    delete document.documentElement.dataset.theme;
+    sheet.remove();
+  });
+
   for (const [type, at, property, value] of cases) {
     it(`places, turns, sets and undoes the ${type}`, async () => {
       const id = `x-${type}`;

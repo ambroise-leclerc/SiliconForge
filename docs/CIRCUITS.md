@@ -761,6 +761,7 @@ réglage, ses canaux vert et bleu prennent désormais 3,0 V au lieu de 2,0 V.
 Coût sur les circuits existants (`docs/benchmarks/circuit-discretes.json`) : médianes à 1,3 % au plus sous celles du
 commit précédant le lot, pour un critère de 2 %.
 
+![Les variantes en tuiles de 44 px, dans les deux thèmes](images/batch-one-tiles.png)
 ![Les composants du lot avec leurs états](images/batch-one.png)
 ![Les mêmes dans le thème clair](images/batch-one-light.png)
 
