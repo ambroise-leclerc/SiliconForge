@@ -274,11 +274,37 @@ describe("Circuit editor, inputs and sensors", () => {
     delete document.documentElement.dataset.theme;
   }, 90000);
 
-  it("loads the three examples", async () => {
-    for (const [example, id] of [["encoder", "encoder"], ["keypad", "pad"], ["night_light", "ldr"]]) {
+  // Loaded from the page, then worked by the gestures of the parts, the firmware answering.
+  it("loads the three examples, which work from their parts", async () => {
+    const load = async (example, id) => {
       await webFront.cppFunction("sf.loadExample")(example);
       await sf().waitFor((state) => state.firmware === `${example}.hex`, 20000);
       await until(() => layer(id) !== null, example);
+      await editor().settled();
+      await sf().run();
+    };
+    const lit = (on) => sf().waitFor((state) => ((state.components?.led?.brightness ?? 0) > 0.05) === on, 20000);
+    await load("encoder", "encoder");
+    await sf().waitForSerial("value 0", 20000);
+    layer("encoder").focus();
+    press(layer("encoder"), "ArrowRight");
+    await sf().waitForSerial("value 1", 20000);
+    await load("keypad", "pad");
+    layer("pad").focus();
+    for (const [index, key] of ["1", "2", "3", "4"].entries()) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      press(layer("pad"), key);
+      await sf().waitFor((state) => state.components?.pad?.key === [1, 2, 3, 5][index], 5000);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      lift(layer("pad"), key);
     }
-  });
+    await sf().waitForSerial("open", 20000);
+    await lit(true);
+    await load("night_light", "ldr");
+    await lit(false);
+    layer("ldr").focus();
+    for (let i = 0; i < 10; ++i) press(layer("ldr"), "ArrowLeft", {shiftKey: true});
+    await lit(true);
+    await sf().pause();
+  }, 90000);
 });
