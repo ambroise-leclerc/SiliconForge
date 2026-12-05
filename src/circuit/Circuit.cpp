@@ -242,6 +242,7 @@ struct Circuit::Model {
         int         sensor{0};        ///< 0 none, 1 photoresistor (logarithmic), 2 thermistor (beta equation)
         double      sensorA{0}, sensorB{0};  ///< Dark and light resistances, or the nominal resistance and beta
         int         sensorOutput{-1}; ///< The state entry that tells the resistance
+        int         sensedOutput{-1}; ///< The state entry "sensed" of a sensor that answers at once, which then is what is set
         int         follows{-1};      ///< The first-order element that gives the sensor its response time, -1 when it answers at once.
         bool        response{false};  ///< A first-order element of a sensor: without a clock it answers at once.
         double      storageDown{0};   ///< ...and its time constant while its target is below its value.
@@ -1740,6 +1741,8 @@ struct Circuit::Model {
         for (const auto index : sensors) {
             auto& element      = elements[index];
             element.resistance = sensorResistance(element, sensed(element));
+            if (element.sensedOutput >= 0)
+                components[element.component].state[static_cast<std::size_t>(element.sensedOutput)].value = sensed(element);
             components[element.component].state[static_cast<std::size_t>(element.sensorOutput)].value = element.resistance;
         }
     }
@@ -2628,7 +2631,10 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 };
                 const auto up   = seconds("responseTime");
                 const auto down = component.properties.contains("darkResponseTime") ? seconds("darkResponseTime") : up;
-                if (const auto reached = stateIndex(prefix + "sensed"); reached >= 0 && (up > 0 || down > 0)) {
+                const auto reached = stateIndex(prefix + "sensed");
+                if (up <= 0 && down <= 0)
+                    element.sensedOutput = reached;
+                if (reached >= 0 && (up > 0 || down > 0)) {
                     Model::Element lag = element;
                     lag.kind           = Model::Kind::FirstOrder;
                     lag.sensor         = 0;

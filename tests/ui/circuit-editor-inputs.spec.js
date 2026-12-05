@@ -195,7 +195,7 @@ describe("Circuit editor, inputs and sensors", () => {
     editor().select([pad]);
     await until(() => editor().inspector.element.querySelector("select[data-state=key]"), "the key in the Environment section");
     const select = editor().inspector.element.querySelector("select[data-state=key]");
-    expect(select.options.length).toBe(17);
+    expect(select.options.length).toBe(17);  // The default layout, the part giving none
   });
 
   it("flips the levers a drag passes over, turns the knob and slides a sensor on the selected part", async () => {

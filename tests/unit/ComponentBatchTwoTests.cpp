@@ -342,6 +342,7 @@ const Scenario aSensorWithoutResponseTimeAnswersAtOnce{"A response time of 0 ans
     bench.load(firmwareDirectory / "blink.hex");
     require(bench.circuit().set("ntc", "temperature", 80.0));
     check(bench.component("ntc").state("resistance") < 2000.0);
+    checkEqual(bench.component("ntc").state("sensed"), 80.0);
     require(bench.circuit().restore("ldr", "light", 0.0));
     require(bench.circuit().set("ldr", "light", 1.0));
     bench.runFor(30ms);

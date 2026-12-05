@@ -292,7 +292,7 @@ window.SiliconForgeInspector = (api, editor) => {
       make("span", {class: "ins-label"}, row, name);
       const boolean = descriptor.type === "boolean";
       // A choice (a key of a keypad): the characters of the property the state names, 0 for none.
-      const words = descriptor.choices ? [...String(model.parts[0]?.properties?.[descriptor.choices] ?? "")].filter((c) => c !== "/") : null;
+      const words = descriptor.choices ? [...String(model.parts[0]?.properties?.[descriptor.choices] ?? model.description.properties?.[descriptor.choices]?.default ?? "")].filter((c) => c !== "/") : null;
       // A slider only where it reaches every value one wants: a fraction of 0 to 1, a state named temperature. Anything else (a waveform,
       // a voltage, a period, a resistance) is typed.
       const {minimum, maximum} = descriptor;
