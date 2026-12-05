@@ -926,6 +926,8 @@
     // A run of the agent opens in the Bench panel, as a run of the person would.
     onActivity: (entry) => {
       if (entry.run) bench.open(entry.run).catch(() => {});
+      // The report may come before the frame that carries the edit: settled() waits for the revision it announces.
+      if (entry.edit !== undefined) known({revision: entry.edit});
       if (entry.touched?.length || entry.created?.length) circuitEditor?.showAgentEdit(entry.created ?? [], entry.touched ?? entry.created);
     },
     undo: () => api.circuitEditor.undo(),

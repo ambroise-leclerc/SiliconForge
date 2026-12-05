@@ -131,11 +131,15 @@ describe("The agent in the window", () => {
     const parts = async () => (await sf().circuit()).components.map((part) => part.id);
     const operations = [{op: "add", id: "r-agent", type: "resistor", at: {a: "h24", b: "h28"}}];
     const add = async () => {
+      // The board of the previous step is drawn again first: its part, and its halo, must not stand for this edit's.
+      await sf().circuitEditor.settled();
+      await until(() => !layer("r-agent"), "a board without the part of the agent");
       tab("terminal-toggle").click();
       const entry = await tool("circuit_edit", {operations});
       tab("bench-tab").click();
       expect(entry.ok).withContext(entry.summary).toBe(true);
       await until(() => layer("r-agent")?.classList.contains("ce-agent-new"), "the halo of the agent");
+      await until(() => sf().state.circuitRevision >= entry.edit && sf().circuitEditor.canUndo, "the state that carries the edit");
       const line = tab("agent").querySelector("[data-list=activity] li");
       expect(line.querySelector(".agent-result").textContent).toBe("Added r-agent");
       return line;
