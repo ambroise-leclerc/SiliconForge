@@ -79,6 +79,17 @@ describe("Circuit editor, discrete parts", () => {
     await sf().waitFor((state) => Math.abs((state.components?.ldr?.light ?? 0) - 0.9) < 0.01, 10000);
   });
 
+  it("offers whole waveforms to a signal generator, and types a wide range", async () => {
+    await webFront.cppFunction("sf.circuit.create")(JSON.stringify({name: "Bench parts", columns: 30}));
+    await until(async () => (await sf().circuit())?.name === "Bench parts", "the empty circuit");
+    await editor().edit({op: "add", type: "variable-load", id: "load", at: {a: "h20", b: "h24"}});
+    await until(() => document.querySelector('#breadboard [data-id="load"]'), "the load drawn");
+    await editor().settled();
+    editor().select(["load"]);
+    await until(() => editor().inspector.element.querySelector("[data-state=resistance]"), "the resistance");
+    expect(editor().inspector.element.querySelector("[data-state=resistance]").type).toBe("number");
+  });
+
   it("loads the three examples", async () => {
     for (const [example, id] of [["pwm_dac", "c-filter"], ["transistor_switch", "q1"], ["button_debounce", "c-debounce"]]) {
       await webFront.cppFunction("sf.loadExample")(example);

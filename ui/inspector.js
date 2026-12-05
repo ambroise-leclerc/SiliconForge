@@ -291,10 +291,15 @@ window.SiliconForgeInspector = (api, editor) => {
       const row = make("label", {class: "ins-field ins-environment-field"}, section);
       make("span", {class: "ins-label"}, row, name);
       const boolean = descriptor.type === "boolean";
-      const ranged = descriptor.minimum !== undefined && descriptor.maximum !== undefined;
+      // A slider where every value one wants is on it: a few whole values (a waveform), or a span narrow enough for a fine
+      // step. A wide span (a resistance, a frequency) is typed.
+      const {minimum, maximum} = descriptor;
+      const span = minimum !== undefined && maximum !== undefined ? maximum - minimum : Infinity;
+      const discrete = !descriptor.unit && span > 1 && span <= 10 && Number.isInteger(minimum) && Number.isInteger(maximum) && Number.isInteger(descriptor.default);
+      const ranged = discrete || span <= 200;
+      const step = discrete ? 1 : span <= 1 ? 0.005 : span <= 20 ? 0.01 : 0.5;
       const input = make("input", boolean ? {type: "checkbox", "data-state": name}
-        : {type: ranged ? "range" : "number", "data-state": name, min: descriptor.minimum, max: descriptor.maximum,
-           step: ranged ? (descriptor.maximum - descriptor.minimum) / 200 : "any"}, row);
+        : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : "any"}, row);
       const output = make("output", {class: "ins-environment-value"}, row);
       const unit = descriptor.unit ?? "";
       const show = (value) => {
@@ -303,7 +308,7 @@ window.SiliconForgeInspector = (api, editor) => {
       };
       const give = (value) => { if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
       give(descriptor.default ?? 0);
-      input.addEventListener(boolean ? "change" : "input", () => {
+      input.addEventListener(boolean || !ranged ? "change" : "input", () => {
         const value = boolean ? Number(input.checked) : Number(input.value);
         show(value);
         api.setComponent(id, name, value).catch((error) => console.warn(error.message ?? error));
