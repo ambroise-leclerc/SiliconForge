@@ -26,7 +26,12 @@ constexpr double ledSeriesResistance = 10.0;     // Bulk and contact resistance 
 constexpr double newtonVolts       = 1e-6;      // Convergence of the Newton iteration: 1 uV...
 constexpr double newtonAmperes     = 1e-9;      // ...and 1 nA,
 constexpr int    newtonIterations  = 50;        // in 50 iterations at most.
-constexpr double defaultOutputResistance = 25.0;  // An AVR output pin when its description says nothing (see mcus/*.json "electrical").
+// An AVR output pin when its description says nothing. mcus/*.json "electrical" carries the values of each part: the
+// slopes, read at 5 V, 25 C and 20 mA, of the curves "I/O Pin Output Voltage vs. Sink/Source Current" of its data sheet.
+// ATmega328P (Atmel 7810D, figures 29-8 and 29-10): 23 ohm low, 26 ohm high, rounded to the 25 ohm of this default.
+// ATmega2560 (Atmel 2549Q, figures 32-23 and 32-25): 23 ohm low, 26 ohm high.
+// ATtiny424 (DS40002311A, preliminary, figures 34-7 and 34-11): 23 ohm low, 27 ohm high.
+constexpr double defaultOutputResistance = 25.0;
 constexpr double defaultPinLimit   = 0.040;       // Absolute maximum current of a pin.
 constexpr double overdrivenFactor  = 2.0;         // A LED over this many times its nominal current is overdriven.
 constexpr double leakConductance   = 1e-10;     // Keeps an unconnected net solvable; it reads 0 V.

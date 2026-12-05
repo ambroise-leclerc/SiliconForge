@@ -9,6 +9,9 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ## Unreleased
 
+### Changed
+- Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
+
 ### Fixed
 - En mode `--saas`, la page racine `/` part pour une nouvelle session avant de se connecter, et n’en réserve plus qu’une (#152).
 

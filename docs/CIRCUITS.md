@@ -370,9 +370,27 @@ avertissement dans la console.
   l’instant, non la moyenne de la trame ; aucun diagnostic ne porte encore sur la somme d’un port. Un court-circuit est
   un courant au-delà de `pinCurrentLimit` (40 mA) alors qu'un rail, une sonde ou une autre sortie tient le net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`). Les entrées
   ont des **diodes de protection** vers les rails, prises en compte dès qu'une tension dépasse un rail de 0,4 V (sauf si une source idéale tient le net de la broche : sa tension est alors imposée et le courant des diodes n'est pas calculé ; à travers 1 Ω ou plus, il l'est) : 9 V à
-  travers 10 kΩ se lit un seuil de diode au-dessus de 5 V. Les valeurs de résistance de sortie (25 Ω pour l'ATmega328P et
-  l'ATmega2560, 30 Ω à l'état haut pour l'ATtiny424) sont des ordres de grandeur lus sur les courbes « I/O Pin Output
-  Voltage » des fiches ; à vérifier au document avant de s'y fier.
+  travers 10 kΩ se lit un seuil de diode au-dessus de 5 V. Les résistances de sortie sont les pentes des courbes
+  « I/O Pin Output Voltage vs. Sink/Source Current » des fiches, lues à 5 V, 25 °C et 20 mA, à environ 1 Ω près :
+
+  | Puce | État haut / bas (Ω) lu | Retenu dans `mcus/*.json` | Fiche et figures |
+  | --- | --- | --- | --- |
+  | ATmega328P | 26 / 23 | 25 / 25 | Atmel 7810D-AVR-01/15, figures 29-8 et 29-10 |
+  | ATmega2560 | 26 / 23 | 26 / 23 | Atmel 2549Q-AVR-02/2014, figures 32-23 et 32-25 |
+  | ATtiny424 | 27 / 23 | 27 / 23 | DS40002311A (préliminaire, 2021), figures 34-7 et 34-11 |
+
+  L'ATmega328P garde 25 Ω dans les deux sens, la valeur des montages de référence ngspice (moins de 9 % d'écart avec la
+  courbe). Ce sont des valeurs typiques : la température et la tension d'alimentation les font varier, ce que le modèle
+  ignore. La limite de 40 mA par broche est le maximum absolu des trois fiches. Les rails de la plaque sont des sources
+  idéales, sans limite de courant propre : un court-circuit de rail est un conflit de tensions sur un même net.
+  Une LED rouge sur D13 derrière 220 Ω, une diode et deux transistors, puis les courants de la puce dans l'inspecteur
+  (thème sombre, puis clair) :
+
+  ![Diode et transistors sur la plaque](images/nonlinear-parts.png)
+  ![La même plaque dans le thème clair](images/nonlinear-parts-light.png)
+  ![Courant de D13 et du port B dans l'inspecteur de la puce](images/nonlinear-currents.png)
+  ![Les mêmes courants dans le thème clair](images/nonlinear-currents-light.png)
+
 - **Références ngspice** : `tests/fixtures/spice/*.json` (circuit, stimuli, point de fonctionnement attendu), régénérés
   par `tools/spice/generate.py` (voir son en-tête). Ajouter un montage : le décrire dans `CIRCUITS` du script (netlist et
   circuit), lancer le script, ajouter le `.json` et le `.cir` produits.
