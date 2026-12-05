@@ -973,6 +973,16 @@ const Scenario theExamplesOfTheFirstBatchOfComponentsPass{"The scenarios of the 
     }
 }};
 
+const Scenario theExamplesOfTheDiscretePartsPass{"The scenarios of the PWM DAC, the transistor switch and the debounced button pass on their committed firmware", {"scenario", "components"}, [] {
+    for (const auto* file : {"pwm-dac.json", "transistor-switch.json", "button-debounce.json"}) {
+        given(std::string{"scenarios/"} + file, [&] {
+            const auto report = scenario::run(scenarioDir / file);
+            const auto note = info(scenario::toJson(report).dump(2));
+            then("it passes", [&] { checkEqual(report.verdict, scenario::Verdict::Pass); });
+        });
+    }
+}};
+
 const Scenario theExamplesOfTheProtocolPartsPass{"The scenarios of the 74HC595 chaser, the servo, the WS2812 strip and the thermostat pass on their committed firmware", {"scenario", "components", "peripheral"}, [] {
     for (const auto* file : {"shift-register-chase.json", "servo-sweep.json", "ws2812-rainbow.json", "thermostat.json"}) {
         given(std::string{"scenarios/"} + file, [&] {

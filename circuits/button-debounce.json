@@ -1,0 +1,23 @@
+{
+  "formatVersion": 1,
+  "name": "Debounced button",
+  "description": "A button on D2 with its 10 kohm pull-up and 100 nF capacitor: presses counted by a timer interrupt.",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "atmega328p", "column": 6},
+  "components": [
+    {"id": "xtal", "type": "crystal", "at": {"a": "d14", "b": "d15"}, "properties": {"frequency": 16000000}},
+    {"id": "button", "type": "push-button", "at": {"a": "c23", "b": "c25"}},
+    {"id": "r-pullup", "type": "resistor", "at": {"a": "b23", "b": "b28"}, "properties": {"resistance": 10000}},
+    {"id": "c-debounce", "type": "capacitor", "at": {"a": "d23", "b": "d24"}, "properties": {"capacitance": 1e-07}}
+  ],
+  "wires": [
+    {"from": "b12", "to": "B+12", "color": "red"},
+    {"from": "a13", "to": "B-13", "color": "black"},
+    {"from": "i14", "to": "T+14", "color": "red"},
+    {"from": "j12", "to": "T-12", "color": "black"},
+    {"from": "a28", "to": "B+28", "color": "red"},
+    {"from": "a24", "to": "B-24", "color": "black"},
+    {"from": "a25", "to": "B-25", "color": "black"},
+    {"from": "b9", "to": "e23", "color": "yellow"}
+  ]
+}

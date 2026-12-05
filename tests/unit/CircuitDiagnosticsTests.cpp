@@ -250,6 +250,7 @@ const Scenario theExamplesStayCleanWhileTheyRun{"The circuits provided have no e
         {"arduino-demo", "demo"},          {"arduino-demo", "pwm"},                 {"seven-segment", "counter"},          {"led-buttons", "buttons"},
         {"rgb-fade", "rgb_fade"},          {"buzzer-melody", "buzzer_melody"},      {"tft-spi-demo", "tft_spi"},           {"lcd1602-demo", "lcd1602"},
         {"lcd1602-i2c-demo", "lcd1602_i2c"}, {"shift-register-chase", "shift_register_chase"}, {"servo-sweep", "servo_sweep"}, {"ws2812-rainbow", "ws2812_rainbow"},
+        {"pwm-dac", "pwm_dac"},            {"transistor-switch", "transistor_switch"}, {"button-debounce", "button_debounce"},
         {"thermostat", "thermostat"},      {"attiny424-demo", "attiny424_tca"},     {"atmega2560-demo", "blink_mega"},
     };
     for (const auto& [name, firmware] : examples) {
@@ -414,4 +415,40 @@ const Scenario aShortOfAPinShowsWhereToLook{"A short of an output points at the 
     require(found.size() == 1u);
     checkEqual(found.front().components, std::vector<std::string>{"wire-1"});
     checkEqual(found.front().holes.size(), 2u);
+}};
+
+const Scenario theAdcFollowsTheDutyCycle{"The ADC of the PWM DAC follows the duty cycle within 2 counts, and the transistor keeps the pin under 5 mA", {"circuit", "components"}, [] {
+    const auto dac = firmwareDir / "pwm_dac.hex", sw = firmwareDir / "transistor_switch.hex";
+    if (!std::filesystem::exists(dac) || !std::filesystem::exists(sw))
+        skip("the firmware is missing: build it (see firmware/README.md)");
+    given("the PWM DAC run for three seconds", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(circuit::builtinDescription("pwm-dac"));
+        bench.load(dac);
+        // (OCR0A + 1) / 256 of 5 V, on a converter of 1024 counts.
+        const std::pair<double, double> steps[] = {{0.95, 104}, {1.95, 512}, {2.95, 920}};
+        double                          at      = 0;
+        for (const auto& [seconds, count] : steps) {
+            bench.mcu().run(static_cast<std::uint64_t>((seconds - at) * static_cast<double>(bench.mcu().clockHz())));
+            bench.circuit().update();
+            at = seconds;
+            const auto volts = bench.circuit().state("c-filter", "voltage");
+            require(volts);
+            check(std::abs(*volts / 5.0 * 1024.0 - count) <= 2.0);
+        }
+    });
+    given("the transistor switch with a 24 ohm load", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(circuit::builtinDescription("transistor-switch"));
+        require(bench.circuit().set("load", "resistance", 24).has_value());
+        bench.load(sw);
+        bench.mcu().run(bench.mcu().clockHz() / 10);
+        bench.circuit().update();
+        then("it saturates, the load takes 200 mA and the pin less than 5 mA", [&] {
+            const auto note = info(std::format("load {} A, {} V, vce {}, region {}, base {}", bench.circuit().state("load", "current").value_or(-1), bench.circuit().state("load", "voltage").value_or(-1), bench.circuit().state("q1", "vce").value_or(-1), bench.circuit().state("q1", "region").value_or(-1), bench.circuit().state("q1", "baseCurrent").value_or(-1)));
+            checkEqual(bench.circuit().state("q1", "region").value_or(-1), 2.0);
+            check(bench.circuit().state("load", "current").value_or(0) > 0.19);
+            check(std::abs(bench.circuit().pinCurrent("D5")) < 0.005);
+        });
+    });
 }};

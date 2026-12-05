@@ -725,6 +725,15 @@ Chacun est dans `components/<type>/` (`component.json`, `render.js`) ; les compo
 
 Exemples (`sf.examples()`) avec firmware dans `firmware/src/`, binaire dans `firmware/prebuilt/` et scénario de banc dans `scenarios/` : `rgb_fade` (trois PWM, dont un logiciel : le seul timer à sorties de l’ATmega328P émulé est Timer0) et `buzzer_melody` (Timer0 en CTC, une mélodie sur un buzzer passif).
 
+Exemples des composants discrets (#131) : `pwm_dac` (une PWM filtrée par 10 kΩ et 10 µF, relue par l’ADC), `transistor_switch`
+(un transistor NPN commute une charge ; réglez la charge variable à 24 Ω pour 200 mA, le scénario le fait) et
+`button_debounce` (filtre RC, appuis comptés par l’interruption du Timer0 : les interruptions externes et de changement de
+broche ne sont pas émulées).
+
+Limites des composants discrets : `diode`, `bjt` et `mosfet` ne simulent ni capacités de jonction, ni temps de recouvrement,
+ni effets thermiques, ni claquage des transistors ; le `mosfet` n’a pas de résistance à l’état passant réglable. Le bouton
+**Sound** de l’inspecteur d’un buzzer restitue sa fréquence en onde carrée (Web Audio) ; il est coupé à chaque chargement.
+
 ## Entrées et capteurs (#132)
 
 Un élément `switch` peut nommer son état en entier (`"state": "on3"`) et s’inverser (`"invert": true`, fermé tant que l’état est faux) : c’est ce qui fait l’inverseur (`slide-switch` : deux contacts sur l’état `position`) et les interrupteurs et touches d’un composant qui en a plusieurs. Deux éléments de capteur, `photoresistor` et `thermistor`, sont des résistances dont la valeur suit un état.

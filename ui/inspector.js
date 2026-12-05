@@ -238,6 +238,41 @@ window.SiliconForgeInspector = (api, editor) => {
     };
   };
 
+  // The sound of a buzzer (#131): nothing is played until its button is pressed, and it is off again at every load of the
+  // page. A square wave at the frequency the model hears, quietly.
+  let sound = null;  // {id, context, oscillator, gain}
+  const silence = () => {
+    if (!sound) return;
+    sound.oscillator.stop();
+    sound.context.close().catch(() => {});
+    sound = null;
+  };
+  const playing = (state) => {
+    if (!sound) return;
+    const heard = state?.components?.[sound.id];
+    if (!heard) { silence(); return; }
+    const frequency = heard.sounding && state.running ? heard.frequency : 0;
+    if (frequency > 0) sound.oscillator.frequency.value = frequency;
+    sound.gain.gain.value = frequency > 0 ? 0.05 : 0;
+  };
+  const soundButton = (section, id) => {
+    const button = make("button", {type: "button", class: "ins-button ins-sound", "aria-pressed": String(sound?.id === id)}, section, "Sound");
+    button.addEventListener("click", () => {
+      const was = sound?.id === id;
+      silence();
+      if (!was && !window.AudioContext) { button.disabled = true; button.title = "This window has no sound"; return; }
+      if (!was) {
+        const context = new AudioContext(), oscillator = context.createOscillator(), gain = context.createGain();
+        oscillator.type = "square";
+        gain.gain.value = 0;
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        sound = {id, context, oscillator, gain};
+      }
+      button.setAttribute("aria-pressed", String(!was));
+    });
+  };
+
   const header = (model) => {
     const section = make("section", {class: "ins-section ins-header", role: "group", "aria-labelledby": "ins-type"}, card);
     const picture = make("div", {class: "ins-thumb"}, section);
@@ -734,6 +769,9 @@ window.SiliconForgeInspector = (api, editor) => {
       fillCurrents(currents);
     } else if (model.kind === "parts") {
       const properties = Object.entries(model.description.properties ?? {});
+      if (model.type === "buzzer" && model.ids.length === 1) {
+        soundButton(make("section", {class: "ins-section", role: "group", "aria-label": "Sound"}, card), model.ids[0]);
+      }
       if (properties.length || model.ids.every(isWire)) {
         const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Properties"}, card);
         const key = model.ids.join();
@@ -827,6 +865,7 @@ window.SiliconForgeInspector = (api, editor) => {
     /** Each frame: the thumbnail shows the state of the part (a lit LED). */
     update(state) {
       currentsState = state;
+      playing(state);
       const currents = shown?.kind === "chip" ? card.querySelector(".ins-currents") : null;
       if (currents) fillCurrents(currents);
       if (thumb && shown?.ids.length === 1) {

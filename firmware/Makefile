@@ -11,7 +11,7 @@ CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
 
 FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint rgb_fade buzzer_melody tft_spi tft_parallel lcd1602 lcd1602_i2c \
             shift_register_chase servo_sweep ws2812_rainbow thermostat \
-            attiny424_tca atmega2560_far blink_mega
+            pwm_dac transistor_switch button_debounce attiny424_tca atmega2560_far blink_mega
 # Variants are built for the tests only and are not committed: blink with a 250 ms half-period (2 Hz).
 VARIANTS := blink_250ms
 ELF := $(FIRMWARE:%=$(BUILD)/%.elf)

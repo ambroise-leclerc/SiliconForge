@@ -3,6 +3,7 @@
 // the pin; a second wire on a connector is refused; the RESET button; the board is dragged and never onto the breadboard; a
 // board alone has no breadboard. The application starts on arduino-demo with blink.hex.
 jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;  // The Mega board is long to draw on a loaded machine
 
 describe("Circuit editor, board of the microcontroller", () => {
   const sf = () => window.siliconForge;

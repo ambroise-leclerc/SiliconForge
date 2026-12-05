@@ -331,6 +331,7 @@ describe("Circuit editor, view", () => {
     camera().set({x: 0, y: 0, scale: 4});
     key("f");
     await until(() => camera().state.scale < 1.01 && camera().state.scale > 0.5, "the fit");
+    await new Promise((resolve) => setTimeout(resolve, 400));  // The move to the fit ends after the scale is reached
     const fitted = camera().state;
     const holeBox = board().querySelector(".bb-board").getBoundingClientRect();
     const view = board().getBoundingClientRect();

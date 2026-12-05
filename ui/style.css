@@ -1069,3 +1069,4 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .sf-thumb-hole { fill: var(--muted); }
 .sf-thumb-chip { fill: #222; }
 .sf-thumb-rail { fill: #c0453a; }
+.ins-sound[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }

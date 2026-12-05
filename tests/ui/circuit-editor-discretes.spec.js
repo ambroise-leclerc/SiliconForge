@@ -1,0 +1,76 @@
+// The discrete parts of the first batch (#131) in the real window: each of the eight is placed, turned, set in the
+// inspector and undone, and the three examples load. The application starts on arduino-demo with blink.hex.
+jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
+
+describe("Circuit editor, discrete parts", () => {
+  const sf = () => window.siliconForge;
+  const editor = () => sf().circuitEditor;
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const part = async (id) => (await sf().circuit()).components.find((component) => component.id === id);
+
+  beforeAll(async () => {
+    await webFront.ready;
+    await sf().waitFor((state) => state.mcu === "ATmega328P" && state.circuitOrigin === "builtin", 20000);
+    await until(() => document.querySelector("#breadboard svg.breadboard") !== null, "the board", 20000);
+    await webFront.cppFunction("sf.circuit.create")(JSON.stringify({name: "Discretes", columns: 30}));
+    await until(async () => (await sf().circuit())?.name === "Discretes", "the empty circuit");
+    await editor().settled();
+  }, 40000);
+
+  const cases = [
+    ["capacitor", {a: "h24", b: "h25"}, "capacitance", 2.2e-6],
+    ["inductor", {a: "h22", b: "h26"}, "inductance", 0.002],
+    ["diode", {anode: "h22", cathode: "h25"}, "forwardVoltage", 0.6],
+    ["bjt", {collector: "h24", base: "h25", emitter: "h26"}, "gain", 200],
+    ["mosfet", {drain: "h24", gate: "h25", source: "h26"}, "threshold", 1.5],
+    ["rgb-led", {red: "h22", common: "h23", green: "h24", blue: "h25"}, "forwardVoltage", 2.4],
+    ["buzzer", {plus: "h22", minus: "h25"}, "resonance", 1000],
+    ["resistor", {a: "h22", b: "h26"}, "resistance", 470],
+  ];
+  for (const [type, at, property, value] of cases) {
+    it(`places, turns, sets and undoes the ${type}`, async () => {
+      const id = `x-${type}`;
+      await editor().edit({op: "add", type, id, at});
+      await until(() => document.querySelector(`#breadboard [data-id="${id}"]`), "the part drawn");
+      editor().select([id]);
+      await until(() => editor().inspector.fields.includes(property), `the field ${property}`);
+      const placed = (await part(id)).at;
+      await editor().rotate();
+      await editor().settled();
+      // A transistor or an RGB LED turns by a quarter; a part held in its row by two legs does not.
+      const turns = ["bjt", "mosfet", "rgb-led"].includes(type);
+      expect(JSON.stringify((await part(id)).at) !== JSON.stringify(placed)).toBe(turns);
+      await editor().edit({op: "setProperty", id, name: property, value});
+      expect((await part(id)).properties[property]).toBe(value);
+      await editor().undo();
+      expect((await part(id)).properties?.[property]).not.toBe(value);
+      if (turns) await editor().undo();
+      await editor().undo();
+      await editor().settled();
+      expect(await part(id)).toBeUndefined();
+    });
+  }
+
+  it("offers the sound of a buzzer, off until asked", async () => {
+    await editor().edit({op: "add", type: "buzzer", id: "bz", at: {plus: "h22", minus: "h25"}});
+    await until(() => document.querySelector('#breadboard [data-id="bz"]'), "the buzzer drawn");
+    await editor().settled();
+    editor().select(["bz"]);
+    await until(() => editor().inspector.element.querySelector(".ins-sound"), "the button");
+    expect(editor().inspector.element.querySelector(".ins-sound").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("loads the three examples", async () => {
+    for (const [example, id] of [["pwm_dac", "c-filter"], ["transistor_switch", "q1"], ["button_debounce", "c-debounce"]]) {
+      await webFront.cppFunction("sf.loadExample")(example);
+      await until(async () => (await part(id)) !== undefined, example);
+    }
+  });
+});

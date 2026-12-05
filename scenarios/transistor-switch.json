@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "name": "Transistor switch",
+  "description": "D5 switches a 24 ohm load through an NPN transistor: 200 mA in the load, under 5 mA from the pin.",
+  "circuit": "../circuits/transistor-switch.json",
+  "firmware": "../firmware/prebuilt/transistor_switch.hex",
+  "steps": [
+    {"label": "A 24 ohm load", "set": {"component": "load", "state": "resistance", "value": 24}},
+    {"label": "On", "waitFor": {"component": "load", "state": "current", "above": 0.19}, "timeout": "10ms"},
+    {"label": "Half a second later", "wait": "500ms"},
+    {"label": "Off", "waitFor": {"component": "load", "state": "current", "below": 0.001}, "timeout": "10ms"}
+  ]
+}

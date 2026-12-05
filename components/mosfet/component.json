@@ -8,8 +8,8 @@
     "keywords": ["nmos", "pmos", "n-channel", "p-channel", "irlz44n", "2n7000", "bs170", "irf540", "switch", "power", "mos"],
     "placement": {"drain": "f1", "gate": "f2", "source": "f3"},
     "presets": [
-      {"label": "N channel", "properties": {"polarity": "n"}},
-      {"label": "P channel", "properties": {"polarity": "p"}}
+      {"label": "Logic-level N-MOSFET", "properties": {"polarity": "n"}},
+      {"label": "Logic-level P-MOSFET", "properties": {"polarity": "p"}}
     ]
   },
   "terminals": [{"name": "drain"}, {"name": "gate"}, {"name": "source"}],
