@@ -230,6 +230,11 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             fail(path + "/between", "A " + type + " connects " + std::to_string(rule.terminals) + " terminals");
         std::set<std::string> connected;
         const auto            nodes = component.at("model").value("nodes", Json::array());
+        // A private node named as a terminal would take its place in the model and leave the terminal unconnected.
+        std::set<std::string> privates;
+        for (std::size_t k = 0; k < nodes.size(); ++k)
+            if (const std::string node = nodes[k]; terminals.contains(node) || !privates.insert(node).second)
+                fail(at("/model/nodes", k), "A private node needs a name of its own: " + node);
         for (std::size_t k = 0; k < between.size(); ++k) {
             const std::string terminal = between[k];
             if (!terminals.contains(terminal) && std::ranges::find(nodes, Json(terminal)) == nodes.end())

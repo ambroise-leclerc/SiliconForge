@@ -144,6 +144,13 @@ const Scenario componentDescriptionsAreCheckedBeyondTheSchema{"Component descrip
             }
         }
     });
+    section("a private node has a name of its own", [&] {
+        for (const auto* taken : {"com", "driver"}) {  // A terminal, then another private node
+            auto d = component("relay-module");
+            d["model"]["nodes"].push_back(taken);
+            expectComponentError(d, "/model/nodes/3", "name of its own");
+        }
+    });
     section("a default value is one of the allowed values", [&] {
         auto d                              = component("led");
         d["properties"]["color"]["default"] = "pink";
