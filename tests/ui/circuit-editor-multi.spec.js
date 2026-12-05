@@ -420,4 +420,32 @@ describe("Circuit editor, several parts", () => {
     expect(drawn).toBeGreaterThan(30);
     expect(warnings.slice(count)).toEqual([]);
   }, 120000);
+
+  // Last: it leaves an empty circuit on the board.
+  it("drops a paste waiting for the clipboard when another circuit is loaded meanwhile (#153)", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    let accept;
+    try {
+      Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+        writeText: () => new Promise((resolve) => { accept = resolve; }), readText: async () => ""}});
+      editor().select((await sf().circuit()).components.find((component) => component.type === "resistor").id);
+      key("c", {ctrlKey: true});
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", "held before the copy");
+      document.body.dispatchEvent(new ClipboardEvent("paste", {clipboardData: transfer, bubbles: true, cancelable: true}));
+      const epoch = sf().state.circuitEpoch;
+      await sf().loadCircuit("other.json", JSON.stringify({formatVersion: 1, name: "Other", board: {type: "breadboard", columns: 30},
+        chip: {mcu: "atmega328p", column: 6}, components: [], wires: []}));
+      await sf().waitFor((state) => state.circuitEpoch !== epoch, 5000);
+      await until(async () => (await sf().circuit())?.name === "Other", "the empty circuit");
+      await editor().settled();
+      accept();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(editor().armed).toBe(false);
+      expect((await sf().circuit()).components).toEqual([]);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      editor().disarm();
+    }
+  });
 });
