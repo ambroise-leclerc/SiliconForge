@@ -3403,6 +3403,10 @@ std::expected<void, SetError> Circuit::apply(std::string_view id, std::string_vi
             continue;
         encoder.wanted = 4 * std::llround(value);
         if (settle || !model->mcu) {  // Without a clock time does not pass: it is there.
+            if (encoder.event && model->mcu)
+                model->mcu->cancel(encoder.event);  // The turn under way ends here.
+            encoder.event    = 0;
+            encoder.moved    = false;
             encoder.quarter  = encoder.wanted;
             const auto phase = ((encoder.quarter % 4) + 4) % 4;
             changeContact(static_cast<std::size_t>(encoder.a), phase == 1 || phase == 2, true);

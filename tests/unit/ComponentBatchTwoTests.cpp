@@ -282,6 +282,24 @@ const Scenario anEncoderPlaysTheQuadrature{"Three detents play twelve transition
     check(!bench.circuit().set("knob", "steps", 0.5));
 }};
 
+const Scenario aRestoreEndsTheTurnUnderWay{"An encoder restored in the middle of a turn starts the next one at once", {"circuit", "components", "encoder"}, [] {
+    const auto description = onTheUno(Json::array({{{"id", "knob"}, {"type", "rotary-encoder"},
+                                                    {"at", {{"a", "c23"}, {"common", "c24"}, {"b", "c25"}, {"sw1", "c26"}, {"sw2", "c27"}}},
+                                                    {"properties", {{"transitionTime", 100}}}},
+                                                   {{"id", "ra"}, {"type", "resistor"}, {"at", {{"a", "h23"}, {"b", "h19"}}}, {"properties", {{"resistance", 10000}}}}}),
+                                      Json::array({jumper("b12", "B+12"), jumper("a13", "B-13"), jumper("a24", "B-24"), jumper("j19", "T+19"), jumper("e23", "f23")}));
+    testing::Bench bench{mcu::create("atmega328p")};
+    bench.attach(description);
+    bench.load(firmwareDirectory / "blink.hex");
+    require(bench.circuit().set("knob", "steps", 3.0));
+    bench.runFor(1ms);
+    require(bench.circuit().restore("knob", "steps", 0.0));
+    check(volts(bench.circuit(), "a23") > 2.5);
+    require(bench.circuit().set("knob", "steps", 1.0));
+    bench.runFor(1ms);
+    check(volts(bench.circuit(), "a23") < 2.5);
+}};
+
 const Scenario anInterruptDecoderCountsTheDetents{"A firmware that decodes the quadrature in an interrupt counts exactly +3 then -3, bounce or not", {"circuit", "components", "encoder"}, [] {
     for (const double bounce : {0.0, 0.5}) {
         const auto note        = info(std::format("bounce {} ms", bounce));
