@@ -184,6 +184,79 @@ describe("Circuit editor, several parts", () => {
     expect(warnings.slice(count)).toEqual([]);
   });
 
+  it("pastes the last copy of the page over an older fragment, waits for a pending copy and says why it pastes nothing (#153)", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const stub = (writeText, readText) => Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText, readText}});
+    const refused = async () => { throw new DOMException("refused", "NotAllowedError"); };
+    const pasteText = (text) => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", text);
+      document.body.dispatchEvent(new ClipboardEvent("paste", {clipboardData: transfer, bubbles: true, cancelable: true}));
+    };
+    const said = () => [...document.querySelectorAll(".ce-toast")].map((toast) => toast.textContent).join(" / ");
+    const armedTypes = () => [...document.querySelectorAll("#breadboard .ce-ghost [data-type]")].map((part) => part.dataset.type);
+    try {
+      // The LED is copied, then the resistor while the system refuses: it still holds the LED, the resistor is pasted.
+      stub(async () => {}, async () => "");
+      editor().select("led-d13");
+      key("c", {ctrlKey: true});
+      const older = JSON.stringify(editor().clipboard);
+      let refuse;
+      stub(() => new Promise((resolve, reject) => { refuse = () => reject(new DOMException("refused", "NotAllowedError")); }), async () => older);
+      editor().select("r-d13");
+      key("c", {ctrlKey: true});
+      pointer(board(), "pointermove", screenOf("h18"));
+      // Pasted before the refusal is known: nothing yet, then the resistor, and a message meanwhile.
+      pasteText(older);
+      await until(() => said().includes("Waiting for the system clipboard"), () => `the waiting message, got "${said()}"`);
+      expect(editor().armed).toBe(false);
+      refuse();
+      await until(() => editor().armed && armedTypes().length > 0, "the ghost of the last copy");
+      expect(armedTypes()).toEqual(["resistor"]);
+      editor().disarm();
+      // Escape while a paste waits drops it: the answer of the clipboard arms nothing.
+      stub(() => new Promise((resolve, reject) => { refuse = () => reject(new DOMException("refused", "NotAllowedError")); }), async () => older);
+      editor().select("r-d13");
+      key("c", {ctrlKey: true});
+      pasteText(older);
+      key("Escape");
+      refuse();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(editor().armed).toBe(false);
+      // A paste that waited for a write which succeeds pastes that copy, not the text it came with; a redraw of the
+      // circuit meanwhile does not drop it.
+      let accept;
+      stub(() => new Promise((resolve) => { accept = resolve; }), async () => older);
+      editor().select("r-d13");
+      key("c", {ctrlKey: true});
+      pointer(board(), "pointermove", screenOf("h18"));
+      pasteText(older);
+      expect(await changes(() => editor().edit({op: "add", id: "redraw", type: "resistor", at: {a: "i24", b: "i26"}}))).toBe(true);
+      expect(editor().armed).toBe(false);
+      accept();
+      await until(() => editor().armed && armedTypes().length > 0, "the ghost of the copy just written");
+      expect(armedTypes()).toEqual(["resistor"]);
+      editor().disarm();
+      await changes(() => editor().undo());
+      // Other text copied elsewhere: nothing is pasted, and the page says so.
+      pasteText("copied elsewhere");
+      await until(() => said().includes("Nothing pasted"), () => `the message, got "${said()}"`);
+      expect(editor().armed).toBe(false);
+      // The same after a copy that reached the system clipboard.
+      stub(async () => {}, refused);
+      key("c", {ctrlKey: true});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      pasteText("hello");
+      await until(() => said().includes("Nothing pasted"), () => `the message, got "${said()}"`);
+      expect(editor().armed).toBe(false);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else stub(async () => {}, async () => "");
+      editor().disarm();
+      key("Escape");
+    }
+  });
+
   it("pastes the fragment of the page over other text after a copy the system clipboard refused, and only then (#153)", async () => {
     const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     const holding = {text: "hello"};
@@ -347,4 +420,32 @@ describe("Circuit editor, several parts", () => {
     expect(drawn).toBeGreaterThan(30);
     expect(warnings.slice(count)).toEqual([]);
   }, 120000);
+
+  // Last: it leaves an empty circuit on the board.
+  it("drops a paste waiting for the clipboard when another circuit is loaded meanwhile (#153)", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    let accept;
+    try {
+      Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+        writeText: () => new Promise((resolve) => { accept = resolve; }), readText: async () => ""}});
+      editor().select((await sf().circuit()).components.find((component) => component.type === "resistor").id);
+      key("c", {ctrlKey: true});
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", "held before the copy");
+      document.body.dispatchEvent(new ClipboardEvent("paste", {clipboardData: transfer, bubbles: true, cancelable: true}));
+      const epoch = sf().state.circuitEpoch;
+      await sf().loadCircuit("other.json", JSON.stringify({formatVersion: 1, name: "Other", board: {type: "breadboard", columns: 30},
+        chip: {mcu: "atmega328p", column: 6}, components: [], wires: []}));
+      await sf().waitFor((state) => state.circuitEpoch !== epoch, 5000);
+      await until(async () => (await sf().circuit())?.name === "Other", "the empty circuit");
+      await editor().settled();
+      accept();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(editor().armed).toBe(false);
+      expect((await sf().circuit()).components).toEqual([]);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      editor().disarm();
+    }
+  });
 });
