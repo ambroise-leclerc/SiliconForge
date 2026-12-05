@@ -92,12 +92,15 @@ window.SiliconForgeCamera = (() => {
     };
 
     // Applying the state ---------------------------------------------------------------------------------------------
+    /** Pixels of the screen per unit of the board, for the handles that keep their size in pixels. The variable is set on
+        the overlay that holds them, not on the <svg>: a variable is inherited, so changing it there restyles every part
+        of the board at each image of a zoom. */
+    const keepScreenSize = () => board.overlay.style.setProperty("--bb-screen", String(state.scale * pixel()));
     const apply = () => {
       if (!board) return;
       board.world.setAttribute("transform", `translate(${state.x} ${state.y}) scale(${state.scale})`);
       const svg = board.svg;
-      // Pixels of the screen per unit of the board: what is divided by it keeps its size in pixels.
-      svg.style.setProperty("--bb-screen", String(state.scale * pixel()));
+      keepScreenSize();
       svg.classList.toggle("bb-zoom-near", state.scale > near);
       svg.classList.toggle("bb-zoom-far", state.scale < far);
       if (state.scale > near) holeNames();
@@ -414,7 +417,7 @@ window.SiliconForgeCamera = (() => {
         apply();
         resizes?.disconnect();
         if (typeof ResizeObserver === "function") {
-          resizes = new ResizeObserver(() => board.svg.style.setProperty("--bb-screen", String(state.scale * pixel())));
+          resizes = new ResizeObserver(keepScreenSize);
           resizes.observe(board.svg);
         }
         bindEvents();

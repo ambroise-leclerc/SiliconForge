@@ -223,20 +223,27 @@ describe("Circuit editor, view", () => {
     const elements = (nodes) => [...nodes].filter((node) => node.nodeType === Node.ELEMENT_NODE).length;
     const observer = new MutationObserver((records) => { for (const record of records) drawn += elements(record.addedNodes) + elements(record.removedNodes); });
     observer.observe(world().querySelector(".bb-parts"), {childList: true, subtree: true});
-    const times = [];
-    for (let i = 0; i < 30; ++i) {
+    // An image: the camera changes, then the styles and the layout it asks for; the paint follows. The work is timed, and
+    // the images are counted by their dates: one that took longer than the period of the display shows in the interval.
+    const work = [], intervals = [];
+    let last = await new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let i = 0; i < 60; ++i) {
       const started = performance.now();
-      camera().set({x: -i * 20, y: 0, scale: 1 + (i % 10) / 10});
-      world().getBoundingClientRect();  // Forces the layout of the frame
-      times.push(performance.now() - started);
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      camera().set({x: -(i % 30) * 20, y: 0, scale: 1 + (i % 10) / 10});
+      board().getBoundingClientRect();  // Forces the styles and the layout the change asks for
+      work.push(performance.now() - started);
+      const now = await new Promise((resolve) => requestAnimationFrame(resolve));
+      intervals.push(now - last);
+      last = now;
     }
     observer.disconnect();
     expect(drawn).withContext("parts drawn again").toBe(0);
-    times.sort((a, b) => a - b);
-    console.log(`200 parts: a camera change takes ${times[15].toFixed(1)} ms (median), ${times[29].toFixed(1)} ms at worst`);
-    // The target is a frame of 16 ms; the limit leaves room for the machine of the CI.
-    expect(times[15]).toBeLessThan(50);
+    const sorted = (list) => [...list].sort((a, b) => a - b);
+    const [busy, spaced] = [sorted(work), sorted(intervals)];
+    const measured = `work: median ${busy[30]} ms, 9 in 10 within ${busy[53]} ms; images every ${spaced[30].toFixed(1)} ms (median)`;
+    console.log(`200 parts: ${measured}`);
+    expect(busy[53]).withContext(measured).toBeLessThanOrEqual(16);
+    expect(spaced[30]).withContext(measured).toBeLessThanOrEqual(17);  // The display of 60 Hz: 16.7 ms
     await editor().undo();
     await editor().settled();
   }, 60000);
