@@ -42,7 +42,8 @@ SiliconForge.components.define("slide-switch", {
     });
     control.addEventListener("pointerup", () => (drag = null));
     control.addEventListener("pointercancel", () => (drag = null));
-    ctx.layer.addEventListener("click", () => { if (dragged) dragged = false; else flip(); });
+    // Only on the track: a click on the rim of the body or on the legs selects the part without flipping it.
+    control.addEventListener("click", () => { if (dragged) dragged = false; else flip(); });
     ctx.layer.addEventListener("keydown", (event) => {
       if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.stopPropagation(); flip(); }
       else if (event.key === "ArrowLeft") { event.preventDefault(); event.stopPropagation(); flip(0); }

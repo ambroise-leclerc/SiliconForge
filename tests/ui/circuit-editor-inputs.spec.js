@@ -29,7 +29,7 @@ describe("Circuit editor, inputs and sensors", () => {
   // Where each type goes, where it is moved to, the state a gesture on the part sets, and what it then is.
   const cases = {
     "slide-switch": {at: row(["a", "common", "b"], "f", 30), moved: row(["a", "common", "b"], "f", 33), state: "position",
-                     manipulate: (id) => click(layer(id)), expected: true},
+                     manipulate: (id) => { click(layer(id).querySelector(".bb-slide-body")); click(layer(id).querySelector(".bb-slide-handle")); }, expected: true},
     "dip-switch-2": dip(2), "dip-switch-4": dip(4), "dip-switch-8": dip(8),
     "rotary-encoder": {at: row(knob, "f", 30), moved: row(knob, "f", 33), state: "steps", manipulate: (id) => { layer(id).focus(); press(layer(id), "ArrowRight"); }, expected: 1},
     // A key is momentary: the state kept is the one set from outside, as an agent holds it.
@@ -130,7 +130,7 @@ describe("Circuit editor, inputs and sensors", () => {
     const {created: [slide]} = await editor().edit({op: "add", type: "slide-switch", at: {a: "f2", common: "f3", b: "f4"}});
     await editor().settled();
     await until(() => layer(slide) !== null, "the slide switch");
-    layer(slide).dispatchEvent(new MouseEvent("click", {bubbles: true}));
+    layer(slide).querySelector(".bb-slide-handle").dispatchEvent(new MouseEvent("click", {bubbles: true}));
     await sf().waitFor((state) => state.components?.[slide]?.position === true || state.components?.[slide]?.position === 1, 5000);
     await editor().edit({op: "move", id: slide, holes: {a: "f6", common: "f7", b: "f8"}});
     await editor().settled();
@@ -260,7 +260,7 @@ describe("Circuit editor, inputs and sensors", () => {
     const shot = async () => { await rest(); await webFrontCapture.screenshot(`inputs-gesture-${String(frame++).padStart(2, "0")}`); };
     editor().select([]);
     await shot();
-    click(layer("sw"));
+    click(layer("sw").querySelector(".bb-slide-handle"));
     await shot();
     for (const i of [1, 2, 3]) { click(layer("dip").querySelector(`[data-lever="${i}"]`)); await shot(); }
     for (let i = 0; i < 3; ++i) { layer("knob").focus(); press(layer("knob"), "ArrowRight"); await shot(); }
