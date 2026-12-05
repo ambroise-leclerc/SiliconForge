@@ -115,7 +115,9 @@ Règles du modèle :
   plus 60 pas. Un second fil sur le même point est refusé : `@D2: one wire per connector`.
 - Les points `5V` et `GND` sont reliés aux rails du modèle (toujours alimentés, même rail coupé en deux) ; `3V3` est un
   potentiel imposé ; `VIN` n'est pas alimenté. Un point sans broche ni potentiel est un nœud privé.
-- Les composants embarqués s'écrivent `board:<id>` : la LED **L** (D13 par 1 kΩ) et la LED d'alimentation. Leurs états
+- Les composants embarqués s'écrivent `board:<id>` : la LED **L** (D13 par 1 kΩ), la LED d'alimentation et le quartz de
+  16 MHz (`y-clock`, entre les nœuds internes `XTAL1` et `XTAL2` ; dessiné seulement : l'horloge vient de la description
+  du microcontrôleur). La vue sert ces composants dans `chipBoard.components`, que le module de dessin lit. Leurs états
   (`board:led-l`, `board:led-pwr`) sont ceux d'un composant et allument le dessin de la carte.
 - Les gabarits de départ sont câblés depuis `@broche` et `@GND` vers la plaque (`Starters.cpp`, `standaloneLegs`).
 - `firmware/src/blink_mega.c` et l'exemple `blink_mega` : la LED L clignote à 1 Hz sans rien sur la plaque.
