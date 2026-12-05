@@ -223,6 +223,21 @@ describe("Circuit editor, several parts", () => {
       refuse();
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(editor().armed).toBe(false);
+      // A paste that waited for a write which succeeds pastes that copy, not the text it came with; a redraw of the
+      // circuit meanwhile does not drop it.
+      let accept;
+      stub(() => new Promise((resolve) => { accept = resolve; }), async () => older);
+      editor().select("r-d13");
+      key("c", {ctrlKey: true});
+      pointer(board(), "pointermove", screenOf("h18"));
+      pasteText(older);
+      expect(await changes(() => editor().edit({op: "add", id: "redraw", type: "resistor", at: {a: "i24", b: "i26"}}))).toBe(true);
+      expect(editor().armed).toBe(false);
+      accept();
+      await until(() => editor().armed && armedTypes().length > 0, "the ghost of the copy just written");
+      expect(armedTypes()).toEqual(["resistor"]);
+      editor().disarm();
+      await changes(() => editor().undo());
       // Other text copied elsewhere: nothing is pasted, and the page says so.
       pasteText("copied elsewhere");
       await until(() => said().includes("Nothing pasted"), () => `the message, got "${said()}"`);

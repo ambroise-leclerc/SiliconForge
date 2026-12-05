@@ -945,9 +945,14 @@ window.SiliconForgeCircuitEditor = (api) => {
     // Until the last copy is settled, only its own text is known for what it is. The wait is dropped by whatever changes
     // what the paste was asked for: Escape, another copy, tool, ghost or circuit.
     if (clipboardPending && text && text !== JSON.stringify(clipboard)) {
-      const waiting = {timer: setTimeout(() => toast("Waiting for the system clipboard before pasting."), 500)};
+      const waiting = {circuit: board.circuit.id, timer: setTimeout(() => toast("Waiting for the system clipboard before pasting."), 500)};
       waitingPaste = waiting;
-      clipboardSettling.then(() => { if (waitingPaste === waiting) paste(text); });
+      clipboardSettling.then(() => {
+        if (waitingPaste !== waiting) return;
+        if (board?.circuit?.id !== waiting.circuit) { cancelPaste(); return; }  // A redraw keeps the wait, not another circuit
+        // A write that succeeded replaced the text this paste came with.
+        paste(clipboardSynced ? JSON.stringify(clipboard) : text);
+      });
       return;
     }
     const fragment = fragmentToPaste(text);
@@ -1725,7 +1730,6 @@ window.SiliconForgeCircuitEditor = (api) => {
   return {
     /** Takes over a new drawing of the board (a new circuit, another chip). The selection survives while its parts do. */
     attach(next, revision) {
-      cancelPaste();
       board = next;
       drawn(revision);
       gesture = null;
