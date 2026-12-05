@@ -5,7 +5,7 @@
 window.SiliconForgeShortcuts = ({typing, board}) => {
   const groups = [
     ["Parts", [["A", "Open the catalog (also Ctrl+K)"], ["1–9", "Arm one of the common parts of the dock"], ["Enter", "Place the armed part, with the keyboard"],
-               ["Esc", "Disarm, deselect, leave a tool"], ["Del", "Delete the selection"], ["Ctrl+D", "Duplicate the selection"], ["Shift+R", "Turn the selection a quarter turn"],
+               ["Esc", "Disarm, deselect, leave a tool"], ["Del Backspace", "Delete the selection"], ["Tab Shift+Tab", "Go to the next or the previous part, in reading order"], ["Ctrl+D", "Duplicate the selection"], ["Shift+R", "Turn the selection a quarter turn"],
                ["Arrows", "Move the selection by one hole (Shift: five)"], ["Ctrl+A", "Select every part"]]],
     ["Wires", [["W", "Wire tool"], ["V", "Select tool"], ["Enter", "Start, then end, a wire at the keyboard cursor"]]],
     ["History", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo (also Ctrl+Y)"]]],
@@ -13,6 +13,7 @@ window.SiliconForgeShortcuts = ({typing, board}) => {
     ["View", [["H", "Hand tool: drag the view"], ["+", "Zoom in by 25 points"], ["−", "Zoom out by 25 points"], ["F", "Fit the whole circuit"], ["Shift+F", "Fit the selection"],
               ["Ctrl+wheel", "Zoom around the pointer"], ["Wheel", "Move the view (Shift: sideways)"]]],
     ["Issues", [["F8", "Next issue of the circuit"], ["Shift+F8", "Previous issue"]]],
+    ["Simulation", [["Space", "Run or pause"], ["S", "Step one instruction"], ["R", "Reset the microcontroller"]]],
     ["File", [["Ctrl+S", "Save the circuit"], ["Ctrl+Shift+S", "Save the circuit under another name"]]],
     ["Help", [["?", "This list"]]],
   ];

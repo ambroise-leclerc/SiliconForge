@@ -36,7 +36,7 @@ describe("Catalog", () => {
   it("serves the categories and every type, filed, sorted and fetched once", async () => {
     const catalog = await sf().catalog();
     expect(catalog.categories.map((category) => category.id))
-      .toEqual(["passives", "opto", "semiconductors", "inputs", "outputs", "logic", "communication", "connections", "instruments"]);
+      .toEqual(["passives", "opto", "semiconductors", "inputs", "outputs", "boards", "logic", "communication", "connections", "instruments"]);
     expect(catalog.categories[0].subcategories.map((category) => category.id)).toEqual(["resistors", "capacitors", "others"]);
     expect(catalog.categories.every((category) => category.label && category.description)).toBe(true);
     expect(new Set(catalog.types.map((type) => type.type)).size).toBe(catalog.types.length);

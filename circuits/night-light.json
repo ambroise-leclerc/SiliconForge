@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "name": "Night light",
+  "description": "A photoresistor and 10 kohm divide the supply into A0: the LED of D13 lights in the dark.",
+  "board": {"type": "breadboard", "columns": 30},
+  "chip": {"mcu": "atmega328p", "column": 6},
+  "components": [
+    {"id": "xtal", "type": "crystal", "at": {"a": "d14", "b": "d15"}, "properties": {"frequency": 16000000}},
+    {"id": "ldr", "type": "photoresistor", "at": {"a": "g26", "b": "g28"}},
+    {"id": "r-divider", "type": "resistor", "at": {"a": "i26", "b": "i30"}, "properties": {"resistance": 10000}},
+    {"id": "r-led", "type": "resistor", "at": {"a": "h15", "b": "h22"}, "properties": {"resistance": 220}},
+    {"id": "led", "type": "led", "at": {"anode": "f22", "cathode": "f23"}, "properties": {"color": "yellow", "forwardVoltage": 2.0}}
+  ],
+  "wires": [
+    {"from": "b12", "to": "B+12", "color": "red"},
+    {"from": "a13", "to": "B-13", "color": "black"},
+    {"from": "i14", "to": "T+14", "color": "red"},
+    {"from": "j12", "to": "T-12", "color": "black"},
+    {"from": "j23", "to": "T-23", "color": "black"},
+    {"from": "j28", "to": "T+28", "color": "red"},
+    {"from": "j30", "to": "T-30", "color": "black"},
+    {"from": "f26", "to": "g11", "color": "green"}
+  ]
+}

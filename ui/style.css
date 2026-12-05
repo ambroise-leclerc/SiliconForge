@@ -897,8 +897,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-zoom-near .bb-hole-names { display: block; }
 .bb-hole-name { font: 3.6px var(--mono); fill: var(--bb-label); }
 .bb-zoom-far .bb-label { opacity: 0; }
+.bb-pin-function { display: none; font: 2.6px var(--mono); fill: #e8e8e8; pointer-events: none; }
+.bb-zoom-near .bb-pin-function { display: block; }
+.bb-zoom-near .bb-chip-name { opacity: .25; }
 /* The handles keep the size they have at 100 %, and a hit area of 44 units for a finger (the page has no other size). */
-.bb-handle, .bb-handle-hit { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 / var(--bb-zoom, 1))); }
+.bb-handle, .bb-handle-hit { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 / var(--bb-screen, 1))); }
 .bb-handle-hit { fill: transparent; pointer-events: all; cursor: crosshair; }
 
 /* The palette of the catalog (ui/palette.js, #125): a dialog of 720 x 480 px at most, centred, 12 % from the top of the
@@ -928,6 +931,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-list { overflow-y: auto; position: relative; }
 .pal-heading { position: sticky; top: 0; z-index: 1; padding: 4px 12px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 .pal-row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; cursor: pointer; }
+.pal-windowed .pal-row { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .pal-row[aria-selected="true"] { background: color-mix(in srgb, var(--edit-select) 20%, transparent); }
 .pal-thumb { flex: none; width: 32px; height: 32px; display: block; }
 .pal-text { display: flex; flex-direction: column; min-width: 0; }
@@ -1056,3 +1060,17 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .sc-list dd { margin: 0; }
 .sc-list kbd { font: 11px var(--mono); padding: 1px 5px; margin-right: 3px; border: 1px solid var(--panel-edge); border-radius: 4px; background: var(--panel-raised); }
 .sc-none { color: var(--muted); }
+
+/* The supports of the New card (#129): one tile each, its drawing then its name. */
+.sf-card-support .sf-support-tile { flex: 1 1 100%; gap: 8px; }
+.sf-support-thumb { width: 48px; height: 24px; flex: none; }
+.sf-thumb-plate { fill: var(--surface, #e8e4d8); stroke: var(--muted); stroke-width: .75; }
+.sf-thumb-board { fill: #1f6f6a; }
+.sf-thumb-hole { fill: var(--muted); }
+.sf-thumb-chip { fill: #222; }
+.sf-thumb-rail { fill: #c0453a; }
+.ins-sound[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.ins-environment-title { margin: 0 0 4px; font-size: .85em; color: var(--muted); }
+.ins-environment-field { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.ins-environment-field input[type="range"] { flex: 1; min-width: 0; }
+.ins-environment-field [aria-invalid="true"] { border-color: var(--error); }

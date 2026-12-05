@@ -8,8 +8,8 @@
     "keywords": ["npn", "pnp", "2n2222", "bc547", "bc557", "2n3904", "switch", "amplifier", "common emitter", "transistor bipolaire"],
     "placement": {"collector": "f1", "base": "f2", "emitter": "f3"},
     "presets": [
-      {"label": "NPN", "properties": {"polarity": "npn"}},
-      {"label": "PNP", "properties": {"polarity": "pnp"}}
+      {"label": "General purpose NPN", "properties": {"polarity": "npn"}},
+      {"label": "General purpose PNP", "properties": {"polarity": "pnp"}}
     ]
   },
   "terminals": [{"name": "collector"}, {"name": "base"}, {"name": "emitter"}],

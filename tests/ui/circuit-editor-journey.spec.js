@@ -138,7 +138,7 @@ describe("Circuit editor, journey", () => {
     await until(() => editor().shortcuts.isOpen, "the list");
     const panel = document.querySelector('#breadboard [role="dialog"][aria-label="Keyboard shortcuts"]');
     expect(panel.querySelectorAll("kbd").length).toBeGreaterThanOrEqual(25);
-    for (const needed of ["Ctrl+Z", "F8", "Shift+F", "Ctrl+K"]) expect(panel.textContent).withContext(needed).toContain(needed);
+    for (const needed of ["Ctrl+Z", "F8", "Shift+F", "Ctrl+K", "Shift+Tab", "Backspace", "Space", "Run or pause", "Reset the microcontroller"]) expect(panel.textContent).withContext(needed).toContain(needed);
     const search = panel.querySelector("input");
     search.value = "wire";
     search.dispatchEvent(new Event("input", {bubbles: true}));
@@ -148,4 +148,33 @@ describe("Circuit editor, journey", () => {
     panel.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
     expect(editor().shortcuts.isOpen).toBe(false);
   });
+
+  // The load of the recipe (#135): 200 parts and 300 wires. The targets are 500 ms to open and 100 ms to undo on a
+  // workstation; the limits leave room for the machine of the CI, and the measures are printed.
+  it("draws, then undoes on, a circuit of 200 parts and 300 wires in bounded time", async () => {
+    const operations = [{op: "setBoard", board: {columns: 400}}];
+    let parts = 0, wires = 0;
+    for (const row of ["a", "c", "h", "j"])
+      for (let column = 40; column + 2 <= 400 && parts < 200; column += 4)
+        operations.push({op: "add", type: "resistor", id: `r-load-${parts++}`, at: {a: `${row}${column}`, b: `${row}${column + 2}`}});
+    for (const [from, to] of [["b", "d"], ["g", "i"]])
+      for (let column = 40; column <= 400 && wires < 300; column += 2, ++wires)
+        operations.push({op: "addWire", from: `${from}${column}`, to: `${to}${column}`});
+    expect([parts, operations.filter((operation) => operation.op === "addWire").length]).toEqual([200, 300]);
+    const drawn = () => board().querySelectorAll('[data-id^="r-load-"]').length >= 200;
+    const open = performance.now();
+    await editor().edit({op: "batch", operations});
+    await until(drawn, "the 200 parts", 40000);
+    board().getBoundingClientRect();
+    const opening = performance.now() - open;
+    await editor().edit({op: "add", type: "led", id: "one-more", at: {anode: "f21", cathode: "f22"}});
+    await editor().settled();
+    const start = performance.now();
+    await editor().undo();
+    await editor().settled();
+    const undo = performance.now() - start;
+    console.log(`200 parts and 300 wires: ${opening.toFixed(0)} ms to apply and draw, ${undo.toFixed(0)} ms to undo`);
+    expect(opening).toBeLessThan(20000);
+    expect(undo).toBeLessThan(10000);
+  }, 90000);
 });

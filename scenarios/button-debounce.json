@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "name": "Debounced button",
+  "description": "Two presses of the button of D2 are counted once each.",
+  "circuit": "../circuits/button-debounce.json",
+  "firmware": "../firmware/prebuilt/button_debounce.hex",
+  "steps": [
+    {"label": "The capacitor charges", "wait": "20ms"},
+    {"label": "Press", "set": {"component": "button", "state": "pressed", "value": true}},
+    {"label": "Counted", "waitFor": {"serial": "count 1\r\n"}, "timeout": "30ms"},
+    {"label": "Release", "set": {"component": "button", "state": "pressed", "value": false}},
+    {"label": "Held up", "wait": "30ms"},
+    {"label": "Press again", "set": {"component": "button", "state": "pressed", "value": true}},
+    {"label": "Counted again", "waitFor": {"serial": "count 2\r\n"}, "timeout": "30ms"}
+  ]
+}

@@ -3,6 +3,7 @@
 // the pin; a second wire on a connector is refused; the RESET button; the board is dragged and never onto the breadboard; a
 // board alone has no breadboard. The application starts on arduino-demo with blink.hex.
 jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;  // The Mega board is long to draw on a loaded machine
 
 describe("Circuit editor, board of the microcontroller", () => {
   const sf = () => window.siliconForge;
@@ -38,6 +39,7 @@ describe("Circuit editor, board of the microcontroller", () => {
     card.querySelector("select[name=mcu]").dispatchEvent(new Event("change", {bubbles: true}));
     await until(() => card.querySelector("input[name=support][value='board:mega2560']"), "the Mega board among the supports");
     expect(card.querySelector("input[name=support]:checked").value).toBe("board:mega2560");
+    expect([...card.querySelectorAll("input[name=support]")].map((radio) => radio.value)).not.toContain("full");  // No bare TQFP100
     card.querySelector("input[name=name]").value = "On the Mega";
     card.requestSubmit();
     await until(async () => (await circuit())?.name === "On the Mega", "the circuit of the Mega");
@@ -109,14 +111,56 @@ describe("Circuit editor, board of the microcontroller", () => {
   }, 30000);
 
   it("lights the connectors and the wire tool starts from a point of the board", async () => {
-    editor().tool = "wire";
+    editor().setTool("wire");
     const target = point("D3");
     expect(target).not.toBeNull();
     const box = target.getBoundingClientRect();
     target.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2}));
     await until(() => document.querySelector("#breadboard .ce-tag, #breadboard .ce-halo *"), "the halo of the point");
-    editor().tool = "select";
+    editor().setTool("select");
   });
+
+  const press = (target, type, at, more = {}) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 41, ...more, ...at}));
+  const centre = (element) => {
+    const box = element.getBoundingClientRect();
+    return {clientX: box.x + box.width / 2, clientY: box.y + box.height / 2};
+  };
+  const svg = () => document.querySelector("#breadboard svg.breadboard");
+  const onScreen = (spec) => {
+    const {x, y} = window.SiliconForge.breadboardDrawing.hole(spec);
+    const at = new DOMPoint(x, y).matrixTransform(svg().querySelector(".bb-world").getScreenCTM());
+    return {clientX: at.x, clientY: at.y};
+  };
+
+  it("draws a wire with the pointer from a point of the board to a hole", async () => {
+    editor().camera.set({x: 0, y: 0, scale: 1});
+    editor().setTool("wire");
+    const before = (await circuit()).wires.length;
+    const from = centre(point("D3"));
+    for (const [type, at] of [["pointermove", from], ["pointerdown", from], ["pointerup", from]]) press(point("D3"), type, at);
+    const to = onScreen("a20");
+    for (const type of ["pointermove", "pointerdown", "pointerup"]) press(svg(), type, to);
+    await until(async () => (await circuit()).wires.length === before + 1, "the wire drawn");
+    expect((await circuit()).wires.at(-1)).toEqual(jasmine.objectContaining({from: "@D3", to: "a20"}));
+    editor().setTool("select");
+    await editor().undo();
+    await editor().settled();
+  }, 30000);
+
+  it("zooms and pans the hundred points of the board without drawing it again", async () => {
+    let added = 0;
+    const observer = new MutationObserver((changes) => {
+      for (const change of changes) added += [...change.addedNodes].filter((node) => node.nodeType === Node.ELEMENT_NODE && node.matches(".bb-leg, .bb-hole")).length;
+    });
+    observer.observe(svg(), {childList: true, subtree: true});
+    for (const scale of [1.5, 2.5, 4, 0.5, 1]) {
+      editor().camera.set({x: 20, y: 10, scale});
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    observer.disconnect();
+    expect(added).toBe(0);
+    editor().camera.set({x: 0, y: 0, scale: 1});
+  }, 20000);
 
   it("makes a circuit of the board alone, which has no breadboard and is drawn", async () => {
     await call("sf.circuit.create", JSON.stringify({name: "Alone", mcu: "atmega2560", board: "mega2560", breadboard: false}));

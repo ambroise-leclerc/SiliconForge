@@ -161,6 +161,11 @@ const Scenario aPinBeyondTwentyMilliampsIsWarned{"A pin that carries more than 2
     second.current = 0.030;
     facts.parts    = {first, second};
     checkEqual(dg::pinOvercurrent(facts)[0].severity, "error");
+    facts.pins     = {{"D13", 0, true, false, 0.015}};  // Two LEDs in series: the pin carries what each does, not twice it
+    first.current  = 0.015;
+    second.current = 0.015;
+    facts.parts    = {first, second};
+    check(dg::pinOvercurrent(facts).empty());
     facts.pins = {{"D13", 0, false, false}};  // An input carries nothing
     check(dg::pinOvercurrent(facts).empty());
     facts.pins = {{"D13", 0, false, false, 0.05}};  // ... but the current of its protection diodes counts
@@ -238,6 +243,55 @@ const Scenario theDemonstrationCircuitsAreClean{"The circuits provided have no e
             check(diagnostic.severity == "info");
         }
     }
+}};
+
+const Scenario theExamplesStayCleanWhileTheyRun{"The circuits provided have no error and no warning with their firmware running", {"circuit", "diagnostics"}, [] {
+    const std::pair<const char*, const char*> examples[] = {
+        {"arduino-demo", "demo"},          {"arduino-demo", "pwm"},                 {"seven-segment", "counter"},          {"led-buttons", "buttons"},
+        {"rgb-fade", "rgb_fade"},          {"buzzer-melody", "buzzer_melody"},      {"tft-spi-demo", "tft_spi"},           {"lcd1602-demo", "lcd1602"},
+        {"lcd1602-i2c-demo", "lcd1602_i2c"}, {"shift-register-chase", "shift_register_chase"}, {"servo-sweep", "servo_sweep"}, {"ws2812-rainbow", "ws2812_rainbow"},
+        {"pwm-dac", "pwm_dac"},            {"transistor-switch", "transistor_switch"}, {"button-debounce", "button_debounce"}, {"night-light", "night_light"}, {"lm75-demo", "lm75_read"},
+        {"thermostat", "thermostat"},      {"attiny424-demo", "attiny424_tca"},     {"atmega2560-demo", "blink_mega"},
+    };
+    for (const auto& [name, firmware] : examples) {
+        const auto path = firmwareDir / (std::string{firmware} + ".hex");
+        if (!std::filesystem::exists(path))
+            continue;
+        const auto note = info(std::string{name} + " + " + firmware);
+        testing::Bench bench{mcu::create(circuit::builtinDescription(name).at("chip").at("mcu").get<std::string>())};
+        bench.attach(circuit::builtinDescription(name));
+        bench.load(std::filesystem::path{path});
+        dg::Monitor monitor;
+        // 2 s of emulation, looked at every 10 ms: what is shown is what held 150 ms.
+        for (int step = 1; step <= 200; ++step) {
+            bench.mcu().run(bench.mcu().clockHz() / 100);
+            bench.circuit().update();
+            monitor.update(bench.circuit().diagnose(), step * 0.01);
+            for (const auto& diagnostic : monitor.shown()) {
+                const auto what = info(diagnostic.rule + ": " + diagnostic.message);
+                check(diagnostic.severity == "info");
+            }
+        }
+    }
+}};
+
+const Scenario aDimmedLedSaysNothing{"A LED on a PWM output at 50 % with its resistor shows no diagnostic for 2 s", {"circuit", "diagnostics"}, [] {
+    const auto path = firmwareDir / "pwm.hex";
+    if (!std::filesystem::exists(path))
+        skip(path.string(), " is missing: build the firmware (see firmware/README.md)");
+    testing::Bench bench{mcu::create("atmega328p")};
+    bench.attach(circuit::builtinDescription("arduino-demo"));
+    bench.load(std::filesystem::path{path});
+    dg::Monitor monitor;
+    int         changes = 0;
+    for (int step = 1; step <= 2000; ++step) {
+        bench.mcu().run(bench.mcu().clockHz() / 1000 + 7);  // Not in step with the PWM
+        bench.circuit().update();
+        changes += monitor.update(bench.circuit().diagnose(), step * 0.001);
+        for (const auto& diagnostic : monitor.shown())
+            check(diagnostic.severity == "info");
+    }
+    check(changes <= 1);  // The infos of the circuit appear once, and nothing comes and goes
 }};
 
 const Scenario theCorrectionOfALedWithoutAResistor{"The correction of a LED without a resistor is an ordinary operation: the diagnostic goes, the LED still lights", {"circuit", "diagnostics"}, [] {
@@ -324,4 +378,77 @@ const Scenario aPartCanIgnoreARule{"A part that ignores a rule (view.ignored) no
     auto model  = build(edited->circuit);
     require(model->attach(*device));
     check(named(model->diagnose(), "led-without-resistor") == nullptr);
+}};
+
+const Scenario aPartThatDissipatesTooMuchOverheats{"A part beyond the power of its package overheats", {"circuit", "diagnostics"}, [] {
+    given("a 22 ohm resistor straight across 5 V (1.14 W)", [&] {
+        const auto board = [](double ohms) {
+            return Json{{"formatVersion", 1}, {"name", "Hot"}, {"board", {{"type", "breadboard"}, {"columns", 30}}},
+                        {"chip", {{"mcu", "atmega328p"}, {"column", 3}}},
+                        {"components", Json::array({{{"id", "r-1"}, {"type", "resistor"}, {"at", {{"a", "a20"}, {"b", "a24"}}}, {"properties", {{"resistance", ohms}}}}})},
+                        {"wires", Json::array({{{"from", "T+20"}, {"to", "b20"}}, {{"from", "B-24"}, {"to", "b24"}}})}};
+        };
+        const auto diagnose = [&](double ohms) {
+            testing::Bench bench{mcu::create("atmega328p")};
+            bench.attach(board(ohms));
+            bench.circuit().update();
+            return bench.circuit().diagnose();
+        };
+        then("it says what it dissipates and what it stands", [&] {
+            const auto found = diagnose(22);
+            const auto* hot = named(found, "overheating");
+            require(hot != nullptr);
+            checkEqual(hot->components.front(), std::string{"r-1"});
+            check(hot->message.contains("1.14 W"));
+        });
+        then("with 220 ohm (0.11 W) nothing is said", [&] { check(named(diagnose(220), "overheating") == nullptr); });
+    });
+}};
+
+const Scenario aShortOfAPinShowsWhereToLook{"A short of an output points at the wires of its net", {"circuit", "diagnostics"}, [] {
+    dg::Facts facts;
+    facts.nets   = {net(false, false, {"D2"})};
+    facts.pins   = {{"D2", 0, true, false, 0.1}};
+    facts.wires  = {{"wire-1", "e5", "B-5", 0}};
+    facts.shorts = {"Short circuit: output D2 (5 V) and the ground rail (0 V) are connected together; output D2 carries 0.2 A"};
+    const auto found = dg::shortCircuit(facts);
+    require(found.size() == 1u);
+    checkEqual(found.front().components, std::vector<std::string>{"wire-1"});
+    checkEqual(found.front().holes.size(), 2u);
+}};
+
+const Scenario theAdcFollowsTheDutyCycle{"The ADC of the PWM DAC follows the duty cycle within 2 counts, and the transistor keeps the pin under 5 mA", {"circuit", "components"}, [] {
+    const auto dac = firmwareDir / "pwm_dac.hex", sw = firmwareDir / "transistor_switch.hex";
+    if (!std::filesystem::exists(dac) || !std::filesystem::exists(sw))
+        skip("the firmware is missing: build it (see firmware/README.md)");
+    given("the PWM DAC run for three seconds", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(circuit::builtinDescription("pwm-dac"));
+        bench.load(dac);
+        // (OCR0A + 1) / 256 of 5 V, on a converter of 1024 counts.
+        const std::pair<double, double> steps[] = {{0.95, 104}, {1.95, 512}, {2.95, 920}};
+        double                          at      = 0;
+        for (const auto& [seconds, count] : steps) {
+            bench.mcu().run(static_cast<std::uint64_t>((seconds - at) * static_cast<double>(bench.mcu().clockHz())));
+            bench.circuit().update();
+            at = seconds;
+            const auto volts = bench.circuit().state("c-filter", "voltage");
+            require(volts);
+            check(std::abs(*volts / 5.0 * 1024.0 - count) <= 2.0);
+        }
+    });
+    given("the transistor switch with a 24 ohm load", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(circuit::builtinDescription("transistor-switch"));
+        require(bench.circuit().set("load", "resistance", 24).has_value());
+        bench.load(sw);
+        bench.mcu().run(bench.mcu().clockHz() / 10);
+        bench.circuit().update();
+        then("it saturates, the load takes 200 mA and the pin less than 5 mA", [&] {
+            const auto note = info(std::format("load {} A, {} V, vce {}, region {}, base {}", bench.circuit().state("load", "current").value_or(-1), bench.circuit().state("load", "voltage").value_or(-1), bench.circuit().state("q1", "vce").value_or(-1), bench.circuit().state("q1", "region").value_or(-1), bench.circuit().state("q1", "baseCurrent").value_or(-1)));
+            checkEqual(bench.circuit().state("q1", "region").value_or(-1), 2.0);
+            check(bench.circuit().state("load", "current").value_or(0) > 0.19);
+            check(std::abs(bench.circuit().pinCurrent("D5")) < 0.005);
+        });
+    });
 }};

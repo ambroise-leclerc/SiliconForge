@@ -15,6 +15,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
 
   let catalog = null;
+  let parts = null;            // The catalog of the components, which the boards are added to
+  let injected = false;        // A spec gave its own catalog
   let results = [];            // The rows of the list, in order: {type, name, label, properties, marks}
   let category = "";           // The category chosen in the column ("" = All)
   let active = -1;             // The row in the light
@@ -58,13 +60,17 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   live.setAttribute("aria-live", "polite");
   live.setAttribute("role", "status");
   const foot = $make("div", "pal-foot");
-  foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> place</span><span><kbd>⇥</kbd> category</span><span><kbd>Shift</kbd>+<kbd>↵</kbd> place several</span>";
+  foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> place</span><span><kbd>⇥</kbd> category</span><span><kbd>→</kbd> variants</span><span><kbd>Shift</kbd>+<kbd>↵</kbd> place several</span>";
   body.append(categories, list, preview);
   panel.append(head, body, foot, live);
   veil.append(panel);
 
   // Drawing a type in a shadow root with the style sheet of the page: the parts it draws are not parts of the board.
   const thumbnail = async (host, type, properties, {state = {}} = {}) => {
+    if (type.startsWith("board:")) {  // A board is no component: its drawing is that of a support (ui/supports.js)
+      host.replaceChildren(window.SiliconForge.supports.thumbnail(type, entryOf(type)?.board));
+      return;
+    }
     const key = `${type}:${JSON.stringify(properties)}:${JSON.stringify(state)}`;
     let markup = thumbnails.get(key);
     if (!markup) {
@@ -154,7 +160,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     row.addEventListener("click", () => choose(result.type, result.properties));
     // A drag from a row carries the part: the palette closes at once and the ghost takes over.
     row.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || entryOf(result.type)?.board) return;  // A board is chosen, not dragged
       const start = {x: event.clientX, y: event.clientY};
       const move = (e) => {
         if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
@@ -192,6 +198,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     renderCategories(all);
     results = all.filter((result) => inCategory(result.type, category));
     lazy?.disconnect();  // The rows about to go are not observed any more
+    // Past 200 rows, those out of sight are not laid out or painted: the window is the browser's (content-visibility).
+    list.classList.toggle("pal-windowed", results.length > 200);
     list.replaceChildren();
     if (!results.length) {
       const nothing = $make("div", "pal-none");
@@ -207,7 +215,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
         }
       }
       const link = $make("a", "pal-doc", "How to add a component type");
-      link.href = "docs/CIRCUITS.md#ajouter-un-type-de-composant";
+      // The documentation is not served by the application: the link goes to the repository.
+      link.href = "https://github.com/ambroise-leclerc/SiliconForge/blob/develop/docs/CIRCUITS.md#ajouter-un-type-de-composant";
       link.target = "_blank";
       link.rel = "noopener";
       nothing.append(link);
@@ -254,13 +263,39 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
 
   // The preview, drawn live ----------------------------------------------------------------------------------------------
-  /** The states a part runs through in a loop of 2 s: a number or a boolean of its state that a person turns, lights or presses. */
+  /** What a part does in a loop of 2 s, from the names of its state: it lights, is pressed, turns, switches. Returns a
+      function of the phase (0 to 1) giving the state to draw, or null for a part with nothing to show. */
   const cycleOf = (entry) => {
-    const states = entry.state ?? {};
-    for (const name of ["brightness", "pressed", "position", "lit", "level"]) {
-      const schema = states[name];
+    const names = Object.keys(entry.state ?? {});
+    const wave = (phase, shift = 0) => 0.5 - 0.5 * Math.cos((phase + shift) * 2 * Math.PI);
+    const one = (phase, list) => list[Math.min(list.length - 1, Math.floor(phase * list.length))];
+    const channels = names.filter((name) => name.endsWith(".brightness"));
+    if (channels.length) return (phase) => Object.fromEntries(channels.map((name, at) => [name, wave(phase, -at / channels.length)]));
+    const levers = names.filter((name) => /^on\d+$/.test(name));
+    if (levers.length) return (phase) => Object.fromEntries(levers.map((name, at) => [name, phase * levers.length > at]));
+    const keys = names.filter((name) => name.startsWith("key"));
+    if (keys.length) return (phase) => Object.fromEntries(keys.map((name) => [name, name === one(phase, keys)]));
+    const pixels = names.filter((name) => /^pixel\d+$/.test(name));
+    if (pixels.length) {
+      const colours = [0xff0000, 0xff8800, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0x8800ff, 0xff00ff];
+      const step = (phase) => Math.floor(phase * colours.length);
+      return (phase) => Object.fromEntries(pixels.map((name, at) => [name, colours[(at + step(phase)) % colours.length]]));
+    }
+    if (names.includes("angle")) return (phase) => ({angle: 180 * wave(phase), powered: true});
+    if (names.includes("energized")) return (phase) => ({energized: phase >= 0.5, powered: true});
+    if (names.includes("outputs")) {
+      return (phase) => {
+        const bit = Math.min(7, Math.floor(phase * 8));
+        return {powered: true, outputs: 1 << bit, ...Object.fromEntries(Array.from({length: 8}, (_, at) => [`q${at}.enabled`, true]))};
+      };
+    }
+    if (names.includes("sounding")) return (phase) => ({sounding: phase >= 0.5, frequency: phase >= 0.5 ? 440 : 0});
+    for (const name of ["brightness", "pressed", "position", "lit", "level", "light", "voltage", "current"]) {
+      const schema = entry.state?.[name];
       if (!schema) continue;
-      return {name, boolean: schema.type === "boolean", low: schema.minimum ?? 0, high: schema.maximum ?? 1};
+      if (schema.type === "boolean") return (phase) => ({[name]: phase >= 0.5});
+      const low = schema.minimum ?? 0, high = schema.maximum ?? {voltage: 5, current: 0.05}[name] ?? 1;
+      return (phase) => ({[name]: low + (high - low) * wave(phase)});
     }
     return null;
   };
@@ -309,21 +344,40 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     // 2 s loop, in steps: the part lights and goes out, the button is pressed, the knob turns.
     const cycle = cycleOf(entry);
     const draw = (phase) => {
-      const value = cycle ? (cycle.boolean ? phase >= 0.5 : cycle.low + (cycle.high - cycle.low) * (0.5 - 0.5 * Math.cos(phase * 2 * Math.PI))) : null;
-      const state = cycle ? {[cycle.name]: cycle.boolean ? Number(value) : value} : {};
+      const state = cycle?.(phase) ?? {};
       if (token === previewToken) thumbnail(big, result.type, result.properties, {state}).catch(() => {});
     };
     draw(0);
     if (cycle && !reduced()) {
       const started = performance.now();
-      previewTimer = setInterval(() => draw(((performance.now() - started) % 2000) / 2000), 250);
+      // Sixteen frames to the cycle, one per key of a keypad, always the same ones: the drawings are made once and kept.
+      previewTimer = setInterval(() => draw((Math.floor((performance.now() - started) / 125) % 16) / 16), 125);
     }
+  };
+
+  // The boards (#129): those that carry the current microcontroller are listed with the parts, as the category "Boards".
+  // Choosing one changes the support of the chip from its inspector, which says why when it cannot.
+  const loadCatalog = async () => {
+    parts ??= await api.catalog();
+    const circuit = board()?.circuit;
+    const boards = circuit ? await Promise.resolve(api.boards?.(circuit.chip.mcu ?? "") ?? []).catch(() => []) : [];
+    catalog = {...parts, types: [...parts.types, ...boards.map((carrier) => ({
+      type: `board:${carrier.id}`, name: carrier.name, description: carrier.description, terminals: [], properties: {}, board: carrier,
+      catalog: {category: "boards", keywords: carrier.catalog?.keywords ?? []},
+    }))]};
+  };
+  const mount = async (type) => {
+    const editor = window.siliconForge.circuitEditor;
+    if (window.SiliconForge.supports.of(board().circuit) === type) return;
+    editor.inspector.attemptSupport(type, [entryOf(type).board], (ids) => editor.select(ids));
   };
 
   // Choosing ---------------------------------------------------------------------------------------------------------------
   const choose = (type, properties = {}, {several = false} = {}) => {
     if (!entryOf(type)) return;
+    const {board: carrier} = entryOf(type);
     close({restore: false});
+    if (carrier) { mount(type).catch(() => {}); return; }
     arm(type, properties, {several});  // Enter places once, Shift+Enter keeps the part armed for several places
     onChoose(type, properties);
   };
@@ -333,7 +387,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   const open = async () => {
     if (opened) { field.focus(); return; }
     opener = document.activeElement;
-    catalog ??= await api.catalog();
+    if (!injected) await loadCatalog();
     opened = true;
     board().container.append(veil);
     veil.hidden = false;
@@ -381,9 +435,23 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       next.focus();
       return;
     }
+    // Tab is for the categories: ArrowRight, with the caret at the end of the search, goes to what the preview (or the
+    // answer without a result) offers, ArrowLeft comes back to the search.
+    if (event.key === "ArrowRight" && event.target === field && field.selectionStart === field.value.length && field.selectionEnd === field.value.length) {
+      const first = (results.length ? preview : list).querySelector("button, a[href]");
+      if (first) { event.preventDefault(); first.focus(); }
+      return;
+    }
+    if (event.key === "ArrowLeft" && event.target.closest?.(".pal-preview, .pal-near, .pal-doc")) {
+      event.preventDefault();
+      field.focus();
+      return;
+    }
     if (event.target.closest?.(".pal-preview, .pal-near, .pal-doc") && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
+      // The preview is about to be drawn again: a focus inside it goes back to the search first.
+      if (event.target !== field) field.focus();
       if (results.length) light((active + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
     } else if (event.key === "Enter" && results[active]) {
       event.preventDefault();
@@ -409,15 +477,15 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     get element() { return panel; },
     get field() { return field; },
     /** The results of a query, as the list shows them: `[{type, name, label, properties, marks}]`. */
-    search: async (text) => { catalog ??= await api.catalog(); return Search.search(catalog, text, {recents}); },
+    search: async (text) => { if (!catalog) await loadCatalog(); return Search.search(catalog, text, {recents}); },
     /** Arms a type as a click on its row does. */
-    choose: async (type, properties = {}) => { catalog ??= await api.catalog(); choose(type, properties); },
+    choose: async (type, properties = {}) => { if (!catalog) await loadCatalog(); choose(type, properties); },
     /** The rows of the list now, in order (types). */
     get rows() { return results.map((result) => result.type); },
     get active() { return results[active]?.type ?? null; },
     /** Lets the dock tell the types placed lately, the latest first, for the ties of the ranking. */
     setRecents(types) { recents = [...types]; },
     /** Replaces the catalog (a spec injects one of 500 types). */
-    useCatalog(next) { catalog = next; },
+    useCatalog(next) { catalog = next; injected = true; },
   };
 };

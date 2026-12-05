@@ -1315,6 +1315,7 @@ const Scenario aRefusedEditNamesTheOperationAndChangesNothing{"An edit of four o
     check(text.contains("already used"));
     check(text.contains("h20"));
     check(text.contains("circuit_find_place"));
+    check(text.contains(" of ") || text.contains("an end of"));  // Who holds the hole is named
     checkEqual(data(tool(bridge, "circuit_get")), before);  // Nothing was applied
 }};
 
@@ -1356,6 +1357,19 @@ const Scenario theDiagnosticsComeBackWithTheirCorrection{"circuit_edit of a LED 
     for (const auto& place : asked.at("places")) {
         check(!tool(bridge, "circuit_edit", {{"operations", Json::array({Json{{"op", "add"}, {"type", "potentiometer"}, {"at", place.at("at")}, {"rotation", 90}}})}}).at("isError").get<bool>());
         data(tool(bridge, "circuit_undo"));
+    }
+}};
+
+const Scenario aPlaceIsFoundNearAPointOfTheBoard{"circuit_find_place finds a place near D13 on the Mega board, named as the pin or as the point", {"app", "bridge", "mcp"}, [] {
+    Workspace       directory;
+    app::Simulation simulation{mcu::create("atmega2560")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega2560", circuit::builtinDescription("atmega2560-demo"), "atmega2560-demo", "127.0.0.1", directory.path};
+    check(!tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", "@LED-L"}}).is_null());  // A point with no place on the board
+    for (const auto* where : {"D13", "@D13"}) {
+        const auto note    = info(where);
+        const auto offered = data(tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", where}}));
+        check(!offered.at("places").empty());
     }
 }};
 

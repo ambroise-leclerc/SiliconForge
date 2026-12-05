@@ -39,6 +39,8 @@ inline constexpr double pinWarningAmps       = 0.020;  ///< An MCU pin beyond th
 inline constexpr double pinErrorAmps         = 0.040;  ///< ...and beyond this an error.
 inline constexpr double seriesOhms           = 220.0;  ///< The resistor proposed in series with a LED.
 inline constexpr double pullDownOhms         = 10000.0;  ///< The resistor proposed on a floating input.
+inline constexpr double resistorRatingWatts = 0.25;  ///< A quarter-watt axial resistor.
+inline constexpr double packageRatingWatts  = 0.5;   ///< A TO-92 transistor or a small diode.
 inline constexpr double holdSeconds          = 0.150;  ///< A diagnostic must hold this long, in simulated time, to be shown.
 
 /// One terminal of a part: its name, its hole and the net it is on.
@@ -59,6 +61,8 @@ struct Part {
     double                   voltage{0};         ///< Capacitor: the voltage across it, `a` relative to `b`.
     bool                  polarized{false};   ///< Capacitor: the `polarized` property.
     double                ratedVoltage{0};    ///< Capacitor: the `ratedVoltage` property, 0 when it has none.
+    double                power{0};           ///< Watts dissipated (resistor, diode, transistor).
+    double                ratedPower{0};      ///< What its package stands, in watts; 0 when the type is not rated.
     [[nodiscard]] const Terminal* terminal(std::string_view name) const {
         for (const auto& candidate : terminals)
             if (candidate.name == name)
@@ -114,6 +118,8 @@ struct Facts {
 [[nodiscard]] std::vector<Diagnostic> bothEndsSameNet(const Facts&);
 /// A polarized capacitor mounted the wrong way round, and a capacitor beyond its rated voltage (#131).
 [[nodiscard]] std::vector<Diagnostic> capacitorStress(const Facts&);
+/// A part dissipating more than its package stands (#128, with the power of #137).
+[[nodiscard]] std::vector<Diagnostic> overheating(const Facts&);
 /// The non-linear solution did not settle (#137): the components in cause are named.
 [[nodiscard]] std::vector<Diagnostic> notConverged(const Facts&);
 

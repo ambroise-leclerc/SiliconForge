@@ -238,6 +238,109 @@ window.SiliconForgeInspector = (api, editor) => {
     };
   };
 
+  // The sound of a buzzer (#131): nothing is played until its button is pressed, and it is off again at every load of the
+  // page. A square wave at the frequency the model hears, quietly.
+  let sound = null;  // {id, context, oscillator, gain}
+  const silence = () => {
+    if (!sound) return;
+    sound.oscillator.stop();
+    sound.context.close().catch(() => {});
+    sound = null;
+    soundRevision = null;
+  };
+  let soundRevision = null;  // The circuit the sound was asked for: another one starts silent
+  const playing = (state) => {
+    if (!sound) return;
+    soundRevision ??= state?.circuitEpoch ?? null;
+    if ((state?.circuitEpoch ?? null) !== soundRevision) { silence(); return; }
+    const heard = state?.components?.[sound.id];
+    if (!heard) { silence(); return; }
+    const frequency = heard.sounding && state.running ? heard.frequency : 0;
+    if (frequency > 0) sound.oscillator.frequency.value = frequency;
+    sound.gain.gain.value = frequency > 0 ? 0.05 : 0;
+  };
+  const soundButton = (section, id) => {
+    const button = make("button", {type: "button", class: "ins-button ins-sound", "aria-pressed": String(sound?.id === id)}, section, "Sound");
+    button.addEventListener("click", () => {
+      const was = sound?.id === id;
+      silence();
+      if (!was && !window.AudioContext) { button.disabled = true; button.title = "This window has no sound"; return; }
+      if (!was) {
+        const context = new AudioContext(), oscillator = context.createOscillator(), gain = context.createGain();
+        oscillator.type = "square";
+        gain.gain.value = 0;
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start();
+        sound = {id, context, oscillator, gain};
+      }
+      button.setAttribute("aria-pressed", String(!was));
+    });
+  };
+
+  // The environment of a part (#132): every interactive state its type describes, with no code of a type here. What the
+  // part is given by hand on the breadboard (light, temperature, a lever) can be set from here and from the keyboard.
+  let environment = [];  // {name, input, output, unit}
+  const environmentSection = (model) => {
+    environment = [];
+    const states = Object.entries(model.description.state ?? {}).filter(([, descriptor]) => descriptor.interactive);
+    if (model.ids.length !== 1 || !states.length) return;
+    const id = model.ids[0];
+    const section = make("section", {class: "ins-section ins-environment", role: "group", "aria-label": "Environment"}, card);
+    make("h4", {class: "ins-environment-title"}, section, "Environment");
+    for (const [name, descriptor] of states) {
+      const row = make("label", {class: "ins-field ins-environment-field"}, section);
+      make("span", {class: "ins-label"}, row, name);
+      const boolean = descriptor.type === "boolean";
+      // A slider only where it reaches every value one wants: a fraction of 0 to 1, a state named temperature. Anything else (a waveform,
+      // a voltage, a period, a resistance) is typed.
+      const {minimum, maximum} = descriptor;
+      const span = minimum !== undefined && maximum !== undefined ? maximum - minimum : Infinity;
+      const ranged = span <= 1 || name === "temperature";
+      const step = span <= 1 ? 0.005 : 0.0625;
+      const input = make("input", boolean ? {type: "checkbox", "data-state": name}
+        : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : "any"}, row);
+      const output = make("output", {class: "ins-environment-value"}, row);
+      const unit = descriptor.unit ?? "";
+      const show = (value) => {
+        output.textContent = boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
+        input.setAttribute("aria-valuetext", output.textContent);
+      };
+      let actual = descriptor.default ?? 0;  // What the part last said it is
+      const give = (value) => { actual = value; if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
+      give(descriptor.default ?? 0);
+      input.addEventListener(boolean || !ranged ? "change" : "input", () => {
+        const value = boolean ? Number(input.checked) : Number(input.value);
+        show(value);
+        input.removeAttribute("aria-invalid");
+        input.title = "";
+        api.setComponent(id, name, value).then(() => { actual = value; }, (error) => {  // Refused: the control goes back to what the part is, and says why
+          give(actual);
+          input.setAttribute("aria-invalid", "true");
+          input.title = output.textContent = String(error.message ?? error);
+        });
+      });
+      environment.push({name, input, give, hear: (value) => { actual = value; }, typed: !boolean && !ranged});
+    }
+  };
+  // The protocol errors a part has counted (#133): a bus that rises too slowly, a pulse out of range.
+  let errors = null;  // The <output> of the count, when the type has one
+  const errorsLine = (model) => {
+    errors = null;
+    if (model.ids.length !== 1 || !model.description.state?.errors) return;
+    const row = make("div", {class: "ins-field ins-errors"}, card);
+    make("span", {class: "ins-label"}, row, "Protocol errors");
+    errors = make("output", {class: "ins-errors-count"}, row, "0");
+  };
+  const followEnvironment = (componentState) => {
+    if (errors && "errors" in componentState) errors.textContent = String(componentState.errors);
+    for (const {name, input, give, hear, typed} of environment) {
+      if (name in componentState) hear(componentState[name]);
+      // A number being typed is left alone; a slider or a box shows what the part is, changed from anywhere. A refusal stays
+      // written until the next change.
+      if (name in componentState && !(typed && document.activeElement === input) && !input.hasAttribute("aria-invalid")) give(componentState[name]);
+    }
+  };
+
   const header = (model) => {
     const section = make("section", {class: "ins-section ins-header", role: "group", "aria-labelledby": "ins-type"}, card);
     const picture = make("div", {class: "ins-thumb"}, section);
@@ -652,57 +755,56 @@ window.SiliconForgeInspector = (api, editor) => {
     }
   };
 
-  // The support of the chip (#129): a format of breadboard, or a board that carries it. A change that leaves parts or wires
-  // without their holes lists them, and offers to remove them and switch in one operation, which is undone in one step.
+  let attemptSupport = null;  // Tries a support from the card of the chip, which says why when it cannot
+  // The support of the chip (#129): a format of breadboard, or a board that carries it (ui/supports.js). A change that
+  // leaves parts or wires without their holes or points lists them, and offers to remove them and switch in one operation,
+  // which is undone in one step.
   const supportField = (section) => {
+    const supports = window.SiliconForge.supports;
     const circuit0 = context.board.circuit;
     const row = make("div", {class: "ins-field ins-support"}, section);
     const id = "ins-support";
     make("label", {class: "ins-label", for: id}, row, "Support");
     const select = make("select", {id, class: "ins-input", "data-field": "support"}, row);
     const problem = make("div", {class: "ins-error ins-support-problem", role: "alert", hidden: ""}, section);
-    const current = circuit0.chip.board ? `board:${circuit0.chip.board}` : (circuit0.board.layout ?? "full");
-    const choices = [["full", "Breadboard"], ["half", "Half breadboard, 30 columns"], ["mini", "Mini breadboard, 17 columns"]];
-    for (const [value, text] of choices) select.append(new Option(text, value, false, value === current));
+    const current = supports.of(circuit0);
+    for (const [value, text] of supports.formats) select.append(new Option(text, value, false, value === current));
     let known = [];
-    Promise.resolve(api.boards?.(context.board.circuit.chip.mcu ?? "") ?? []).then((boards) => {
+    Promise.resolve(api.boards?.(circuit0.chip.mcu ?? "") ?? []).then((boards) => {
       known = boards;
-      for (const board of boards.filter((candidate) => candidate.mount === "plug-in")) select.append(new Option(`${board.name}, adapter`, `board:${board.id}`, false, `board:${board.id}` === current));
+      for (const board of boards) select.append(new Option(supports.label(board), `board:${board.id}`, false, `board:${board.id}` === current));
       select.value = current;
     }).catch(() => {});
     select.value = current;
-    const operations = (choice) => {
-      const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
-      if (choice.startsWith("board:")) {
-        // The chip slides back when the adapter is wider than what is left of the board from its column.
-        const width = known.find((board) => board.id === choice.slice(6))?.size?.[0] ?? 1;
-        return [{op: "setChip", column: Math.max(1, Math.min(circuit.chip.column, circuit.board.columns - width + 1)), board: choice.slice(6)}];
-      }
-      const columns = choice === "half" ? 30 : choice === "mini" ? 17 : circuit.board.columns;
-      // The chip slides back when the board becomes too short for it (its legs go to the last columns at most).
-      const column = Math.max(1, Math.min(circuit.chip.column, columns - context.board.chip.half + 1));
-      // The rails of a full breadboard, and their cut, stay as they were: only the format and the length are changed here.
-      const kept = choice === "full" ? Object.fromEntries(["rails", "railSplit"].filter((key) => key in circuit.board).map((key) => [key, circuit.board[key]])) : {};
-      return [...(circuit.chip.board || column !== circuit.chip.column ? [{op: "setChip", column, board: circuit.chip.board ? null : undefined}] : []), {op: "setBoard", board: {columns, layout: choice, ...kept}}];
+    const offer = (choice, ids, text) => {  // `ids` is everything a click removes
+      problem.replaceChildren();
+      problem.hidden = false;
+      make("span", {class: "ins-support-list"}, problem, text);
+      const button = make("button", {type: "button", class: "ins-button ins-support-remove"}, problem, "Remove them and switch");
+      button.addEventListener("click", () => apply(choice, ids));  // With those already agreed to
+      select.value = current;
     };
     const apply = (choice, remove = []) => {
-      const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...operations(choice)];
+      const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
+      // The wires to the points of a board that stands beside the breadboard have nowhere to go without it.
+      const stranded = supports.stranded(circuit, choice).filter((id) => !remove.includes(id));
+      if (stranded.length) {
+        offer(choice, [...remove, ...stranded], `${stranded.length} ${stranded.length === 1 ? "wire goes" : "wires go"} to the board: ${stranded.join(", ")}`);
+        return;
+      }
+      const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...supports.operations(circuit, context.board.chip.half, choice, known)];
       send("chip/support", list.length === 1 ? list[0] : {op: "batch", operations: list}, {
         accepted: () => { problem.hidden = true; problem.replaceChildren(); },
         refused: (text) => {
           const misfit = /(\d+) parts? (?:do|does) not fit: ([^.]*)/.exec(text);
-          problem.replaceChildren();
-          problem.hidden = false;
-          if (!misfit) { problem.textContent = text; select.value = current; return; }
+          if (!misfit) { problem.replaceChildren(); problem.hidden = false; problem.textContent = text; select.value = current; return; }
           const ids = misfit[2].split(/[,\s]+/).filter((name) => identifier.test(name));
-          make("span", {class: "ins-support-list"}, problem, `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
-          const button = make("button", {type: "button", class: "ins-button ins-support-remove"}, problem, "Remove them and switch");
-          button.addEventListener("click", () => apply(choice, ids));
-          select.value = current;
+          offer(choice, [...new Set([...remove, ...ids])], `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
         },
       });
     };
     select.addEventListener("change", () => apply(select.value));
+    attemptSupport = (choice, boards) => { known = boards; apply(choice); };
   };
 
   // Building and updating the card ----------------------------------------------------------------------------------
@@ -713,6 +815,8 @@ window.SiliconForgeInspector = (api, editor) => {
     fields = new Map();
     lightNet(null);
     header(model);
+    environment = [];
+    errors = null;
     if (model.kind === "chip") {
       const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Chip"}, card);
       const chip = context.board.chip;
@@ -720,9 +824,10 @@ window.SiliconForgeInspector = (api, editor) => {
       if (chip.package) fact(section, "Package", chip.package);
       const last = context.board.columns - chip.half + 1;
       const carrier = context.board.circuit.chipBoard;
-      if (carrier?.mount === "standalone") {  // Its place is where it is dragged; its support is not changed from here
+      if (carrier?.mount === "standalone") {  // Its place is where it is dragged
         fact(section, "Board", carrier.name);
         fact(section, "Place", `${carrier.at[0]}, ${carrier.at[1]}`);
+        supportField(section);
       } else {
         fields.set("column", field(section, "column", {type: "number", default: context.board.circuit.chip.column, minimum: 1, maximum: last,
                                                        description: "The board column of the first leg of the chip."},
@@ -734,6 +839,11 @@ window.SiliconForgeInspector = (api, editor) => {
       fillCurrents(currents);
     } else if (model.kind === "parts") {
       const properties = Object.entries(model.description.properties ?? {});
+      environmentSection(model);
+      errorsLine(model);
+      if (model.type === "buzzer" && model.ids.length === 1) {
+        soundButton(make("section", {class: "ins-section", role: "group", "aria-label": "Sound"}, card), model.ids[0]);
+      }
       if (properties.length || model.ids.every(isWire)) {
         const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Properties"}, card);
         const key = model.ids.join();
@@ -827,11 +937,13 @@ window.SiliconForgeInspector = (api, editor) => {
     /** Each frame: the thumbnail shows the state of the part (a lit LED). */
     update(state) {
       currentsState = state;
+      playing(state);
       const currents = shown?.kind === "chip" ? card.querySelector(".ins-currents") : null;
       if (currents) fillCurrents(currents);
       if (thumb && shown?.ids.length === 1) {
         const componentState = state?.components?.[shown.ids[0]];
         if (componentState) thumb.update(componentState);
+        if (componentState) followEnvironment(componentState);
       }
     },
     /** Puts the focus in the first field; false when the card is hidden. */
@@ -841,6 +953,14 @@ window.SiliconForgeInspector = (api, editor) => {
       if (first) first.focus();
       else card.querySelector("#ins-id, input, select, button, [tabindex]")?.focus();
       return card.contains(document.activeElement);
+    },
+    /** Selects the chip and tries the support `choice` from its card, which lists what is in the way or says why not. */
+    attemptSupport(choice, boards, select) {
+      attemptSupport = null;
+      select([]);
+      select([":chip"]);
+      const run = (left) => { if (attemptSupport) attemptSupport(choice, boards); else if (left) requestAnimationFrame(() => run(left - 1)); };
+      run(30);
     },
     get visible() { return !card.hidden; },
     get element() { return card; },

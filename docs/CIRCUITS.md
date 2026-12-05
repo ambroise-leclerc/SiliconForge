@@ -100,7 +100,7 @@ page, et `Circuit::view()` donne la carte de la puce (`chipBoard`) que la vue de
 
 Une carte `mount: "standalone"` est posée **à côté de la plaque** et reliée par des fils. `boards/mega2560/board.json`
 est généré par `tools/boards/mega2560.py` (les 82 connecteurs du format Mega : `D0`…`D53`, `A0`…`A15`, `5V`, `3V3`,
-`GND` ×5, `VIN`, `RESET`, `IOREF`, SCL/SDA, AREF, et les points internes) : relancer l'outil plutôt que d'éditer le JSON.
+`GND` ×4, `VIN`, `RESET`, SCL/SDA, AREF, et les points internes) : relancer l'outil plutôt que d'éditer le JSON.
 
 | Champ du circuit | Rôle |
 | --- | --- |
@@ -724,6 +724,21 @@ Chacun est dans `components/<type>/` (`component.json`, `render.js`) ; les compo
 | `buzzer` | Une résistance (`resistance`) qui écoute sa tension. Actif : sonne au-dessus de 3 V, à `resonance`. Passif : sa fréquence est celle du signal appliqué, mesurée sur les fronts montants datés au cycle près (et un silence au bout de 40 ms sans front, sans coût sans buzzer dans le circuit). `frequency`, `sounding`, `level` ; la page écrit la note la plus proche (« 440 Hz · A4 ») et fait onduler des ondes à un rythme borné | Le son lui-même (et un bouton « Sound » de l’inspecteur : voir la PR), les harmoniques, la bobine comme inductance |
 
 Exemples (`sf.examples()`) avec firmware dans `firmware/src/`, binaire dans `firmware/prebuilt/` et scénario de banc dans `scenarios/` : `rgb_fade` (trois PWM, dont un logiciel : le seul timer à sorties de l’ATmega328P émulé est Timer0) et `buzzer_melody` (Timer0 en CTC, une mélodie sur un buzzer passif).
+
+Exemples des composants discrets (#131) : `pwm_dac` (une PWM filtrée par 10 kΩ et 10 µF, relue par l’ADC), `transistor_switch`
+(un transistor NPN commute une charge ; réglez la charge variable à 24 Ω pour 200 mA, le scénario le fait) et
+`button_debounce` (filtre RC, appuis comptés par l’interruption du Timer0 : les interruptions externes et de changement de
+broche ne sont pas émulées).
+
+L’inspecteur d’une pièce montre sous **Environment** chacun de ses états interactifs (lumière, température, position,
+leviers), réglables au clavier. Exemple `night_light` : une photorésistance sur A0 allume la LED de D13 dans le noir.
+
+Exemple `lm75_read` : un LM75 lu par le TWI, la température sur le port série. L’inspecteur d’un module montre le nombre
+d’erreurs de protocole qu’il a comptées.
+
+Limites des composants discrets : `diode`, `bjt` et `mosfet` ne simulent ni capacités de jonction, ni temps de recouvrement,
+ni effets thermiques, ni claquage des transistors ; le `mosfet` n’a pas de résistance à l’état passant réglable. Le bouton
+**Sound** de l’inspecteur d’un buzzer restitue sa fréquence en onde carrée (Web Audio) ; il est coupé à chaque chargement.
 
 ## Entrées et capteurs (#132)
 

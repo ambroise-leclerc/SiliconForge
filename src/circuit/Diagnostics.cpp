@@ -184,9 +184,35 @@ std::vector<Diagnostic> shortCircuit(const Facts& facts) {
         diagnostic.message += ".";
         found.push_back(std::move(diagnostic));
     }
-    for (const auto& text : facts.shorts)
-        if (!(rails && text.contains("the supply rail") && text.contains("the ground rail")))
-            found.push_back({"short-circuit", "error", {}, {}, text, nullptr});
+    for (const auto& text : facts.shorts) {
+        if (rails && text.contains("the supply rail") && text.contains("the ground rail"))
+            continue;
+        Diagnostic diagnostic{"short-circuit", "error", {}, {}, text, nullptr};
+        const auto add = [](std::vector<std::string>& list, const std::string& value) {
+            if (std::ranges::find(list, value) == list.end())
+                list.push_back(value);
+        };
+        // Where to look: the wires of the net of an output the text names, or the supply or generator it names.
+        for (const auto& pin : facts.pins) {
+            if (!text.contains("output " + pin.label + " ") || pin.net < 0)
+                continue;
+            for (const auto& wire : facts.wires)
+                if (wire.net == pin.net) {
+                    add(diagnostic.components, wire.id);
+                    add(diagnostic.holes, wire.from);
+                    add(diagnostic.holes, wire.to);
+                }
+            for (const auto& hole : facts.nets[static_cast<std::size_t>(pin.net)].holes)
+                add(diagnostic.holes, hole);
+        }
+        for (const auto& part : facts.parts)
+            if (text.contains("supply " + part.id + " ") || text.contains("generator " + part.id + " ")) {
+                add(diagnostic.components, part.id);
+                for (const auto& terminal : part.terminals)
+                    add(diagnostic.holes, terminal.hole);
+            }
+        found.push_back(std::move(diagnostic));
+    }
     return found;
 }
 
@@ -265,14 +291,17 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
         std::vector<std::string> who;
         std::vector<std::string> holes;
         for (const auto& part : facts.parts) {
-            if (!pin.output || part.pin != pin.label || part.current <= 0)  // An input gives nothing to what is wired to it: only its protection diodes carry a current.
+            // Only the current of a LED or a diode goes through the pin: the `current` of a module is what its supply takes.
+            if (!pin.output || (part.type != "led" && part.type != "diode") || part.pin != pin.label || part.current <= 0)  // An input gives nothing to what is wired to it: only its protection diodes carry a current.
                 continue;
             parts += part.current;
             who.push_back(part.id);
             if (!part.terminals.empty())
                 holes.push_back(part.terminals.front().hole);
         }
-        const auto total = std::max(parts, pin.current);  // What the solution says the pin carries, or what the parts wired to it draw
+        // What the solution says the pin carries; the parts are only added up when it says nothing (parts in series carry the
+        // same current, so their sum is not the current of the pin).
+        const auto total = pin.output && pin.current > 0 ? pin.current : std::max(parts, pin.current);
         if (total <= pinWarningAmps)
             continue;
         const bool error = total > pinErrorAmps;
@@ -281,6 +310,20 @@ std::vector<Diagnostic> pinOvercurrent(const Facts& facts) {
         found.push_back({"pin-overcurrent", error ? "error" : "warning", who, holes,
                          std::format("{} carries {} (the limit of a pin is {}).", pin.label, milliamps(total), milliamps(error ? pinErrorAmps : pinWarningAmps)),
                          nullptr});
+    }
+    return found;
+}
+
+std::vector<Diagnostic> overheating(const Facts& facts) {
+    std::vector<Diagnostic> found;
+    for (const auto& part : facts.parts) {
+        if (part.ratedPower <= 0 || part.power <= part.ratedPower)
+            continue;
+        std::vector<std::string> holes;
+        for (const auto& terminal : part.terminals)
+            holes.push_back(terminal.hole);
+        found.push_back({"overheating", "warning", {part.id}, std::move(holes),
+                         std::format("{} dissipates {:.2f} W, above the {:.2f} W its package stands.", part.id, part.power, part.ratedPower), nullptr});
     }
     return found;
 }
@@ -366,7 +409,7 @@ std::vector<Diagnostic> capacitorStress(const Facts& facts) {
 std::vector<Diagnostic> all(const Facts& facts) {
     std::vector<Diagnostic> found;
     for (auto&& rule : {shortCircuit(facts), ledWithoutResistor(facts), ledReversed(facts), pinOvercurrent(facts), floatingInput(facts),
-                        unconnectedTerminal(facts), bothEndsSameNet(facts), capacitorStress(facts), notConverged(facts)})
+                        unconnectedTerminal(facts), bothEndsSameNet(facts), capacitorStress(facts), overheating(facts), notConverged(facts)})
         found.insert(found.end(), rule.begin(), rule.end());
     // What a part has asked to ignore (view.ignored of the component) is left out.
     std::erase_if(found, [&](const Diagnostic& diagnostic) {

@@ -973,6 +973,16 @@ const Scenario theExamplesOfTheFirstBatchOfComponentsPass{"The scenarios of the 
     }
 }};
 
+const Scenario theExamplesOfTheDiscretePartsPass{"The scenarios of the PWM DAC, the transistor switch and the debounced button pass on their committed firmware", {"scenario", "components"}, [] {
+    for (const auto* file : {"pwm-dac.json", "transistor-switch.json", "button-debounce.json", "night-light.json", "lm75.json"}) {
+        given(std::string{"scenarios/"} + file, [&] {
+            const auto report = scenario::run(scenarioDir / file);
+            const auto note = info(scenario::toJson(report).dump(2));
+            then("it passes", [&] { checkEqual(report.verdict, scenario::Verdict::Pass); });
+        });
+    }
+}};
+
 const Scenario theExamplesOfTheProtocolPartsPass{"The scenarios of the 74HC595 chaser, the servo, the WS2812 strip and the thermostat pass on their committed firmware", {"scenario", "components", "peripheral"}, [] {
     for (const auto* file : {"shift-register-chase.json", "servo-sweep.json", "ws2812-rainbow.json", "thermostat.json"}) {
         given(std::string{"scenarios/"} + file, [&] {
@@ -984,4 +994,26 @@ const Scenario theExamplesOfTheProtocolPartsPass{"The scenarios of the 74HC595 c
             });
         });
     }
+}};
+
+const Scenario theScenarioOfTheAttiny424PassesOnItsBreakout{"The scenario of the ATtiny424 passes with its chip on the SOIC-14 breakout", {"scenario", "board"}, [] {
+    given("the committed scenario, its circuit with the chip on the board", [&] {
+        const auto read = [](const std::filesystem::path& path) {
+            std::ifstream stream{path};
+            return Json::parse(stream);
+        };
+        auto circuit             = read(sourceDir / "circuits/attiny424-demo.json");
+        circuit["chip"]["board"] = "breakout-soic14";
+        auto document            = read(scenarioDir / "attiny424-tca.json");
+        document["circuit"]      = "attiny424-breakout.json";
+        document["firmware"]     = (sourceDir / "firmware/prebuilt/attiny424_tca.hex").generic_string();
+        const auto folder        = std::filesystem::temp_directory_path() / "siliconforge-attiny-breakout";
+        std::filesystem::create_directories(folder);
+        std::ofstream{folder / "attiny424-breakout.json"} << circuit.dump();
+        std::ofstream{folder / "attiny424-tca.json"} << document.dump();
+        const auto report = scenario::run(folder / "attiny424-tca.json");
+        const auto note   = info(scenario::toJson(report).dump(2));
+        std::filesystem::remove_all(folder);
+        then("it passes as it does without the board", [&] { checkEqual(report.verdict, scenario::Verdict::Pass); });
+    });
 }};

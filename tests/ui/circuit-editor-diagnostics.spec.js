@@ -112,6 +112,10 @@ describe("Circuit editor, diagnostics", () => {
   it("hides the badges while a part is dragged and brings them back 300 ms after", async () => {
     const holder = document.querySelector("#breadboard .ce-diags");
     expect(holder.classList.contains("ce-diags-hidden")).toBe(false);
+    // The list and F8 left the view zoomed on an issue: back to the whole board, or the part pressed may be out of sight
+    // and the drag would scroll the view by itself, dropping the part elsewhere.
+    editor().camera.set({x: 0, y: 0, scale: 1});
+    await new Promise((resolve) => setTimeout(resolve, 400));
     const start = centre(layer("led-d13"));
     const grip = layer("led-d13").firstElementChild ?? layer("led-d13");  // The press is on the part, not on the board
     pointer(grip, "pointerdown", start);
@@ -122,6 +126,7 @@ describe("Circuit editor, diagnostics", () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(holder.classList.contains("ce-diags-hidden")).toBe(true);
     await until(() => !holder.classList.contains("ce-diags-hidden"), "the badges back", 3000);
+    expect((await parts()).find((part) => part.id === "led-d13").at).toEqual({anode: "f22", cathode: "f23"});  // Dropped where it was
   });
 
   it("ignores a rule for a component, which the circuit keeps and an undo takes back", async () => {

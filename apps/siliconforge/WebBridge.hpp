@@ -88,6 +88,13 @@ inline constexpr Example examples[] = {
     {"rgb_fade", "RGB fade", "rgb-fade", "rgb_fade.hex", "Three PWM outputs fade an RGB LED round the colour wheel: red on D3, green on D5, blue on D6"},
     {"buzzer_melody", "Buzzer melody", "buzzer-melody", "buzzer_melody.hex", "A passive buzzer on D9 plays A4, C5, E5 and A5 from a Timer0 square wave",
      R"({"pins": ["D9"], "trigger": "D9", "rising": true, "span": 0.01})"},
+    {"pwm_dac", "PWM as a DAC", "pwm-dac", "pwm_dac.hex", "The PWM of D6 smoothed by an RC filter and read back on A0: 10, 50 and 90 % reported on the serial port",
+     R"({"pins": ["D6"], "trigger": "D6", "rising": true, "span": 0.0005})"},
+    {"transistor_switch", "Transistor switch", "transistor-switch", "transistor_switch.hex", "D5 switches a load through an NPN transistor, twice a second; set the load to 24 ohms for 200 mA"},
+    {"button_debounce", "Debounced button", "button-debounce", "button_debounce.hex", "A button with its RC filter, counted by a timer interrupt and reported on the serial port"},
+    {"night_light", "Night light", "night-light", "night_light.hex", "A photoresistor on A0: the LED of D13 lights in the dark (select the photoresistor to set the light)"},
+    {"lm75_read", "LM75 thermometer", "lm75-demo", "lm75_read.hex", "An LM75 read over I2C twice a second, the temperature on the serial port",
+     R"({"pins": ["A4", "A5"], "trigger": "A4", "rising": false, "span": 0.0006})"},
     {"tft_spi", "SPI display ILI9341", "tft-spi-demo", "tft_spi.hex", "KMRTM28028 module (ILI9341, 240 x 320) on the hardware SPI: initialisation, then four colour quadrants painted in a window",
      R"({"pins": ["D8", "D9", "D10", "D11", "D13"], "trigger": "D9", "rising": true, "span": 0.000012})"},
     {"lcd1602", "Character LCD 1602", "lcd1602-demo", "lcd1602.hex", "LCD1602 (HD44780) on a 4-bit bus, busy flag read back: a greeting, a character from CGRAM and a seconds counter",
@@ -736,7 +743,7 @@ private:
     }
 
     /// What an edit of the agent did, in plain words, from the ids it created: "Added led-1, r-1 and 2 wires".
-    [[nodiscard]] std::string summaryOfEdit(const std::vector<std::string>& created) const {
+    [[nodiscard]] std::string summaryOfEdit(const std::vector<std::string>& created, const nlohmann::json& operations) const {
         std::vector<std::string> parts;
         std::size_t              wires = 0;
         for (const auto& id : created) {
@@ -747,8 +754,19 @@ private:
         }
         if (wires)
             parts.push_back(std::format("{} wire{}", wires, wires == 1 ? "" : "s"));
-        if (parts.empty())
-            return "Edited the circuit";
+        if (parts.empty()) {
+            // Nothing was created: what was removed or changed, by its ids.
+            std::string done;
+            for (const auto& operation : operations) {
+                const auto name = operation.value("op", std::string{});
+                const auto verb = name == "remove" ? "Removed" : name == "move" ? "Moved" : name == "rotate" ? "Turned" : name == "setProperty" ? "Set" : "";
+                if (!*verb)
+                    continue;
+                for (const auto& id : operation.contains("ids") ? operation.at("ids") : nlohmann::json::array({operation.value("id", std::string{})}))
+                    done += std::format("{}{} {}", done.empty() ? "" : ", ", verb, id.get<std::string>());
+            }
+            return done.empty() ? "Edited the circuit" : done;
+        }
         std::string text = "Added ";
         for (std::size_t i = 0; i < parts.size(); ++i)
             text += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
@@ -1453,7 +1471,7 @@ private:
                        return circuittools::search(circuit::Library::builtin().catalog(), query, category, static_cast<std::size_t>(limit));
                    }});
         agent.add({"circuit_find_place", "Find a free place for a part", "Up to five places for a part of `type` that circuit_edit will accept, where nothing else "
-                   "arrives, the nearest to `near` first: a hole (\"h12\") or an MCU pin (\"D13\"). Use it instead of trying holes at random. Each place is the `at` "
+                   "arrives, the nearest to `near` first: a hole (\"h12\"), an MCU pin (\"D13\") or a point of a board beside the breadboard (\"@D13\"). Use it instead of trying holes at random. Each place is the `at` "
                    "of an add operation.",
                    schema({{"type", {{"type", "string"}}}, {"near", {{"type", "string"}}}, {"rotation", {{"enum", {0, 90, 180, 270}}}}}, {"type"}), false,
                    [this](const Json& arguments) {
@@ -1475,6 +1493,7 @@ private:
         agent.add({"circuit_edit", "Edit the circuit", "Applies `operations`, a list of edit operations, all or none (one entry of the history, which Ctrl+Z "
                    "takes back). Each is an object with \"op\": add {type, at: {terminal: hole}, properties?, id?, rotation?}, addWire {from, to, color?}, "
                    "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename, setView, setChip {column}, setName. "
+                   "A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a connector takes one wire. "
                    "Example, a LED on D13 with its resistor and two wires: [{\"op\":\"add\",\"type\":\"resistor\",\"at\":{\"a\":\"h15\",\"b\":\"h22\"},\"properties\":{\"resistance\":220}},"
                    "{\"op\":\"add\",\"type\":\"led\",\"at\":{\"anode\":\"f22\",\"cathode\":\"f23\"}},{\"op\":\"addWire\",\"from\":\"j23\",\"to\":\"T-23\"}]. Remember a strip "
                    "of five holes is one conductor. Returns the ids created, the revision and the diagnostics of the circuit now (a LED without a resistor, with the "
@@ -1497,7 +1516,7 @@ private:
                            if (circuit)
                                for (const auto& diagnostic : circuit->diagnose())
                                    issues.push_back(diagnostic.toJson());
-                           return Json{{"created", created}, {"revision", circuitRevision}, {"summary", summaryOfEdit(created)}, {"diagnostics", std::move(issues)}};
+                           return Json{{"created", created}, {"revision", circuitRevision}, {"summary", summaryOfEdit(created, *found)}, {"diagnostics", std::move(issues)}};
                        });
                    }});
         agent.add({"circuit_undo", "Undo", "Takes back the last edit of the circuit, whoever made it. Returns the revision.", schema(), true, [this](const Json&) {
@@ -2077,28 +2096,17 @@ private:
                 targets.emplace_back(id, client);
             epoch = serialEpoch;
             const auto now = mcu.cycles();
-            // The diagnostics of the circuit (#128): worked out again only when the circuit, a pin drive or a button changed,
-            // shown once they held 150 ms of simulated time (at once when the emulation is paused), sent with every frame.
+            // The diagnostics of the circuit (#128): worked out again for every frame (a power or a voltage moves with time alone,
+            // and the hold must see what is there now), shown once they held 150 ms of simulated time (at once when the
+            // emulation is paused), sent with every frame.
             if (circuit) {
-                std::string signature = std::format("{}:{}:", circuitRevision, chipRevision);
-                for (const auto& pin : mcu.pins())
-                    signature += static_cast<char>('0' + static_cast<int>(pin.state()) + (pin.isOutput() ? 4 : 0) + (pin.hasPullUp() ? 8 : 0));
-                // What a person or the agent sets by hand changes the currents: a button, a knob, a load, a supply, a generator.
-                for (const auto& id : circuit->componentIds())
-                    for (const auto* name : {"pressed", "position", "resistance", "enabled", "voltage", "waveform", "frequency", "amplitude", "offset", "duty"})
-                        if (const auto value = circuit->state(id, name))
-                            signature += std::format("{:g},", *value);
-                if (signature != diagnosticsSignature) {
-                    diagnosticsSignature = std::move(signature);
-                    diagnosticsFound     = circuit->diagnose();
-                }
+                diagnosticsFound = circuit->diagnose();
                 const auto seconds = static_cast<double>(now) / static_cast<double>(mcu.clockHz());
                 if (simulation.isRunning() ? diagnosticsMonitor.update(diagnosticsFound, seconds) : diagnosticsMonitor.settle(diagnosticsFound))
                     ++diagnosticsRevision;
             } else if (!diagnosticsMonitor.shown().empty()) {
                 diagnosticsMonitor.clear();
                 diagnosticsFound.clear();
-                diagnosticsSignature.clear();
                 ++diagnosticsRevision;
             }
             state = {
@@ -2213,8 +2221,7 @@ private:
     bool                               agentToolsRegistered{false};
     std::string                        circuitView{"null"};
     circuit::diagnostics::Monitor      diagnosticsMonitor;
-    std::vector<circuit::Diagnostic>   diagnosticsFound;      // What the rules found at the last signature
-    std::string                        diagnosticsSignature;
+    std::vector<circuit::Diagnostic>   diagnosticsFound;      // What the rules found at the last frame
     unsigned                           diagnosticsRevision{0};  // Counts the changes of the list shown
     unsigned                           circuitRevision{0};
     static constexpr std::size_t       historyDepth{200};  // Descriptions kept for undo (ADR 0013, decision 3).
