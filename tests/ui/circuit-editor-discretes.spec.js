@@ -105,4 +105,45 @@ describe("Circuit editor, discrete parts", () => {
       await until(async () => (await part(id)) !== undefined, example);
     }
   });
+
+  // The non-linear model in the window (#137): the semiconductors as drawn, and the currents of the pins and of their port
+  // in the inspector of the chip, captured in both themes.
+  it("shows the semiconductors and the currents of the chip, in both themes", async () => {
+    const wire = (from, to) => ({from, to, color: "yellow"});
+    // blink drives D13 whatever the earlier tests left: its example first, then the circuit in place of its own.
+    await webFront.cppFunction("sf.loadExample")("blink");
+    await sf().waitFor((state) => state.firmware === "blink.hex", 20000);
+    await editor().settled();
+    await sf().loadCircuit("semiconductors.json", JSON.stringify({
+      formatVersion: 1, name: "Semiconductors", board: {type: "breadboard", columns: 30}, chip: {mcu: "atmega328p", column: 3},
+      components: [
+        {id: "r", type: "resistor", at: {a: "h18", b: "h22"}, properties: {resistance: 220}},
+        {id: "led", type: "led", at: {anode: "i22", cathode: "i24"}},
+        {id: "d", type: "diode", at: {anode: "c19", cathode: "c22"}},
+        {id: "q", type: "bjt", at: {collector: "c24", base: "c25", emitter: "c26"}},
+        {id: "m", type: "mosfet", at: {drain: "c28", gate: "c29", source: "c30"}},
+      ],
+      wires: [wire("g12", "g18"), wire("g24", "B-24")],
+    }));
+    await until(() => document.querySelector('#breadboard [data-id="m"]'), "the transistors drawn", 20000);
+    await editor().settled();
+    await sf().reset();
+    await sf().run();
+    await sf().waitFor(() => (sf().component("led")?.current ?? 0) > 0.005, 20000);  // D13 high
+    await sf().pause();
+    editor().select([":chip"]);
+    await until(() => editor().inspector.element.textContent.includes("Port B"), "the current of the port");
+    expect(editor().inspector.element.textContent).toContain("gives");
+    for (const theme of ["dark", "light"]) {
+      document.documentElement.dataset.theme = theme;
+      editor().inspector.element.scrollIntoView({block: "end"});
+      await new Promise((resolve) => setTimeout(resolve, 1000));  // The card has faded in.
+      await webFrontCapture.screenshot(`nonlinear-${theme}`);
+      editor().select([]);  // Without the card, which covers the transistors.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await webFrontCapture.screenshot(`nonlinear-parts-${theme}`);
+      editor().select([":chip"]);
+    }
+    delete document.documentElement.dataset.theme;
+  });
 });

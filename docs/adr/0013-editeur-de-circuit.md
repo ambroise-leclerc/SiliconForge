@@ -278,7 +278,7 @@ Ce que la décision 8 a livré, story par story.
   (`threshold`, `transconductance` K : courant de saturation K/2·(Vgs − Vth)²), zone ohmique symétrique, diode de
   structure de la source au drain.
 - **Broches du microcontrôleur.** Une sortie est son rail derrière une résistance de sortie (champ `electrical` de
-  `mcus/*.json`, 25 Ω par défaut) : plus de source idéale, plus de net fixé. Le courant de chaque broche est calculé
+  `mcus/*.json`, 25 Ω par défaut ; pentes des courbes « Pin Driver Strength » des fiches, citées dans `docs/CIRCUITS.md`) : plus de source idéale, plus de net fixé. Le courant de chaque broche est calculé
   (`Circuit::pinCurrent`, `pin-overcurrent`). Un **court-circuit** est un courant au-delà de la limite absolue de la
   broche (40 mA) alors qu’un rail, une sonde ou une autre sortie tient le même net à une autre tension (une alimentation réglable en tension n'entre pas dans ce test : le courant de la broche est alors signalé par `pin-overcurrent`) : deux sorties opposées reliées
   directement donnent environ 100 mA et sont signalées, par 1 kΩ non. Une LED sans résistance sur une broche est en
