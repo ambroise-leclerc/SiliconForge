@@ -1073,3 +1073,4 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ins-environment-title { margin: 0 0 4px; font-size: .85em; color: var(--muted); }
 .ins-environment-field { display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .ins-environment-field input[type="range"] { flex: 1; min-width: 0; }
+.ins-environment-field [aria-invalid="true"] { border-color: var(--error); }
