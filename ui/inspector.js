@@ -313,17 +313,18 @@ window.SiliconForgeInspector = (api, editor) => {
         show(value);
         input.removeAttribute("aria-invalid");
         input.title = "";
-        api.setComponent(id, name, value).catch((error) => {  // Refused: the control goes back to what the part is, and says why
+        api.setComponent(id, name, value).then(() => { actual = value; }, (error) => {  // Refused: the control goes back to what the part is, and says why
           give(actual);
           input.setAttribute("aria-invalid", "true");
           input.title = output.textContent = String(error.message ?? error);
         });
       });
-      environment.push({name, input, give, typed: !boolean && !ranged});
+      environment.push({name, input, give, hear: (value) => { actual = value; }, typed: !boolean && !ranged});
     }
   };
   const followEnvironment = (componentState) => {
-    for (const {name, input, give, typed} of environment) {
+    for (const {name, input, give, hear, typed} of environment) {
+      if (name in componentState) hear(componentState[name]);
       // A number being typed is left alone; a slider or a box shows what the part is, changed from anywhere. A refusal stays
       // written until the next change.
       if (name in componentState && !(typed && document.activeElement === input) && !input.hasAttribute("aria-invalid")) give(componentState[name]);
