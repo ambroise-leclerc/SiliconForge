@@ -259,6 +259,14 @@ const Scenario aFloatingInputMattersWhenTheFirmwareReadsIt{"A floating input is 
         program.sbi(0x09, 2).rjmp(-1);
         check(!floating(*run(program)));
     });
+    section("an SPI master watches its SS input, not an SS it drives", [&] {
+        test::AvrAssembler input;
+        input.ldi(16, 0x50).out(0x2C, 16).rjmp(-1);  // SPCR = SPE | MSTR
+        check(!run(input)->mcu().pin("PB2")->ignoredByFirmware());
+        test::AvrAssembler output;
+        output.sbi(0x04, 2).ldi(16, 0x50).out(0x2C, 16).rjmp(-1);  // DDRB2: SS is driven
+        check(run(output)->mcu().pin("PB2")->ignoredByFirmware());
+    });
 }};
 
 const Scenario aTerminalAloneOnAStripIsNoted{"A terminal on a strip where nothing else arrives is noted", {"circuit", "diagnostics"}, [] {

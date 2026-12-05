@@ -107,8 +107,11 @@ void Spi::checkSelect() {
     const auto control = data.raw(regs.spcr);
     if (!(control & spe) || !(control & mstr) || !pins.port || !pins.ss)
         return;
-    const auto* select = pins.port->pin(*pins.ss);
-    if (!select || select->isOutput() || select->state() != PinState::Low)
+    auto* select = pins.port->pin(*pins.ss);
+    if (!select || select->isOutput())
+        return;
+    select->markRead();  // A master watches its SS input: its level matters to the firmware
+    if (select->state() != PinState::Low)
         return;
     // Mode fault: the master becomes a slave, which this model does not drive: a byte under way is lost, SPIF tells the firmware.
     abortTransfer();
