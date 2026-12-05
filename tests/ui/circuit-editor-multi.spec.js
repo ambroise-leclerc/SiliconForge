@@ -184,6 +184,55 @@ describe("Circuit editor, several parts", () => {
     expect(warnings.slice(count)).toEqual([]);
   });
 
+  it("pastes the last copy of the page over an older fragment, waits for a pending copy and says why it pastes nothing (#153)", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const stub = (writeText, readText) => Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText, readText}});
+    const refused = async () => { throw new DOMException("refused", "NotAllowedError"); };
+    const pasteText = (text) => {
+      const transfer = new DataTransfer();
+      transfer.setData("text/plain", text);
+      document.body.dispatchEvent(new ClipboardEvent("paste", {clipboardData: transfer, bubbles: true, cancelable: true}));
+    };
+    const said = () => [...document.querySelectorAll(".ce-toast")].map((toast) => toast.textContent).join(" / ");
+    const armedTypes = () => [...document.querySelectorAll("#breadboard .ce-ghost [data-type]")].map((part) => part.dataset.type);
+    try {
+      // The LED is copied, then the resistor while the system refuses: it still holds the LED, the resistor is pasted.
+      stub(async () => {}, async () => "");
+      editor().select("led-d13");
+      key("c", {ctrlKey: true});
+      const older = JSON.stringify(editor().clipboard);
+      let refuse;
+      stub(() => new Promise((resolve, reject) => { refuse = () => reject(new DOMException("refused", "NotAllowedError")); }), async () => older);
+      editor().select("r-d13");
+      key("c", {ctrlKey: true});
+      pointer(board(), "pointermove", screenOf("h18"));
+      // Pasted before the refusal is known: nothing yet, then the resistor, and a message meanwhile.
+      pasteText(older);
+      await until(() => said().includes("Waiting for the system clipboard"), () => `the waiting message, got "${said()}"`);
+      expect(editor().armed).toBe(false);
+      refuse();
+      await until(() => editor().armed && armedTypes().length > 0, "the ghost of the last copy");
+      expect(armedTypes()).toEqual(["resistor"]);
+      editor().disarm();
+      // Other text copied elsewhere: nothing is pasted, and the page says so.
+      pasteText("copied elsewhere");
+      await until(() => said().includes("Nothing pasted"), () => `the message, got "${said()}"`);
+      expect(editor().armed).toBe(false);
+      // The same after a copy that reached the system clipboard.
+      stub(async () => {}, refused);
+      key("c", {ctrlKey: true});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      pasteText("hello");
+      await until(() => said().includes("Nothing pasted"), () => `the message, got "${said()}"`);
+      expect(editor().armed).toBe(false);
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else stub(async () => {}, async () => "");
+      editor().disarm();
+      key("Escape");
+    }
+  });
+
   it("pastes the fragment of the page over other text after a copy the system clipboard refused, and only then (#153)", async () => {
     const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     const holding = {text: "hello"};

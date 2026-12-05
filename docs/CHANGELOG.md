@@ -28,6 +28,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
 
 ### Fixed
+- Après une copie refusée par le presse-papiers du système, le collage pose cette copie et non un fragment plus ancien ; un collage qui ne pose rien après une copie le dit (#153).
 - Les éditions de l’agent se voient comme les vôtres : pose, fil tendu, vue amenée sur la zone modifiée, résumé et **Undo** aussi pour ce qui ne crée rien ; un glisser en cours n’est plus redessiné sous le pointeur (#134, `docs/AGENT-MCP.md`).
 - En mode `--saas`, la page racine `/` part pour une nouvelle session avant de se connecter, et n’en réserve plus qu’une (#152).
 
