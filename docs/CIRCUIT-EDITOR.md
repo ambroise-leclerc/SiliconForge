@@ -277,7 +277,8 @@ Livré par #120.
   n’est pas une erreur ; après une copie faite dans la page, un message dit que rien n’est collé. Après une copie que le
   presse-papiers du système a refusée (#153), la page colle son propre fragment tant que le texte du système est celui qui
   s’y trouvait au moment du refus (même un fragment plus ancien), ou s’il n’est pas un fragment et que ce texte n’a pas pu
-  être lu. Un collage demandé avant que le refus soit connu attend la réponse du presse-papiers. Limite : une page ne voit
+  être lu. Un collage demandé avant que le refus soit connu attend la réponse du presse-papiers ;
+  `Échap`, une autre copie, un changement d’outil ou de circuit l’abandonnent. Limite : une page ne voit
   pas les copies faites ailleurs, elle ne compare que des textes ; un texte identique à celui du refus, copié de nouveau,
   est pris pour l’ancien, et sans lecture au moment du refus tout texte qui n’est pas un fragment est remplacé par celui
   de la page. Le fantôme sert aussi au dock (#124) : `circuitEditor.arm(fragment, {sticky, footprints})`.

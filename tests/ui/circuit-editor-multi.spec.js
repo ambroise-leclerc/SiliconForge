@@ -214,6 +214,15 @@ describe("Circuit editor, several parts", () => {
       await until(() => editor().armed && armedTypes().length > 0, "the ghost of the last copy");
       expect(armedTypes()).toEqual(["resistor"]);
       editor().disarm();
+      // Escape while a paste waits drops it: the answer of the clipboard arms nothing.
+      stub(() => new Promise((resolve, reject) => { refuse = () => reject(new DOMException("refused", "NotAllowedError")); }), async () => older);
+      editor().select("r-d13");
+      key("c", {ctrlKey: true});
+      pasteText(older);
+      key("Escape");
+      refuse();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(editor().armed).toBe(false);
       // Other text copied elsewhere: nothing is pasted, and the page says so.
       pasteText("copied elsewhere");
       await until(() => said().includes("Nothing pasted"), () => `the message, got "${said()}"`);

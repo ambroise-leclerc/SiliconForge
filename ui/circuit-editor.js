@@ -21,6 +21,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   let clipboardPending = false;  // The write is not settled yet: a refusal is not known, a paste of other text waits
   let clipboardSettling;         // Resolved when the last copy is no longer pending
   let clipboardBefore;
+  let waitingPaste = null;       // A paste waiting for the pending copy; cancelPaste drops it
   let arming = 0;         // Counts the calls of arm and disarm: a ghost still loading its modules is dropped by a later one
   let ghost = null;       // A fragment armed under the pointer (Ctrl+V, the dock): {fragment, layer, holes, valid, sticky}
   let hover = null;       // Where the pointer is on the board ({x, y} in board units), null when it is elsewhere
@@ -897,10 +898,12 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     try { await place(parts, placed, {what: "Duplicated as"}); } catch (error) { toast(reason(error)); announce(reason(error)); }
   };
+  const cancelPaste = () => { clearTimeout(waitingPaste?.timer); waitingPaste = null; };
   const copy = (cut = false) => {
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
     const fragment = fragmentOf(ids);
+    cancelPaste();  // It was asked for the previous copy
     clipboard = fragment;
     clipboardSynced = false;
     clipboardPending = true;
@@ -937,12 +940,14 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   /** Pastes what the text stands for. After a copy in this page, a paste never does nothing without saying why. */
   const paste = (text) => {
+    cancelPaste();  // The last paste asked for is the one that counts
     if (!board?.circuit) return;
-    // Until the last copy is settled, only its own text is known for what it is.
+    // Until the last copy is settled, only its own text is known for what it is. The wait is dropped by whatever changes
+    // what the paste was asked for: Escape, another copy, tool, ghost or circuit.
     if (clipboardPending && text && text !== JSON.stringify(clipboard)) {
-      const copied = clipboard;
-      const waiting = setTimeout(() => toast("Waiting for the system clipboard before pasting."), 500);
-      clipboardSettling.then(() => { clearTimeout(waiting); if (clipboard === copied) paste(text); });
+      const waiting = {timer: setTimeout(() => toast("Waiting for the system clipboard before pasting."), 500)};
+      waitingPaste = waiting;
+      clipboardSettling.then(() => { if (waitingPaste === waiting) paste(text); });
       return;
     }
     const fragment = fragmentToPaste(text);
@@ -1066,6 +1071,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
   };
   const disarm = () => {
+    cancelPaste();
     ++arming;
     if (!ghost) return;
     const gone = ghost;
@@ -1192,6 +1198,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     if (event.altKey) return;
     if (event.key === "Escape") {
+      cancelPaste();
       if (ghost) { disarm(); event.preventDefault(); return; }
       if (gesture?.dragging) { finish(null, true); event.preventDefault(); return; }
       if (selection.length) { select([]); event.preventDefault(); }
@@ -1469,6 +1476,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   const setTool = (name) => {
     if (name !== "select" && name !== "wire" && name !== "hand") throw new Error(`Unknown tool: ${name}`);
+    cancelPaste();
     cancelDrawing();
     const changed = tool !== name;
     tool = name;
@@ -1717,6 +1725,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   return {
     /** Takes over a new drawing of the board (a new circuit, another chip). The selection survives while its parts do. */
     attach(next, revision) {
+      cancelPaste();
       board = next;
       drawn(revision);
       gesture = null;
