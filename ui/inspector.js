@@ -291,13 +291,12 @@ window.SiliconForgeInspector = (api, editor) => {
       const row = make("label", {class: "ins-field ins-environment-field"}, section);
       make("span", {class: "ins-label"}, row, name);
       const boolean = descriptor.type === "boolean";
-      // A slider where every value one wants is on it: a few whole values (a waveform), or a span narrow enough for a fine
-      // step. A wide span (a resistance, a frequency) is typed.
+      // A slider only where it reaches every value one wants: a fraction of 0 to 1, a state named temperature. Anything else (a waveform,
+      // a voltage, a period, a resistance) is typed.
       const {minimum, maximum} = descriptor;
       const span = minimum !== undefined && maximum !== undefined ? maximum - minimum : Infinity;
-      const discrete = !descriptor.unit && span > 1 && span <= 10 && Number.isInteger(minimum) && Number.isInteger(maximum) && Number.isInteger(descriptor.default);
-      const ranged = discrete || span <= 200;
-      const step = discrete ? 1 : span <= 1 ? 0.005 : span <= 20 ? 0.01 : 0.5;
+      const ranged = span <= 1 || name === "temperature";
+      const step = span <= 1 ? 0.005 : 0.0625;
       const input = make("input", boolean ? {type: "checkbox", "data-state": name}
         : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : "any"}, row);
       const output = make("output", {class: "ins-environment-value"}, row);
