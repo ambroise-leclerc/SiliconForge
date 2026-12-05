@@ -90,13 +90,16 @@
     {"name": "5V-2", "at": [35, 19], "net": "5V"},
     {"name": "GND-3", "at": [37, 19], "net": "GND"},
     {"name": "LED-L", "internal": true},
-    {"name": "LED-PWR", "internal": true}
+    {"name": "LED-PWR", "internal": true},
+    {"name": "XTAL1", "internal": true},
+    {"name": "XTAL2", "internal": true}
   ],
   "components": [
     {"id": "r-l", "type": "resistor", "at": {"a": "@D13", "b": "@LED-L"}, "properties": {"resistance": 1000}},
     {"id": "led-l", "type": "led", "at": {"anode": "@LED-L", "cathode": "@GND"}, "properties": {"color": "yellow", "forwardVoltage": 2.0}},
     {"id": "r-pwr", "type": "resistor", "at": {"a": "@5V", "b": "@LED-PWR"}, "properties": {"resistance": 1000}},
-    {"id": "led-pwr", "type": "led", "at": {"anode": "@LED-PWR", "cathode": "@GND"}, "properties": {"color": "green"}}
+    {"id": "led-pwr", "type": "led", "at": {"anode": "@LED-PWR", "cathode": "@GND"}, "properties": {"color": "green"}},
+    {"id": "y-clock", "type": "crystal", "at": {"a": "@XTAL1", "b": "@XTAL2"}, "properties": {"frequency": 16000000}}
   ],
   "catalog": {"category": "boards", "keywords": ["mega", "2560", "arduino", "avr"]}
 }

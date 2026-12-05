@@ -62,6 +62,9 @@ add("GND-3", [37, 19], net="GND")
 # Nodes of the parts soldered on the board.
 add("LED-L", None, internal=True)
 add("LED-PWR", None, internal=True)
+# The two legs of the quartz: on the XTAL pins of the chip (33, 34), which are no port of the emulation.
+add("XTAL1", None, internal=True)
+add("XTAL2", None, internal=True)
 for point in points:
     if point["at"] is None:
         del point["at"]
@@ -80,6 +83,7 @@ board = {
         {"id": "led-l", "type": "led", "at": {"anode": "@LED-L", "cathode": "@GND"}, "properties": {"color": "yellow", "forwardVoltage": 2.0}},
         {"id": "r-pwr", "type": "resistor", "at": {"a": "@5V", "b": "@LED-PWR"}, "properties": {"resistance": 1000}},
         {"id": "led-pwr", "type": "led", "at": {"anode": "@LED-PWR", "cathode": "@GND"}, "properties": {"color": "green"}},
+        {"id": "y-clock", "type": "crystal", "at": {"a": "@XTAL1", "b": "@XTAL2"}, "properties": {"frequency": 16000000}},
     ],
     "catalog": {"category": "boards", "keywords": ["mega", "2560", "arduino", "avr"]},
 }

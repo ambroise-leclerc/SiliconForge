@@ -51,6 +51,9 @@ describe("Circuit editor, board of the microcontroller", () => {
     await until(() => document.querySelector("#breadboard .mega-chip-name"), "the board drawn");
     expect(document.querySelector("#breadboard .mega-chip-name").textContent).toBe("ATMEGA2560");
     expect(document.querySelectorAll("#breadboard .bb-hole").length).toBeGreaterThan(100);
+    // The quartz is drawn from the parts soldered on the board, as the circuit serves them.
+    expect(made.chipBoard.components.find((part) => part.type === "crystal").properties.frequency).toBe(16000000);
+    expect(document.querySelector("#breadboard .mega-crystal text").textContent).toBe("16.000");
     // The connectors are the points that light, with all the functions of their pin in their tooltip.
     expect(document.querySelectorAll("#breadboard .bb-leg[data-point]").length).toBe(82);
     expect(point("D13").querySelector("title").textContent).toContain("PB7");
@@ -157,10 +160,67 @@ describe("Circuit editor, board of the microcontroller", () => {
       editor().camera.set({x: 20, y: 10, scale});
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
+    // The time of an image of the board while the view moves and the emulation runs.
+    const work = [], intervals = [];
+    let last = await new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let i = 0; i < 60; ++i) {
+      const started = performance.now();
+      editor().camera.set({x: -(i % 30) * 10, y: 0, scale: 0.5 + (i % 20) / 8});
+      svg().getBoundingClientRect();  // Forces the styles and the layout the change asks for
+      work.push(performance.now() - started);
+      const now = await new Promise((resolve) => requestAnimationFrame(resolve));
+      intervals.push(now - last);
+      last = now;
+    }
     observer.disconnect();
     expect(added).toBe(0);
+    const sorted = (list) => [...list].sort((a, b) => a - b);
+    const [busy, spaced] = [sorted(work), sorted(intervals)];
+    const measured = `work: median ${busy[30]} ms, 9 in 10 within ${busy[53]} ms; images every ${spaced[30].toFixed(1)} ms (median)`;
+    console.log(`Mega board: ${measured}`);
+    expect(busy[53]).withContext(measured).toBeLessThanOrEqual(16);
+    expect(spaced[30]).withContext(measured).toBeLessThanOrEqual(17);
     editor().camera.set({x: 0, y: 0, scale: 1});
-  }, 20000);
+  }, 30000);
+
+  it("moves the board where its row of the palette is dropped", async () => {
+    const before = await circuit();
+    const [x, y] = before.chipBoard.at;
+    const centred = [x + before.chipBoard.size[0] / 2 + 2, y + before.chipBoard.size[1] / 2 - 2];  // Hole pitches, two right and two up
+    editor().camera.set({x: 0, y: 0, scale: 0.5});
+    await editor().palette.open();
+    const field = document.querySelector(".pal-search");
+    field.value = "mega";
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+    const row = document.querySelector('.pal-row[data-type="board:mega2560"]');
+    press(row, "pointerdown", {clientX: 100, clientY: 100});
+    press(document, "pointermove", {clientX: 120, clientY: 110});
+    const {pitch, hole} = window.SiliconForge.breadboardDrawing;
+    const world = new DOMPoint(hole("j1").x + (centred[0] - 1) * pitch, hole("T-1").y + centred[1] * pitch).matrixTransform(svg().querySelector(".bb-world").getScreenCTM());
+    press(svg(), "pointerup", {clientX: world.x, clientY: world.y});
+    await until(async () => (await circuit()).chipBoard.at[0] === x + 2, "the board moved");
+    expect((await circuit()).chipBoard.at).toEqual([x + 2, y - 2]);
+    expect((await circuit()).wires).toEqual(before.wires);
+    await editor().undo();
+    await editor().settled();
+    editor().camera.set({x: 0, y: 0, scale: 1});
+  }, 30000);
+
+  it("is captured in both themes", async () => {
+    const theme = document.documentElement.dataset.theme;
+    editor().select([]);
+    editor().camera.fit();
+    try {
+      for (const shown of ["dark", "light"]) {
+        document.documentElement.dataset.theme = shown;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(document.querySelector("#breadboard .mega-crystal")).not.toBeNull();
+        if (window.webFrontCapture) await webFrontCapture.screenshot(`mega-${shown}`);
+      }
+    } finally {
+      if (theme === undefined) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+    }
+  }, 30000);
 
   it("makes a circuit of the board alone, which has no breadboard and is drawn", async () => {
     await call("sf.circuit.create", JSON.stringify({name: "Alone", mcu: "atmega2560", board: "mega2560", breadboard: false}));
