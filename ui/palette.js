@@ -188,7 +188,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   const renderCategories = (all) => {
     const rows = Search.countByCategory(catalog, all);
     const classOf = (row) => `pal-category${row.depth ? " sub" : ""}${row.id === category ? " current" : ""}${row.count ? "" : " empty"}`;
-    const same = categories.children.length === rows.length && rows.every((row, at) => categories.children[at].dataset.category === row.id);
+    const same = categories.children.length === rows.length && rows.every((row, at) => categories.children[at].dataset.category === row.id
+      && categories.children[at].firstElementChild.textContent === row.label);
     if (same) {
       // The same categories with other counts (what a keystroke does): the buttons stay and only what changed is written.
       rows.forEach((row, at) => {
