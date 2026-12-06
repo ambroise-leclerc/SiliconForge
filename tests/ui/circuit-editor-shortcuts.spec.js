@@ -187,9 +187,13 @@ describe("Circuit editor, shortcuts", () => {
     "View: +": async () => { const before = camera().percent; press("+"); await until(() => camera().percent === before + 25, "zoom in"); },
     "View: −": async () => { const before = camera().percent; press("-"); await until(() => camera().percent === before - 25, "zoom out"); },
     "View: F": async () => {
+      // The fit of the whole circuit depends on the size of the window: what the camera itself fits is the reference.
+      camera().fit();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const fitted = view();
       camera().set({x: -300, y: -50, scale: 3});
       press("f");
-      await until(() => Math.abs(camera().state.scale - 1) < 0.05, "the whole circuit");
+      await until(() => Object.keys(fitted).every((name) => Math.abs(view()[name] - fitted[name]) < 0.5), "the whole circuit");
     },
     "View: Shift+F": async () => {
       camera().set({x: 0, y: 0, scale: 1});
