@@ -116,7 +116,12 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   }, {root: list}) : null;
 
   // The list ---------------------------------------------------------------------------------------------------------------
-  const entryOf = (type) => catalog.types.find((entry) => entry.type === type);
+  // By type, made once for each catalog: the filter and the rows ask for the entry of every result.
+  let entries = {of: null, byType: null};
+  const entryOf = (type) => {
+    if (entries.of !== catalog) entries = {of: catalog, byType: new Map(catalog.types.map((entry) => [entry.type, entry]))};
+    return entries.byType.get(type);
+  };
   const pathOf = (type) => entryOf(type)?.catalog?.category ?? "";
   const inCategory = (type, id) => !id || pathOf(type) === id || pathOf(type).startsWith(`${id}/`);
   const categoryLabel = (path) => {
@@ -182,8 +187,28 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
   const renderCategories = (all) => {
     const rows = Search.countByCategory(catalog, all);
+    const classOf = (row) => `pal-category${row.depth ? " sub" : ""}${row.id === category ? " current" : ""}${row.count ? "" : " empty"}`;
+    const same = categories.children.length === rows.length && rows.every((row, at) => categories.children[at].dataset.category === row.id
+      && categories.children[at].firstElementChild.textContent === row.label);
+    if (same) {
+      // The same categories with other counts (what a keystroke does): the buttons stay and only what changed is written.
+      rows.forEach((row, at) => {
+        const item = categories.children[at];
+        const className = classOf(row);
+        if (item.className !== className) item.className = className;
+        const selected = String(row.id === category);
+        if (item.getAttribute("aria-selected") !== selected) item.setAttribute("aria-selected", selected);
+        const count = String(row.count);
+        const counter = item.lastElementChild;
+        if (counter.textContent !== count) {
+          counter.textContent = count;
+          item.setAttribute("aria-label", `${row.label}, ${row.count}`);
+        }
+      });
+      return;
+    }
     categories.replaceChildren(...rows.map((row) => {
-      const item = $make("button", `pal-category${row.depth ? " sub" : ""}${row.id === category ? " current" : ""}${row.count ? "" : " empty"}`);
+      const item = $make("button", classOf(row));
       item.type = "button";
       item.tabIndex = -1;
       item.dataset.category = row.id;
@@ -197,7 +222,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
   // A long list is built as it is looked at: the first rows now, the next ones when the list is scrolled near its end (or
   // when the keyboard goes there). A keystroke then neither makes nor removes hundreds of rows out of sight.
-  const firstRows = 16;     // The list shows about nine of them
+  const firstRows = 10;     // The list shows about nine of them
   /** Appends the next `count` nodes that wait. */
   const build = (count = Infinity) => {
     const fragment = document.createDocumentFragment();

@@ -144,11 +144,12 @@ window.SiliconForgePaletteSearch = (() => {
     // A value ("4k7", "220") proposes a resistor of that value first, unless a type carries that word itself ("1602").
     if (terms.length === 1) {
       const ohms = resistanceOf(query);
-      const resistor = catalog.types.find((entry) => entry.type === "resistor" && entry.properties?.resistance);
+      // Looked for only when the query is a value: most keystrokes are not, and the catalog is not walked for them.
+      const resistor = ohms === null ? null : catalog.types.find((entry) => entry.type === "resistor" && entry.properties?.resistance);
       const word = fold(query);
-      const carried = catalog.types.some((entry) => entry.type !== "resistor"
+      const carried = resistor && catalog.types.some((entry) => entry.type !== "resistor"
         && ((entry.catalog?.keywords ?? []).some((keyword) => fold(keyword) === word) || words(entry.name).includes(word)));
-      if (ohms !== null && resistor && !carried) {
+      if (resistor && !carried) {
         for (let at = results.length - 1; at >= 0; --at) if (results[at].type === "resistor") results.splice(at, 1);
         results.unshift({type: resistor.type, name: resistor.name, label: `${resistor.name} · ${formatOhms(ohms)}`, properties: {resistance: ohms}, marks: [],
                          tier: -1, exactName: 0, common: -1, recent: Infinity, order: -1, value: true});
