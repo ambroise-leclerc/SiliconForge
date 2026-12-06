@@ -60,6 +60,8 @@ window.SiliconForgeCamera = (() => {
     let state = {x: 0, y: 0, scale: 1};
     let resizes = null;   // Follows the size of the drawing on the screen: the handles keep theirs
     let animation = 0, inertia = 0, settleTimer = 0, edge = null, saveTimer = 0;
+    let names = null;  // The layer of the names of the holes of this board
+    let zoomNear = false, zoomFar = false;  // The classes of the svg for the scale
     let wheeled = -Infinity;  // When the wheel last moved or zoomed the view
     const storageKey = (id) => `siliconforge.camera.${id}`;
 
@@ -101,9 +103,12 @@ window.SiliconForgeCamera = (() => {
       board.world.setAttribute("transform", `translate(${state.x} ${state.y}) scale(${state.scale})`);
       const svg = board.svg;
       keepScreenSize();
-      svg.classList.toggle("bb-zoom-near", state.scale > near);
-      svg.classList.toggle("bb-zoom-far", state.scale < far);
-      if (state.scale > near) holeNames();
+      // A class is written only when it changes: the rules that depend on it match every descendant, which a write
+      // restyles even when it changes nothing (400 hole names, hidden, cost 5 ms an image on the Mega board).
+      const [isNear, isFar] = [state.scale > near, state.scale < far];
+      if (isNear !== zoomNear) svg.classList.toggle("bb-zoom-near", zoomNear = isNear);
+      if (isFar !== zoomFar) svg.classList.toggle("bb-zoom-far", zoomFar = isFar);
+      holeNames(state.scale > near);
       // The outline of a selection is a filter in board units: its radii follow the scale to stay as thick on the screen.
       for (const morphology of svg.querySelectorAll("feMorphology[data-radius]"))
         morphology.setAttribute("radius", String(Number(morphology.dataset.radius) / state.scale));
@@ -212,20 +217,25 @@ window.SiliconForgeCamera = (() => {
     };
 
     // The names of the holes, drawn once, shown by a class beyond 300 % --------------------------------------------------
-    const holeNames = () => {
-      if (board.svg.querySelector(".bb-hole-names")) return;
-      const layer = board.el("g", {class: "bb-hole-names", "aria-hidden": "true"});
-      for (const row of board.rows) {
-        for (let column = 1; column <= board.columns; ++column) {
-          const spec = `${row}${column}`;
-          if (!board.exists(board.parse(spec) ?? {})) continue;
-          let at;
-          try { at = board.hole(spec); } catch { continue; }
-          board.el("text", {x: at.x + 2.5, y: at.y + 8, class: "bb-hole-name"}, layer, spec);
+    /** The names of the holes: drawn once when the view first comes near, and in the drawing only while it is near. Hidden
+        by a style they still cost the camera 5 ms an image on the Mega board (400 texts to restyle at each move). */
+    const holeNames = (wanted) => {
+      if (!wanted) { names?.remove(); return; }
+      if (names?.isConnected) return;
+      if (!names || names.ownerSVGElement !== board.svg) {
+        names = board.el("g", {class: "bb-hole-names", "aria-hidden": "true"});
+        for (const row of board.rows) {
+          for (let column = 1; column <= board.columns; ++column) {
+            const spec = `${row}${column}`;
+            if (!board.exists(board.parse(spec) ?? {})) continue;
+            let at;
+            try { at = board.hole(spec); } catch { continue; }
+            board.el("text", {x: at.x + 2.5, y: at.y + 8, class: "bb-hole-name"}, names, spec);
+          }
         }
       }
       const parts = board.world.querySelector(".bb-parts");
-      if (parts) parts.before(layer); else board.world.append(layer);
+      if (parts) parts.before(names); else board.world.append(names);
     };
 
     // Gestures -------------------------------------------------------------------------------------------------------
@@ -410,6 +420,8 @@ window.SiliconForgeCamera = (() => {
       /** Takes over a new drawing of the board: the state of the circuit is read back (memory, else the storage). */
       bind(next, circuitKey) {
         board = next;
+        zoomNear = zoomFar = false;  // A new svg carries no class, nor names
+        names = null;
         if (circuitKey !== key) { if (abort) save(); key = circuitKey; }
         // The radii of the outline filter are those of the scale 1: they are kept to be divided by the scale.
         for (const morphology of board.svg.querySelectorAll("feMorphology:not([data-radius])")) morphology.dataset.radius = morphology.getAttribute("radius");

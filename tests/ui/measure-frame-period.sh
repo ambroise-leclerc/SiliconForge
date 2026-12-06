@@ -7,15 +7,30 @@ tests=$(cd "$(dirname "$0")" && pwd)
 build=$(cd "${1:-$tests/../../build}" && pwd)
 jasmine=$build/tests/webfront-jasmine/package/package/lib/jasmine-core/jasmine.js
 if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then echo "No desktop session." >&2; exit 2; fi
+# A blanked or locked screen delivers no frame to the window: every wait then expires. Refuse, rather than measure nothing.
+if command -v gdbus > /dev/null 2>&1 \
+    && gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.GetActive 2> /dev/null | grep -q true; then
+    echo "The screen saver is active: the window receives no frame. Unlock the session and run again." >&2; exit 2
+fi
+# The idle delay of the session must not blank the screen during the passes (the three specs take about a minute).
+inhibit=""
+if command -v gnome-session-inhibit > /dev/null 2>&1; then inhibit="gnome-session-inhibit --inhibit idle --reason SiliconForge-frame-period"
+elif command -v systemd-inhibit > /dev/null 2>&1; then inhibit="systemd-inhibit --what=idle --why=SiliconForge-frame-period"; fi
 status=0
 for spec in circuit-editor-view circuit-editor-mcu-board circuit-editor-load; do
     out=$(mktemp -d)
-    printf '{"files":["%s","%s","%s"],"captures":"%s/captures","report":"%s/report.json"}\n' \
-        "$jasmine" "$tests/frame-period.js" "$tests/$spec.spec.js" "$out" "$out" > "$out/config.json"
+    printf '{"files":["%s","%s","%s","%s"],"captures":"%s/captures","report":"%s/report.json"}\n' \
+        "$jasmine" "$tests/frame-period.js" "$tests/$spec.spec.js" "$tests/frame-period-report.js" "$out" "$out" > "$out/config.json"
     env WEBFRONT_JASMINE_CONFIG="$out/config.json" WEBFRONT_JASMINE_HOST= XDG_DATA_HOME="$out/data" XDG_CACHE_HOME="$out/cache" \
-        timeout 300 "$build/tests/siliconforge_ui_test" --port 0 "$build/firmware/blink.hex" > "$out/log" 2>&1 || true
-    grep -hE "200 parts:|Mega board:|drag of 20:|opened in|undo of" "$out/log" || true
-    echo "$spec: $(cat "$out/report.json" 2>/dev/null || echo "no report, see $out/log")"
-    if grep -q '"status":"passed"' "$out/report.json" 2>/dev/null; then rm -rf "$out"; else status=1; fi
+        $inhibit timeout 300 "$build/tests/siliconforge_ui_test" --port 0 "$build/firmware/blink.hex" > "$out/log" 2>&1 || true
+    # The report carries only the failures: the measures are the message of the spec "reports the measures", which fails on
+    # purpose (frame-period-report.js); any other failure is a real one.
+    failures=$(sed -n 's/.*"failures":\[\(.*\)\],"incomplete".*/\1/p' "$out/report.json" 2>/dev/null | sed 's/","/"\n"/g')
+    echo "$spec:"
+    echo "$failures" | grep 'reports the measures' | sed 's/^"[^"]*reports the measures: /  measures: /; s/"$//' || true
+    real=$(echo "$failures" | grep -v 'reports the measures' | grep . || true)
+    if [ -n "$real" ] || ! echo "$failures" | grep -q 'reports the measures'; then
+        echo "$real" | sed 's/^"//; s/"$//; s/^/  FAILED: /'; echo "  see $out"; status=1
+    else rm -rf "$out"; fi
 done
 exit $status

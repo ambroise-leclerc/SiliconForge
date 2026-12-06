@@ -34,6 +34,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
 
 ### Fixed
+- La vue de la carte Mega tient la cadence de 60 images par seconde : les noms des trous ne restent plus dans le dessin, cachés, quand la vue s’éloigne (5 ms par image de moins) ; `tests/ui/measure-frame-period.sh` refuse de démarrer quand l’économiseur d’écran est actif, s’exécute sous un inhibiteur d’inactivité et rapporte ses mesures (#190).
 - Les icônes des diagnostics et la vignette de l’inspecteur s’affichent à leur taille ; la carte New propose les supports du microcontrôleur choisi (#135).
 - Les chargeurs de fichiers s’atteignent au clavier et les contrastes insuffisants de l’éditeur sont corrigés (#135).
 - Après une copie refusée par le presse-papiers du système, le collage pose cette copie et non un fragment plus ancien ; un collage qui ne pose rien après une copie le dit (#153).
