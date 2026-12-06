@@ -14,6 +14,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Recette de l’éditeur de circuit : guide d’utilisation illustré, liste des raccourcis (`?`), audit d’accessibilité (#135, `docs/CIRCUIT-EDITOR.md`).
 - Glisser une carte depuis la palette vers l’endroit où la poser (#190, `docs/CIRCUIT-EDITOR.md`).
 - Voir les noms des broches du 74HC595 au zoom, le contact du relais basculer, les halos du ruban WS2812B, et régler la température du DS18B20 et du LM75 au-dessus du composant sélectionné (#133).
 - Poser un encodeur rotatif, donner un rebond reproductible à tout contact mécanique, choisir les touches du clavier (`layout`), et essayer les exemples `encoder` et `keypad` (#132, `docs/CIRCUITS.md`).
@@ -21,6 +22,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Changed
+- Un circuit de 200 composants s’ouvre, se glisse et s’annule dans ses budgets (#135, `docs/CIRCUIT-EDITOR.md`).
 - Le diagnostic d’entrée flottante ne porte plus que sur les broches que le firmware lit (#190, `docs/CIRCUIT-EDITOR.md`).
 - La palette tient ses budgets avec 500 types et un zoom coûte moins de travail par image ; la période d’image n’est pas tenue partout (#190, `docs/CIRCUIT-EDITOR.md`).
 - Les sorties du 74HC595 ont la résistance et les limites de leur fiche technique et ne sont plus écrêtées à 35 mA : un diagnostic signale le dépassement (#133, `docs/CIRCUITS.md`).
@@ -31,6 +33,8 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
 
 ### Fixed
+- Les icônes des diagnostics et la vignette de l’inspecteur s’affichent à leur taille ; la carte New propose les supports du microcontrôleur choisi (#135).
+- Les chargeurs de fichiers s’atteignent au clavier et les contrastes insuffisants de l’éditeur sont corrigés (#135).
 - Après une copie refusée par le presse-papiers du système, le collage pose cette copie et non un fragment plus ancien ; un collage qui ne pose rien après une copie le dit (#153).
 - Les éditions de l’agent se voient comme les vôtres : pose, fil tendu, vue amenée sur la zone modifiée, résumé et **Undo** aussi pour ce qui ne crée rien ; un glisser en cours n’est plus redessiné sous le pointeur (#134, `docs/AGENT-MCP.md`).
 - En mode `--saas`, la page racine `/` part pour une nouvelle session avant de se connecter, et n’en réserve plus qu’une (#152).

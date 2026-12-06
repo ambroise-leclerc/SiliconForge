@@ -24,6 +24,15 @@ The first supported microcontroller is the **16 MHz ATmega328P**, used in the Ar
 > **A demonstrator.** SiliconForge currently serves to understand how an Agentic Foundry is used and which features it
 > must offer. See [next steps](#next-steps).
 
+## The circuit editor
+
+Build the breadboard with the mouse or the keyboard, without writing JSON: search the catalog, place a part, draw the
+wires, set its value, while the firmware keeps running. From a bare board, the **Blink** starter takes one click to a
+blinking LED. Live diagnostics, undo, supports (breadboards and microcontroller boards) and saving into your project are
+described in the [editor guide](docs/CIRCUIT-EDITOR.md#guide-dutilisation) (in French).
+
+![From a bare board: the palette finds a LED, a resistor is placed, two wires are drawn, the LED blinks](docs/images/circuit-editor.gif)
+
 ## Who does what
 
 | | Role |
@@ -125,8 +134,8 @@ a signal generator, SPI and parallel screens, an LCD1602 character display, para
 The available components are the LED, the resistor, the push button, the potentiometer, the 7-segment display, the
 crystal, the programmable supply, the variable load, the multimeter, the signal generator, the two TFT screens and
 the LCD1602 character display (HD44780), parallel or behind an I2C backpack (PCF8574). The
-[circuits guide](docs/CIRCUITS.md) (in French) explains how to add one. Graphical editing of the circuit is one of the
-next steps.
+[circuits guide](docs/CIRCUITS.md) (in French) explains how to add one. The [circuit editor](#the-circuit-editor) does all of it without
+writing that file.
 
 ## Check the pins
 

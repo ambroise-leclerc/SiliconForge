@@ -222,6 +222,8 @@ window.SiliconForgeInspector = (api, editor) => {
       } catch { /* Not rendered */ }
     };
     redraw();
+    // The card is built before it is shown, where a drawing has no box: framed again once it is (#135).
+    queueMicrotask(fit);
     return {
       svg,
       redraw: (properties) => { if (JSON.stringify({...part.properties, ...properties}) !== drawn) redraw(properties); },

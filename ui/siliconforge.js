@@ -663,8 +663,21 @@
       $("serial-text").value = "";
     });
     $("serial-clear").addEventListener("click", () => ($("serial-output").textContent = ""));
+    // "Load firmware…" and its siblings are labels over a hidden file input: reached by Tab, opened by Enter or Space.
+    for (const label of document.querySelectorAll("label.button")) {
+      label.tabIndex = 0;
+      label.setAttribute("role", "button");
+      label.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        label.querySelector("input[type=file]")?.click();
+      });
+    }
     document.addEventListener("keydown", (event) => {
       if (event.target.closest("input, select, textarea, [role=tab]")) return;
+      // Space on a button reached by the keyboard presses that button.
+      if (event.key === " " && event.target.matches?.("button:focus-visible, summary:focus-visible")) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;  // Ctrl+R reloads, Ctrl+S... are not these keys
       if (event.key === " ") { event.preventDefault(); $("run").click(); }
       else if (event.key === "s") api.step();

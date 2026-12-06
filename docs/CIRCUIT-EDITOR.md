@@ -6,7 +6,7 @@ L’éditeur de circuit est la vue Breadboard devenue éditable : on y pose, câ
 Ce document est la référence de ses stories. Il réunit la **charte de design et d’interaction**, que toute interface
 de l’éditeur respecte, et un résumé de son **architecture**, décidée dans
 l’[ADR 0013](adr/0013-editeur-de-circuit.md). Chaque story le complète avec ce qu’elle livre ; le guide d’utilisation
-arrive avec la recette (#135). Le format des fichiers reste décrit dans [CIRCUITS.md](CIRCUITS.md).
+est plus bas, dans « Guide d’utilisation ». Le format des fichiers reste décrit dans [CIRCUITS.md](CIRCUITS.md).
 
 ## Charte de design et d’interaction
 
@@ -99,6 +99,7 @@ Les raccourcis globaux existants restent : `Espace` (run/pause), `S` (step), `R`
 | `Tab`, `Maj+Tab` | Sélectionner le composant suivant, précédent |
 | `F` | Ajuster la vue au montage |
 | `Échap` | Annuler le geste en cours, puis désélectionner |
+| `?` | Liste des raccourcis |
 
 Sous macOS, `Cmd` remplace `Ctrl`.
 
@@ -534,15 +535,143 @@ Le montage dit lui-même ce qui cloche, à l’endroit du problème, et propose 
 
 ## Guide d’utilisation
 
-Le parcours le plus court vers une LED qui clignote : **New**, un clic sur la carte de départ **Blink** (un geste : la LED, sa résistance, ses deux fils et le firmware d’exemple sont posés en une édition, qu’un `Ctrl+Z` reprend). À la main : `A`, taper « led », `Entrée`, un clic ; la touche `2` (la résistance du dock), un glisser entre deux colonnes ; `W` et quatre clics pour les deux fils (D13 vers la résistance, la résistance vers la LED, la LED vers la masse) ; `Entrée` sur la résistance pour saisir `470` dans l’inspecteur ; **Load firmware…**. Les sections de ce document décrivent chaque geste : poser (le dock, la palette), câbler, régler (l’inspecteur), naviguer (la caméra), enregistrer (New, Save, Export, brouillons), les diagnostics en direct, les composants.
+On construit le montage sur la vue **Breadboard**, à la souris ou au clavier, pendant que le firmware tourne. L’interface
+est en anglais : les noms de boutons sont repris tels quels. Sous macOS, `Cmd` remplace `Ctrl`.
 
-**`?`** ouvre la liste des raccourcis de la charte, groupés par usage, avec une recherche (`ui/shortcuts.js`) ; `Échap` la ferme et rend le focus. `circuitEditor.shortcuts` : `open()`, `close()`, `isOpen`, `groups`.
+![Depuis une plaque nue : la palette trouve une LED, la résistance est posée, deux fils sont tirés, la LED clignote](images/circuit-editor.gif)
+
+### Commencer
+
+**New** ouvre une carte : le nom du circuit, le microcontrôleur, le support et la longueur de la plaque. Sur une plaque
+vide, des cartes de départ proposent un montage complet : un clic sur **Blink** pose la LED, sa résistance, ses deux
+fils et le firmware d’exemple, puis lance l’exécution. Un seul `Ctrl+Z` reprend le tout.
+
+![Un circuit neuf : les cartes de départ au-dessus de la plaque nue, le dock en bas](images/editor-new.png)
+
+### Poser
+
+- **Le dock**, en bas, garde les composants courants et les trois derniers posés : clic sur une tuile, touche `1` à `9`,
+  ou glisser depuis la tuile.
+- **La palette** (`A`, `Ctrl+K` ou **Catalog**) cherche dans tout le catalogue : taper « led », `Entrée`.
+- Le composant suit le pointeur et les trous qu’il prendra s’éclairent ; un clic le pose, `Maj` + clic en pose plusieurs,
+  `Échap` abandonne. Un dipôle se pose aussi en pressant sur sa première borne et en relâchant sur la seconde.
+- Au clavier, les flèches déplacent le composant armé (`Maj` : cinq trous) et `Entrée` le pose.
+- Une pièce posée se glisse, se tourne (`Maj+R`, quand son empreinte le permet), se duplique (`Ctrl+D`), se copie et se
+  supprime (`Suppr`). Un lasso ou `Maj` + clic en sélectionne plusieurs.
+
+![La palette du catalogue : recherche, catégories, aperçu du composant](images/editor-place.png)
+
+### Câbler
+
+`W` choisit l’outil fil : un clic sur le premier trou, un clic sur le second. Avec l’outil de sélection, un glisser
+depuis un trou libre tire aussi un fil. Les bandes reliées s’éclairent et le nom du signal (« D13 », « GND ») suit le
+pointeur. Les rails sont des sources idéales : relier une cathode au rail `−` suffit pour la masse. Au clavier, les
+flèches déplacent le curseur de trou et `Entrée` pose chaque extrémité. `V` revient à la sélection.
+
+![Deux fils tirés, de D13 à la résistance et de la LED au rail de masse](images/editor-wiring.png)
+
+### Régler
+
+L’inspecteur s’ouvre sur la sélection (`Entrée` y place le focus) : valeur de la résistance (`470`, `4k7`, `4.7k`),
+couleur de la LED, identifiant, trous et signal de chaque borne. La valeur agit pendant la saisie ; `Échap` rend le
+focus à la pièce.
+
+![L’inspecteur d’une résistance : sa valeur, la série E12, le trou et le signal de chaque borne](images/editor-inspector.png)
+
+### Enregistrer
+
+`Ctrl+S` écrit `circuits/<nom>.json` dans le projet ; la première fois, une carte demande le nom du fichier
+(`Ctrl+Maj+S` pour un autre nom). **Export** télécharge le JSON. Quitter un circuit modifié ne pose pas de question : il
+est gardé en brouillon, qu’un message propose de restaurer. L’historique d’annulation repart à zéro à l’ouverture d’un
+circuit.
+
+![La carte qui nomme le fichier à la première sauvegarde](images/editor-save.png)
+
+### Supports
+
+La carte **New** propose les plaques (830, 400 ou 170 points) et les cartes du microcontrôleur choisi, par exemple la
+Mega 2560 à côté d’une demi-plaque : les fils partent alors de ses connecteurs. Le support se change dans l’inspecteur de
+la puce ou depuis la catégorie **Boards** de la palette.
+
+![L’ATmega2560 sur sa carte, une LED câblée depuis un connecteur](images/editor-supports.png)
+
+### Naviguer
+
+`Ctrl` + molette zoome sur le pointeur, la molette déplace la vue, `H` choisit la main, `F` ajuste au montage et `Maj+F`
+à la sélection.
+
+### Diagnostics
+
+Une pastille signale la pièce en cause et le compteur « N issues » ouvre la liste (`F8`, `Maj+F8`). La bulle dit ce qui
+ne va pas et propose, quand une correction existe, de l’appliquer en un clic.
+
+![Une LED sans résistance : la bulle propose d’en insérer une de 220 Ω](images/editor-diagnostics.png)
+
+### Raccourcis
+
+**`?`** ouvre la liste des raccourcis, groupés par usage, avec une recherche (`ui/shortcuts.js`) ; `Échap` la ferme et
+rend le focus. `UI-CircuitEditorShortcuts` presse chaque ligne de la liste et vérifie son effet : une ligne ajoutée sans
+vérification fait échouer la spec. `circuitEditor.shortcuts` : `open()`, `close()`, `isOpen`, `groups`.
+
+![La liste des raccourcis ouverte par la touche ?](images/editor-shortcuts.png)
+
+Les images de ce guide et l’animation viennent de la fenêtre elle-même (`UI-EditorTour`,
+`tests/ui/editor-tour.spec.js`). La CI refait les images et l’animation à chaque exécution et les publie dans
+l’artefact `ui-captures` ; celles du dépôt sont copiées à la main.
+
+## Audit d’accessibilité (WCAG 2.1 AA)
+
+Portée : la vue de l’éditeur, la palette, la liste des raccourcis, la carte New, l’état vide et les panneaux qui les
+entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas un moteur de l’application) ; noms,
+`tabindex`, atteinte au clavier et contraste des jetons vérifiés sous WebKitGTK par les specs.
+
+| Critère | Constat | Suite |
+| --- | --- | --- |
+| 1.4.3 Contraste du texte | Sous 4,5 : 1 : drapeaux du CPU, état « running », bouton Live actif, registres modifiés, compte et description de la ligne choisie de la palette, avertissement des diagnostics | Corrigé ; plus aucun échec relevé sur le texte HTML, dans les deux thèmes |
+| 1.4.11 Contraste non textuel | Contour de sélection, trous valides et refusés : au moins 3 : 1 sur les fonds de la charte | Vérifié par la spec, deux thèmes |
+| 2.1.1 Clavier | Load firmware, Load circuit et Load MCU n’étaient pas atteignables ; `Espace` sur un bouton lançait aussi l’exécution | Corrigé |
+| 2.1.1 Clavier | Après **New**, le focus restait sur le bouton et `A` ou les chiffres ne faisaient rien | Corrigé |
+| 2.1.2 Pas de piège | Palette et raccourcis retiennent le focus et se quittent par `Échap` | Conforme |
+| 2.4.3 Ordre du focus | Un arrêt pour la plaque (`tabindex` tournant), aucun `tabindex` positif | Vérifié par la spec |
+| 4.1.2 Nom et rôle | Le moniteur série n’avait ni nom ni rôle | Corrigé ; aucun élément interactif sans nom (spec) |
+| 4.1.3 Messages | Éditions et refus annoncés dans une région `aria-live="polite"` | Conforme |
+| 2.5.5 Cibles | Au moins 28 px dans l’éditeur ; lien des messages porté à 24 px ; plus petit ailleurs, 44 px au doigt incomplet | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 1.4.4 et 1.4.10 Zoom à 200 % | Simulé par une fenêtre de 640 px : l’inspecteur a sa place sous la plaque, le dock ne couvre plus le zoom | Corrigé ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 2.3.3 Mouvement | `prefers-reduced-motion` : fondus de 90 ms au plus | Corrigé pour le retrait et les diagnostics |
+| `forced-colors` | Sélection, choix actif, drapeaux et voyants avaient leur état dans la seule couleur | Contours ajoutés ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| Texte en SVG, lecteur d’écran | Non mesurés, non essayés | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+
+## Performance
+
+`UI-CircuitEditorLoad` engendre un circuit de 200 résistances et 300 fils sur une plaque de 400 colonnes.
+
+| Mesure | Budget | Avant | Après |
+| --- | --- | --- | --- |
+| Ouverture (médiane de 3) | 500 ms | 3 473 ms | 239 à 256 ms |
+| Glisser de 20 résistances, travail d’une image (9 sur 10) | 16 ms | non mesuré | 14 à 15 ms |
+| Annulation du déplacement, jusqu’au dessin (médiane de 5) | 100 ms | environ 1 550 ms | 50 à 56 ms |
+
+Mesures sous WebKitGTK, sans GPU (Xvfb), sur un Ryzen 9 3900X occupé par d’autres tâches (charge moyenne d’environ 7) ;
+sous une charge de 10 à 15, le glisser monte à 17 à 19 ms et la spec échoue. La spec mesure ce que la page fait (script,
+styles, mise en page). La cadence, peinture comprise (60 images par seconde), n’est exigée que sur une machine avec GPU
+(`tests/ui/measure-frame-period.sh`), comme pour les autres mesures de cadence ; sans GPU, une image sort toutes les 31 à
+34 ms sur cette machine.
 
 ## Recette (#135)
 
-`tests/ui/circuit-editor-journey.spec.js` (`UI-CircuitEditorJourney`) joue le parcours **par les gestes** (événements de pointeur et de clavier ; l’édition par `circuitEditor.edit` n’y sert pas à construire) : un nouveau circuit sur l’ATmega328P montre ses cartes de départ ; la palette pose une LED ; la touche du dock pose la résistance par un glisser ; `W` tire les fils ; l’inspecteur saisit 470 ; le circuit n’a aucun diagnostic de gravité `warning` ou `error` ; l’annulation ramène à la plaque nue et le rétablissement au même circuit. Il vérifie aussi les contrôles automatisables d’accessibilité (un nom sur chaque contrôle de la plaque, aucun `tabindex` positif, le contraste du texte et du texte atténué sur le panneau, au moins 4,5 : 1) et la liste des raccourcis.
+`UI-CircuitEditorJourney` (`tests/ui/circuit-editor-journey.spec.js`) joue le parcours **par les gestes** (événements de
+pointeur et de clavier ; `circuitEditor.edit` n’y sert pas) : nouveau circuit et ses cartes de départ, LED depuis la
+palette, résistance depuis le dock, deux fils, 470 dans l’inspecteur, chargement de `blink.hex`, 1 Hz en temps simulé sans
+diagnostic, annulation jusqu’à la plaque nue et rétablissement, `Ctrl+S` et réouverture. L’annulation est jouée avant
+l’enregistrement, parce que la réouverture vide l’historique. Il est joué à la souris, au clavier seul, puis sur
+l’ATmega2560 et sa carte. Les événements étant synthétiques, la spec fait elle-même ce que le navigateur ferait
+d’`Entrée` et de `Tab`, et donne le fichier au champ sans le sélecteur du système.
 
-**Pas faits dans cette étape** (la story est large, la PR le dit) : le même parcours au clavier seul et sur l’ATmega2560, le chargement de `blink.hex` et l’enregistrement dans le parcours, le compteur de gestes figé en spec, l’audit WCAG 2.1 AA complet (contrastes de chaque élément dans les deux thèmes, zoom du texte à 200 %, `forced-colors`), la vérification que chaque raccourci de la liste fonctionne, le circuit de 200 composants et ses seuils, la capture animée du README par la CI, la relecture d’ensemble des durées et des rayons, et les trois essais d’utilisabilité.
+Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de départ, **8** à la main avec la carte de départ
+ignorée (la spec échoue au-delà).
+
+La CI joue ces specs sous Linux. Elle ne les joue ni sous Windows (les specs d’IHM y sont exclues) ni sous macOS (seuls
+les tests sans fenêtre y sont construits) : le parcours sur les trois plateformes n’est pas acquis.
 
 ### Essais d’utilisabilité : grille d’observation
 
@@ -554,7 +683,7 @@ Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui d�
 | 2 | | | | | |
 | 3 | | | | | |
 
-Cette étape demande des personnes : elle revient à la personne qui pilote le projet.
+Les essais n’ont pas été faits : ils demandent des personnes.
 
 ## Composants à protocole (#133)
 

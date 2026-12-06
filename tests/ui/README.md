@@ -14,6 +14,7 @@ live emulated MCU. It drives the firmware through `window.siliconForge`, the aut
 | `circuitEditor.edit(operation)` | Applies an edit operation of `circuit::apply` (`add`, `remove`, `move`, `setProperty`, `setView`, `rename`, `addWire`, `setChip`, `setName`, `batch`; see `schemas/circuit-operation.schema.json`) and resolves to `{revision, created}`; rejects with `siliconforge.invalidEdit` (`"<JSON pointer>: <rule>"`) or `siliconforge.unknownComponent`. The emulation keeps running |
 | `circuitEditor.amend(operation, revision)` | Like `edit`, but joins the edit that returned `revision` in the undo history (one undo takes both back) while the circuit is still at that revision; otherwise an edit of its own. The inspector sends each change of a burst on one field this way (#122) |
 | `circuitEditor.undo()`, `circuitEditor.redo()` | Undo and redo the edits of the session (200 kept, shared with the agent and every page), resolve to `{revision}`; nothing happens on an empty history |
+| `circuitEditor.revision` | The latest circuit revision the bridge returned or pushed: what the board is catching up with |
 | `circuitEditor.canUndo`, `circuitEditor.canRedo` | Whether there is something to undo or redo, from the last frame |
 | `circuitEditor.selection`, `circuitEditor.select(ids)`, `circuitEditor.remove(ids)` | The ids of the parts selected on the breadboard (`":chip"` for the chip, which no part id can be); `select` takes an id, an array or `[]` and returns the selection (unknown ids are left out); `remove` deletes parts (the selection when no id is given) as one edit that can be undone |
 | `circuitEditor.duplicate()`, `circuitEditor.rotate()` | Duplicates the selection to the first free place on its right, then below (the copy becomes the selection); turns the selection, or the armed ghost, a quarter turn clockwise |
@@ -58,18 +59,20 @@ cmake --build build
 ctest --test-dir build -L ui --output-on-failure
 ```
 
-`UI-CircuitEditorView` and `UI-CircuitEditorMcuBoard` require the work of an image to take at most 16 ms, 9 times in 10.
-The interval between images, painting included (at most 17 ms), is only reported there: it is required on a machine with a
-GPU, from its desktop session, with `tests/ui/measure-frame-period.sh [build directory]` (Linux; keep the windows visible).
-
-`UI-CircuitEditorView` et `UI-CircuitEditorMcuBoard` also measure the interval between images, painting included (at most
-17 ms): it depends on the machine, and is not held on the Linux CI runner (see « Coût d’une image » in
+`UI-CircuitEditorView`, `UI-CircuitEditorMcuBoard` and `UI-CircuitEditorLoad` require the work of an image to take at most
+16 ms, 9 times in 10. The interval between images, painting included (at most 17 ms), is only reported there: it depends on
+the machine, is not held on the Linux CI runner, and is required on a machine with a GPU, from its desktop session, with
+`tests/ui/measure-frame-period.sh [build directory]` (Linux; keep the windows visible; see « Coût d’une image » in
 [CIRCUIT-EDITOR.md](../../docs/CIRCUIT-EDITOR.md)).
 
 WebFront runs the specs in native WebKitGTK windows under Xvfb, against the firmware built from `firmware/src` (`firmware/prebuilt` without avr-gcc):
 
 | Test | Spec | Firmware | Checks |
 | --- | --- | --- | --- |
+| `UI-CircuitEditorJourney` | `circuit-editor-journey.spec.js` | `blink.hex`, `blink_mega.hex` | The journey of the recipe (#135) by gestures, with the pointer, with the keyboard alone and on the ATmega2560 board: build, 470, 1 Hz in simulated time, undo and redo, save and reload; one gesture to a blinking LED from the starter, 8 by hand; names, `tabindex` and the contrast of the tokens in both themes. Project directory remade by `UI-CircuitEditorJourney-Project` |
+| `UI-CircuitEditorShortcuts` | `circuit-editor-shortcuts.spec.js` | `blink.hex` | Every row of the list opened by `?` is pressed and its effect checked |
+| `UI-CircuitEditorLoad` | `circuit-editor-load.spec.js` | `blink.hex` | 200 parts and 300 wires: opening, drag of 20 parts, undo (see CIRCUIT-EDITOR.md, "Performance") |
+| `UI-EditorTour` | `editor-tour.spec.js` | `blink.hex` | The animation of the editor for the README (`captures/editor/`) and the pictures of its guide (`captures/guide-*.png`) |
 | `UI-Uart` | `board.spec.js` | `uart_echo.hex` | Serial console and controls |
 | `UI-Blink` | `blink.spec.js` | `blink.hex` | D13 toggles and the pin view follows |
 | `UI-Led` | `led.spec.js` | `blink.hex` | Breadboard LED `.bb-led[data-pin="D13"]`, on the simulated clock. At ×5 (a frame covers ~0.17 s, under a half-period) the frame's `data-level`, the high fraction, places each edge: every half-period is 0.5 s ± 1 %. At full speed a frame holds several edges, so the pin's `edges` counts are summed over the longest run of consecutive frames (`state.frame`): the count fixes the half-period to one edge (~2 % over 24 s) and the LED level of every frame must match the blink computed in closed form. Frames skipped by a slow client are excluded

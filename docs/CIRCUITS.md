@@ -13,6 +13,10 @@ L'édition du circuit dans l'interface (épique #116) est décidée dans
 l'[ADR 0013](adr/0013-editeur-de-circuit.md) ; sa charte de design et son architecture sont dans
 [CIRCUIT-EDITOR.md](CIRCUIT-EDITOR.md).
 
+Pour composer un montage, il n'est pas nécessaire d'écrire ce JSON : le
+[guide de l'éditeur](CIRCUIT-EDITOR.md#guide-dutilisation) montre comment poser, câbler, régler et enregistrer dans la
+fenêtre. Ce document décrit le format, pour qui lit, écrit à la main ou génère un fichier.
+
 Le circuit est calculé en C++ par un modèle électrique (`circuit::Circuit`) : l'interface et le banc de test
 voient le même. Six circuits sont fournis : `arduino-demo` (par défaut), `seven-segment`, `led-buttons`, `bench-demo` (alimentation, charge et multimètre), `generator-demo` (générateur de signaux sur A0) et `rc-demo` (un condensateur qui se charge sur A0). `attiny424-demo` et `atmega2560-demo` portent une autre puce
 (`chip.mcu`) : choisir l'un de ces circuits change de microcontrôleur.
