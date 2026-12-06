@@ -617,7 +617,33 @@ vérification fait échouer la spec. `circuitEditor.shortcuts` : `open()`, `clos
 
 Les images de ce guide et l’animation viennent de la fenêtre elle-même (`UI-EditorTour`,
 `tests/ui/editor-tour.spec.js`). La CI refait les images et l’animation à chaque exécution et les publie dans
-l’artefact `ui-captures` ; celles du dépôt sont copiées à la main.
+l’artefact `ui-captures` ; celles du dépôt viennent de `tools/editor-captures.sh` (voir ci-dessous).
+
+### Captures par thème
+
+Chaque histoire de l’éditeur, dans le thème sombre puis dans le thème clair, prise dans la fenêtre elle-même.
+`tools/editor-captures.sh` les refait : il lance `UI-EditorCaptures` (`tests/ui/editor-captures.spec.js`, qui prend chaque
+image dans les deux thèmes depuis le même état, avec une assertion) ainsi que `UI-Catalog`, `UI-CircuitEditorPalette` et
+`UI-CircuitEditorMcuBoard`, puis copie les images dans `docs/images/editor/`. L’animation du câblage est celle du guide
+(`images/circuit-editor.gif`, produite par `UI-EditorTour`).
+
+| Histoire | Sombre | Clair |
+| --- | --- | --- |
+| Le dock, une LED armée au-dessus des trous qu’elle prendra (#124) | ![Le dock, une LED armée au-dessus des trous qu’elle prendra](images/editor/dock-dark.png) | ![Le dock, une LED armée au-dessus des trous qu’elle prendra](images/editor/dock-light.png) |
+| L’inspecteur d’une résistance (#122) | ![L’inspecteur d’une résistance](images/editor/inspector-dark.png) | ![L’inspecteur d’une résistance](images/editor/inspector-light.png) |
+| Trois pièces sélectionnées ensemble (#120) | ![Trois pièces sélectionnées ensemble](images/editor/multi-select-dark.png) | ![Trois pièces sélectionnées ensemble](images/editor/multi-select-light.png) |
+| Un potentiomètre tourné d’un quart de tour (#120) | ![Un potentiomètre tourné d’un quart de tour](images/editor/rotate-dark.png) | ![Un potentiomètre tourné d’un quart de tour](images/editor/rotate-light.png) |
+| Un circuit neuf et ses cartes de départ (#126) | ![Un circuit neuf et ses cartes de départ](images/editor/new-dark.png) | ![Un circuit neuf et ses cartes de départ](images/editor/new-light.png) |
+| La carte qui nomme le fichier à l’enregistrement (#126) | ![La carte qui nomme le fichier à l’enregistrement](images/editor/save-dark.png) | ![La carte qui nomme le fichier à l’enregistrement](images/editor/save-light.png) |
+| Un fil en cours de tracé (#121) | ![Un fil en cours de tracé](images/editor/wire-drawing-dark.png) | ![Un fil en cours de tracé](images/editor/wire-drawing-light.png) |
+| Un fil sélectionné, ses couleurs et son inspecteur (#121) | ![Un fil sélectionné, ses couleurs et son inspecteur](images/editor/wire-selected-dark.png) | ![Un fil sélectionné, ses couleurs et son inspecteur](images/editor/wire-selected-light.png) |
+| Le signal d’un net sous le pointeur (#121) | ![Le signal d’un net sous le pointeur](images/editor/net-hover-dark.png) | ![Le signal d’un net sous le pointeur](images/editor/net-hover-light.png) |
+| Un fil refusé : trop long (#121) | ![Un fil refusé : trop long](images/editor/wire-too-long-dark.png) | ![Un fil refusé : trop long](images/editor/wire-too-long-light.png) |
+| La palette du catalogue (#125) | ![La palette du catalogue](images/editor/palette-dark.png) | ![La palette du catalogue](images/editor/palette-light.png) |
+| Les aperçus de chaque type du catalogue (#123) | ![Les aperçus de chaque type du catalogue](images/editor/catalog-dark.png) | ![Les aperçus de chaque type du catalogue](images/editor/catalog-light.png) |
+| L’ATmega2560 sur sa carte (#130) | ![L’ATmega2560 sur sa carte](images/editor/mega-dark.png) | ![L’ATmega2560 sur sa carte](images/editor/mega-light.png) |
+| Une LED sans résistance et sa correction (#135) | ![Une LED sans résistance et sa correction](images/editor/diagnostics-dark.png) | ![Une LED sans résistance et sa correction](images/editor/diagnostics-light.png) |
+| La liste des raccourcis (#135) | ![La liste des raccourcis](images/editor/shortcuts-dark.png) | ![La liste des raccourcis](images/editor/shortcuts-light.png) |
 
 ## Audit d’accessibilité (WCAG 2.1 AA)
 
