@@ -150,7 +150,11 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     build(card);
     document.body.append(card);
     const box = anchor.getBoundingClientRect();
-    card.style.left = `${Math.max(8, Math.min(box.left + window.scrollX, window.innerWidth - card.offsetWidth - 8))}px`;
+    // Never over the tabs of the side column (Bench, Terminal, Sources): the card stops before its left edge when it would reach it.
+    const tabs = document.querySelector(".side-tabs")?.getBoundingClientRect();
+    const top = box.bottom + 6, covers = tabs && top < tabs.bottom && top + card.offsetHeight > tabs.top;
+    const right = covers ? Math.min(window.innerWidth, tabs.left - 8) : window.innerWidth;
+    card.style.left = `${Math.max(8, Math.min(box.left + window.scrollX, right - card.offsetWidth - 8))}px`;
     card.style.top = `${box.bottom + window.scrollY + 6}px`;
     card.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeCard(); } });
     document.addEventListener("pointerdown", outside, true);

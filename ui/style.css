@@ -124,7 +124,7 @@ select {
 
 /* Application bar --------------------------------------------------------------------------------------------------- */
 .appbar {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--panel-edge);
@@ -133,11 +133,13 @@ select {
 .brand span { color: var(--text); }
 .target { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chip { font-family: var(--mono); font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--panel-edge); border-radius: 999px; background: var(--panel-raised); white-space: nowrap; }
-.firmware { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 32ch; }
+.firmware { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
 .transport { display: flex; align-items: center; gap: 6px; }
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 12px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .clock #time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .clock #cycles, .clock #rate { font-variant-numeric: tabular-nums; }
+/* On a narrow window the bar keeps to one line: the cycles, the rate and the name of the product give way. */
+@media (max-width: 1200px) { .clock #cycles, .clock #rate, .brand span { display: none; } }
 .status {
   font-weight: 600; font-size: 12.5px; padding: 3px 10px; border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted);
@@ -147,7 +149,8 @@ select {
 .status[data-state="running"] { color: color-mix(in srgb, var(--ok) 80%, var(--text)); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .status[data-state="stopped"] { color: var(--error); background: color-mix(in srgb, var(--error) 16%, transparent); }
 
-.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 16px; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 16px; }
+.toolbar select { max-width: 11em; }
 .separator { width: 1px; align-self: stretch; background: var(--panel-edge); margin: 2px 2px; }
 .error { color: var(--error); font-size: 12.5px; max-width: 34em; overflow-wrap: anywhere; }
 .banner {
@@ -182,7 +185,9 @@ select {
   /* The side column widens for the terminal and the sources (.wide); the board and the instruments narrow. */
   --side-wide: 55%;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
-  grid-template-rows: auto minmax(250px, 1fr);
+  /* The board has a height of its own, whatever it shows: at least 45 % of the area and never under 320 px (a wide circuit
+     or the starters of a bare board no longer change it); the instruments take the rest and scroll. */
+  grid-template-rows: minmax(0, max(320px, 45%)) minmax(0, 1fr);
   grid-template-areas: "board side" "instruments side";
   transition: grid-template-columns .18s ease-out;
   gap: 10px;
@@ -196,12 +201,14 @@ select {
 .panel { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 10px 12px; min-width: 0; box-shadow: var(--shadow); }
 .panel-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13.5px; font-weight: 650; }
 .panel h3 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
-.board { grid-area: board; }
+.board { grid-area: board; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.board > .view.selected { flex: 1 1 0; min-height: 0; overflow: auto; }
+.board > #breadboard.selected { display: flex; flex-direction: column; overflow: hidden; }
 .instruments { grid-area: instruments; display: flex; flex-direction: column; min-height: 0; }
 /* Above the breakpoint only: below it, everything stacks in one column, whatever the tab. */
 @media (min-width: 1001px) { .workspace.wide { grid-template-columns: minmax(0, 1fr) minmax(420px, var(--side-wide)); } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
-.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow: auto; }
 .side > .side-tabs { display: flex; align-self: stretch; margin-left: 0; }
 .side > .side-tabs button { flex: 1; height: 28px; }
 .side-tabs button[aria-selected=true] { background: var(--accent); color: var(--accent-text); font-weight: 650; }
@@ -231,7 +238,8 @@ select {
 .tabs button.selected { background: var(--accent); color: var(--accent-text); font-weight: 650; }
 .view { display: none; }
 .view.selected { display: block; }
-.view svg { display: block; width: 100%; height: auto; max-height: 46vh; user-select: none; -webkit-user-select: none; }
+.view svg { display: block; width: 100%; height: auto; max-height: 100%; user-select: none; -webkit-user-select: none; }
+#breadboard > svg.breadboard { flex: 1 1 0; min-height: 0; height: auto; }
 .circuit-name { font-size: 12.5px; }
 
 .leds { display: flex; gap: 16px; margin-left: auto; font-size: 12.5px; }
@@ -872,11 +880,12 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   padding: 6px 12px; font: 12px var(--sans); animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
 }
 .sf-toast button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
-.ce-starters { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 12px 8px; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
+/* Over the bare board, not above it: the board keeps its place and its height (the charter: no permanent panel crops it). */
+.ce-starters { position: absolute; inset: 52px 0 84px; width: max-content; max-width: calc(100% - 24px); margin-inline: auto; overflow: auto; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 8px; pointer-events: none; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
 .ce-starters[hidden] { display: none; }
 .ce-starter-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ce-starter {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 210px;
+  pointer-events: auto; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 210px;
   height: auto; min-height: 56px; padding: 8px 10px; text-align: left; line-height: 1.3; border: 1px solid var(--panel-edge);
   border-radius: var(--edit-radius); background: var(--panel); background: var(--edit-surface); box-shadow: var(--edit-shadow); color: var(--text);
   transition: transform 90ms ease-out, border-color 90ms ease-out;

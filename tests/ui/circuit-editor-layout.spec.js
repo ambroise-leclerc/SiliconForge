@@ -1,0 +1,122 @@
+// The layout of the window does not depend on what the board shows (the charter of #116: no permanent panel crops the board).
+// At four window sizes, with 20 parts, with 200 parts of a wide board, with 20 of them selected, and with a bare board and its
+// starters: the board keeps a height of its own (at least 45 % of the work area and 320 px), the instruments and the side
+// column stay inside the window, the starters float over the board, the card of Save does not cover the tabs of the side
+// column. A size is given to the page by its root element: the rules of the layout are in percentages of it, not in units of
+// the window.
+jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 90000;
+
+describe("Circuit editor, layout of the window", () => {
+  const sf = () => window.siliconForge;
+  const editor = () => sf().circuitEditor;
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const until = async (predicate, what, timeoutMs = 20000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const circuitText = (count) => {
+    const components = [], wires = [];
+    for (const row of ["a", "c", "h", "j"])
+      for (let column = 40; column + 2 <= 400 && components.length < count; column += 4)
+        components.push({id: `r-lay-${components.length}`, type: "resistor", at: {a: `${row}${column}`, b: `${row}${column + 2}`}, properties: {resistance: 220}});
+    for (const [from, to] of [["b", "d"], ["g", "i"]])
+      for (let column = 40; column <= 400 && wires.length < count * 1.5; column += 2) wires.push({from: `${from}${column}`, to: `${to}${column}`, color: "green"});
+    return JSON.stringify({formatVersion: 1, name: "Layout", board: {type: "breadboard", columns: 400}, chip: {mcu: "atmega328p", column: 6}, components, wires});
+  };
+  const load = async (count) => {
+    await sf().selectCircuit("arduino-demo");
+    await until(() => !document.querySelector('#breadboard [data-id^="r-lay-"]'), "the demonstration circuit");
+    await sf().loadCircuit("layout.json", circuitText(count));
+    await until(() => document.querySelectorAll('#breadboard [data-id^="r-lay-"]').length >= count, `the ${count} parts`);
+    await editor().settled();
+  };
+  const sizes = [[1110, 750], [1280, 960], [1024, 640], [1366, 768]];
+  const sizeTo = async ([width, height]) => {
+    root.style.cssText = `width: ${width}px; height: ${height}px; overflow: hidden;`;
+    await frame();
+    await frame();
+  };
+  const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+  // The heights the board took in each size: the same whatever the content.
+  const heights = new Map();
+  const check = async (label, [width, height]) => {
+    if (width === 1110 && typeof webFrontCapture !== "undefined") await webFrontCapture.screenshot(`layout-${label.replace(/[^a-z0-9]+/gi, "-")}`);
+    const work = box(".workspace"), board = box(".board"), instruments = box(".instruments"), side = box(".side");
+    const minimum = Math.max(320, Math.round((work.height - 16) * 0.45)) - 1;
+    expect(board.height).withContext(`${label}: the board is at least ${minimum} px high`).toBeGreaterThanOrEqual(minimum);
+    const plate = box("#breadboard svg.breadboard");
+    expect(plate.height).withContext(`${label}: the plate`).toBeGreaterThanOrEqual(minimum - 120);
+    for (const [name, rect] of [["workspace", work], ["board", board], ["instruments", instruments], ["side column", side]]) {
+      expect(rect.bottom).withContext(`${label}: the ${name} stays in the window`).toBeLessThanOrEqual(height + 0.5);
+      expect(rect.right).withContext(`${label}: the ${name} stays in the window`).toBeLessThanOrEqual(width + 0.5);
+    }
+    expect(document.body.scrollHeight).withContext(`${label}: the page does not scroll`).toBeLessThanOrEqual(height + 1);
+    if (width === 1110) {
+      // A media query follows the real window, not the size given to the page: the rules of "max-width: 1200px" are applied by hand.
+      const narrow = document.createElement("style");
+      narrow.textContent = ".clock #cycles, .clock #rate, .brand span { display: none; }";
+      document.head.append(narrow);
+      expect(box(".appbar").height).withContext(`${label}: the top bar keeps to one line`).toBeLessThan(60);
+      narrow.remove();
+    }
+    const key = `${width}x${height}`;
+    if (!heights.has(key)) heights.set(key, board.height);
+    expect(board.height).withContext(`${label}: the height of the board is the one of the other contents`).toBeCloseTo(heights.get(key), 0);
+  };
+
+  beforeAll(async () => {
+    await webFront.ready;
+    await sf().waitFor((state) => state.firmware === "blink.hex" && state.circuitRevision > 0, 20000);
+    await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board");
+  });
+  afterAll(() => { root.style.cssText = ""; });
+
+  for (const [count, selected] of [[20, 0], [200, 0], [200, 20]]) {
+    it(`keeps the height of the board with ${count} parts${selected ? ` and ${selected} selected` : ""}`, async () => {
+      await load(count);
+      if (selected) expect(editor().select(Array.from({length: selected}, (_, index) => `r-lay-${index}`)).length).toBe(selected);
+      for (const size of sizes) {
+        await sizeTo(size);
+        await check(`${count} parts${selected ? `, ${selected} selected` : ""}, ${size.join("x")}`, size);
+      }
+      editor().select([]);
+    });
+  }
+
+  it("shows the starters over a bare board without changing its height", async () => {
+    await sf().selectCircuit("arduino-demo");
+    $("circuit-new").click();
+    await until(() => editor().files.card?.querySelector("input[name=name]"), "the New card");
+    const card = editor().files.card;
+    card.querySelector("input[name=name]").value = "Bare";
+    card.requestSubmit();
+    await until(async () => (await sf().circuit())?.name === "Bare", "the bare circuit");
+    await until(() => !editor().files.startersElement.hidden, "the starters");
+    for (const size of sizes) {
+      await sizeTo(size);
+      await check(`bare board, ${size.join("x")}`, size);
+      const starters = editor().files.startersElement.getBoundingClientRect(), board = box(".board");
+      expect(starters.top).withContext(`${size.join("x")}: the starters are inside the board`).toBeGreaterThanOrEqual(board.top - 0.5);
+      expect(starters.bottom).withContext(`${size.join("x")}: the starters are inside the board`).toBeLessThanOrEqual(board.bottom + 0.5);
+    }
+  });
+
+  it("opens the card of Save without covering the tabs of the side column", async () => {
+    for (const size of sizes) {
+      await sizeTo(size);
+      $("circuit-save").click();
+      await until(() => editor().files.card, "the card");
+      const card = editor().files.card.getBoundingClientRect(), tabs = box(".side-tabs");
+      const covers = card.left < tabs.right && card.right > tabs.left && card.top < tabs.bottom && card.bottom > tabs.top;
+      expect(covers).withContext(`${size.join("x")}: the card ${JSON.stringify(card)} and the tabs ${JSON.stringify(tabs)}`).toBe(false);
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+      await until(() => !editor().files.card, "the card closed");
+    }
+  });
+});
