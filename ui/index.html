@@ -293,7 +293,7 @@
       <section class="panel serial" aria-label="Serial monitor">
         <h2 class="panel-header">Serial monitor <span class="muted">USART0</span>
           <button id="serial-clear" class="small end">Clear</button></h2>
-        <pre id="serial-output" tabindex="0"></pre>
+        <pre id="serial-output" tabindex="0" role="log" aria-label="Serial output" aria-live="off"></pre>
         <form id="serial-form" class="serial-input">
           <input id="serial-text" autocomplete="off" placeholder="Send to the MCU…" aria-label="Text to send">
           <select id="serial-eol" title="Line ending" aria-label="Line ending">

@@ -247,6 +247,13 @@ window.SiliconForgeCircuitEditor = (api) => {
     pill.hidden = false;
     pill.style.left = `${box.left + box.width / 2 - host.left}px`;
     pill.style.top = `${box.top - host.top - 8}px`;
+    // Beside the inspector, never under it.
+    const card = board.container.querySelector(".ce-inspector:not([hidden])");
+    if (!card || getComputedStyle(card).position !== "absolute") return;
+    const over = card.getBoundingClientRect(), mine = pill.getBoundingClientRect();
+    if (mine.right <= over.left || mine.left >= over.right || mine.bottom <= over.top || mine.top >= over.bottom) return;
+    const shift = card.classList.contains("ins-left") ? over.right + 8 - mine.left : over.left - 8 - mine.right;
+    pill.style.left = `${parseFloat(pill.style.left) + shift}px`;
   };
   /**
    * One stop for the board in the order of Tab (a roving tabindex): the selected part, else the first one. Tab and
@@ -255,7 +262,10 @@ window.SiliconForgeCircuitEditor = (api) => {
   const rove = () => {
     if (!board) return;
     const current = layerOf(selection[0]) ?? board.svg.querySelector("[data-id], .bb-chip");
-    for (const element of board.svg.querySelectorAll("[data-id], .bb-chip")) element.setAttribute("tabindex", element === current ? "0" : "-1");
+    for (const element of board.svg.querySelectorAll("[data-id], .bb-chip")) {
+      const index = element === current ? "0" : "-1";
+      if (element.getAttribute("tabindex") !== index) element.setAttribute("tabindex", index);
+    }
   };
   const select = (ids, {focus = false} = {}) => {
     const wanted = [...new Set(Array.isArray(ids) ? ids : ids ? [ids] : [])].filter((id) => exists(id));
@@ -395,6 +405,9 @@ window.SiliconForgeCircuitEditor = (api) => {
   /** Lights the holes parts would take: green where they may go, red with a cross where they may not. */
   const lightHoles = (good, bad = []) => {
     const layer = board.overlay.querySelector(".ce-targets") ?? board.el("g", {class: "ce-targets"}, board.overlay);
+    const lit = `${good.join()}!${bad.join()}`;
+    if (layer.dataset.lit === lit) return;
+    layer.dataset.lit = lit;
     layer.replaceChildren();
     const refused = new Set(bad);
     for (const spec of new Set([...good, ...bad])) {
@@ -470,16 +483,20 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   const snapGroup = (parts, anchor, terminal, target, vacate = true) => {
     const [dr0, dc0] = offsetTo(anchor.origin[terminal], target);
-    let best = null, bestDistance = Infinity;
+    // The nearest places first: the first valid one is the answer, and the group is checked there only (#135).
+    const places = [];
     for (let dr = dr0 - 2; dr <= dr0 + 2; ++dr)
       for (let dc = dc0 - 2; dc <= dc0 + 2; ++dc) {
-        const found = groupAt(parts, dr, dc, vacate);
-        if (!found?.valid) continue;
-        const {x, y} = board.hole(found.placed.get(anchor.id)[terminal]);
-        const distance = Math.hypot(x - target.x, y - target.y);
-        if (distance < bestDistance) { best = found; bestDistance = distance; }
+        const moved = translate({[terminal]: anchor.origin[terminal]}, dr, dc);
+        if (!moved) continue;
+        const {x, y} = board.hole(moved[terminal]);
+        places.push({dr, dc, distance: Math.hypot(x - target.x, y - target.y)});
       }
-    return best ?? groupAt(parts, dr0, dc0, vacate);
+    for (const {dr, dc} of places.sort((a, b) => a.distance - b.distance)) {
+      const found = groupAt(parts, dr, dc, vacate);
+      if (found?.valid) return found;
+    }
+    return groupAt(parts, dr0, dc0, vacate);
   };
   const moves = (parts, placed) => parts.flatMap((part) => {
     const holes = placed.get(part.id);
@@ -1753,7 +1770,12 @@ window.SiliconForgeCircuitEditor = (api) => {
       });
       if (ghost) drawGhost();
       hideAwaited();
-      board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); rove(); hideAwaited(); };
+      let roving = false;  // Once for all the parts placed in a turn: it walks the whole board (#135)
+      board.onPlaced = (id) => {
+        if (selection.includes(id)) showSelection();
+        if (!roving) { roving = true; queueMicrotask(() => { roving = false; rove(); }); }
+        hideAwaited();
+      };
       board.onRefused = (text) => { toast(text); announce(text); };
       selection = selection.filter((id) => id === chipId ? Boolean(board.circuit) : board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       setHelp();

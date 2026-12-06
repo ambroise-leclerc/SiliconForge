@@ -237,8 +237,11 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       const supportLegend = document.createElement("legend");
       supportLegend.textContent = "Support";
       support.append(supportLegend);
+      let fills = 0, filling = null;  // The answers may come back in another order than the microcontrollers were chosen
       const fillSupport = async () => {
+        const fill = ++fills;
         const boards = await api.boards(mcu.value || state?.mcuId || "").catch(() => []);
+        if (fill !== fills) return;
         const supports = window.SiliconForge.supports;
         // A microcontroller that comes soldered on a board of its own is not offered bare on a breadboard (#130): no real
         // setup does that. A file that already does is still read and drawn.
@@ -260,12 +263,15 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         }));
         lengths.hidden = standalone(preselected);
       };
-      mcu.addEventListener("change", fillSupport);
-      fillSupport();
+      mcu.addEventListener("change", () => { filling = fillSupport(); });
+      filling = fillSupport();
       const error = errorLine();
       form.append(field("Name", name), field("Microcontroller", mcu), support, lengths, error, actions(button("Create", {primary: true, type: "submit"})));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        // The supports of the microcontroller chosen, not those of the one before, even when it changes during the wait.
+        for (let waited = null; waited !== filling;) await (waited = filling);
+        if (!form.isConnected) return;  // The card was closed meanwhile
         const choice = form.elements.namedItem("board-length").value;
         const columns = choice === "custom" ? Number(custom.value) : Number(choice);
         // The length is the business of the full breadboard (and of an adapter on it): a half or a mini one has its own.
@@ -275,6 +281,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         try {
           await create({name: name.value.trim() || "Untitled circuit", ...(mcu.value ? {mcu: mcu.value} : {}), columns, ...supportOptions});
           closeCard();
+          // To the new board: A and the digits of the dock act from there, not from the button of the bar.
+          document.activeElement?.blur();
         } catch (failure) {
           error.textContent = failure.message ?? String(failure);
         }

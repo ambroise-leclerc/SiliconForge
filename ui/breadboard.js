@@ -512,11 +512,19 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   /** A component drawn beyond the board (the panel of a display) makes the view taller instead of being cut off. */
   const growToFit = () => {
     try {
-      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-      const box = world.getBBox();
-      const top = Math.floor(box.y) - 4;
-      if (top < 0) svg.setAttribute("viewBox", `0 ${top} ${width} ${height - top}`);
+      // The box is in the units of the world, whatever the view box: it is written only when it changes, since each
+      // writing lays the whole drawing out again.
+      const top = Math.min(0, Math.floor(world.getBBox().y) - 4);
+      const view = `0 ${top} ${width} ${height - top}`;
+      if (svg.getAttribute("viewBox") !== view) svg.setAttribute("viewBox", view);
     } catch { /* Not rendered yet: the board keeps its size */ }
+  };
+  /** growToFit reads the layout: once for all the parts drawn in a turn, not once a part (#135). */
+  let growing = false;
+  const growSoon = () => {
+    if (growing) return;
+    growing = true;
+    queueMicrotask(() => { growing = false; growToFit(); });
   };
   /**
    * Makes `plate` (a group) draggable anywhere, over the board or off it. Where the user leaves it is part of the circuit
@@ -598,6 +606,11 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     // The two halves of a cut rail are two strips: "T+L" and "T+R".
     return railSplit ? `${rail}${Number(spec.slice(rail.length)) > splitAfter ? "R" : "L"}` : rail;
   };
+  /** The column of holes of `spec`, or the hole itself on a rail or a board: what shares the colour of a jumper wire. */
+  function columnStrip(hole) {
+    const match = /^([a-j])(\d+)$/.exec(hole);
+    return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : hole;
+  }
   /** The holes of a strip drawn on the board: a column of five holes, or a rail with its gaps. */
   const stripHoles = (key) => {
     if (key.startsWith("point:")) return [`@${key.slice(6)}`];
@@ -610,14 +623,29 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     return holes;
   };
   /** The strips joined to the strip of `spec` through the wires, its own first, the nearest ones before the others. */
+  // What the wires of the circuit join and colour, by strip: read once a circuit, not once a terminal (#135).
+  let indexed = null, links = new Map(), colours = new Map();
+  const index = () => {
+    if (indexed === circuit) return;
+    indexed = circuit;
+    links = new Map();
+    colours = new Map();
+    for (const wire of circuit?.wires ?? []) {
+      for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]]) {
+        const from = stripOf(a);
+        if (!links.has(from)) links.set(from, []);
+        links.get(from).push(stripOf(b));
+        if (!colours.has(columnStrip(a))) colours.set(columnStrip(a), wire.color ?? "red");
+      }
+    }
+  };
   const joined = (spec) => {
+    index();
     const strips = [stripOf(spec)];
     const seen = new Set(strips);
-    const wires = circuit?.wires ?? [];
-    for (let index = 0; index < strips.length; ++index)
-      for (const wire of wires)
-        for (const [a, b] of [[wire.from, wire.to], [wire.to, wire.from]])
-          if (stripOf(a) === strips[index] && !seen.has(stripOf(b))) { seen.add(stripOf(b)); strips.push(stripOf(b)); }
+    for (let next = 0; next < strips.length; ++next)
+      for (const other of links.get(strips[next]) ?? [])
+        if (!seen.has(other)) { seen.add(other); strips.push(other); }
     return strips;
   };
   /** The supply pins of the chip by strip of holes ("bottom13": "GND"), to name the nets they reach. */
@@ -644,12 +672,9 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const wireColours = {red: "#d8312b", black: "#2b2b2b", yellow: "#e8c51c", green: "#2fa84f", blue: "#2f6fd8", orange: "#ec7a1c", white: "#e8e8e8"};
   /** The colour of the wire plugged in the same strip of holes as `spec` ("j21" and "h21" share one), null when there is none. */
   const wireColor = (spec) => {
-    const strip = (hole) => {
-      const match = /^([a-j])(\d+)$/.exec(hole);
-      return match ? `${"jihgf".includes(match[1]) ? "top" : "bottom"}${match[2]}` : hole;
-    };
-    const wire = (circuit?.wires ?? []).find((w) => strip(w.from) === strip(spec) || strip(w.to) === strip(spec));
-    return wire ? (wireColours[wire.color ?? "red"] ?? wire.color) : null;
+    index();
+    const colour = colours.get(columnStrip(spec));
+    return colour ? (wireColours[colour] ?? colour) : null;
   };
   /** Draws a component with its terminals in `holes`, in place of its previous drawing when there is one. */
   const draw = (entry, holes) => {
@@ -682,7 +707,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     if (!layer.hasAttribute("role")) layer.setAttribute("role", "img");
     layer.setAttribute("aria-label", describePart(entry, holes));
     if (focused) layer.focus({preventScroll: true});
-    growToFit();
+    growSoon();
     if (instance.update) {
       drawn.set(component.id, instance.update);
       if (lastState?.components?.[component.id]) instance.update(lastState.components[component.id]);
@@ -918,7 +943,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
         place(part, parent).then(() => { if (layer?.isConnected) layer.remove(); });
       }
     }
-    growToFit();
+    growSoon();  // With those of the parts drawn above: the layout is read once
     return changed;
   };
 

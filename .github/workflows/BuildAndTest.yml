@@ -59,6 +59,15 @@ jobs:
           count=$(ls "$frames" | wc -l)
           build/tools/captures2gif "$frames" build/siliconforge.gif --fps "$(awk -v n="$count" 'BEGIN { print n / 4 }')"
           [ "$(stat -c %s build/siliconforge.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
+      - name: Animate the circuit editor
+        # The editor animation of the README, from the journey UI-EditorTour recorded (#135): under fifteen seconds.
+        if: always()
+        continue-on-error: true
+        run: |
+          frames=build/tests/webfront-jasmine/UI-EditorTour/captures/editor
+          build/tools/captures2gif "$frames" build/circuit-editor.gif --fps 8
+          [ "$(ls "$frames" | wc -l)" -lt 120 ] || { echo "The animation is over 15 s"; exit 1; }
+          [ "$(stat -c %s build/circuit-editor.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
       - name: Qualification matrix
         # Consolidates what the tests above measured (ADR 0006): opcode coverage, cycles, programs, simavr differential.
         # The ATmega328P must be qualified; the other targets are published at their level.
@@ -87,6 +96,8 @@ jobs:
           name: ui-captures
           path: |
             build/siliconforge.gif
+            build/circuit-editor.gif
+            build/tests/webfront-jasmine/UI-EditorTour/captures/*.png
             build/tests/webfront-jasmine/UI-Tour/captures/*.png
             build/tests/webfront-jasmine/UI-Agent/captures/*.png
           if-no-files-found: warn
