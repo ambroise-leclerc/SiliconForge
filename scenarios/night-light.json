@@ -5,11 +5,49 @@
   "circuit": "../circuits/night-light.json",
   "firmware": "../firmware/prebuilt/night_light.hex",
   "steps": [
-    {"label": "In half light the LED is out", "wait": "30ms"},
-    {"label": "Out", "waitFor": {"pin": "PB5", "state": "low"}, "timeout": "1ms"},
-    {"label": "Dark", "set": {"component": "ldr", "state": "light", "value": 0.05}},
-    {"label": "Lit", "waitFor": {"pin": "PB5", "state": "high"}, "timeout": "20ms"},
-    {"label": "Daylight", "set": {"component": "ldr", "state": "light", "value": 0.9}},
-    {"label": "Out again", "waitFor": {"pin": "PB5", "state": "low"}, "timeout": "20ms"}
+    {
+      "label": "In half light the LED is out",
+      "wait": "30ms"
+    },
+    {
+      "label": "Out",
+      "waitFor": {
+        "pin": "PB5",
+        "state": "low"
+      },
+      "timeout": "1ms"
+    },
+    {
+      "label": "Dark",
+      "set": {
+        "component": "ldr",
+        "state": "light",
+        "value": 0.05
+      }
+    },
+    {
+      "label": "Lit",
+      "waitFor": {
+        "pin": "PB5",
+        "state": "high"
+      },
+      "timeout": "1s"
+    },
+    {
+      "label": "Daylight",
+      "set": {
+        "component": "ldr",
+        "state": "light",
+        "value": 0.9
+      }
+    },
+    {
+      "label": "Out again",
+      "waitFor": {
+        "pin": "PB5",
+        "state": "low"
+      },
+      "timeout": "1s"
+    }
   ]
 }

@@ -90,8 +90,11 @@ void Twi::line(unsigned bit, bool released) {
 }
 
 bool Twi::sda() const {
-    const auto* pin = pins.port ? pins.port->pin(pins.sda) : nullptr;
-    return pin && pin->level();
+    auto* pin = pins.port ? pins.port->pin(pins.sda) : nullptr;
+    if (!pin)
+        return false;
+    pin->markRead();
+    return pin->level();
 }
 
 void Twi::at(Cycles when, std::function<void()> action) {

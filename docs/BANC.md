@@ -88,7 +88,7 @@ cycles, l’instruction se termine d’abord. Ce dépassement ne décale pas la 
 | Étape | Effet |
 | --- | --- |
 | `{"wait": "2ms"}` | Avance le temps simulé |
-| `{"set": {"component": "button-d2", "state": "pressed", "value": true}}` | Change un état interactif d’un composant, comme l’utilisateur sur le breadboard |
+| `{"set": {"component": "button-d2", "state": "pressed", "value": true}}` | Change un état interactif d’un composant, comme l’utilisateur sur le breadboard ; `"value"` est un nombre, un booléen, ou le mot d’un choix (`"5"` pour l’état `key` d’un clavier, `""` pour aucune touche) |
 | `{"set": {"component": "gbf", "samples": [0, 5, 5, 0], "period": "4ms"}}` | Programme l’onde arbitraire d’un générateur de signaux (`signal-generator`) et la sélectionne : 2 à 4096 échantillons en volts (±20 V), chacun tenu `period / nombre` ; voir [Générateur de signaux](CIRCUITS.md#générateur-de-signaux) |
 | `{"set": {"probe": "A0", "volts": 2.5}}` | Pose une sonde sur une broche ; `null` la retire |
 | `{"waitFor": {"pin": "D13", "state": "high"}, "timeout": "1ms"}` | Attente bornée d’un niveau (`high`, `low`, `floating`) |

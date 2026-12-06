@@ -89,10 +89,12 @@ inline constexpr Example examples[] = {
     {"buzzer_melody", "Buzzer melody", "buzzer-melody", "buzzer_melody.hex", "A passive buzzer on D9 plays A4, C5, E5 and A5 from a Timer0 square wave",
      R"({"pins": ["D9"], "trigger": "D9", "rising": true, "span": 0.01})"},
     {"pwm_dac", "PWM as a DAC", "pwm-dac", "pwm_dac.hex", "The PWM of D6 smoothed by an RC filter and read back on A0: 10, 50 and 90 % reported on the serial port",
-     R"({"pins": ["D6"], "trigger": "D6", "rising": true, "span": 0.0005})"},
-    {"transistor_switch", "Transistor switch", "transistor-switch", "transistor_switch.hex", "D5 switches a load through an NPN transistor, twice a second; set the load to 24 ohms for 200 mA"},
+     R"({"pins": ["A0", "D6"], "trigger": "D6", "rising": true, "span": 0.005})"},
+    {"transistor_switch", "Transistor switch", "transistor-switch", "transistor_switch.hex", "D5 switches a 200 mA load (four 100 ohm resistors in parallel) through an NPN transistor, twice a second"},
     {"button_debounce", "Debounced button", "button-debounce", "button_debounce.hex", "A button with its RC filter, counted by a timer interrupt and reported on the serial port"},
     {"night_light", "Night light", "night-light", "night_light.hex", "A photoresistor on A0: the LED of D13 lights in the dark (select the photoresistor to set the light)"},
+    {"encoder", "Encoder menu", "encoder-menu", "encoder.hex", "A rotary encoder scrolls a value on an LCD1602: turn the knob with the wheel, click it to bring the value back to 0"},
+    {"keypad", "Keypad lock", "keypad-lock", "keypad.hex", "The code 1234 typed on a 4x4 keypad lights the LED of D13, * puts it out"},
     {"lm75_read", "LM75 thermometer", "lm75-demo", "lm75_read.hex", "An LM75 read over I2C twice a second, the temperature on the serial port",
      R"({"pins": ["A4", "A5"], "trigger": "A4", "rising": false, "span": 0.0006})"},
     {"tft_spi", "SPI display ILI9341", "tft-spi-demo", "tft_spi.hex", "KMRTM28028 module (ILI9341, 240 x 320) on the hardware SPI: initialisation, then four colour quadrants painted in a window",
@@ -211,7 +213,7 @@ public:
         simulation.access([&](Mcu&) {
             for (const auto& [id, states] : components.items())
                 for (const auto& [name, value] : states.items()) {
-                    if (circuit && circuit->set(id, name, value.get<double>()))
+                    if (circuit && circuit->restore(id, name, value.get<double>()))
                         continue;
                     warnings.push_back(std::format("{}.{} could not be set back to {}.", id, name, value.get<double>()));
                 }
@@ -604,8 +606,6 @@ private:
         follow(waves);
         if (!circuit)
             return;  // Back to a bare board (the undo of the first edit of one): nothing to restore
-        if (!carried.is_null())
-            circuit->remember(carried);
         for (const auto& [component, samples, period] : waves)
             (void)circuit->program(component, samples, period);
         // A setting may depend on another (the frequency of a square wave is out of range for the default sine): what
@@ -614,11 +614,14 @@ private:
             progress = false;
             std::erase_if(kept, [&](const auto& setting) {
                 const auto& [component, name, value] = setting;
-                const bool restored = circuit->set(component, name, value).has_value() || !circuit->has(component);
+                const bool restored = circuit->restore(component, name, value).has_value() || !circuit->has(component);
                 progress            = progress || restored;
                 return restored;
             });
         }
+        // After the settings: what the memory holds (a charge, a sensor still warming up) is what the new circuit starts from.
+        if (!carried.is_null())
+            circuit->remember(carried);
         for (const auto& [pin, volts] : probes)
             (void)circuit->force(pin, volts);
     }
@@ -740,37 +743,6 @@ private:
         auto clean = *made;
         useCircuit(std::move(*made), std::string{}, Document{"new", {}, {}, std::move(clean)});
         reset();
-    }
-
-    /// What an edit of the agent did, in plain words, from the ids it created: "Added led-1, r-1 and 2 wires".
-    [[nodiscard]] std::string summaryOfEdit(const std::vector<std::string>& created, const nlohmann::json& operations) const {
-        std::vector<std::string> parts;
-        std::size_t              wires = 0;
-        for (const auto& id : created) {
-            if (std::ranges::any_of(description.value("wires", nlohmann::json::array()), [&](const nlohmann::json& wire) { return wire.value("id", std::string{}) == id; }))
-                ++wires;
-            else
-                parts.push_back(id);
-        }
-        if (wires)
-            parts.push_back(std::format("{} wire{}", wires, wires == 1 ? "" : "s"));
-        if (parts.empty()) {
-            // Nothing was created: what was removed or changed, by its ids.
-            std::string done;
-            for (const auto& operation : operations) {
-                const auto name = operation.value("op", std::string{});
-                const auto verb = name == "remove" ? "Removed" : name == "move" ? "Moved" : name == "rotate" ? "Turned" : name == "setProperty" ? "Set" : "";
-                if (!*verb)
-                    continue;
-                for (const auto& id : operation.contains("ids") ? operation.at("ids") : nlohmann::json::array({operation.value("id", std::string{})}))
-                    done += std::format("{}{} {}", done.empty() ? "" : ", ", verb, id.get<std::string>());
-            }
-            return done.empty() ? "Edited the circuit" : done;
-        }
-        std::string text = "Added ";
-        for (std::size_t i = 0; i < parts.size(); ++i)
-            text += (i == 0 ? "" : i + 1 == parts.size() ? " and " : ", ") + parts[i];
-        return text;
     }
 
     /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
@@ -1143,11 +1115,21 @@ private:
         // An edit of the circuit by the agent (#134): what it made, in plain words, for the journal, and the ids the board lights.
         if (event.ok && event.result.is_object() && event.tool == "circuit_edit") {
             entry["created"] = event.result.value("created", nlohmann::json::array());
+            entry["touched"] = event.result.value("touched", nlohmann::json::array());
             entry["note"]    = event.result.value("summary", std::string{});
             entry["edit"]    = event.result.value("revision", 0U);
         } else if (event.ok && (event.tool == "circuit_undo" || event.tool == "circuit_redo" || event.tool == "circuit_new" || event.tool == "circuit_save")) {
             entry["note"] = event.tool == "circuit_undo" ? "Undid the last edit" : event.tool == "circuit_redo" ? "Did the edit again"
                           : event.tool == "circuit_new" ? "Made a new circuit" : "Saved the circuit";
+        } else if (event.ok && event.result.is_object() && event.tool == "circuit_get") {
+            entry["note"] = std::format("Read the circuit: {} parts, {} wires", event.result.value("components", nlohmann::json::array()).size(),
+                                        event.result.value("wires", nlohmann::json::array()).size());
+        } else if (event.ok && event.result.is_object() && event.tool == "catalog_search") {
+            entry["note"] = event.result.contains("types") ? std::format("Searched the catalog: {} types found", event.result.value("count", 0U))
+                                                           : std::string{"Listed the categories of the catalog"};
+        } else if (event.ok && event.result.is_object() && event.tool == "circuit_find_place") {
+            const auto count = event.result.value("places", nlohmann::json::array()).size();
+            entry["note"]    = std::format("Found {} free place{} for {}", count, count == 1 ? "" : "s", event.result.value("type", std::string{"the type"}));
         }
         const auto text = entry.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
         std::vector<UI> targets;
@@ -1355,14 +1337,23 @@ private:
                    [this](const Json&) { reset(); return agentStatus(); }});
         agent.add({"set_component", "Act on a component", "Sets a settable state of a component of the circuit, as the person does on the "
                    "breadboard: {component: \"button-d2\", state: \"pressed\", value: 1} holds the button, 0 releases it; a potentiometer "
-                   "position goes from 0 to 1.",
-                   schema({{"component", {{"type", "string"}}}, {"state", {{"type", "string"}}}, {"value", {{"type", "number"}}}}, {"component", "state", "value"}), true,
+                   "position goes from 0 to 1. A choice also takes its word: {state: \"key\", value: \"5\"} holds the key 5 of a keypad, "
+                   "\"\" releases it.",
+                   schema({{"component", {{"type", "string"}}}, {"state", {{"type", "string"}}}, {"value", {{"type", Json::array({"number", "boolean", "string"})}}}}, {"component", "state", "value"}), true,
                    [this, rethrow](const Json& arguments) {
                        return rethrow([&] {
                            const auto component = mcp::text(arguments, "component");
                            const auto state     = mcp::text(arguments, "state");
-                           const auto value     = arguments.contains("value") && arguments.at("value").is_boolean() ? (arguments.at("value").get<bool>() ? 1.0 : 0.0)
-                                                                                                                   : mcp::number(arguments, "value");
+                           double value = 0;
+                           if (arguments.contains("value") && arguments.at("value").is_string()) {
+                               const auto word   = arguments.at("value").get<std::string>();
+                               const auto chosen = simulation.access([&](Mcu&) { return circuit ? circuit->choice(component, state, word) : std::nullopt; });
+                               if (!chosen)
+                                   throw mcp::ToolError{std::format("\"{}\" is not a choice of {}.{}", word, component, state)};
+                               value = *chosen;
+                           } else
+                               value = arguments.contains("value") && arguments.at("value").is_boolean() ? (arguments.at("value").get<bool>() ? 1.0 : 0.0)
+                                                                                                         : mcp::number(arguments, "value");
                            setComponent(component, state, value);
                            return Json{{"component", component}, {"state", state}, {"value", value}};
                        });
@@ -1450,8 +1441,8 @@ private:
         // Building the circuit as the person does (#134): read it, search the catalog, find a free place, edit, undo.
         agent.add({"circuit_get", "Read the circuit", "The circuit in use: its board and chip, its components (id, type, `at`: the hole of each terminal, "
                    "properties) and wires, and `nets`: for each hole used, what its net carries (an MCU pin such as \"D13\", \"5 V\", \"GND\" or null). "
-                   "Holes are written like e6 (row a-j, column), T+12 or B-3 (a power rail). A strip of five holes (a-e or f-j of a column) is ONE conductor, and "
-                   "so is a power rail: parts and wires on the same strip are connected.",
+                   "Holes are written like e6 (row a-j, column), T+12 or B-3 (a power rail), and a point of a board beside the breadboard @D13. A strip of five holes (a-e or f-j of a column) is ONE conductor, and "
+                   "so is a power rail: parts and wires on the same strip are connected. The rails are always powered: T+ and B+ are 5 V, T- and B- are GND.",
                    schema(), false, [this](const Json&) {
                        return simulation.access([&](Mcu& mcu) {
                            const auto base = circuit ? description : editable(mcu);
@@ -1492,10 +1483,12 @@ private:
                    }});
         agent.add({"circuit_edit", "Edit the circuit", "Applies `operations`, a list of edit operations, all or none (one entry of the history, which Ctrl+Z "
                    "takes back). Each is an object with \"op\": add {type, at: {terminal: hole}, properties?, id?, rotation?}, addWire {from, to, color?}, "
-                   "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename, setView, setChip {column}, setName. "
-                   "A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a connector takes one wire. "
-                   "Example, a LED on D13 with its resistor and two wires: [{\"op\":\"add\",\"type\":\"resistor\",\"at\":{\"a\":\"h15\",\"b\":\"h22\"},\"properties\":{\"resistance\":220}},"
-                   "{\"op\":\"add\",\"type\":\"led\",\"at\":{\"anode\":\"f22\",\"cathode\":\"f23\"}},{\"op\":\"addWire\",\"from\":\"j23\",\"to\":\"T-23\"}]. Remember a strip "
+                   "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename {id, to}, setView {id, view}, setChip {column}, "
+                   "setBoard {board}, setName {name}. A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a "
+                   "connector takes one wire. Example, a LED driven by a pin with its resistor and two wires, when circuit_get says that hole j15 carries D13 "
+                   "(use the hole it gives): [{\"op\":\"add\",\"type\":\"resistor\",\"at\":{\"a\":\"h19\",\"b\":\"h23\"},\"properties\":{\"resistance\":220}},"
+                   "{\"op\":\"add\",\"type\":\"led\",\"at\":{\"anode\":\"f23\",\"cathode\":\"f24\"}},{\"op\":\"addWire\",\"from\":\"i15\",\"to\":\"i19\"},"
+                   "{\"op\":\"addWire\",\"from\":\"j24\",\"to\":\"T-24\"}]. Remember a strip "
                    "of five holes is one conductor. Returns the ids created, the revision and the diagnostics of the circuit now (a LED without a resistor, with the "
                    "correction proposed). A refusal names the operation (its rank from 1), the rule and the hole, and changes nothing.",
                    schema({{"operations", {{"type", "array"}, {"minItems", 1}, {"maxItems", 64}, {"items", {{"type", "object"}}}}}}, {"operations"}), true,
@@ -1516,7 +1509,9 @@ private:
                            if (circuit)
                                for (const auto& diagnostic : circuit->diagnose())
                                    issues.push_back(diagnostic.toJson());
-                           return Json{{"created", created}, {"revision", circuitRevision}, {"summary", summaryOfEdit(created, *found)}, {"diagnostics", std::move(issues)}};
+                           const auto what = circuittools::done(base, description, *found);
+                           return Json{{"created", created}, {"touched", what.touched}, {"revision", circuitRevision}, {"summary", what.summary},
+                                       {"diagnostics", std::move(issues)}};
                        });
                    }});
         agent.add({"circuit_undo", "Undo", "Takes back the last edit of the circuit, whoever made it. Returns the revision.", schema(), true, [this](const Json&) {

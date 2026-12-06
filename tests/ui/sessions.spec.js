@@ -60,6 +60,18 @@ describe("The sessions of the service", () => {
       expect(paths).not.toContain(location.pathname);
     });
 
+    // The root page leaves before it connects, so that the harness never instruments a page about to be replaced (#152).
+    it("gives the root page the script that makes it leave before it loads anything else", async () => {
+      const page = await (await fetch("/")).text();
+      expect(page.indexOf('<script src="/lobby/gate.js">')).toBeGreaterThan(-1);
+      expect(page.indexOf('<script src="/lobby/gate.js">')).toBeLessThan(page.indexOf("WebFront.js"));
+      const gate = await fetch("/lobby/gate.js");
+      expect(gate.status).toBe(200);
+      expect(gate.headers.get("Content-Type")).toContain("text/javascript");
+      expect(await gate.text()).toContain("window.stop();");
+      expect((await fetch("/lobby/other.js")).status).toBe(404);
+    });
+
     it("answers an unknown identifier with a page that offers a new session", async () => {
       for (const path of [`/s/${"a".repeat(26)}/`, "/s/not-a-session/"]) {
         const response = await fetch(path);

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "relay-module",
   "name": "Relay module",
-  "description": "A one-channel relay module: IN drives the LED of an opto-coupler (3.3 kohm, about 1 mA) that turns the relay on, active low by default as on the usual blue modules (`activeLow`). Energized, COM is joined to NO; at rest COM is joined to NC. An IN that nothing drives leaves the relay at rest. The coil takes 70 mA from VCC when energized. Not simulated: the contact bounce, the switching time (the contact changes at once), the flyback diode as a component (the module has its own), the contact rating.",
+  "description": "A one-channel relay module: IN drives the LED of an opto-coupler (3.3 kohm, about 1 mA) that turns the relay on, active low by default as on the usual blue modules (`activeLow`). Energized, COM is joined to NO; at rest COM is joined to NC. An IN that nothing drives leaves the relay at rest. The module drives the coil (70 ohm, 71 mA at 5 V) with its transistor, with a flyback diode across it; the contacts pull in at 75 % of the nominal current and let go at 10 %, so both take the time the current needs. Not simulated: the contact bounce, the travel of the armature, the opto-coupler transistor, the contact rating.",
   "catalog": {
     "category": "outputs/motion",
     "keywords": [
@@ -99,6 +99,11 @@
     }
   },
   "model": {
+    "nodes": [
+      "driver",
+      "gate",
+      "low"
+    ],
     "elements": [
       {
         "type": "relay-module",
@@ -111,7 +116,7 @@
       },
       {
         "type": "relay-coil",
-        "name": "coil",
+        "name": "input",
         "between": [
           "in",
           "vcc",
@@ -119,12 +124,61 @@
         ]
       },
       {
+        "type": "supply",
+        "name": "drive",
+        "between": [
+          "driver",
+          "gnd"
+        ],
+        "sinks": true
+      },
+      {
         "type": "variable-resistor",
-        "name": "load",
+        "name": "base",
+        "between": [
+          "driver",
+          "gate"
+        ]
+      },
+      {
+        "type": "bjt",
+        "name": "transistor",
+        "between": [
+          "low",
+          "gate",
+          "gnd"
+        ],
+        "polarity": "npn",
+        "values": {
+          "gain": 100,
+          "reverseGain": 1,
+          "saturationCurrent": 1e-14
+        }
+      },
+      {
+        "type": "inductor",
+        "name": "coil",
         "between": [
           "vcc",
-          "gnd"
-        ]
+          "low"
+        ],
+        "values": {
+          "inductance": 0.1,
+          "resistance": 70
+        }
+      },
+      {
+        "type": "diode",
+        "name": "flyback",
+        "between": [
+          "low",
+          "vcc"
+        ],
+        "values": {
+          "forwardVoltage": 0.7,
+          "nominalCurrent": 0.07,
+          "breakdownVoltage": 100
+        }
       },
       {
         "type": "switch",
@@ -163,22 +217,95 @@
       "default": 0,
       "description": "Times the relay changed over."
     },
-    "load.resistance": {
+    "drive.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Setpoint of output drive, in volts: written by the device."
+    },
+    "drive.currentLimit": {
+      "type": "number",
+      "default": 0.02,
+      "description": "Current limit of the output, in amperes (the base drive of the transistor)."
+    },
+    "drive.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "The output is driven (OE low and the device powered)."
+    },
+    "drive.outputVoltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage obtained on the output."
+    },
+    "drive.outputCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Current delivered by the output."
+    },
+    "drive.mode": {
+      "type": "number",
+      "default": 0,
+      "description": "0 off, 1 constant voltage, 2 current limited (an output with no resistor to a LED)."
+    },
+    "base.resistance": {
       "type": "number",
       "minimum": 0.1,
       "maximum": 1000000000.0,
-      "default": 1000000000.0,
-      "description": "The supply current of the device as a load between VCC and GND: its resistance, written by the device."
+      "default": 1000,
+      "description": "The base resistor of the transistor."
     },
-    "load.voltage": {
+    "base.voltage": {
       "type": "number",
       "default": 0,
-      "description": "Supply voltage seen by the device."
+      "description": "Voltage across it."
     },
-    "load.current": {
+    "base.current": {
       "type": "number",
       "default": 0,
-      "description": "Supply current of the device, in amperes."
+      "description": "Current through it, in amperes."
+    },
+    "coil.current": {
+      "type": "number",
+      "default": 0,
+      "unit": "A",
+      "description": "Current of the coil, from VCC to the transistor."
+    },
+    "coil.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across the coil."
+    },
+    "transistor.collectorCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Collector current of the transistor, in amperes."
+    },
+    "transistor.baseCurrent": {
+      "type": "number",
+      "default": 0,
+      "description": "Base current of the transistor, in amperes."
+    },
+    "transistor.vce": {
+      "type": "number",
+      "default": 0,
+      "description": "Collector-emitter voltage, in volts."
+    },
+    "transistor.region": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 2,
+      "description": "0 cut-off, 1 linear, 2 saturation."
+    },
+    "flyback.current": {
+      "type": "number",
+      "default": 0,
+      "description": "Current of the flyback diode, in amperes."
+    },
+    "flyback.voltage": {
+      "type": "number",
+      "default": 0,
+      "description": "Voltage across the flyback diode, in volts."
     }
   }
 }

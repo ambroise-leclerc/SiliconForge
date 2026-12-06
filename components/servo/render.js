@@ -1,6 +1,7 @@
 // Servo (SG90): a blue body on a floating plate (drag it off the board), a white horn that turns with the angle of the
 // model, and the three wires of the connector (brown, red, orange) to the pins. The horn moves with the model, at the
-// speed of the servo; with prefers-reduced-motion it jumps instead of gliding.
+// speed of the servo; with prefers-reduced-motion it jumps to the angle
+// the pulse asks for instead of gliding there.
 "use strict";
 
 SiliconForge.components.define("servo", {
@@ -50,9 +51,10 @@ SiliconForge.components.define("servo", {
       update(state) {
         // 0 degrees points left, 180 right (the horn turns about its hub, through the top)
         const angle = state.angle ?? 90;
-        horn.setAttribute("transform", `translate(${hub.x} ${hub.y}) rotate(${180 + angle})`);
-        if (reduced) horn.style.transition = "none";
+        const shown = reduced && state.powered ? state.target ?? angle : angle;  // Reduced motion: the horn jumps where it goes
+        horn.setAttribute("transform", `translate(${hub.x} ${hub.y}) rotate(${180 + shown})`);
         plate.dataset.angle = angle.toFixed(1);
+        plate.dataset.shown = shown.toFixed(1);
         label.textContent = state.powered ? "SG90 " + Math.round(angle) + "°" : "SG90";
         title.textContent = component.id + ": servo at " + angle.toFixed(0) + "°" + (state.errors ? ", " + state.errors + " pulses refused" : "");
       },

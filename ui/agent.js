@@ -75,21 +75,23 @@ window.SiliconForgeAgent = (root, host) => {
       result.className = "agent-result";
       result.textContent = entry.note ?? entry.summary;
       item.append(head, result);
-      // An edit of the circuit (#134): its words, an Undo on the line, and what it made lights up on the board under the pointer.
-      if (entry.created?.length) {
+      // An edit of the circuit (#134): its words, an Undo on the line, and what it made or changed lights up on the board
+      // under the pointer (what it removed is no longer there).
+      if (entry.edit !== undefined) {
         const undo = document.createElement("button");
         undo.type = "button";
         undo.className = "agent-undo link";
         undo.textContent = "Undo";
         // The history is shared: the line takes back its edit only while it is still the last one (the circuit has not moved since).
-        undo.dataset.edit = String(entry.edit ?? "");
-        undo.disabled = entry.edit === undefined || entry.edit !== host.revision?.();
+        undo.dataset.edit = String(entry.edit);
+        undo.disabled = entry.edit !== host.revision?.();
         undo.title = undo.disabled ? "Another edit came after this one: undo it from the history (Ctrl+Z)" : "Take this edit back";
         undo.addEventListener("click", () => host.undo?.());
         head.append(undo);
-        item.dataset.created = entry.created.join(" ");
-        item.addEventListener("pointerenter", () => host.highlight?.(entry.created, true));
-        item.addEventListener("pointerleave", () => host.highlight?.(entry.created, false));
+        const touched = entry.touched ?? entry.created ?? [];
+        item.dataset.touched = touched.join(" ");
+        item.addEventListener("pointerenter", () => host.highlight?.(touched, true));
+        item.addEventListener("pointerleave", () => host.highlight?.(touched, false));
       }
       return item;
     }));

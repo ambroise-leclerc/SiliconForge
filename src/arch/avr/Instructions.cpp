@@ -406,8 +406,8 @@ u8 BRBC(AvrCore& c, u16 op, u32 timing) {
 u8 CPSE(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((c.r(d5(op)) == c.r(r5(op))) ? 8 * skip(c) : 0)); }
 u8 SBRC(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((!bit(c.r(d5(op)), b3(op))) ? 8 * skip(c) : 0)); }
 u8 SBRS(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((bit(c.r(d5(op)), b3(op))) ? 8 * skip(c) : 0)); }
-u8 SBIC(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((!bit(c.data.read(a5(op) + c.config().ioStart), b3(op))) ? 8 * skip(c) : 0)); }
-u8 SBIS(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((bit(c.data.read(a5(op) + c.config().ioStart), b3(op))) ? 8 * skip(c) : 0)); }
+u8 SBIC(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((!bit(c.data.read(a5(op) + c.config().ioStart, static_cast<u8>(1u << b3(op))), b3(op))) ? 8 * skip(c) : 0)); }
+u8 SBIS(AvrCore& c, u16 op, u32 timing) { return static_cast<u8>(timing >> ((bit(c.data.read(a5(op) + c.config().ioStart, static_cast<u8>(1u << b3(op))), b3(op))) ? 8 * skip(c) : 0)); }
 
 // MCU control --------------------------------------------------------------------------------------------------------
 u8 NOP(AvrCore&, u16, u32 timing) { return static_cast<u8>(timing); }

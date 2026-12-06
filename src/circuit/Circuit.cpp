@@ -11,6 +11,7 @@
 #include <map>
 #include <numbers>
 #include <numeric>
+#include <numeric>
 #include <queue>
 #include <set>
 #include <span>
@@ -26,7 +27,12 @@ constexpr double ledSeriesResistance = 10.0;     // Bulk and contact resistance 
 constexpr double newtonVolts       = 1e-6;      // Convergence of the Newton iteration: 1 uV...
 constexpr double newtonAmperes     = 1e-9;      // ...and 1 nA,
 constexpr int    newtonIterations  = 50;        // in 50 iterations at most.
-constexpr double defaultOutputResistance = 25.0;  // An AVR output pin when its description says nothing (see mcus/*.json "electrical").
+// An AVR output pin when its description says nothing. mcus/*.json "electrical" carries the values of each part: the
+// slopes, read at 5 V, 25 C and 20 mA, of the curves "I/O Pin Output Voltage vs. Sink/Source Current" of its data sheet.
+// ATmega328P (Atmel 7810D, figures 29-8 and 29-10): 23 ohm low, 26 ohm high, rounded to the 25 ohm of this default.
+// ATmega2560 (Atmel 2549Q, figures 32-23 and 32-25): 23 ohm low, 26 ohm high.
+// ATtiny424 (DS40002311A, preliminary, figures 34-7 and 34-11): 23 ohm low, 27 ohm high.
+constexpr double defaultOutputResistance = 25.0;
 constexpr double defaultPinLimit   = 0.040;       // Absolute maximum current of a pin.
 constexpr double overdrivenFactor  = 2.0;         // A LED over this many times its nominal current is overdriven.
 constexpr double leakConductance   = 1e-10;     // Keeps an unconnected net solvable; it reads 0 V.
@@ -50,6 +56,7 @@ constexpr double        maximumFrequency  = 100'000.0;
 constexpr double      stepsPerTimeConstant = 40;
 constexpr double      maximumStepSeconds   = 1e-3;
 constexpr double      instantCycles        = minimumStepCycles * 20;
+constexpr double      conductingAmps       = 1e-4;    // A diode that carries more says it conducts.
 constexpr double      restVolts            = 1e-3;    // At rest: less than 1 mV (capacitor, first-order element)...
 constexpr double      restAmperes          = 1e-6;    // ...or 1 uA (inductor) left to move.
 constexpr std::size_t maxFactorizations    = 256;
@@ -175,6 +182,8 @@ struct Circuit::Model {
         bool                  boolean{false};
         bool                  interactive{false};
         bool                  averaged{false};  ///< Reported as its time average over a frame (LED brightness).
+        bool                  integer{false};   ///< Takes whole numbers only (the steps of an encoder, a key).
+        std::vector<std::string> choices;       ///< The words of the values 1, 2... of a choice (the keys of a keypad); 0 is none.
         std::optional<double> minimum;
         std::optional<double> maximum;
         double                integral{0};
@@ -199,6 +208,7 @@ struct Circuit::Model {
         int         voltageIndex{-1};  ///< Supply: voltage obtained; load: voltage across.
         int         modeIndex{-1};     ///< Supply: 0 off, 1 constant voltage, 2 constant current.
         bool        generator{false};  ///< A supply whose setpoint (stateIndex) follows a wave scheduled on the MCU clock.
+        bool        sinks{false};      ///< A supply that is the push-pull output of a part: it takes current as well as it gives it.
         int         waveformIndex{-1}, frequencyIndex{-1}, amplitudeIndex{-1}, offsetIndex{-1}, dutyIndex{-1}, periodIndex{-1}, countIndex{-1};
         int         run{-1};           ///< Generator: index in Model::runs.
         int         screen{-1};        ///< Display: index in Model::screens.
@@ -211,6 +221,11 @@ struct Circuit::Model {
         semiconductor::Mosfet mosfet;
         int         detailIndex[4]{-1, -1, -1, -1};  ///< The state entries of a transistor or a diode (see detail()).
         int         overdrivenIndex{-1};
+        /// The booleans a part may tell about itself (#131): a transistor [overheating], a capacitor [reversed, overvoltage],
+        /// a diode [conducting, breakdown]. -1 when its type does not declare them.
+        int         flagIndex[2]{-1, -1};
+        bool        polarized{false}, zener{false};
+        double      ratedVoltage{0};
         [[nodiscard]] bool nonlinear() const noexcept { return kind == Kind::Led || kind == Kind::Diode || kind == Kind::Bjt || kind == Kind::Mosfet; }
         // An element with memory: what it carries from one instant to the next, integrated in time.
         int         chargeIndex{-1};  ///< Capacitor: charge.
@@ -222,10 +237,16 @@ struct Circuit::Model {
         bool        instant{false};   ///< Faster than the clock can step: in steady state at every solve.
         bool        inert{false};     ///< A capacitor across two rails: they hold it, it changes nothing.
         bool        invert{false};    ///< A switch closed while its state is false: the other contact of a changeover switch.
+        int         equals{0};        ///< A switch closed while its state has this value (a key of a keypad); 0: while it is not zero.
+        int         contact{-1};      ///< Model::contacts: the mechanical contact it follows, when it bounces or an encoder moves it.
         // A sensor (#132): a resistor whose resistance follows one of its states, the light or the temperature.
         int         sensor{0};        ///< 0 none, 1 photoresistor (logarithmic), 2 thermistor (beta equation)
         double      sensorA{0}, sensorB{0};  ///< Dark and light resistances, or the nominal resistance and beta
         int         sensorOutput{-1}; ///< The state entry that tells the resistance
+        int         sensedOutput{-1}; ///< The state entry "sensed" of a sensor that answers at once, which then is what is set
+        int         follows{-1};      ///< The first-order element that gives the sensor its response time, -1 when it answers at once.
+        bool        response{false};  ///< A first-order element of a sensor: without a clock it answers at once.
+        double      storageDown{0};   ///< ...and its time constant while its target is below its value.
         // A buzzer (#131) is a resistor that listens to its own voltage: the frequency of a passive one is that of the signal
         // across it, measured on the rising edges the solutions date to the cycle.
         bool        buzzer{false};
@@ -234,10 +255,83 @@ struct Circuit::Model {
         int         soundingIndex{-1}, levelIndex{-1};
         bool        wasHigh{false}, risen{false};
         Cycles      lastRise{0};
-        double      heard{0};  ///< Hz, from the last two rising edges; 0 once the signal stopped
+        std::array<Cycles, 9> rises{};  ///< The sliding window: the last rising edges of one same period, oldest first
+        std::size_t riseCount{0};
+        double      heard{0};  ///< Hz, over the periods of the window; 0 once the signal stopped
         Scheduler::EventId quiet_{0};  ///< The call that says the signal stopped, 40 ms after its last rising edge
         [[nodiscard]] bool remembers() const noexcept { return kind == Kind::Capacitor || kind == Kind::Inductor || kind == Kind::FirstOrder; }
     };
+    /// A mechanical contact (#132): what a switch element reads when its state does not close it directly. With a bounce, a
+    /// change of its target is a burst of transitions over that time, pseudo-random and the same from one run to the next:
+    /// seeded by the id of the component, the contact and the rank of the change.
+    struct Contact {
+        std::size_t         component{0};
+        int                 stateIndex{-1};  ///< -1: moved by an encoder.
+        int                 equals{0};
+        std::string         label{};           ///< Tells the contacts of one component apart in the seed.
+        double              bounce{0};       ///< Seconds.
+        bool                level{false};    ///< Closed now (before the inversion of an element).
+        bool                target{false};   ///< Where it comes to rest.
+        std::uint64_t       rank{0};         ///< Changes since the start.
+        std::vector<Cycles> toggles{};         ///< The transitions still to come.
+        std::size_t         next{0};
+        Scheduler::EventId  event{0};
+    };
+    /// A rotary encoder: its two contacts walk through the quadrature, one transition at a time, until they reach its steps.
+    struct Encoder {
+        std::size_t        component{0};
+        int                stepsIndex{-1};
+        int                a{-1}, b{-1};    ///< Model::contacts.
+        double             transition{0};   ///< Seconds between two transitions.
+        long long          quarter{0};      ///< Transitions made: four per detent.
+        long long          wanted{0};
+        bool               moved{false};
+        Cycles             last{0};
+        Scheduler::EventId event{0};
+    };
+    std::vector<Contact> contacts;
+    std::vector<Encoder> encoders;
+
+    /// Every contact and encoder where it is going, at once: nothing is scheduled any more.
+    void settleContacts() {
+        for (auto& encoder : encoders) {
+            if (encoder.event && mcu)
+                mcu->cancel(encoder.event);
+            encoder.event   = 0;
+            encoder.moved   = false;
+            encoder.quarter = encoder.wanted;
+            const auto phase = ((encoder.quarter % 4) + 4) % 4;
+            auto&      a = contacts[static_cast<std::size_t>(encoder.a)];
+            auto&      b = contacts[static_cast<std::size_t>(encoder.b)];
+            a.target = phase == 1 || phase == 2;
+            b.target = phase == 2 || phase == 3;
+        }
+        for (auto& contact : contacts) {
+            if (contact.event && mcu)
+                mcu->cancel(contact.event);
+            contact.event = 0;
+            contact.toggles.clear();
+            contact.next = 0;
+            if (contact.level != contact.target) {
+                contact.level = contact.target;
+                topologyDirty = true;
+            }
+        }
+        if (!encoders.empty())
+            topologyDirty = true;
+    }
+
+    [[nodiscard]] bool closed(const Element& element) const {
+        bool level = false;
+        if (element.contact >= 0)
+            level = contacts[static_cast<std::size_t>(element.contact)].level;
+        else {
+            const auto value = components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value;
+            level            = element.equals ? value == element.equals : value != 0.0;
+        }
+        return level != element.invert;
+    }
+
     struct ChipPin {
         unsigned              number;
         int                   node;
@@ -313,6 +407,7 @@ struct Circuit::Model {
         double                     capacitance{50e-12};  ///< Of the bus the device is on (F).
         std::map<std::string, double> lastLow;           ///< Per bus terminal: the last date at which it was low (s).
         bool                       wasEnergized{false};
+        bool                       stripOn{false};  ///< The strip has been powered and has not lost its supply since.
         std::size_t                clicks{0};
     };
 
@@ -418,8 +513,7 @@ struct Circuit::Model {
         for (const auto& [from, to] : links)
             sets.unite(from, to);
         for (const auto& element : elements) {
-            const auto closed = element.kind == Kind::Switch && ((components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value != 0.0) != element.invert);
-            if (element.kind == Kind::Wire || closed)
+            if (element.kind == Kind::Wire || (element.kind == Kind::Switch && closed(element)))
                 sets.unite(element.nodes[0], element.nodes[1]);
         }
         std::vector<int> index(nodeCount(), -1);
@@ -570,8 +664,8 @@ struct Circuit::Model {
             bool changed     = false;
             const bool oneWay = round >= free;
             for (std::size_t i = 0; i < elements.size(); ++i) {
-                if (elements[i].kind != Kind::Supply || elements[i].generator)
-                    continue;  // A generator is an ideal source that sources and sinks current: it keeps its mode.
+                if (elements[i].kind != Kind::Supply || elements[i].generator || elements[i].sinks)
+                    continue;  // A generator and a push-pull output source and sink current: they keep their mode.
                 const auto setpoint = entryOf(elements[i], elements[i].stateIndex)->value;
                 const auto limit    = entryOf(elements[i], elements[i].limitIndex)->value;
                 if (opened[i]) {
@@ -703,10 +797,8 @@ struct Circuit::Model {
                 const auto& element = elements[i];
                 if (!element.remembers() || element.inert)
                     continue;
-                if (element.kind == Kind::FirstOrder) {
-                    constants[i] = element.storage;
-                    continue;
-                }
+                if (element.kind == Kind::FirstOrder)
+                    continue;  // Its own constant, below: it depends on the way it goes, not on the matrix.
                 const auto a = rowOf(element.nodes[0]);
                 const auto b = rowOf(element.nodes[1]);
                 double     seen    = 0;  // The resistance between the terminals, the sources at zero.
@@ -746,6 +838,9 @@ struct Circuit::Model {
             }
         }
         tau = found->second;
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (elements[i].kind == Kind::FirstOrder)
+                tau[i] = lagOf(elements[i]);
         const double clock = mcu ? static_cast<double>(mcu->clockHz()) : 0.0;
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (elements[i].remembers())
@@ -781,7 +876,7 @@ struct Circuit::Model {
         if (element.kind == Kind::FirstOrder) {
             const auto target = number(element, element.targetIndex);
             // The exact exponential: unconditionally stable, and right whatever the step.
-            result.memory[i] = fast || steadyProbe ? target : target + (element.memory - target) * std::exp(-step / element.storage);
+            result.memory[i] = fast || steadyProbe ? target : responded(element, step);
             result.value[i]  = result.memory[i];
             return;
         }
@@ -805,7 +900,25 @@ struct Circuit::Model {
         }
     }
 
+    /// The time constant of a first-order element, the way it is going.
+    [[nodiscard]] double lagOf(const Element& element) const {
+        return element.response && number(element, element.targetIndex) < element.memory ? element.storageDown : element.storage;
+    }
+
+    /// What a first-order element holds `step` seconds from now: the exact exponential, unconditionally stable and right
+    /// whatever the step. A sensor without a clock, or without a time constant, answers at once.
+    [[nodiscard]] double responded(const Element& element, double step) const {
+        const auto target = number(element, element.targetIndex);
+        const auto tau    = lagOf(element);
+        if (steadyProbe || tau <= 0 || (element.response && !mcu))
+            return target;
+        return target + (element.memory - target) * std::exp(-step / tau);
+    }
+
     Solution solveOnce(double supplyVolts, const std::vector<char>& supplyMode, const std::string& pins, double step) {
+        for (const auto index : sensors)  // A sensor with a response time takes the resistance it reaches at the end of the step.
+            if (const auto follows = elements[index].follows; follows >= 0)
+                elements[index].resistance = sensorResistance(elements[index], responded(elements[static_cast<std::size_t>(follows)], step));
         Solution result;
         result.fought.assign(elements.size(), 0);
         result.held.assign(elements.size(), 0);
@@ -1396,8 +1509,9 @@ struct Circuit::Model {
                 const auto  point = semiconductor::evaluate(element.bjt, u[0], u[1]);
                 result.flow[i]    = {s * point.ic, s * point.ib, -s * (point.ic + point.ib)};
                 result.extra[i]   = point.ic;
-                result.detail[i]  = {point.ib, s * (result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[2])]),
-                                     u[0] < 0.4 ? 0.0 : u[1] > 0.4 ? 2.0 : 1.0, 0.0};
+                const auto  vce   = s * (result.voltage[net(element.nodes[0])] - result.voltage[net(element.nodes[2])]);
+                // Both junctions: a base driven hard heats the transistor even when its collector carries nothing.
+                result.detail[i]  = {point.ib, vce, u[0] < 0.4 ? 0.0 : u[1] > 0.4 ? 2.0 : 1.0, std::abs(vce * point.ic) + std::abs(u[0] * point.ib)};
             } else if (element.kind == Kind::Mosfet) {
                 const auto  u     = junctions(element);
                 const auto  s     = element.mosfet.polarity;
@@ -1405,7 +1519,8 @@ struct Circuit::Model {
                 const auto  body  = semiconductor::evaluate(element.body, u[2]).current;
                 result.flow[i]    = {s * point.id - s * body, 0.0, -s * point.id + s * body};
                 result.extra[i]   = point.id;
-                result.detail[i]  = {u[0], u[1], static_cast<double>(point.region), 0.0};
+                // The channel and the diode of the structure.
+                result.detail[i]  = {u[0], u[1], static_cast<double>(point.region), std::abs(u[1] * point.id) + std::abs(u[1] * body)};
             } else if (element.kind == Kind::Potentiometer) {
                 result.value[i] = result.voltage[net(element.nodes[1])];
             } else if (element.kind == Kind::Meter) {
@@ -1535,6 +1650,7 @@ struct Circuit::Model {
             device.wire = initial.wire; device.sensor = initial.sensor;
             device.lastLow.clear();
             device.wasEnergized = false;
+            device.stripOn      = false;
             device.clicks       = 0;
         }
         if (deviceEvent && mcu)
@@ -1568,6 +1684,12 @@ struct Circuit::Model {
                 for (std::size_t k = 0; k < 4; ++k)
                     if (element.detailIndex[k] >= 0)
                         states[static_cast<std::size_t>(element.detailIndex[k])].value = solution.detail[i][k];
+                if (element.kind == Kind::Diode) {
+                    tell(states, element.flagIndex[0], solution.extra[i] > conductingAmps);
+                    tell(states, element.flagIndex[1], element.zener && solution.extra[i] < -conductingAmps);
+                } else {
+                    tell(states, element.flagIndex[0], solution.detail[i][3] > diagnostics::packageRatingWatts);
+                }
             } else if (element.kind == Kind::Potentiometer && element.extraIndex >= 0) {
                 states[static_cast<std::size_t>(element.extraIndex)].value = solution.value[i];
             } else if (element.kind == Kind::Meter) {
@@ -1585,6 +1707,8 @@ struct Circuit::Model {
                     states[static_cast<std::size_t>(element.voltageIndex)].value = solution.value[i];
                     states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
                     states[static_cast<std::size_t>(element.chargeIndex)].value  = element.storage * solution.value[i];
+                    tell(states, element.flagIndex[0], element.polarized && solution.value[i] < -diagnostics::reversedVolts);
+                    tell(states, element.flagIndex[1], element.ratedVoltage > 0 && std::abs(solution.value[i]) > element.ratedVoltage);
                 } else if (element.kind == Kind::Inductor) {
                     states[static_cast<std::size_t>(element.extraIndex)].value   = solution.extra[i];
                     states[static_cast<std::size_t>(element.voltageIndex)].value = solution.value[i];
@@ -1593,26 +1717,43 @@ struct Circuit::Model {
                 }
             }
         }
+        refreshSensors();  // What each reached is what it says its resistance is.
         if (transient)  // Inert capacitors only: no step to pace, nothing to warn about.
             pace(solution);
     }
 
+    static void tell(std::vector<StateEntry>& states, int index, bool value) {
+        if (index >= 0)
+            states[static_cast<std::size_t>(index)].value = value ? 1.0 : 0.0;
+    }
+
     /// A sensor takes the resistance its state says: a photoresistor goes from its dark to its light resistance along a logarithmic
     /// scale as the light goes from 0 to 1; a thermistor follows the beta equation, R0 e^(B (1/T - 1/T0)) with T0 = 25 degrees.
+    [[nodiscard]] static double sensorResistance(const Element& element, double input) {
+        return element.sensor == 1
+            ? std::max(minimumResistance, element.sensorA * std::pow(element.sensorB / element.sensorA, std::clamp(input, 0.0, 1.0)))
+            : std::max(minimumResistance, element.sensorA * std::exp(element.sensorB * (1.0 / (input + 273.15) - 1.0 / 298.15)));
+    }
+
+    /// What a sensor has reached: its state, or the value of its response element.
+    [[nodiscard]] double sensed(const Element& element) const {
+        return element.follows >= 0 ? elements[static_cast<std::size_t>(element.follows)].memory : number(element, element.stateIndex);
+    }
+
     void refreshSensors() {
         for (const auto index : sensors) {
-            auto&      element = elements[index];
-            const auto input   = components[element.component].state[static_cast<std::size_t>(element.stateIndex)].value;
-            element.resistance = element.sensor == 1
-                ? std::max(minimumResistance, element.sensorA * std::pow(element.sensorB / element.sensorA, std::clamp(input, 0.0, 1.0)))
-                : std::max(minimumResistance, element.sensorA * std::exp(element.sensorB * (1.0 / (input + 273.15) - 1.0 / 298.15)));
+            auto& element      = elements[index];
+            element.resistance = sensorResistance(element, sensed(element));
+            if (element.sensedOutput >= 0)
+                components[element.component].state[static_cast<std::size_t>(element.sensedOutput)].value = sensed(element);
             components[element.component].state[static_cast<std::size_t>(element.sensorOutput)].value = element.resistance;
         }
     }
 
     /// A buzzer hears the voltage across it: an active one sounds above 3 V; a passive one follows the signal, its frequency
-    /// the inverse of the period between the last two rising edges (through half the supply), which the solutions date to
-    /// the cycle, and nothing once the signal has stopped for 40 ms.
+    /// measured over a sliding window of its rising edges (through half the supply), which the solutions date to the cycle:
+    /// up to eight periods of the last 40 ms, started again when a period differs by more than 5 % (another note), and
+    /// nothing once the signal has stopped for 40 ms.
     void listen(Element& element, double volts) {
         auto&      states = components[element.component].state;
         const auto now    = mcu ? mcu->cycles() : Cycles{0};
@@ -1625,8 +1766,8 @@ struct Circuit::Model {
         } else {
             const bool high = volts > owner->supply / 2.0;
             if (high && !element.wasHigh) {
-                if (element.risen && now > element.lastRise)
-                    element.heard = clock / static_cast<double>(now - element.lastRise);
+                if (!element.risen || now != element.lastRise)
+                    hear(element, now, clock);
                 element.lastRise = now;
                 element.risen    = true;
                 // 40 ms after the last rising edge the buzzer is quiet: a call of its own tells it, since nothing else will.
@@ -1649,6 +1790,32 @@ struct Circuit::Model {
         states[static_cast<std::size_t>(element.stateIndex)].value    = frequency;
         states[static_cast<std::size_t>(element.soundingIndex)].value = sounding ? 1.0 : 0.0;
         states[static_cast<std::size_t>(element.levelIndex)].value    = sounding ? std::clamp(std::abs(volts) / owner->supply, 0.0, 1.0) : 0.0;
+    }
+
+    /// Adds a rising edge to the window of a passive buzzer, and measures its frequency over it.
+    static void hear(Element& element, Cycles now, double clock) {
+        auto&      rises = element.rises;
+        auto&      count = element.riseCount;
+        const auto quiet = static_cast<Cycles>(0.040 * clock);
+        if (count > 0 && (now <= rises[count - 1] || now - rises[count - 1] >= quiet))
+            count = 0;  // Silence before it (or the clock started again): nothing to measure against
+        if (count > 1) {
+            const double mean = static_cast<double>(rises[count - 1] - rises[0]) / static_cast<double>(count - 1);
+            if (std::abs(static_cast<double>(now - rises[count - 1]) - mean) > 0.05 * mean) {
+                rises[0] = rises[count - 1];  // Another note: only the period that ends here belongs to it
+                count    = 1;
+            }
+        }
+        const auto drop = [&] {
+            std::shift_left(rises.begin(), rises.end(), 1);
+            --count;
+        };
+        if (count == rises.size())
+            drop();
+        rises[count++] = now;
+        while (count > 2 && now - rises[0] > quiet)
+            drop();
+        element.heard = count > 1 ? static_cast<double>(count - 1) * clock / static_cast<double>(now - rises[0]) : 0.0;
     }
 
     /// A passive buzzer whose signal stopped goes quiet, though no solution says so (nothing changed any more).
@@ -1954,6 +2121,17 @@ struct Circuit::Model {
         for (const auto& other : devices)
             if (other.type == Device::Type::Lm75 && other.sensor.pullsSda())
                 ++pullers[net(other.node.at("sda"))];
+        // The capacitance of a wire of a bus: that of every device on it.
+        std::map<std::size_t, double> capacitance;
+        for (const auto& other : devices) {
+            std::set<std::size_t> busNets;
+            if (other.type == Device::Type::Ds18b20)
+                busNets = {net(other.node.at("dq"))};
+            else if (other.type == Device::Type::Lm75)
+                busNets = {net(other.node.at("sda")), net(other.node.at("scl"))};
+            for (const auto target : busNets)
+                capacitance[target] += other.capacitance;
+        }
         for (auto& device : devices) {
             auto& states = components[device.component].state;
             const auto volts  = [&](const char* name) { return solution.voltage[net(device.node.at(name))]; };
@@ -1982,8 +2160,10 @@ struct Circuit::Model {
                 return driven(name) && volts(name) > gnd + (vcc - gnd) * fraction;
             };
             const auto high = [&](const char* name) { return above(name, 0.5); };
-            const auto load = [&](double amperes, bool powered) {  // The supply current, as a load between VCC and GND
-                drive("load.resistance", powered && amperes > 1e-6 ? std::max(1.0, (vcc - gnd) / amperes) : 1e9);
+            // The supply current, as a load between VCC and GND: the resistance that draws `amperes` at 5 V. It stays while
+            // there is any voltage, so that a part fed by a pin keeps overloading it as its supply collapses.
+            const auto load = [&](double amperes) {
+                drive("load.resistance", vcc - gnd > 0.1 && amperes > 1e-6 ? std::max(1.0, 5.0 / amperes) : 1e9);
             };
             switch (device.type) {
                 case Device::Type::Shift595: {
@@ -1995,7 +2175,10 @@ struct Circuit::Model {
                     for (unsigned bit = 0; bit < 8; ++bit) {
                         drive(std::format("q{}.voltage", bit), (latched >> bit) & 1u ? vcc - gnd : 0.0);
                         drive(std::format("q{}.enabled", bit), device.shift.outputsEnabled() ? 1.0 : 0.0);
+                        // TI SCLS041J 6.5, typical at VCC 4.5 V and 6 mA: VOH 4.3 V (33 ohm), VOL 0.17 V (28 ohm).
+                        drive(std::format("rq{}.resistance", bit), (latched >> bit) & 1u ? 33.0 : 28.0);
                     }
+                    drive("rqhs.resistance", device.shift.serialOut() ? 50.0 : 42.0);  // QH' at 4 mA
                     drive("qhs.voltage", device.shift.serialOut() ? vcc - gnd : 0.0);
                     drive("qhs.enabled", powered ? 1.0 : 0.0);
                     put("outputs", latched);
@@ -2017,7 +2200,8 @@ struct Circuit::Model {
                     put("errors", static_cast<double>(device.servo.errors()));
                     put("moving", device.servo.moving() ? 1 : 0);
                     // 10 mA at rest, about 250 mA while the horn moves (SG90 at 5 V).
-                    load(device.servo.moving() ? 0.250 : 0.010, powered);
+                    // A servo that wants to move and cannot (its supply collapsed) stalls, and draws the same.
+                    load(std::abs(device.servo.target() - device.servo.angle()) > 1e-9 ? 0.250 : 0.010);
                     if (device.servo.moving())
                         wake(seconds + 0.005);
                     break;
@@ -2025,22 +2209,30 @@ struct Circuit::Model {
                 case Device::Type::Relay: {
                     const bool powered = vcc - gnd >= 3.0 && std::abs(gnd) < 0.5;
                     // An input nothing drives is inactive: the module holds it so (an opto-coupler with a pull).
-                    const bool energized = powered && driven("in") && (device.activeLow ? !high("in") : high("in"));
+                    const bool active = powered && driven("in") && (device.activeLow ? !high("in") : high("in"));
+                    drive("drive.voltage", active ? vcc - gnd : 0.0);
+                    drive("drive.enabled", powered ? 1.0 : 0.0);
+                    // The contacts follow the current of the coil: Songle SRD-05VDC-SL-C, pick-up 75 % at most and drop-out
+                    // 10 % at least of the nominal 5 V (71.4 mA in 70 ohm).
+                    constexpr double nominal = 5.0 / 70.0;
+                    const auto       coil    = std::abs(get("coil.current", 0));
+                    const bool energized = device.wasEnergized ? coil > 0.10 * nominal : coil >= 0.75 * nominal;
                     if (energized != device.wasEnergized) {
                         ++device.clicks;
                         device.wasEnergized = energized;
                     }
-                    drive("energized", energized ? 1.0 : 0.0);
-                    if (devicesChanged)
+                    if (get("energized", 0) != (energized ? 1.0 : 0.0))
                         topologyDirty = true;  // Its contacts join nets: the nets are worked out again
+                    drive("energized", energized ? 1.0 : 0.0);
                     put("powered", powered ? 1 : 0);
                     put("clicks", static_cast<double>(device.clicks));
-                    load(energized ? 0.070 : 0.0, powered);  // The coil: 70 mA through the transistor of the module
                     break;
                 }
                 case Device::Type::Ws2812: {
                     const bool powered = vcc - gnd >= 3.5 && std::abs(gnd) < 0.5;
-                    device.strip.power(powered);
+                    // Once powered it keeps what it latched while any voltage is left (a brown-out is not simulated further).
+                    device.stripOn = device.stripOn ? vcc - gnd > 0.1 : powered;
+                    device.strip.power(device.stripOn);
                     device.strip.line(above("din", 0.7), seconds);  // VIH of the data sheet: 0.7 VDD
                     device.strip.advance(seconds);
                     if (const auto at = device.strip.wake())
@@ -2057,14 +2249,14 @@ struct Circuit::Model {
                     put("frames", static_cast<double>(device.strip.frames()));
                     put("powered", powered ? 1 : 0);
                     put("current", device.strip.current());
-                    load(device.strip.current(), powered);
+                    load(device.strip.current());
                     break;
                 }
                 case Device::Type::Ds18b20: {
                     const bool powered = vcc - gnd >= 3.0 && std::abs(gnd) < 0.5;
                     const auto target  = net(device.node.at("dq"));
                     // 1.2 RC to reach 0.7 VDD, with the pull-up of the bus and its capacitance.
-                    const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vdd"))) * device.capacitance;
+                    const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vdd"))) * capacitance[target];
                     device.wire.setRiseDelay(rise);
                     device.wire.setTemperature(get("temperature", 25));
                     device.wire.power(powered, seconds);
@@ -2094,10 +2286,10 @@ struct Circuit::Model {
                     const auto sda = net(device.node.at("sda")), scl = net(device.node.at("scl"));
                     const auto others = pullers.contains(sda) ? pullers.at(sda) - (device.sensor.pullsSda() ? 1 : 0) : 0;
                     const bool held   = others > 0 || (backpackHeld.contains(sda) && backpackHeld.at(sda) <= gnd + 0.1);  // Another device holds SDA low
-                    device.sensor.bus(high("scl"), high("sda") && !held);
+                    device.sensor.bus(high("scl"), high("sda") && !held, seconds);
                     if (powered) {
                         for (const auto& [name, target] : {std::pair<const char*, std::size_t>{"sda", sda}, {"scl", scl}}) {
-                            const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vcc"))) * device.capacitance;  // Each wire has its own pull-up
+                            const auto rise = 1.2 * pullUpOhms(target, net(device.node.at("vcc"))) * capacitance[target];  // Each wire has its own pull-up
                             auto& last   = device.lastLow[name];
                             const bool pulled = std::string_view{name} == "sda" && device.sensor.pullsSda();
                             if (!high(name) || pulled)
@@ -2160,9 +2352,34 @@ Circuit::~Circuit() {
     }
 }
 
+namespace {
+/// An RGB LED of 0.1.0 says `commonAnode` and one `forwardVoltage`: read as `common` and a threshold per colour.
+void upgradeRgbLeds(Json& description) {
+    if (!description.contains("components"))
+        return;
+    for (auto& component : description.at("components")) {
+        if (component.value("type", std::string{}) != "rgb-led" || !component.contains("properties"))
+            continue;
+        auto& properties = component.at("properties");
+        if (properties.contains("commonAnode")) {
+            if (properties.at("commonAnode").get<bool>() && !properties.contains("common"))
+                properties["common"] = "anode";
+            properties.erase("commonAnode");
+        }
+        if (properties.contains("forwardVoltage")) {
+            for (const auto* own : {"redForwardVoltage", "greenForwardVoltage", "blueForwardVoltage"})
+                if (!properties.contains(own))
+                    properties[own] = properties.at("forwardVoltage");
+            properties.erase("forwardVoltage");
+        }
+    }
+}
+}  // namespace
+
 std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json description, const Library& library) {
     if (auto valid = validateCircuit(description, library); !valid)
         return std::unexpected(valid.error());
+    upgradeRgbLeds(description);
     std::unique_ptr<Circuit> circuit{new Circuit};
     circuit->model  = std::make_unique<Model>();
     auto& model     = *circuit->model;
@@ -2235,6 +2452,9 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             terminals[name]        = node(placed.at("at").at(name));
             component.terminals.push_back(terminals[name]);
         }
+        // The private nodes of a model (the output of a source behind its resistance, the low side of a relay coil).
+        for (const auto& name : type.at("model").value("nodes", Json::array()))
+            terminals[name.get<std::string>()] = static_cast<int>(model.nodeCount()), ++model.pointNodes;
         for (const auto& [name, entry] : type.at("state").items()) {
             if (entry.at("type") == "bytes")
                 continue;
@@ -2242,6 +2462,21 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             state.name        = name;
             state.boolean     = entry.at("type") == "boolean";
             state.interactive = entry.value("interactive", false);
+            state.integer     = entry.value("integer", false);
+            if (entry.contains("choices")) {  // The characters of a string property, rows separated by '/': the keys of a keypad.
+                const auto property = entry.at("choices").get<std::string>();
+                const auto layout   = component.properties.at(property).get<std::string>();
+                for (const char c : layout)
+                    if (c != '/')
+                        state.choices.emplace_back(1, c);
+                const std::set<std::string> distinct(state.choices.begin(), state.choices.end());
+                const auto rows = layout.size() == 19 && layout[4] == '/' && layout[9] == '/' && layout[14] == '/';
+                if (!rows || state.choices.size() != 16 || distinct.size() != 16
+                    || !std::ranges::all_of(layout, [](char c) { return c > ' ' && c <= '~'; }))
+                    return std::unexpected(LoadError{std::format("/components/{}/properties/{}", model.components.size(), property),
+                                                     "A layout is four rows of four different keys, separated by '/': 123A/456B/789C/*0#D"});
+                state.integer = true;
+            }
             state.averaged    = name == "brightness" || name.ends_with(".brightness");
             if (entry.contains("minimum"))
                 state.minimum = entry.at("minimum").get<double>();
@@ -2255,8 +2490,12 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             const auto found = std::ranges::find(component.state, name, &Model::StateEntry::name);
             return found == component.state.end() ? -1 : static_cast<int>(found - component.state.begin());
         };
-        const auto number = [&](const char* name) { return component.properties.at(name).get<double>(); };
+        const Json* values = nullptr;  // What the element under way fixes by itself, instead of a property of the component.
+        const auto  number = [&](const char* name) {
+            return values && values->contains(name) ? values->at(name).get<double>() : component.properties.at(name).get<double>();
+        };
         for (const auto& described : type.at("model").at("elements")) {
+            values = described.contains("values") ? &described.at("values") : nullptr;
             const std::string kind   = described.at("type");
             if (kind == "shift-register-74hc595" || kind == "servo" || kind == "relay-module" || kind == "ws2812-strip" || kind == "ds18b20" || kind == "lm75") {
                 Model::Device device;
@@ -2353,12 +2592,18 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "led") {
                 element.kind           = Model::Kind::Led;
                 element.nominalCurrent = number("nominalCurrent");
-                element.diode          = semiconductor::makeDiode(number("forwardVoltage"), element.nominalCurrent, ledIdeality, ledSeriesResistance);
+                // A part of several colours gives each its own threshold (<name>ForwardVoltage).
+                const auto own     = described.value("name", std::string{}) + "ForwardVoltage";
+                element.diode      = semiconductor::makeDiode(number(component.properties.contains(own) ? own.c_str() : "forwardVoltage"), element.nominalCurrent,
+                                                              ledIdeality, ledSeriesResistance);
                 element.stateIndex     = stateIndex(prefix + "brightness");
                 element.extraIndex     = stateIndex(prefix + "current");
                 element.overdrivenIndex = stateIndex(prefix + "overdriven");
-                if (described.contains("swapWhen") && component.properties.at(described.at("swapWhen").get<std::string>()).get<bool>())
-                    std::swap(element.nodes[0], element.nodes[1]);
+                if (described.contains("swapWhen")) {  // A boolean, or a choice of the common lead
+                    const auto& when = component.properties.at(described.at("swapWhen").get<std::string>());
+                    if (when.is_boolean() ? when.get<bool>() : when == "anode")
+                        std::swap(element.nodes[0], element.nodes[1]);
+                }
             } else if (kind == "diode") {
                 // A diode by its family: the ideality and the series resistance of a silicon, a Schottky or a Zener part.
                 const auto family   = component.properties.value("kind", std::string{"silicon"});
@@ -2367,22 +2612,36 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                                                                family == "schottky" ? 0.2 : family == "zener" ? 5.0 : 0.5, family == "zener" ? number("breakdownVoltage") : 0.0);
                 element.extraIndex  = stateIndex(prefix + "current");
                 element.detailIndex[0] = stateIndex(prefix + "voltage");
+                element.zener          = family == "zener";
+                element.flagIndex[0]   = stateIndex(prefix + "conducting");
+                element.flagIndex[1]   = stateIndex(prefix + "breakdown");
             } else if (kind == "bjt") {
                 element.kind       = Model::Kind::Bjt;
-                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), component.properties.value("polarity", std::string{"npn"}) == "pnp");
+                // The polarity is that of the type (transistor-pnp), or the property of the generic transistor.
+                const auto polarity = described.value("polarity", component.properties.value("polarity", std::string{"npn"}));
+                element.bjt        = semiconductor::makeBjt(number("gain"), number("reverseGain"), number("saturationCurrent"), polarity == "pnp");
                 element.extraIndex = stateIndex(prefix + "collectorCurrent");
                 element.detailIndex[0] = stateIndex(prefix + "baseCurrent");
                 element.detailIndex[1] = stateIndex(prefix + "vce");
                 element.detailIndex[2] = stateIndex(prefix + "region");
+                element.detailIndex[3] = stateIndex(prefix + "power");
+                element.flagIndex[0]   = stateIndex(prefix + "overheating");
             } else if (kind == "mosfet") {
                 element.kind       = Model::Kind::Mosfet;
-                const bool p       = component.properties.value("polarity", std::string{"n"}) == "p";
-                element.mosfet     = {number("threshold"), number("transconductance"), p ? -1.0 : 1.0};
+                const bool p       = described.value("polarity", component.properties.value("polarity", std::string{"n"})) == "p";
+                // A type that gives the on resistance of a logic-level part gives it at 5 V on the gate: level 1 has
+                // R = 1 / (K (Vgs - Vth)) in the ohmic region.
+                const auto k       = component.properties.contains("onResistance")
+                                         ? 1.0 / (number("onResistance") * std::max(0.5, 5.0 - number("threshold")))
+                                         : number("transconductance");
+                element.mosfet     = {number("threshold"), k, p ? -1.0 : 1.0};
                 element.body       = semiconductor::makeDiode(0.75, 1.0, 1.0, 0.0);  // Same as the body diode of the ngspice references (level 1 has no series resistance for it).
                 element.extraIndex = stateIndex(prefix + "drainCurrent");
                 element.detailIndex[0] = stateIndex(prefix + "vgs");
                 element.detailIndex[1] = stateIndex(prefix + "vds");
                 element.detailIndex[2] = stateIndex(prefix + "region");
+                element.detailIndex[3] = stateIndex(prefix + "power");
+                element.flagIndex[0]   = stateIndex(prefix + "overheating");
             } else if (kind == "buzzer") {
                 element.kind          = Model::Kind::Resistor;
                 element.resistance    = number("resistance");
@@ -2400,12 +2659,74 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 element.sensorB      = number(kind == "photoresistor" ? "lightResistance" : "beta");
                 element.stateIndex   = stateIndex(prefix + (kind == "photoresistor" ? "light" : "temperature"));
                 element.sensorOutput = stateIndex(prefix + "resistance");
+                // A response time (#132) puts a first-order element between the quantity set and the one the part has reached.
+                const auto seconds = [&](const char* name) {
+                    const auto found = component.properties.find(name);
+                    return found == component.properties.end() ? 0.0 : found->get<double>();
+                };
+                const auto up   = seconds("responseTime");
+                const auto down = component.properties.contains("darkResponseTime") ? seconds("darkResponseTime") : up;
+                const auto reached = stateIndex(prefix + "sensed");
+                if (up <= 0 && down <= 0)
+                    element.sensedOutput = reached;
+                if (reached >= 0 && (up > 0 || down > 0)) {
+                    Model::Element lag = element;
+                    lag.kind           = Model::Kind::FirstOrder;
+                    lag.sensor         = 0;
+                    lag.response       = true;
+                    lag.storage        = up;
+                    lag.storageDown    = down;
+                    lag.targetIndex    = element.stateIndex;
+                    lag.stateIndex     = reached;
+                    lag.sensorOutput   = -1;
+                    lag.memory = lag.initial = component.state[static_cast<std::size_t>(element.stateIndex)].value;
+                    component.state[static_cast<std::size_t>(reached)].value = lag.memory;
+                    element.follows = static_cast<int>(model.elements.size());
+                    model.elements.push_back(lag);
+                    ++model.memories;
+                }
                 model.sensors.push_back(model.elements.size());
                 element.resistance = element.sensorA;
             } else if (kind == "switch") {
                 element.kind       = Model::Kind::Switch;
                 element.stateIndex = stateIndex(described.contains("state") ? described.at("state").get<std::string>() : prefix + "pressed");
                 element.invert     = described.value("invert", false);
+                element.equals     = described.value("equals", 0);
+                const auto bounce  = component.properties.contains("bounce") ? component.properties.at("bounce").get<double>() / 1000.0 : 0.0;
+                if (bounce > 0 && element.stateIndex >= 0 && component.state[static_cast<std::size_t>(element.stateIndex)].interactive) {
+                    // The two contacts of a changeover switch share one: they bounce together, never both closed.
+                    const auto shared = std::ranges::find_if(model.contacts, [&](const Model::Contact& contact) {
+                        return contact.component == element.component && contact.stateIndex == element.stateIndex && contact.equals == element.equals;
+                    });
+                    element.contact = static_cast<int>(shared - model.contacts.begin());
+                    if (shared == model.contacts.end()) {
+                        const auto& entry = component.state[static_cast<std::size_t>(element.stateIndex)];
+                        const bool  level = element.equals ? entry.value == element.equals : entry.value != 0.0;
+                        model.contacts.push_back({.component = element.component, .stateIndex = element.stateIndex, .equals = element.equals,
+                                                  .label = std::format("{}/{}", entry.name, element.equals), .bounce = bounce, .level = level, .target = level});
+                    }
+                }
+            } else if (kind == "encoder") {
+                // Two contacts to the common terminal, walked through the quadrature by the steps of the encoder.
+                Model::Encoder encoder;
+                encoder.component  = element.component;
+                encoder.stepsIndex = stateIndex("steps");
+                encoder.transition = number("transitionTime") / 1000.0;
+                encoder.quarter = encoder.wanted = 4 * std::llround(component.state[static_cast<std::size_t>(encoder.stepsIndex)].value);
+                const auto bounce = component.properties.contains("bounce") ? number("bounce") / 1000.0 : 0.0;
+                for (int side = 0; side < 2; ++side) {
+                    (side == 0 ? encoder.a : encoder.b) = static_cast<int>(model.contacts.size());
+                    model.contacts.push_back({.component = element.component, .label = side == 0 ? "a" : "b", .bounce = bounce});
+                    Model::Element contact = element;
+                    contact.kind           = Model::Kind::Switch;
+                    contact.nodes[0]       = element.nodes[side];
+                    contact.nodes[1]       = element.nodes[2];
+                    contact.stateIndex     = encoder.stepsIndex;
+                    contact.contact        = static_cast<int>(model.contacts.size()) - 1;
+                    model.elements.push_back(contact);
+                }
+                model.encoders.push_back(encoder);
+                continue;
             } else if (kind == "potentiometer") {
                 element.kind       = Model::Kind::Potentiometer;
                 element.resistance = number("resistance");
@@ -2422,6 +2743,10 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "capacitor" || kind == "inductor" || kind == "first-order") {
                 element.kind = kind == "capacitor" ? Model::Kind::Capacitor : kind == "inductor" ? Model::Kind::Inductor : Model::Kind::FirstOrder;
                 if (element.kind == Model::Kind::Capacitor) {
+                    element.polarized    = component.properties.value("polarized", false);
+                    element.ratedVoltage = component.properties.value("ratedVoltage", 0.0);
+                    element.flagIndex[0] = stateIndex(prefix + "reversed");
+                    element.flagIndex[1] = stateIndex(prefix + "overvoltage");
                     element.storage      = number("capacitance");
                     element.resistance   = std::max(number("esr"), minimumResistance);
                     element.voltageIndex = stateIndex(prefix + "voltage");
@@ -2444,6 +2769,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             } else if (kind == "supply" || kind == "generator") {
                 element.kind         = Model::Kind::Supply;
                 element.generator    = kind == "generator";
+                element.sinks        = described.value("sinks", false);
                 if (element.generator) {
                     element.waveformIndex  = stateIndex(prefix + "waveform");
                     element.frequencyIndex = stateIndex(prefix + "frequency");
@@ -2605,6 +2931,7 @@ void Circuit::detach() {
     model->chip.clear();
     model->stepAt = 0;
     model->drives.clear();
+    model->settleContacts();
     for (auto& element : model->elements)
         if (element.quiet_)
             model->mcu->cancel(std::exchange(element.quiet_, 0));  // The call that tells a buzzer its signal stopped belongs to this MCU
@@ -2755,15 +3082,17 @@ void Circuit::sample() {
 void Circuit::restart() {
     model->resetAverages(model->mcu ? model->mcu->cycles() : Cycles{0});
     if (model->memories) {  // The capacitors are discharged, the inductors carry nothing: the bench starts again.
-        for (auto& element : model->elements)
-            element.memory = element.initial;
+        for (auto& element : model->elements)  // A sensor has had all the time it needs: it has reached what is set.
+            element.memory = element.response ? model->number(element, element.targetIndex) : element.initial;
         if (model->stepEvent && model->mcu)
             model->mcu->cancel(model->stepEvent);
         model->stepEvent = 0;
         model->stepAt    = model->mcu ? model->mcu->cycles() : Cycles{0};
         model->drives.clear();
     }
-    if (!model->runs.empty() || model->memories || !model->devices.empty()) {  // The MCU forgot every scheduled call when it reset: the waves start again.
+    for (auto& contact : model->contacts)
+        contact.rank = 0;  // The same run again gives the same bounces.
+    if (!model->runs.empty() || model->memories || !model->devices.empty() || !model->contacts.empty()) {  // The MCU forgot every scheduled call when it reset: the waves start again.
         reprogramAll();
         model->remembered.clear();
         update();
@@ -2771,6 +3100,7 @@ void Circuit::restart() {
 }
 
 void Circuit::reprogramAll() {
+    model->settleContacts();  // The MCU forgot the transitions to come: every contact is where it was going.
     for (std::size_t i = 0; i < model->elements.size(); ++i)
         reprogram(i);
 }
@@ -2791,6 +3121,102 @@ void Circuit::reprogram(std::size_t index) {
     }
     setpoint.value = model->waveValue(element, run, 0);
     scheduleStep(index, 0, run.origin);
+}
+
+void Circuit::changeContact(std::size_t index, bool target, bool settle) {
+    auto& contact = model->contacts[index];
+    // Asked for where it already is, or already going: a burst under way goes on (the other contact of an encoder, another key).
+    if (!settle && contact.target == target)
+        return;
+    if (contact.event && model->mcu)
+        model->mcu->cancel(contact.event);
+    contact.event = 0;
+    contact.toggles.clear();
+    contact.next          = 0;
+    contact.target        = target;
+    if (settle || contact.bounce <= 0 || !model->mcu) {
+        contact.level = target;
+        return;
+    }
+    // The first transition now, then pairs that leave and come back, in distinct sixteenths of the bounce time.
+    const auto    now    = model->mcu->cycles();
+    const auto    window = contact.bounce * static_cast<double>(model->mcu->clockHz());
+    std::uint64_t random = 0xcbf29ce484222325ull;  // FNV-1a of the id and the contact, then splitmix64: the same on every host.
+    for (const auto& text : {model->components[contact.component].id, std::string{"/"}, contact.label})
+        for (const char c : text)
+            random = (random ^ static_cast<std::uint8_t>(c)) * 0x100000001b3ull;
+    random ^= ++contact.rank;
+    const auto draw = [&random](std::uint64_t bound) {
+        random += 0x9e3779b97f4a7c15ull;
+        auto z = random;
+        z      = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+        z      = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+        return (z ^ (z >> 31)) % bound;
+    };
+    std::vector<std::uint64_t> slots(15);
+    std::iota(slots.begin(), slots.end(), 1u);
+    const auto count = 2 * (1 + draw(4));
+    for (std::size_t i = 0; i < count; ++i)
+        std::swap(slots[i], slots[i + draw(slots.size() - i)]);
+    std::sort(slots.begin(), slots.begin() + static_cast<std::ptrdiff_t>(count));
+    // From the other level (a change that interrupts a burst may find it there already: the first transition is then missing).
+    contact.level = target;
+    Cycles last   = now;
+    for (std::size_t i = 0; i < count; ++i) {
+        last = std::max(last + 1, now + static_cast<Cycles>(std::llround(window * static_cast<double>(slots[i]) / 16.0)));
+        contact.toggles.push_back(last);
+    }
+    scheduleContact(index);
+}
+
+void Circuit::scheduleContact(std::size_t index) {
+    auto& contact = model->contacts[index];
+    contact.event = model->mcu->schedule(std::max(contact.toggles[contact.next], model->mcu->cycles() + 1), [this, index](Cycles) {
+        auto& due = model->contacts[index];
+        due.event = 0;
+        reach();
+        model->accumulate();
+        due.level = !due.level;
+        ++due.next;
+        model->topologyDirty = true;
+        update();
+        if (observed)
+            observed(model->mcu->cycles());
+        auto& after = model->contacts[index];
+        if (!after.event && after.next < after.toggles.size())
+            scheduleContact(index);
+    });
+}
+
+void Circuit::turn(std::size_t index) {
+    auto& encoder = model->encoders[index];
+    if (encoder.quarter == encoder.wanted)
+        return;
+    encoder.quarter += encoder.wanted > encoder.quarter ? 1 : -1;
+    encoder.moved = true;
+    encoder.last  = model->mcu->cycles();
+    // The quadrature of a detent, forwards: A closes, B closes, A opens, B opens; backwards, the reverse.
+    const auto phase = ((encoder.quarter % 4) + 4) % 4;
+    changeContact(static_cast<std::size_t>(encoder.a), phase == 1 || phase == 2, false);
+    changeContact(static_cast<std::size_t>(encoder.b), phase == 2 || phase == 3, false);
+    model->topologyDirty = true;
+}
+
+void Circuit::scheduleTurn(std::size_t index) {
+    auto&      encoder = model->encoders[index];
+    const auto period  = std::max<Cycles>(1, static_cast<Cycles>(std::llround(encoder.transition * static_cast<double>(model->mcu->clockHz()))));
+    const auto due     = encoder.moved ? std::max(encoder.last + period, model->mcu->cycles() + 1) : model->mcu->cycles() + 1;
+    encoder.event      = model->mcu->schedule(due, [this, index](Cycles) {
+        model->encoders[index].event = 0;
+        reach();
+        model->accumulate();
+        turn(index);
+        update();
+        if (observed)
+            observed(model->mcu->cycles());
+        if (!model->encoders[index].event && model->encoders[index].quarter != model->encoders[index].wanted)
+            scheduleTurn(index);
+    });
 }
 
 void Circuit::scheduleStep(std::size_t index, std::uint64_t step, Cycles now) {
@@ -2953,7 +3379,28 @@ bool Circuit::averaged(std::string_view id, std::string_view name) const {
     return entry != component->state.end() && entry->averaged;
 }
 
+std::optional<double> Circuit::choice(std::string_view id, std::string_view name, std::string_view word) const {
+    const auto component = std::ranges::find(model->components, id, &Model::Component::id);
+    if (component == model->components.end())
+        return std::nullopt;
+    const auto entry = std::ranges::find(component->state, name, &Model::StateEntry::name);
+    if (entry == component->state.end() || entry->choices.empty())
+        return std::nullopt;
+    if (word.empty())
+        return 0.0;
+    const auto found = std::ranges::find(entry->choices, word);
+    return found == entry->choices.end() ? std::nullopt : std::optional{static_cast<double>(found - entry->choices.begin() + 1)};
+}
+
 std::expected<void, SetError> Circuit::set(std::string_view id, std::string_view name, double value) {
+    return apply(id, name, value, false);
+}
+
+std::expected<void, SetError> Circuit::restore(std::string_view id, std::string_view name, double value) {
+    return apply(id, name, value, true);
+}
+
+std::expected<void, SetError> Circuit::apply(std::string_view id, std::string_view name, double value, bool settle) {
     const auto component = std::ranges::find(model->components, id, &Model::Component::id);
     if (component == model->components.end())
         return std::unexpected(SetError::UnknownComponent);
@@ -2962,16 +3409,47 @@ std::expected<void, SetError> Circuit::set(std::string_view id, std::string_view
         return std::unexpected(SetError::UnknownState);
     if (!entry->interactive)
         return std::unexpected(SetError::NotInteractive);
-    if (!std::isfinite(value) || (entry->boolean && value != 0.0 && value != 1.0) || (entry->minimum && value < *entry->minimum)
+    if (!std::isfinite(value) || (entry->boolean && value != 0.0 && value != 1.0) || (entry->integer && value != std::floor(value))
+        || (entry->minimum && value < *entry->minimum)
         || (entry->maximum && value > *entry->maximum))
         return std::unexpected(SetError::OutOfRange);
-    if (entry->value == value)
+    if (entry->value == value && !settle)  // A restore of the same value still ends what it started.
         return {};
     if (refusal(id, name, value))
         return std::unexpected(SetError::OutOfRange);
     reach();  // The memory reaches this instant under the value that stood until now.
     model->accumulate();
-    entry->value         = value;
+    entry->value     = value;
+    const auto owner = static_cast<std::size_t>(component - model->components.begin());
+    const auto index = static_cast<int>(entry - component->state.begin());
+    if (settle)  // As it stands after all the time it needs: nothing bounces, turns or warms up.
+        for (auto& element : model->elements)
+            if (element.response && element.component == owner && element.targetIndex == index) {
+                element.memory = value;
+                component->state[static_cast<std::size_t>(element.stateIndex)].value = value;
+            }
+    for (std::size_t i = 0; i < model->contacts.size(); ++i) {
+        const auto& contact = model->contacts[i];
+        if (contact.component == owner && contact.stateIndex == index)
+            changeContact(i, contact.equals ? value == contact.equals : value != 0.0, settle);
+    }
+    for (std::size_t i = 0; i < model->encoders.size(); ++i) {
+        auto& encoder = model->encoders[i];
+        if (encoder.component != owner || encoder.stepsIndex != index)
+            continue;
+        encoder.wanted = 4 * std::llround(value);
+        if (settle || !model->mcu) {  // Without a clock time does not pass: it is there.
+            if (encoder.event && model->mcu)
+                model->mcu->cancel(encoder.event);  // The turn under way ends here.
+            encoder.event    = 0;
+            encoder.moved    = false;
+            encoder.quarter  = encoder.wanted;
+            const auto phase = ((encoder.quarter % 4) + 4) % 4;
+            changeContact(static_cast<std::size_t>(encoder.a), phase == 1 || phase == 2, true);
+            changeContact(static_cast<std::size_t>(encoder.b), phase == 2 || phase == 3, true);
+        } else if (!encoder.event)
+            scheduleTurn(i);
+    }
     model->refreshSensors();
     model->topologyDirty = true;  // A switch changes the nets; everything else only needs the memory cleared, which this does too.
     for (std::size_t i = 0; i < model->elements.size(); ++i)
@@ -2990,6 +3468,8 @@ std::optional<std::string> Circuit::refusal(std::string_view id, std::string_vie
         return std::format("Component {} has no state {}", id, name);
     if (!std::isfinite(value))
         return std::format("{}.{} must be a finite number", id, name);
+    if (entry->integer && value != std::floor(value))
+        return std::format("{}.{} is a whole number", id, name);
     if (entry->boolean ? value != 0.0 && value != 1.0 : (entry->minimum && value < *entry->minimum) || (entry->maximum && value > *entry->maximum))
         return std::format("{} is outside the range of {}.{}: [{}, {}]", value, id, name,
                            entry->minimum ? std::format("{}", *entry->minimum) : "-inf", entry->maximum ? std::format("{}", *entry->maximum) : "+inf");
@@ -3259,19 +3739,19 @@ diagnostics::Facts Circuit::facts() const {
         } else if (component.type == "diode") {
             part.power      = std::abs(read("voltage") * read("current"));
             part.ratedPower = packageRatingWatts;
-        } else if (component.type == "bjt") {
-            // Both junctions: a base driven hard heats the transistor even when its collector carries nothing.
-            const auto base    = voltageAt(placed.at("at").value("base", std::string{}));
-            const auto emitter = voltageAt(placed.at("at").value("emitter", std::string{}));
-            part.power         = std::abs(read("vce") * read("collectorCurrent"))
-                         + (base && emitter ? std::abs((*base - *emitter) * read("baseCurrent")) : 0.0);
+        } else if (component.type == "bjt" || component.type == "mosfet" || component.type.starts_with("transistor-") || component.type == "mosfet-n") {
+            part.power      = read("power");
             part.ratedPower = packageRatingWatts;
-        } else if (component.type == "mosfet") {
-            // The channel and the body diode, which conducts when drain and source are the wrong way round (as the element does).
-            const double vds  = read("vds");
-            const double body = semiconductor::evaluate(semiconductor::makeDiode(0.75, 1.0, 1.0, 0.0), -vds).current;
-            part.power        = std::abs(vds * read("drainCurrent")) + std::abs(vds * body);
-            part.ratedPower = packageRatingWatts;
+        }
+        if (component.type == "shift-register-74hc595") {  // TI SCLS041J 6.1: +-35 mA per output, +-70 mA through VCC or GND
+            for (int output = 0; output < 9; ++output) {
+                const auto name = output < 8 ? std::format("q{}", output) : std::string{"qhs"};
+                const auto amps = state(component.id, name + ".outputCurrent").value_or(0.0);
+                const auto pin  = output < 8 ? std::format("Q{}", static_cast<char>('A' + output)) : std::string{"QH'"};
+                part.outputs.emplace_back(pin, amps);
+            }
+            part.outputLimit = 0.035;
+            part.supplyLimit = 0.070;
         }
         const auto* type = Library::builtin().find(component.type);
         for (std::size_t t = 0; type && t < component.terminals.size() && t < type->at("terminals").size(); ++t) {
@@ -3301,7 +3781,7 @@ diagnostics::Facts Circuit::facts() const {
         netAt(entry.node).pins.push_back(label);
         const auto k = static_cast<std::size_t>(&entry - m.chip.data());
         facts.pins.push_back({label, netOfNode[static_cast<std::size_t>(entry.node)], entry.pin->isOutput(), entry.pin->hasPullUp(),
-                              k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0});
+                              k < m.pinOut.size() ? std::abs(m.pinOut[k]) : 0.0, !entry.pin->ignoredByFirmware()});
     }
     // Which nets a source reaches, through what conducts always (not through an open switch, nor a capacitor).
     for (auto& net : facts.nets)
@@ -3384,8 +3864,11 @@ Json Circuit::view() const {
         const auto& component = model->components[i];
         const auto& placed    = source.at("components")[i];
         Json        states    = Json::object();
-        for (const auto& entry : component.state)
+        for (const auto& entry : component.state) {
             states[entry.name] = {{"boolean", entry.boolean}, {"interactive", entry.interactive}};
+            if (!entry.choices.empty())
+                states[entry.name]["choices"] = entry.choices;
+        }
         const auto described = limits(component.id);
         result["components"].push_back({
             {"id", component.id},
@@ -3406,6 +3889,8 @@ Json Circuit::view() const {
         if (const auto* board = BoardLibrary::builtin().find(model->chipBoard)) {  // What the view draws under the chip (#129)
             result["chipBoard"] = {{"id", board->at("id")}, {"name", board->at("name")}, {"mount", board->at("mount")}, {"size", board->at("size")},
                                    {"points", board->at("points")}};
+            if (board->contains("components"))  // The parts soldered on it, which the drawing shows (the quartz)
+                result["chipBoard"]["components"] = board->at("components");
             if (board->at("mount") == "standalone") {
                 const auto [x, y] = boardPosition(source);
                 result["chipBoard"]["at"] = {x, y};

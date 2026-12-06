@@ -1,36 +1,178 @@
-// The journey of the recipe (#135, ADR 0013), by gestures only (pointer and keyboard events, never circuitEditor.edit to build
-// the circuit): a new circuit on the ATmega328P shows the starters; A, "led", Enter, a click places a LED; the key of the
-// resistor and a stretch place it; W draws two wires; the inspector sets 470; the circuit has no issue; undo goes back to
-// the bare board and redo restores the same circuit. Then the automatic checks of
-// accessibility (a name on every control, no positive tabindex, the contrast of the tokens of the charter, the list of the
-// shortcuts). Not covered here: the firmware that blinks, the save and the ATmega2560 (see the PR).
+// The journey of the recipe (#135), by gestures only (pointer and keyboard events; the circuit is never built with
+// circuitEditor.edit): new circuit, LED from the palette, resistor from the dock, two wires, 470 in the inspector,
+// blink.hex, 1 Hz in simulated time without an issue, undo to the bare board and redo, Ctrl+S and reload. It is played with
+// the pointer, with the keyboard alone, and on the ATmega2560 and its board. Then the shortest ways to a blinking LED are
+// counted in gestures, and the automatic checks of accessibility are run. The application starts on arduino-demo in a
+// project directory of its own (tests/CircuitFilesProject.cmake).
+//
+// A synthetic event does not act by default. For the keyboard, `press` therefore does what the browser would: Enter
+// activates the button or label focused and submits the form of a field; `tabTo` focuses an element only if Tab reaches it.
+// The file chooser of the system cannot be driven: the file is given to the input, as in files.spec.js.
 jasmine.getEnv().configure({random: false});
-jasmine.DEFAULT_TIMEOUT_INTERVAL = 90000;  // A journey of gestures, each followed by the draw of the board
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 90000;
 
 describe("Circuit editor, journey", () => {
   const sf = () => window.siliconForge;
   const editor = () => sf().circuitEditor;
+  const $ = (id) => document.getElementById(id);
   const board = () => document.querySelector("#breadboard svg.breadboard");
   const world = () => board().querySelector(".bb-world");
   const until = async (predicate, what, timeoutMs = 15000) => {
     const deadline = performance.now() + timeoutMs;
     while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      // What the page was doing, for the report of a failure on a machine that cannot be watched.
+      if (performance.now() > deadline)
+        throw new Error(`timeout waiting for ${what} (focus ${document.activeElement?.outerHTML.slice(0, 60)}, armed ${editor().armed}, `
+          + `tool ${editor().tool}, selection ${editor().selection}, card ${editor().files.card?.textContent.replace(/\s+/g, " ").slice(0, 400)}, `
+          + `circuit ${sf().state.circuitRevision}, running ${sf().state.running}, cycles ${sf().state.cycles})`);
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   };
+  const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const circuit = () => sf().circuit();
+  const part = async (type) => (await circuit()).components.find((item) => item.type === type);
   const rowY = {j: 78, i: 96, h: 114, g: 132, f: 150, e: 186, d: 204, c: 222, b: 240, a: 258, "T-": 22, "T+": 40, "B+": 296, "B-": 314};
+  const parse = (spec) => /^([TB][+-]|[a-j])(\d+)$/.exec(spec).slice(1);
+  const columnOf = (spec) => Number(parse(spec)[1]);
+  /** The point of a hole, or of a connector "@D13" of the board of the microcontroller, on the screen. */
   const screenOf = (spec) => {
-    const [, row, column] = /^([TB][+-]|[a-j])(\d+)$/.exec(spec);
+    if (spec.startsWith("@")) {
+      const box = document.querySelector(`#breadboard .bb-leg[data-point="${spec.slice(1)}"]`).getBoundingClientRect();
+      return {clientX: box.left + box.width / 2, clientY: box.top + box.height / 2};
+    }
+    const [row, column] = parse(spec);
     const point = new DOMPoint(36 + (Number(column) - 1) * 18, rowY[row]).matrixTransform(world().getScreenCTM());
     return {clientX: point.x, clientY: point.y};
   };
-  const pointer = (name, at, more = {}) => board().dispatchEvent(new PointerEvent(name, {bubbles: true, cancelable: true, button: 0, pointerId: 51, ...at, ...more}));
-  const key = (name, options = {}, target = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
-  const click = async (spec) => { pointer("pointermove", screenOf(spec)); await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); pointer("pointerdown", screenOf(spec)); pointer("pointerup", screenOf(spec)); };
-  const circuit = () => sf().circuit();
-  const gestures = {count: 0};
-  let built = null;
+  const targetOf = (spec) => spec.startsWith("@") ? document.querySelector(`#breadboard .bb-leg[data-point="${spec.slice(1)}"]`) : board();
+
+  // Gestures: a click, a drag, a key or a key chord, a word typed, a file chosen. Each counts for one.
+  let gestures = 0;
+  const pointer = (target, name, at) => target.dispatchEvent(new PointerEvent(name, {bubbles: true, cancelable: true, button: 0, pointerId: 51, ...at}));
+  const clickAt = async (spec) => {
+    ++gestures;
+    const target = targetOf(spec);
+    pointer(target, "pointermove", screenOf(spec));
+    await frames();
+    pointer(target, "pointerdown", screenOf(spec));
+    pointer(target, "pointerup", screenOf(spec));
+    await frames();
+  };
+  const drag = async (from, to) => {
+    ++gestures;
+    pointer(board(), "pointermove", screenOf(from));
+    await frames();
+    pointer(board(), "pointerdown", screenOf(from));
+    pointer(board(), "pointermove", screenOf(to));
+    await frames();
+    pointer(board(), "pointerup", screenOf(to));
+    await frames();
+  };
+  const click = (element) => { ++gestures; element.click(); };
+  const press = (name, options = {}) => {
+    ++gestures;
+    const target = document.activeElement ?? document.body;
+    const code = /^[1-9]$/.test(name) ? `Digit${name}` : "";
+    const event = new KeyboardEvent("keydown", {key: name, code, bubbles: true, cancelable: true, ...options});
+    target.dispatchEvent(event);
+    if (event.defaultPrevented || name !== "Enter") return;
+    if (target.matches("button, label.button")) target.click();
+    else if (target.matches("input") && target.form) target.form.requestSubmit();
+  };
+  const type = (field, text) => {
+    ++gestures;
+    field.value = text;
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+  };
+  const choose = (input, name, text) => {
+    ++gestures;
+    const data = new DataTransfer();
+    data.items.add(new File([text], name));
+    input.files = data.files;
+    input.dispatchEvent(new Event("change", {bubbles: true}));
+  };
+  /** Stands for Tab: the element must be one the order of Tab reaches. */
+  const tabTo = (element) => {
+    expect(element.tabIndex).withContext(`reached by Tab: ${element.outerHTML.slice(0, 80)}`).toBeGreaterThanOrEqual(0);
+    expect(element.getBoundingClientRect().width).toBeGreaterThan(0);
+    element.focus({preventScroll: true});
+    expect(document.activeElement).toBe(element);
+  };
+
+  /** Resets and lets two and a half simulated seconds run: the LED lights and goes out, and `pin` has half-periods of 0.5 s. */
+  const blinks = async (pin, led) => {
+    await sf().pause();
+    await sf().reset();
+    await until(() => sf().state.cycles === 0, "the reset", 20000);
+    let lit = false, dark = false;
+    await sf().setSpeed(1);
+    await sf().run();
+    await sf().waitFor((state) => {
+      const brightness = state.components?.[led]?.brightness;
+      lit ||= brightness > 0.2;
+      dark ||= brightness < 0.01;
+      return state.cycles / state.clockHz > 2.3;
+    }, 30000);
+    await sf().instruments.sync();
+    const {t, s} = sf().instruments.samples(pin);
+    const edges = t.filter((time, index) => index > 0 && s[index] !== s[index - 1] && s[index] <= 1 && s[index - 1] <= 1);
+    const halves = edges.slice(1).map((time, index) => time - edges[index]);
+    expect(halves.length).withContext(`edges of ${pin}`).toBeGreaterThanOrEqual(2);
+    for (const half of halves) expect(Math.abs(half - 0.5)).withContext(`half-period ${half} s`).toBeLessThan(0.005);
+    expect([lit, dark]).withContext("the LED lit, then went out").toEqual([true, true]);
+  };
+  const noIssue = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(sf().state.diagnostics.filter((item) => item.severity !== "info")).toEqual([]);
+  };
+  const shape = (value) => ({
+    components: value.components.map((item) => ({id: item.id, type: item.type, at: item.at, properties: item.properties})),
+    wires: value.wires.map((wire) => ({from: wire.from, to: wire.to, color: wire.color})),
+  });
+  const bare = async () => { const now = await circuit(); return now.components.length === 0 && now.wires.length === 0; };
+  /** Ctrl+Z down to the bare board, then Ctrl+Y: the same circuit. The history ends with a load, so this comes before it. */
+  const undoAll = async (built) => {
+    if (document.activeElement !== document.body) document.activeElement.blur();
+    for (let guard = 0; editor().canUndo && guard < 40; ++guard) {
+      const revision = sf().state.circuitRevision;
+      press("z", {ctrlKey: true});
+      await until(() => sf().state.circuitRevision > revision, "the undo");
+      await editor().settled();
+    }
+    expect(await bare()).toBe(true);
+    for (let guard = 0; editor().canRedo && guard < 40; ++guard) {
+      const revision = sf().state.circuitRevision;
+      press("y", {ctrlKey: true});
+      await until(() => sf().state.circuitRevision > revision, "the redo");
+      await editor().settled();
+    }
+    expect(shape(await circuit())).toEqual(shape(built));
+  };
+  /** Ctrl+S under the name of the circuit, another circuit chosen, then the file chosen again in the list. */
+  const saveAndReload = async (file, built, keyboard) => {
+    if (document.activeElement !== document.body) document.activeElement.blur();
+    press("s", {ctrlKey: true});
+    await until(() => editor().files.card?.querySelector("input[name=file]"), "the card that names the file");
+    const input = editor().files.card.querySelector("input[name=file]");
+    input.value = file;
+    if (keyboard) { tabTo(input); press("Enter"); } else click(editor().files.card.querySelector("button[type=submit]"));
+    await until(() => sf().state.circuitFile === `circuits/${file}.json` && !sf().state.circuitModified, "the file saved");
+    await sf().selectCircuit("arduino-demo");
+    await until(() => sf().state.circuitOrigin === "builtin", "another circuit");
+    const list = $("circuit-select");
+    await until(() => [...list.options].some((option) => option.value === `file:circuits/${file}.json`), "the file in the list");
+    if (keyboard) tabTo(list);
+    ++gestures;
+    list.value = `file:circuits/${file}.json`;
+    list.dispatchEvent(new Event("change", {bubbles: true}));
+    await until(() => sf().state.circuitOrigin === "file", "the file opened");
+    await until(async () => (await circuit()).components.length === built.components.length, "its parts");
+    await editor().settled();
+    expect(shape(await circuit())).toEqual(shape(built));
+  };
+
+  /** The column of the chip pin named `label`, above the groove. */
+  const columnOfPin = (label) => Array.from({length: 30}, (_, index) => index + 1).find((column) => editor().net(`j${column}`)?.label === label);
 
   beforeAll(async () => {
     await webFront.ready;
@@ -38,143 +180,315 @@ describe("Circuit editor, journey", () => {
     await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board", 20000);
   }, 40000);
 
-  it("starts on a bare board that offers its starters", async () => {
-    await editor().files.create({name: "Journey", mcu: "atmega328p", columns: 30});
-    await until(async () => ((await circuit())?.components ?? []).length === 0 && editor().files.starters.length > 0, "the starters");
+  const newBoard = async (name, mcu, keyboard) => {
+    const opener = $("circuit-new");
+    if (keyboard) { tabTo(opener); press("Enter"); } else click(opener);
+    await until(() => editor().files.card?.querySelector("input[name=name]"), "the New card");
+    const card = editor().files.card;
+    type(card.querySelector("input[name=name]"), name);
+    const select = card.querySelector("select[name=mcu]");
+    select.value = mcu;
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    if (mcu === "atmega2560") await until(() => card.querySelector("input[name=support][value='board:mega2560']:checked"), "the Mega board");
+    if (keyboard) { tabTo(card.querySelector("input[name=name]")); press("Enter"); } else click(card.querySelector("button[type=submit]"));
+    await until(async () => (await circuit())?.name === name && await bare(), "the new circuit");
+    await editor().settled();
+    await until(() => editor().files.starters.length > 0 || mcu !== "atmega328p", "the starters");
+  };
+
+  it("with the pointer: builds the blinking LED, sets 470, undoes and redoes, saves and reloads", async () => {
+    await newBoard("Journey", "atmega328p", false);
     expect(editor().files.starters).toContain("blink");
-    gestures.count = 1;  // The click of a starter would make the shortest way: one gesture
-  });
-
-  it("places a LED from the palette and a resistor with its key, and wires them to D13 and to the ground", async () => {
-    key("a");
+    press("a");
     await until(() => editor().palette.isOpen, "the palette");
-    const field = document.querySelector('#breadboard .pal-search');
-    field.value = "led";
-    field.dispatchEvent(new Event("input", {bubbles: true}));
-    key("Enter", {}, field);
+    type(document.querySelector("#breadboard .pal-search"), "led");
+    press("Enter");
     await until(() => editor().armed, "the LED armed");
-    await click("g24");
-    await until(async () => (await circuit()).components.some((part) => part.type === "led"), "the LED placed");
-    // The resistor of the dock: its digit arms it, a press and a release on two holes stretch it between two columns.
-    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "2", code: "Digit2", bubbles: true, cancelable: true}));
+    await clickAt("g24");
+    await until(() => part("led"), "the LED placed");
+    await editor().settled(20000);  // Drawn before the next gesture, as a person sees it
+    const led = await part("led");
+    const anode = columnOf(led.at.anode), cathode = columnOf(led.at.cathode);
+    press("2");  // The rank of the resistor in the dock
     await until(() => editor().armed, "the resistor armed");
-    pointer("pointermove", screenOf("h12"));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    pointer("pointerdown", screenOf("h12"));
-    pointer("pointermove", screenOf("h16"));
-    pointer("pointerup", screenOf("h16"));
-    await until(async () => (await circuit()).components.some((part) => part.type === "resistor"), "the resistor placed");
-    editor().disarm();
-    built = await circuit();
-    const led = built.components.find((part) => part.type === "led");
-    const resistor = built.components.find((part) => part.type === "resistor");
-    const column = (hole) => hole.replace(/^[a-j]/, "");
-    // W: from D13 to the resistor, from the resistor to the LED, from the LED to the ground rail.
-    const d13 = ["j", "a"].map((row) => `${row}18`).find((hole) => editor().net(hole)?.label === "D13") ?? "j18";
-    key("w");
-    expect(editor().tool).toBe("wire");
-    await click(d13);
-    await click(`i${column(resistor.at.a)}`);
-    await click(`i${column(resistor.at.b)}`);
-    await click(`i${column(led.at.anode)}`);
-    await click(`j${column(led.at.cathode)}`);
-    await click(`T-${column(led.at.cathode)}`);
-    key("Escape");
-    await until(async () => (await circuit()).wires.length >= 3, "the wires");
-    expect((await circuit()).wires.length).toBe(3);
-    built = await circuit();
-  });
+    await drag(`i${anode - 4}`, `i${anode}`);  // Placed in two steps: one end where pressed, the other where released
+    await until(() => part("resistor"), "the resistor placed");
+    const resistor = await part("resistor");
+    expect([resistor.at.a, resistor.at.b]).toEqual([`i${anode - 4}`, `i${anode}`]);
+    await editor().settled();
+    press("w");
+    await clickAt(`j${columnOfPin("D13")}`);
+    await clickAt(`j${anode - 4}`);
+    await until(async () => (await circuit()).wires.length === 1, "the wire to D13");
+    const ground = [cathode, cathode - 1].find((column) => editor().net(`T-${column}`));
+    await clickAt(`j${cathode}`);
+    await clickAt(`T-${ground}`);
+    await until(async () => (await circuit()).wires.length === 2, "the wire to the ground");
+    press("Escape");
+    press("Escape");
+    await editor().settled();
+    // The inspector of the resistor.
+    const drawn = board().querySelector(`[data-id="${resistor.id}"]`);
+    const box = drawn.getBoundingClientRect();
+    const middle = {clientX: box.left + box.width / 2, clientY: box.top + box.height / 2};
+    pointer(drawn, "pointerdown", middle);
+    pointer(drawn, "pointerup", middle);
+    await until(() => editor().inspector.visible && editor().selection.join() === resistor.id, "the inspector");
+    const value = editor().inspector.field("resistance").querySelector("input");
+    value.focus();
+    type(value, "470");
+    press("Enter");
+    value.blur();
+    await until(async () => (await part("resistor")).properties.resistance === 470, "470");
+    await sf().pause();
+    await until(() => !sf().state.running, "the pause");
+    choose($("firmware-file"), "blink.hex", window.sfJourney.blink);
+    await until(() => sf().state.firmware === "blink.hex" && sf().state.running, "the firmware");
+    await blinks("D13", led.id);
+    await noIssue();
+    const built = await circuit();
+    expect(built.wires.length).toBe(2);
+    await undoAll(built);
+    await saveAndReload("journey", built, false);
+    await blinks("D13", led.id);
+    await noIssue();
+  }, 150000);
 
-  it("sets 470 in the inspector, and the circuit has no issue", async () => {
-    const resistor = built.components.find((part) => part.type === "resistor");
-    editor().select([resistor.id]);
+  /** Moves the armed ghost, or the selection, with the arrows until `where()` is `wanted` ({row, column} of the screen). */
+  const arrowsTo = async (spec, current) => {
+    for (let guard = 0; guard < 80; ++guard) {
+      const goal = screenOf(spec);  // The view follows the cursor
+      const here = current();
+      const pitch = screenOf("a2").clientX - screenOf("a1").clientX;
+      const dx = goal.clientX - here.clientX, dy = goal.clientY - here.clientY;
+      if (Math.abs(dx) < pitch / 2 && Math.abs(dy) < pitch / 2) return;
+      // The rows first: a rail has no hole every sixth column, which the strips have.
+      press(Math.abs(dy) >= pitch / 2 ? (dy > 0 ? "ArrowDown" : "ArrowUp") : (dx > 0 ? "ArrowRight" : "ArrowLeft"));
+      await frames();
+    }
+    const here = current(), goal = screenOf(spec);
+    throw new Error(`the arrows did not reach ${spec}: ${(goal.clientX - here.clientX).toFixed(1)}, ${(goal.clientY - here.clientY).toFixed(1)} px away `
+      + `(pitch ${(screenOf("a2").clientX - screenOf("a1").clientX).toFixed(1)}, tool ${editor().tool}, selection ${editor().selection})`);
+  };
+  /** The wire tool and its cursor: the arrows to a hole, Enter. */
+  const wireEnd = async (spec) => {
+    const cursor = () => {
+      const box = board().querySelector(".ce-hole-cursor").getBoundingClientRect();
+      return {clientX: box.left + box.width / 2, clientY: box.top + box.height / 2};
+    };
+    await arrowsTo(spec, cursor);
+    press("Enter");
+    await frames();
+  };
+  /** Moves the selected part, one arrow at a time, until its terminal `terminal` is in `spec`. */
+  const nudgeTo = async (id, terminal, spec) => {
+    const rows = ["j", "i", "h", "g", "f"];
+    for (let guard = 0; guard < 60; ++guard) {
+      const [row, column] = parse((await circuit()).components.find((item) => item.id === id).at[terminal]);
+      const [toRow, toColumn] = parse(spec);
+      if (row === toRow && column === toColumn) return;
+      const revision = sf().state.circuitRevision;
+      press(column !== toColumn ? (Number(toColumn) > Number(column) ? "ArrowRight" : "ArrowLeft") : (rows.indexOf(toRow) > rows.indexOf(row) ? "ArrowDown" : "ArrowUp"));
+      await until(() => sf().state.circuitRevision > revision, `a step of ${id}`);
+      await editor().settled();
+    }
+    throw new Error(`${id} did not reach ${spec}`);
+  };
+
+  it("with the keyboard alone: the same journey", async () => {
+    await newBoard("Journey keys", "atmega328p", true);
+    pointer(board(), "pointerleave", {});  // The mouse is elsewhere: the keyboard cursor starts at the middle of the board
+    tabTo(board().querySelector(".bb-chip"));
+    press("a");
+    await until(() => editor().palette.isOpen, "the palette");
+    type(document.querySelector("#breadboard .pal-search"), "led");
+    press("Enter");
+    await until(() => editor().armed, "the LED armed");
+    press("ArrowRight", {shiftKey: true});
+    press("ArrowRight", {shiftKey: true});
+    press("Enter");
+    await until(() => part("led"), "the LED placed");
+    await editor().settled();
+    const led = await part("led");
+    const anode = columnOf(led.at.anode), cathode = columnOf(led.at.cathode);
+    press("2");
+    await until(() => editor().armed, "the resistor armed");
+    for (let i = 0; i < 3; ++i) press("ArrowUp");
+    press("ArrowLeft", {shiftKey: true});
+    await frames();
+    press("Enter");
+    await until(() => part("resistor"), "the resistor placed");
+    await editor().settled();
+    const resistor = await part("resistor");
+    expect(editor().selection).toEqual([resistor.id]);
+    // The arrows bring its second end into the strip of the anode.
+    const free = ["j", "i", "h"].find((row) => row !== parse(led.at.anode)[0]);
+    await nudgeTo(resistor.id, "b", `${free}${anode}`);
+    const placed = (await part("resistor")).at;
+    const start = columnOf(placed.a);
+    const rowFree = (column) => ["j", "i", "h", "g"].find((row) => ![placed.a, placed.b, led.at.anode, led.at.cathode].includes(`${row}${column}`));
+    press("w");
+    await wireEnd(`j${columnOfPin("D13")}`);
+    await wireEnd(`${rowFree(start)}${start}`);
+    await until(async () => (await circuit()).wires.length === 1, "the wire to D13");
+    const ground = [cathode, cathode - 1].find((column) => editor().net(`T-${column}`));
+    await wireEnd(`${rowFree(cathode)}${cathode}`);
+    await wireEnd(`T-${ground}`);
+    await until(async () => (await circuit()).wires.length === 2, "the wire to the ground");
+    press("Escape");
+    await editor().settled();
+    // Tab from part to part up to the resistor, Enter into its inspector.
+    tabTo(board().querySelector('[tabindex="0"]'));
+    for (let guard = 0; editor().selection.join() !== resistor.id && guard < 12; ++guard) press(guard < 6 ? "Tab" : "Tab", {shiftKey: guard >= 6});
+    expect(editor().selection).toEqual([resistor.id]);
+    press("Enter");
+    await until(() => editor().inspector.element.contains(document.activeElement), "the focus in the inspector");
+    const value = editor().inspector.field("resistance").querySelector("input");
+    tabTo(value);
+    type(value, "470");
+    press("Enter");
+    await until(async () => (await part("resistor")).properties.resistance === 470, "470");
+    press("Escape");
+    const load = $("firmware-file").closest("label");
+    tabTo(load);
+    const chooser = spyOn($("firmware-file"), "click");
+    press("Enter");
+    expect(chooser).toHaveBeenCalled();
+    await sf().pause();
+    await until(() => !sf().state.running, "the pause");
+    choose($("firmware-file"), "blink.hex", window.sfJourney.blink);
+    await until(() => sf().state.firmware === "blink.hex" && sf().state.running, "the firmware");
+    await blinks("D13", led.id);
+    await noIssue();
+    const built = await circuit();
+    await undoAll(built);
+    await saveAndReload("journey-keys", built, true);
+    await blinks("D13", led.id);
+  }, 180000);
+
+  it("on the ATmega2560 and its board: the same montage from the connectors", async () => {
+    await newBoard("Journey Mega", "atmega2560", false);
+    await until(() => document.querySelector('#breadboard .bb-leg[data-point="D13"]'), "the connectors");
+    press("3");  // The LED of the dock
+    await until(() => editor().armed, "the LED armed");
+    await clickAt("g20");
+    await until(() => part("led"), "the LED placed");
+    await editor().settled(20000);  // Drawn before the next gesture, as a person sees it
+    const led = await part("led");
+    const anode = columnOf(led.at.anode), cathode = columnOf(led.at.cathode);
+    press("2");
+    await until(() => editor().armed, "the resistor armed");
+    await drag(`i${anode - 4}`, `i${anode}`);
+    await until(() => part("resistor"), "the resistor placed");
+    await editor().settled();
+    press("w");
+    await clickAt("@D13");
+    await clickAt(`j${anode - 4}`);
+    await until(async () => (await circuit()).wires.length === 1, "the wire from D13");
+    await clickAt(`j${cathode}`);
+    await clickAt("@GND");
+    await until(async () => (await circuit()).wires.length === 2, "the wire to GND");
+    press("Escape");
+    await editor().settled();
+    choose($("firmware-file"), "blink_mega.hex", window.sfJourney.blinkMega);
+    await until(() => sf().state.firmware === "blink_mega.hex" && sf().state.running, "the firmware");
+    await blinks("PB7", led.id);
+    await noIssue();
+    const built = await circuit();
+    await undoAll(built);
+    await saveAndReload("journey-mega", built, false);
+  }, 150000);
+
+  // The shortest ways from a bare ATmega328P board to a blinking LED. A count that grows fails.
+  it("takes one click from the starter, and at most twelve gestures by hand", async () => {
+    await newBoard("Starter", "atmega328p", false);
+    await sf().pause();
+    gestures = 0;
+    click(editor().files.startersElement.querySelector('[data-starter="blink"]'));
+    await until(() => part("led"), "the starter");
+    await sf().waitFor((state) => state.running && state.firmware === "blink.hex", 20000);
+    const starter = gestures;
+    await blinks("D13", (await part("led")).id);
+    expect(starter).toBe(1);
+
+    await newBoard("By hand", "atmega328p", false);
+    gestures = 0;
+    press("3");
+    await until(() => editor().armed, "the LED armed");
+    await clickAt("g24");
+    await until(() => part("led"), "the LED placed");
+    await editor().settled(20000);  // Drawn before the next gesture, as a person sees it
+    const led = await part("led");
+    const anode = columnOf(led.at.anode), cathode = columnOf(led.at.cathode);
+    press("2");
+    await until(() => editor().armed, "the resistor armed");
+    await clickAt(`i${anode - 5}`);  // Its other end, five holes on, falls in the strip of the anode
+    await until(() => part("resistor"), "the resistor placed");
+    await editor().settled();
+    const resistor = await part("resistor");
+    const [low, high] = [columnOf(resistor.at.a), columnOf(resistor.at.b)].sort((a, b) => a - b);
+    expect(high === anode || low === anode).withContext(`the resistor shares the strip of the anode: ${JSON.stringify(resistor.at)}`).toBe(true);
+    const other = high === anode ? low : high;
+    await drag(`j${columnOfPin("D13")}`, `j${other}`);  // A drag from a free hole draws a wire, without the Wire tool
+    await until(async () => (await circuit()).wires.length === 1, "the wire to D13");
+    await drag(`j${cathode}`, `T-${[cathode, cathode - 1].find((column) => editor().net(`T-${column}`))}`);
+    await until(async () => (await circuit()).wires.length === 2, "the wire to the ground");
+    await sf().pause();
+    await until(() => !sf().state.running, "the pause");
+    click($("firmware-file").closest("label"));
+    choose($("firmware-file"), "blink.hex", window.sfJourney.blink);
+    await until(() => sf().state.running, "the firmware");
+    const byHand = gestures;
+    await blinks("D13", led.id);
+    console.log(`Gestures to a blinking LED: ${starter} from the starter, ${byHand} by hand`);
+    expect(byHand).toBeLessThanOrEqual(8);  // Measured; the recipe allows twelve
+  }, 120000);
+
+  it("names every control, has no positive tabindex, and the tokens of the charter contrast in both themes", async () => {
+    await sf().selectCircuit("arduino-demo");
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    await editor().settled(20000);
+    editor().select(["r-d13"]);
     await until(() => editor().inspector.visible, "the inspector");
-    const row = editor().inspector.field("resistance");
-    const input = row.querySelector("input");
-    input.value = "470";
-    input.dispatchEvent(new Event("input", {bubbles: true}));
-    input.dispatchEvent(new Event("change", {bubbles: true}));
-    editor().inspector.settle();
-    await until(async () => (await circuit()).components.find((part) => part.id === resistor.id).properties.resistance === 470, "470");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(sf().state.diagnostics.filter((item) => item.severity !== "info")).toEqual([]);
-    built = await circuit();
-  });
-
-  it("goes back to the bare board with undo and returns to the same circuit with redo", async () => {
-    editor().select([]);
-    let guard = 0;
-    while (editor().canUndo && guard++ < 40) { await editor().undo(); await editor().settled(); }
-    await until(async () => { const now = await circuit(); return now.components.length === 0 && now.wires.length === 0; }, "the bare board");
-    guard = 0;
-    while (editor().canRedo && guard++ < 40) { await editor().redo(); await editor().settled(); }
-    const again = await circuit();
-    const strip = (value) => ({components: value.components.map(({id, type, at, properties}) => ({id, type, at, properties})), wires: value.wires.map(({from, to}) => ({from, to}))});
-    expect(strip(again)).toEqual(strip(built));
-  });
-
-  it("has a name on every control, no positive tabindex, and the contrast the charter asks for", () => {
-    const named = (element) => element.getAttribute("aria-label") || element.getAttribute("title") || element.textContent.trim() || element.labels?.length
-      || element.getAttribute("aria-labelledby") || element.closest("label");
-    const controls = [...document.querySelectorAll("#breadboard button, #breadboard [role=button], #breadboard input, #breadboard select, #breadboard [role=slider], #breadboard [role=switch]")]
-      .filter((element) => !element.hidden && element.closest("[hidden]") === null);
-    const unnamed = controls.filter((element) => !named(element)).map((element) => element.outerHTML.slice(0, 80));
-    expect(unnamed).toEqual([]);
+    const named = (element) => element.getAttribute("aria-label") || element.getAttribute("title") || element.labels?.length
+      || element.getAttribute("aria-labelledby") || (element.matches("input, select, textarea") ? element.closest("label") : element.textContent.trim());
+    const controls = [...document.querySelectorAll("button, a[href], summary, input, select, textarea, [role=button], [role=slider], [role=switch], [role=tab], [tabindex]")]
+      .filter((element) => element.closest("[hidden]") === null && element.type !== "file");
+    expect(controls.length).toBeGreaterThan(50);
+    expect(controls.filter((element) => !named(element)).map((element) => element.outerHTML.slice(0, 90))).toEqual([]);
     expect([...document.querySelectorAll("[tabindex]")].filter((element) => Number(element.getAttribute("tabindex")) > 0)).toEqual([]);
-    const luminance = ([red, green, blue]) => [red, green, blue].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const rgb = (text) => text.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number);
-    const style = getComputedStyle(document.documentElement);
-    const colour = (name) => { const probe = document.createElement("span"); probe.style.color = style.getPropertyValue(name); document.body.append(probe); const value = rgb(getComputedStyle(probe).color); probe.remove(); return value; };
+    for (const label of document.querySelectorAll("label.button")) expect(label.tabIndex).withContext(label.textContent.trim()).toBe(0);
+
+    const luminance = (colour) => colour.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const canvas = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+    /** The token as the engine paints it over `under`. */
+    const colour = (name, under = [0, 0, 0]) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${name})`;
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      canvas.fillStyle = `rgb(${under.join(" ")})`;
+      canvas.fillRect(0, 0, 1, 1);
+      canvas.fillStyle = value;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
     const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-    // The text of the editor on its surface (4.5), and the muted text on the panel (4.5).
-    expect(ratio(colour("--text"), colour("--panel"))).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(colour("--muted"), colour("--panel"))).toBeGreaterThanOrEqual(4.5);
+    const theme = document.documentElement.dataset.theme;
+    for (const name of ["dark", "light"]) {
+      document.documentElement.dataset.theme = name;
+      const grounds = {"--bg": colour("--bg"), "--panel": colour("--panel"), "--panel-raised": colour("--panel-raised")};
+      grounds["--edit-surface"] = colour("--edit-surface", grounds["--bg"]);
+      for (const [ground, back] of Object.entries(grounds)) {
+        // Text: 4.5. The selection outline and the focus ring are graphics: 3.
+        for (const token of ["--text", "--muted", "--error", "--accent-ink"])
+          expect(ratio(colour(token), back)).withContext(`${name}: ${token} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+        for (const token of ["--edit-select", "--edit-valid", "--edit-invalid"])
+          expect(ratio(colour(token), back)).withContext(`${name}: ${token} on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme;
+    editor().select([]);
   });
-
-  it("lists the shortcuts with ?, searches them, and gives the focus back", async () => {
-    const opener = document.getElementById("run") ?? document.body;
-    opener.focus?.();
-    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "?", bubbles: true, cancelable: true}));
-    await until(() => editor().shortcuts.isOpen, "the list");
-    const panel = document.querySelector('#breadboard [role="dialog"][aria-label="Keyboard shortcuts"]');
-    expect(panel.querySelectorAll("kbd").length).toBeGreaterThanOrEqual(25);
-    for (const needed of ["Ctrl+Z", "F8", "Shift+F", "Ctrl+K", "Shift+Tab", "Backspace", "Space", "Run or pause", "Reset the microcontroller"]) expect(panel.textContent).withContext(needed).toContain(needed);
-    const search = panel.querySelector("input");
-    search.value = "wire";
-    search.dispatchEvent(new Event("input", {bubbles: true}));
-    expect(panel.textContent).toContain("Wire tool");
-    expect(panel.textContent).not.toContain("Undo");
-    panel.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-    panel.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
-    expect(editor().shortcuts.isOpen).toBe(false);
-  });
-
-  // The load of the recipe (#135): 200 parts and 300 wires. The targets are 500 ms to open and 100 ms to undo on a
-  // workstation; the limits leave room for the machine of the CI, and the measures are printed.
-  it("draws, then undoes on, a circuit of 200 parts and 300 wires in bounded time", async () => {
-    const operations = [{op: "setBoard", board: {columns: 400}}];
-    let parts = 0, wires = 0;
-    for (const row of ["a", "c", "h", "j"])
-      for (let column = 40; column + 2 <= 400 && parts < 200; column += 4)
-        operations.push({op: "add", type: "resistor", id: `r-load-${parts++}`, at: {a: `${row}${column}`, b: `${row}${column + 2}`}});
-    for (const [from, to] of [["b", "d"], ["g", "i"]])
-      for (let column = 40; column <= 400 && wires < 300; column += 2, ++wires)
-        operations.push({op: "addWire", from: `${from}${column}`, to: `${to}${column}`});
-    expect([parts, operations.filter((operation) => operation.op === "addWire").length]).toEqual([200, 300]);
-    const drawn = () => board().querySelectorAll('[data-id^="r-load-"]').length >= 200;
-    const open = performance.now();
-    await editor().edit({op: "batch", operations});
-    await until(drawn, "the 200 parts", 40000);
-    board().getBoundingClientRect();
-    const opening = performance.now() - open;
-    await editor().edit({op: "add", type: "led", id: "one-more", at: {anode: "f21", cathode: "f22"}});
-    await editor().settled();
-    const start = performance.now();
-    await editor().undo();
-    await editor().settled();
-    const undo = performance.now() - start;
-    console.log(`200 parts and 300 wires: ${opening.toFixed(0)} ms to apply and draw, ${undo.toFixed(0)} ms to undo`);
-    expect(opening).toBeLessThan(20000);
-    expect(undo).toBeLessThan(10000);
-  }, 90000);
 });

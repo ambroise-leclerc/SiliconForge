@@ -109,6 +109,15 @@ public:
             sampleHook();
     }
 
+    /// MCU side: the firmware, or a peripheral it runs, takes the level or the voltage of the pin.
+    void markRead() noexcept { readByMcu = true; }
+    /// A firmware was loaded: from now on, a pin it has not read is known to be ignored (ignoredByFirmware).
+    void trackReads() noexcept { tracking = true; }
+    /// The MCU restarts: what was read before counts no more.
+    void forgetReads() noexcept { readByMcu = false; }
+    /// A firmware runs and has not read this pin since the reset. False when no firmware was loaded: nothing is known.
+    [[nodiscard]] bool ignoredByFirmware() const noexcept { return tracking && !readByMcu; }
+
     /// Voltage seen by an analog input (ADC, comparator).
     [[nodiscard]] double voltage(double supply) const noexcept {
         if (!output && externalVoltage)
@@ -147,6 +156,8 @@ private:
     bool                output{false};
     bool                driven{false};
     bool                pullUp{false};
+    bool                tracking{false};
+    bool                readByMcu{false};
     std::optional<bool> externalLevel;
     std::optional<double> externalVoltage;
     Cycles              changedAt{0};

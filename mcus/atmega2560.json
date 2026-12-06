@@ -6,8 +6,8 @@
   "clockHz": 16000000,
   "supplyVoltage": 5.0,
   "electrical": {
-    "outputResistanceHigh": 25,
-    "outputResistanceLow": 25,
+    "outputResistanceHigh": 26,
+    "outputResistanceLow": 23,
     "pinCurrentLimit": 0.04
   },
   "memories": {

@@ -1,5 +1,5 @@
 // WS2812B strip: a floating plate (drag it off the board) with one square per LED, filled with the colour the strip has
-// latched (state pixelN as 0xRRGGBB, brightened for the screen), and the four wires of its connector to the pins.
+// latched (state pixelN as 0xRRGGBB, on a perceptual curve) and a halo, and the four wires of its connector to the pins.
 "use strict";
 
 SiliconForge.components.define("ws2812-strip", {
@@ -19,7 +19,10 @@ SiliconForge.components.define("ws2812-strip", {
     const x = cx - width / 2, y = top - height - 24;
     let moveX = 0, moveY = 0;
     ctx.el("rect", {x, y, width, height, rx: 2, fill: "#d9d4c5", stroke: "#8c8672"}, plate);
-    const cells = [];
+    const cells = [], halos = [];
+    for (let i = 0; i < count; ++i)  // The halos first, under every LED
+      halos.push(ctx.el("circle", {cx: x + 4 + (i % columns) * cell + cell / 2, cy: y + 4 + Math.floor(i / columns) * cell + cell / 2, r: cell * 0.85,
+                                   class: "bb-ws2812-halo", opacity: 0}, plate));
     for (let i = 0; i < count; ++i)
       cells.push(ctx.el("rect", {x: x + 4 + (i % columns) * cell + 1, y: y + 4 + Math.floor(i / columns) * cell + 1, width: cell - 2, height: cell - 2, rx: 1.5, fill: "#f4f4f4", stroke: "#999", "stroke-width": 0.5, "data-led": i}, plate));
     const lines = names.map((name) => ({
@@ -47,9 +50,13 @@ SiliconForge.components.define("ws2812-strip", {
         for (let i = 0; i < count; ++i) {
           const value = Math.round(state["pixel" + i] ?? 0);
           const r = (value >> 16) & 255, g = (value >> 8) & 255, b = value & 255;
-          // The strip is driven at a low level in the examples: stretch it so that it can be seen on the screen
-          const gain = Math.max(r, g, b) > 0 ? Math.min(255 / Math.max(r, g, b), 5) : 1;
-          cells[i].setAttribute("fill", value ? `rgb(${Math.round(r * gain)} ${Math.round(g * gain)} ${Math.round(b * gain)})` : "#2b2f36");
+          // A LED is linear and the eye is not: a perceptual curve (gamma 2.2) keeps the low levels visible. The colour is that of
+          // the brightest channel at full scale, with its brightness on the same curve.
+          const top = Math.max(r, g, b), seen = (v) => Math.round(255 * Math.pow(v / 255, 1 / 2.2));
+          const colour = `rgb(${seen(r)} ${seen(g)} ${seen(b)})`;
+          cells[i].setAttribute("fill", top ? colour : "#2b2f36");
+          halos[i].setAttribute("fill", top ? colour : "none");
+          halos[i].setAttribute("opacity", (0.55 * Math.pow(top / 255, 1 / 2.2)).toFixed(3));
         }
         title.textContent = component.id + ": " + count + " LEDs, " + Math.round(state.frames ?? 0) + " frames" + (state.errors ? ", " + state.errors + " errors" : "");
       },

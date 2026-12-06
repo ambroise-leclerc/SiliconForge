@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "dip-switch-4",
   "name": "DIP switch ×4",
-  "description": "4 independent levers in a dual in-line package: lever k joins a-k to b-k when it is on. The three DIP types (2, 4 and 8 levers) share one drawing. Not simulated: the contact resistance, the bounce (not yet).",
+  "description": "4 independent levers in a dual in-line package: lever k joins a-k to b-k when it is on. The three DIP types (2, 4 and 8 levers) share one drawing. Not simulated: the contact resistance. With a bounce, each change is a burst of transitions over that time, the same from one run to the next.",
   "catalog": {
     "category": "inputs/buttons",
     "keywords": [
@@ -24,7 +24,18 @@
       "b3": "e3",
       "b4": "e4"
     },
-    "presets": []
+    "presets": [
+      {
+        "label": "Realistic (5 ms bounce)",
+        "properties": {
+          "bounce": 5
+        }
+      }
+    ],
+    "family": {
+      "name": "DIP switch",
+      "variant": "4 levers"
+    }
   },
   "terminals": [
     {
@@ -52,7 +63,16 @@
       "name": "b4"
     }
   ],
-  "properties": {},
+  "properties": {
+    "bounce": {
+      "type": "number",
+      "unit": "ms",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Duration of the bounce of the contacts; 0 for none."
+    }
+  },
   "footprint": {
     "kind": "fixed",
     "rotatable": false,

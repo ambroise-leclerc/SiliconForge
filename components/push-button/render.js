@@ -14,11 +14,13 @@ SiliconForge.components.define("push-button", {
     ctx.el("rect", {x: centre.x - 12, y: centre.y - 12, width: 24, height: 24, rx: 3, class: "bb-button-body"}, ctx.layer);
     ctx.el("circle", {cx: centre.x, cy: centre.y, r: 7, class: "bb-button-cap"}, ctx.layer);
     ctx.el("title", {}, ctx.layer, `${component.id}: push button${component.pin ? ` on ${component.pin}` : ""}`);
+    ctx.layer.setAttribute("aria-pressed", "false");
     let pressed = false;
     const press = (down) => {
       if (pressed === down) return;
       pressed = down;
       ctx.layer.classList.toggle("pressed", down);
+      ctx.layer.setAttribute("aria-pressed", String(down));
       ctx.set("pressed", down ? 1 : 0);
     };
     ctx.layer.addEventListener("pointerdown", (event) => { ctx.capture(ctx.layer, event); press(true); });
@@ -30,7 +32,9 @@ SiliconForge.components.define("push-button", {
     return {
       update(state) {
         // Another window, or a test bench, may hold the button.
-        if (!pressed) ctx.layer.classList.toggle("pressed", Boolean(state.pressed));
+        if (pressed) return;
+        ctx.layer.classList.toggle("pressed", Boolean(state.pressed));
+        ctx.layer.setAttribute("aria-pressed", String(Boolean(state.pressed)));
       },
     };
   },

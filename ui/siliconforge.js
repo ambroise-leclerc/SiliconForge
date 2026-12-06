@@ -351,16 +351,25 @@
   let boardEpoch = null;  // The circuit loaded or chosen (state.circuitEpoch): an edit of it keeps the probes
   let chipRequest = 0;
   let pendingRevision = null;
+  let deferred = 0;  // The timer that draws the board again once a drag of the person has ended (#134)
   let chipRetryAt = 0;
   function renderViews(s) {
     const revision = `${s.chipRevision}:${s.circuitRevision}`;
     const sameChip = boardRevision && boardRevision.split(":")[0] === String(s.chipRevision);
+    // An edit that arrives while the person drags (the agent's, another page's) waits for the drag to end: the board is
+    // not drawn again under it, and what it then asks is checked by the C++ like any placement.
+    if (boardRevision !== revision && circuitEditor?.busy) {
+      deferred ||= setTimeout(() => { deferred = 0; renderViews(state); }, 50);
+      for (const view of views || []) view.update(s);
+      circuitEditor.update(s);
+      return;
+    }
     // An edit of the circuit (same chip, same circuit epoch): only the parts that changed are drawn again (ADR 0013).
     if (boardRevision !== revision && pendingRevision !== revision && sameChip && boardEpoch === s.circuitEpoch && breadboardView && circuit && !rebuild) {
       pendingRevision = revision;
       const request = ++chipRequest;
       api.circuit().then((plugged) => {
-        if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
+        if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision || circuitEditor?.busy) return;
         const changed = breadboardView.setCircuit(plugged);
         // The board itself changed (the chip slid): built again on the next frame, for the same chip, so that the pins
         // driven from this page stay driven (the C++ keeps them too).
@@ -654,8 +663,21 @@
       $("serial-text").value = "";
     });
     $("serial-clear").addEventListener("click", () => ($("serial-output").textContent = ""));
+    // "Load firmware…" and its siblings are labels over a hidden file input: reached by Tab, opened by Enter or Space.
+    for (const label of document.querySelectorAll("label.button")) {
+      label.tabIndex = 0;
+      label.setAttribute("role", "button");
+      label.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        label.querySelector("input[type=file]")?.click();
+      });
+    }
     document.addEventListener("keydown", (event) => {
       if (event.target.closest("input, select, textarea, [role=tab]")) return;
+      // Space on a button reached by the keyboard presses that button.
+      if (event.key === " " && event.target.matches?.("button:focus-visible, summary:focus-visible")) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;  // Ctrl+R reloads, Ctrl+S... are not these keys
       if (event.key === " ") { event.preventDefault(); $("run").click(); }
       else if (event.key === "s") api.step();
@@ -901,10 +923,9 @@
     applyMode(JSON.parse(await call("sf.mode")));
     return mode;
   });
-  // The root page of the service (mode "lobby") only asks for a session and leaves for it (#152): what the modules start once
-  // the link is up (the lists of the bench, of the agent, of the terminal...) is not started there. Those calls were in flight
-  // while the page was replaced, and the harness of the tests, or a browser that follows the redirect too soon, waited for a page
-  // that never finished loading. `sessionReady` never settles in the lobby.
+  // A page of the service outside any session (mode "lobby": /index.html, the root `/` having left before connecting, see
+  // /lobby/gate.js) only asks for a session and leaves for it: what the modules start once the link is up (the lists of the
+  // bench, of the agent, of the terminal...) is not started there (#152). `sessionReady` never settles in the lobby.
   const sessionReady = modeReady.then((session) => (session.mode === "lobby" ? new Promise(() => {}) : undefined));
   bench = window.SiliconForgeBench($("bench"), {call, ready: sessionReady});
   side = sideTabs();
@@ -918,7 +939,9 @@
     // A run of the agent opens in the Bench panel, as a run of the person would.
     onActivity: (entry) => {
       if (entry.run) bench.open(entry.run).catch(() => {});
-      if (entry.created?.length) circuitEditor?.showAgentEdit(entry.created);
+      // The report may come before the frame that carries the edit: settled() waits for the revision it announces.
+      if (entry.edit !== undefined) known({revision: entry.edit});
+      if (entry.touched?.length || entry.created?.length) circuitEditor?.showAgentEdit(entry.created ?? [], entry.touched ?? entry.created);
     },
     undo: () => api.circuitEditor.undo(),
     revision: () => state?.circuitRevision,

@@ -6,8 +6,22 @@
 
 window.SiliconForgePaletteSearch = (() => {
   /** Lower case, without accents or the marks of the letters ("Résistance" -> "resistance", "µ" kept as "µ"). */
-  const fold = (text) => String(text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const words = (text) => fold(text).split(/[^\p{L}\p{N}µΩ.]+/u).filter(Boolean);
+  // Both are kept: a search normalizes every name, keyword and description of the catalog, the same at each keystroke.
+  const kept = (compute) => {
+    const memo = new Map();
+    return (text) => {
+      const key = String(text ?? "");
+      let value = memo.get(key);
+      if (value === undefined) {
+        value = compute(key);
+        if (memo.size >= 4000) memo.clear();  // What was typed does not pile up
+        memo.set(key, value);
+      }
+      return value;
+    };
+  };
+  const fold = kept((text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+  const words = kept((text) => fold(text).split(/[^\p{L}\p{N}µΩ.]+/u).filter(Boolean));
 
   // The tiers, best first: a term matches the name, then a keyword, then the category, then a variant, then the description.
   // Letters of the name in order ("ptm") come after every exact way: they are the tolerant one.
@@ -30,6 +44,33 @@ window.SiliconForgePaletteSearch = (() => {
     return {kind: "letters", marks};
   };
 
+  /** What a search reads of a type, normalized once for each catalog. */
+  const indexes = new WeakMap();
+  const indexOf = (catalog, entry) => {
+    let byEntry = indexes.get(catalog);
+    if (!byEntry) indexes.set(catalog, byEntry = new WeakMap());
+    let index = byEntry.get(entry);
+    if (index) return index;
+    const [top, sub] = String(entry.catalog?.category ?? "").split("/");
+    const category = catalog.categories.find((item) => item.id === top);
+    index = {
+      name: fold(entry.name),
+      keywords: (entry.catalog?.keywords ?? []).map((keyword) => ({folded: fold(keyword), parts: words(keyword)})),
+      category: [category?.label, category?.subcategories?.find((item) => item.id === sub)?.label].filter(Boolean).flatMap((label) => words(label)),
+      presets: (entry.catalog?.presets ?? []).filter((preset) => Object.keys(preset.properties ?? {}).length)
+        .map((preset) => ({label: preset.label, properties: preset.properties, parts: words(preset.label)})),
+      enums: Object.entries(entry.properties ?? {}).filter(([, schema]) => schema.enum)
+        .map(([name, schema]) => ({name, values: schema.enum.map((value) => ({value, folded: fold(value)}))})),
+      description: [...new Set(words(entry.description))],
+    };
+    byEntry.set(entry, index);
+    return index;
+  };
+  const starts = (parts, term) => parts.some((word) => word.startsWith(term));
+
+  /** Normalizes what the searches of `catalog` will read, so that the first keystroke does not pay for it. */
+  const prepare = (catalog) => { for (const entry of catalog.types) { indexOf(catalog, entry); words(entry.name); } };
+
   /** The resistance in ohms that a term spells ("220", "4k7", "10k", "4.7k", "1M", "2.2 kΩ"), else null. */
   const resistanceOf = (term) => {
     const text = fold(term).replace(/\s+/g, "").replace(/ω|ohms?$/g, "").replace(",", ".");
@@ -45,6 +86,7 @@ window.SiliconForgePaletteSearch = (() => {
     const [scaled, prefix] = value >= 1e6 ? [value / 1e6, "M"] : value >= 1e3 ? [value / 1e3, "k"] : [value, ""];
     return `${Number(scaled.toPrecision(3))} ${prefix}Ω`;
   };
+  const byName = new Intl.Collator().compare;  // localeCompare would make a collator at each of the comparisons
   const ordinal = (query) => fold(query).split(/\s+/).filter(Boolean);
 
   /**
@@ -55,16 +97,12 @@ window.SiliconForgePaletteSearch = (() => {
    */
   const search = (catalog, query, {recents = []} = {}) => {
     const terms = ordinal(query);
-    const labelsOf = (path) => {
-      const [top, sub] = String(path ?? "").split("/");
-      const category = catalog.categories.find((item) => item.id === top);
-      return [category?.label, category?.subcategories?.find((item) => item.id === sub)?.label].filter(Boolean);
-    };
     const listed = catalog.types.map((entry, order) => ({entry, order}));
     if (!terms.length) return listed.map(({entry}) => ({type: entry.type, name: entry.name, label: entry.name, properties: {}, marks: [], tier: 0}));
 
     const results = [];
     for (const {entry, order} of listed) {
+      const known = indexOf(catalog, entry);
       const properties = {};
       const marks = new Set();
       let total = 0;
@@ -77,23 +115,21 @@ window.SiliconForgePaletteSearch = (() => {
         const consider = (value, extra = {}) => { if (best === null || value < best.value) best = {value, ...extra}; };
         const inName = marksOf(entry.name, term);
         if (inName) consider(inName.kind === "word" ? tier.nameWord : tier.nameLetters, {marks: inName.marks});
-        if (fold(entry.name) === term) ++exactName;
-        for (const keyword of entry.catalog?.keywords ?? []) {
-          const folded = fold(keyword);
+        if (known.name === term) ++exactName;
+        for (const {folded, parts} of known.keywords) {
           if (folded === term) consider(tier.keywordExact);
-          else if (words(keyword).some((word) => word.startsWith(term)) || folded.startsWith(term)) consider(tier.keywordWord);
+          else if (folded.startsWith(term) || starts(parts, term)) consider(tier.keywordWord);
         }
-        if (labelsOf(entry.catalog?.category).some((label) => words(label).some((word) => word.startsWith(term)))) consider(tier.category);
+        if (starts(known.category, term)) consider(tier.category);
         // A variant: the label of a preset, or a value of an enum property.
-        for (const preset of entry.catalog?.presets ?? []) {
-          if (words(preset.label).some((word) => word.startsWith(term)) && Object.keys(preset.properties ?? {}).length)
-            consider(tier.variant, {properties: preset.properties, preset: preset.label});
+        for (const preset of known.presets) {
+          if (starts(preset.parts, term)) consider(tier.variant, {properties: preset.properties, preset: preset.label});
         }
-        for (const [name, schema] of Object.entries(entry.properties ?? {})) {
-          const value = (schema.enum ?? []).find((item) => fold(item) === term || (term.length >= 3 && fold(item).startsWith(term)));
-          if (value !== undefined) consider(tier.variant, {properties: {[name]: value}});
+        for (const {name, values} of known.enums) {
+          const found = values.find(({folded}) => folded === term || (term.length >= 3 && folded.startsWith(term)));
+          if (found) consider(tier.variant, {properties: {[name]: found.value}});
         }
-        if (words(entry.description).some((word) => word.startsWith(term))) consider(tier.description);
+        if (starts(known.description, term)) consider(tier.description);
         if (!best) { matched = false; break; }
         total += best.value;
         for (const index of best.marks ?? []) marks.add(index);
@@ -108,17 +144,18 @@ window.SiliconForgePaletteSearch = (() => {
     // A value ("4k7", "220") proposes a resistor of that value first, unless a type carries that word itself ("1602").
     if (terms.length === 1) {
       const ohms = resistanceOf(query);
-      const resistor = catalog.types.find((entry) => entry.type === "resistor" && entry.properties?.resistance);
+      // Looked for only when the query is a value: most keystrokes are not, and the catalog is not walked for them.
+      const resistor = ohms === null ? null : catalog.types.find((entry) => entry.type === "resistor" && entry.properties?.resistance);
       const word = fold(query);
-      const carried = catalog.types.some((entry) => entry.type !== "resistor"
+      const carried = resistor && catalog.types.some((entry) => entry.type !== "resistor"
         && ((entry.catalog?.keywords ?? []).some((keyword) => fold(keyword) === word) || words(entry.name).includes(word)));
-      if (ohms !== null && resistor && !carried) {
+      if (resistor && !carried) {
         for (let at = results.length - 1; at >= 0; --at) if (results[at].type === "resistor") results.splice(at, 1);
         results.unshift({type: resistor.type, name: resistor.name, label: `${resistor.name} · ${formatOhms(ohms)}`, properties: {resistance: ohms}, marks: [],
                          tier: -1, exactName: 0, common: -1, recent: Infinity, order: -1, value: true});
       }
     }
-    results.sort((a, b) => a.tier - b.tier || b.exactName - a.exactName || a.common - b.common || a.recent - b.recent || a.name.localeCompare(b.name));
+    results.sort((a, b) => a.tier - b.tier || b.exactName - a.exactName || a.common - b.common || a.recent - b.recent || byName(a.name, b.name));
     return results.map(({type, name, label, properties, marks, tier: score, value}) => ({type, name, label, properties, marks, tier: score, ...(value ? {value: true} : {})}));
   };
 
@@ -146,15 +183,21 @@ window.SiliconForgePaletteSearch = (() => {
   /** The categories with their number of results: `{id, label, depth, parent, count}`, in the order of the catalog. */
   const countByCategory = (catalog, results) => {
     const byType = new Map(catalog.types.map((entry) => [entry.type, entry.catalog?.category ?? ""]));
-    const inCategory = (path, id) => path === id || path.startsWith(`${id}/`);
+    const counts = new Map();  // Category or subcategory -> its results, counted in one pass
+    for (const result of results) {
+      const path = byType.get(result.type) ?? "";
+      const [top, sub] = path.split("/");
+      counts.set(top, (counts.get(top) ?? 0) + 1);
+      if (sub !== undefined) counts.set(path, (counts.get(path) ?? 0) + 1);
+    }
     const rows = [{id: "", label: "All", depth: 0, count: results.length}];
     for (const category of catalog.categories) {
-      rows.push({id: category.id, label: category.label, depth: 0, count: results.filter((result) => inCategory(byType.get(result.type) ?? "", category.id)).length});
+      rows.push({id: category.id, label: category.label, depth: 0, count: counts.get(category.id) ?? 0});
       for (const sub of category.subcategories ?? [])
-        rows.push({id: `${category.id}/${sub.id}`, label: sub.label, depth: 1, count: results.filter((result) => inCategory(byType.get(result.type) ?? "", `${category.id}/${sub.id}`)).length});
+        rows.push({id: `${category.id}/${sub.id}`, label: sub.label, depth: 1, count: counts.get(`${category.id}/${sub.id}`) ?? 0});
     }
     return rows;
   };
 
-  return {search, nearest, countByCategory, fold, resistanceOf, formatOhms};
+  return {search, prepare, nearest, countByCategory, fold, resistanceOf, formatOhms};
 })();

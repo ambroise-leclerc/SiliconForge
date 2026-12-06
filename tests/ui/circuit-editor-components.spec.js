@@ -54,7 +54,7 @@ describe("Circuit editor, first batch of components", () => {
       await editor().settled();
       await until(() => layer(id) !== null, `${type} drawn`);
       expect(layer(id).getBoundingClientRect().width).toBeGreaterThan(4);
-      const property = {capacitor: ["capacitance", 1e-5], inductor: ["inductance", 1e-3], "rgb-led": ["forwardVoltage", 2.2], buzzer: ["resonance", 3000]}[type];
+      const property = {capacitor: ["capacitance", 1e-5], inductor: ["inductance", 1e-3], "rgb-led": ["redForwardVoltage", 2.2], buzzer: ["resonance", 3000]}[type];
       await editor().edit({op: "setProperty", id, name: property[0], value: property[1]});
       expect((await sf().circuit()).components.find((part) => part.id === id).properties[property[0]]).toBe(property[1]);
       await editor().undo();

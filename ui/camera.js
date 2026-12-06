@@ -60,6 +60,9 @@ window.SiliconForgeCamera = (() => {
     let state = {x: 0, y: 0, scale: 1};
     let resizes = null;   // Follows the size of the drawing on the screen: the handles keep theirs
     let animation = 0, inertia = 0, settleTimer = 0, edge = null, saveTimer = 0;
+    let names = null;  // The layer of the names of the holes of this board
+    let zoomNear = false, zoomFar = false;  // The classes of the svg for the scale
+    let wheeled = -Infinity;  // When the wheel last moved or zoomed the view
     const storageKey = (id) => `siliconforge.camera.${id}`;
 
     const view = () => {
@@ -91,15 +94,21 @@ window.SiliconForgeCamera = (() => {
     };
 
     // Applying the state ---------------------------------------------------------------------------------------------
+    /** Pixels of the screen per unit of the board, for the handles that keep their size in pixels. The variable is set on
+        the overlay that holds them, not on the <svg>: a variable is inherited, so changing it there restyles every part
+        of the board at each image of a zoom. */
+    const keepScreenSize = () => board.overlay.style.setProperty("--bb-screen", String(state.scale * pixel()));
     const apply = () => {
       if (!board) return;
       board.world.setAttribute("transform", `translate(${state.x} ${state.y}) scale(${state.scale})`);
       const svg = board.svg;
-      // Pixels of the screen per unit of the board: what is divided by it keeps its size in pixels.
-      svg.style.setProperty("--bb-screen", String(state.scale * pixel()));
-      svg.classList.toggle("bb-zoom-near", state.scale > near);
-      svg.classList.toggle("bb-zoom-far", state.scale < far);
-      if (state.scale > near) holeNames();
+      keepScreenSize();
+      // A class is written only when it changes: the rules that depend on it match every descendant, which a write
+      // restyles even when it changes nothing (400 hole names, hidden, cost 5 ms an image on the Mega board).
+      const [isNear, isFar] = [state.scale > near, state.scale < far];
+      if (isNear !== zoomNear) svg.classList.toggle("bb-zoom-near", zoomNear = isNear);
+      if (isFar !== zoomFar) svg.classList.toggle("bb-zoom-far", zoomFar = isFar);
+      holeNames(state.scale > near);
       // The outline of a selection is a filter in board units: its radii follow the scale to stay as thick on the screen.
       for (const morphology of svg.querySelectorAll("feMorphology[data-radius]"))
         morphology.setAttribute("radius", String(Number(morphology.dataset.radius) / state.scale));
@@ -114,6 +123,7 @@ window.SiliconForgeCamera = (() => {
       if (!board) return;
       cancelAnimationFrame(animation);
       cancelAnimationFrame(inertia);
+      animation = inertia = 0;
       const target = constrain({...next, scale: clamp(next.scale, minScale, maxScale)}, boardRect(), view());
       if (!animate || reduced()) { state = target; publish(); return; }
       const from = state, started = performance.now();
@@ -207,20 +217,25 @@ window.SiliconForgeCamera = (() => {
     };
 
     // The names of the holes, drawn once, shown by a class beyond 300 % --------------------------------------------------
-    const holeNames = () => {
-      if (board.svg.querySelector(".bb-hole-names")) return;
-      const layer = board.el("g", {class: "bb-hole-names", "aria-hidden": "true"});
-      for (const row of board.rows) {
-        for (let column = 1; column <= board.columns; ++column) {
-          const spec = `${row}${column}`;
-          if (!board.exists(board.parse(spec) ?? {})) continue;
-          let at;
-          try { at = board.hole(spec); } catch { continue; }
-          board.el("text", {x: at.x + 2.5, y: at.y + 8, class: "bb-hole-name"}, layer, spec);
+    /** The names of the holes: drawn once when the view first comes near, and in the drawing only while it is near. Hidden
+        by a style they still cost the camera 5 ms an image on the Mega board (400 texts to restyle at each move). */
+    const holeNames = (wanted) => {
+      if (!wanted) { names?.remove(); return; }
+      if (names?.isConnected) return;
+      if (!names) {  // bind() forgets the layer of the previous drawing
+        names = board.el("g", {class: "bb-hole-names", "aria-hidden": "true"});
+        for (const row of board.rows) {
+          for (let column = 1; column <= board.columns; ++column) {
+            const spec = `${row}${column}`;
+            if (!board.exists(board.parse(spec) ?? {})) continue;
+            let at;
+            try { at = board.hole(spec); } catch { continue; }
+            board.el("text", {x: at.x + 2.5, y: at.y + 8, class: "bb-hole-name"}, names, spec);
+          }
         }
       }
       const parts = board.world.querySelector(".bb-parts");
-      if (parts) parts.before(layer); else board.world.append(layer);
+      if (parts) parts.before(names); else board.world.append(names);
     };
 
     // Gestures -------------------------------------------------------------------------------------------------------
@@ -295,6 +310,7 @@ window.SiliconForgeCamera = (() => {
       const host = board.container;
       host.addEventListener("wheel", (event) => {
         if (event.ctrlKey) {
+          wheeled = performance.now();
           // Ctrl + wheel, or a pinch on a trackpad (which the browser sends as Ctrl + wheel): zoom under the pointer.
           event.preventDefault();
           const scale = event.deltaMode === 1 ? 0.05 : 0.0025;
@@ -303,6 +319,7 @@ window.SiliconForgeCamera = (() => {
         }
         if (fits()) return;   // The whole view is in sight: the wheel scrolls the page, as before
         event.preventDefault();
+        wheeled = performance.now();
         stopDrift();
         const lines = event.deltaMode === 1 ? 16 : 1;
         const dx = event.shiftKey ? (event.deltaX || event.deltaY) : event.deltaX;
@@ -403,6 +420,8 @@ window.SiliconForgeCamera = (() => {
       /** Takes over a new drawing of the board: the state of the circuit is read back (memory, else the storage). */
       bind(next, circuitKey) {
         board = next;
+        zoomNear = zoomFar = false;  // A new svg carries no class, nor names
+        names = null;
         if (circuitKey !== key) { if (abort) save(); key = circuitKey; }
         // The radii of the outline filter are those of the scale 1: they are kept to be divided by the scale.
         for (const morphology of board.svg.querySelectorAll("feMorphology:not([data-radius])")) morphology.dataset.radius = morphology.getAttribute("radius");
@@ -410,7 +429,7 @@ window.SiliconForgeCamera = (() => {
         apply();
         resizes?.disconnect();
         if (typeof ResizeObserver === "function") {
-          resizes = new ResizeObserver(() => board.svg.style.setProperty("--bb-screen", String(state.scale * pixel())));
+          resizes = new ResizeObserver(keepScreenSize);
           resizes.observe(board.svg);
         }
         bindEvents();
@@ -427,6 +446,10 @@ window.SiliconForgeCamera = (() => {
       fit,
       fitSelection,
       reset,
+      /** Brings `rect` (board units) in sight, centred, zooming out when it does not fit but never in. */
+      show(rect, opts = {}) {
+        if (board && rect) set(fitRect(rect, view(), fitMargin / pixel(), state.scale), opts);
+      },
       panBy,
       get drifting() { return Boolean(edge); },
       /** Ends a drag of the view now (the tool changed under it); nothing when there is none. */
@@ -437,7 +460,7 @@ window.SiliconForgeCamera = (() => {
         board.svg.classList.remove("ce-panning");
       },
       /** Whether the person is handling the view now (a pan, a pinch, an animation): the agent's edits do not move it then. */
-      get touched() { return Boolean(pan || pinch || edge || animation || inertia); },
+      get touched() { return Boolean(pan || pinch || edge || animation || inertia) || performance.now() - wheeled < 1000; },
       /** The key of the camera: true when it was used. */
       key(event) {
         if (!board || event.altKey) return false;

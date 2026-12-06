@@ -24,6 +24,14 @@ SiliconForge.components.define("shift-register-74hc595", {
       const cy = point.y < middle ? top - 5 : bottom + 5;
       lamps.push(ctx.el("circle", {cx: point.x, cy, r: 2.2, fill: "#2b2f36", stroke: "#000", "stroke-width": 0.4, class: "bb-595-lamp"}, ctx.layer));
     }
+    // The name of each pin, inside the body: shown at zoom, as the functions of the pins of the chip.
+    const printed = {ser: "SER", srclk: "SRCLK", rclk: "RCLK", oe: "OE", srclr: "SRCLR", vcc: "VCC", gnd: "GND", qhs: "QH'"};
+    for (const name of names) {
+      const point = ctx.at[name], upper = point.y < middle;
+      const y = upper ? middle - 8.4 : middle + 8.4;
+      ctx.el("text", {x: point.x, y, class: "bb-pin-function bb-595-pin", "text-anchor": upper ? "end" : "start", "dominant-baseline": "central",
+                      transform: `rotate(-90 ${point.x} ${y})`}, ctx.layer, printed[name] ?? name.toUpperCase());
+    }
     for (const name of names)
       ctx.el("circle", {cx: ctx.at[name].x, cy: ctx.at[name].y, r: 4, class: "bb-probe-ring"}, ctx.layer);
     const title = ctx.el("title", {}, ctx.layer, component.id + ": 74HC595");

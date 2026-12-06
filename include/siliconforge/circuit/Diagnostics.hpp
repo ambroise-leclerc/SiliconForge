@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace siliconforge::circuit {
@@ -41,6 +42,7 @@ inline constexpr double seriesOhms           = 220.0;  ///< The resistor propose
 inline constexpr double pullDownOhms         = 10000.0;  ///< The resistor proposed on a floating input.
 inline constexpr double resistorRatingWatts = 0.25;  ///< A quarter-watt axial resistor.
 inline constexpr double packageRatingWatts  = 0.5;   ///< A TO-92 transistor or a small diode.
+inline constexpr double reversedVolts       = 0.1;   ///< A polarized capacitor this far below zero is mounted the wrong way round.
 inline constexpr double holdSeconds          = 0.150;  ///< A diagnostic must hold this long, in simulated time, to be shown.
 
 /// One terminal of a part: its name, its hole and the net it is on.
@@ -63,6 +65,9 @@ struct Part {
     double                ratedVoltage{0};    ///< Capacitor: the `ratedVoltage` property, 0 when it has none.
     double                power{0};           ///< Watts dissipated (resistor, diode, transistor).
     double                ratedPower{0};      ///< What its package stands, in watts; 0 when the type is not rated.
+    std::vector<std::pair<std::string, double>> outputs{};  ///< The outputs of a part that drives nets: name and amperes sourced (negative when it sinks).
+    double                outputLimit{0};     ///< Absolute maximum of one output, in amperes.
+    double                supplyLimit{0};     ///< Absolute maximum through the supply or the ground of the part, in amperes.
     [[nodiscard]] const Terminal* terminal(std::string_view name) const {
         for (const auto& candidate : terminals)
             if (candidate.name == name)
@@ -89,6 +94,7 @@ struct Pin {
     bool        output{false};
     bool        pullUp{false};
     double      current{0};  ///< Amperes the pin gives or takes, as the solution of the circuit has it (an output, or an input clipped by its protection diodes).
+    bool        read{true};  ///< False when a firmware runs and has not read the pin since its reset (Pin::ignoredByFirmware).
 };
 struct Wire {
     std::string id;

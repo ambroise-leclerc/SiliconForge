@@ -241,9 +241,30 @@ if(SILICONFORGE_BUILD_APP)
         webfront_add_jasmine_test(NAME UI-CircuitEditorProtocol TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-protocol.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
         # The journey of the recipe, by gestures, with the automatic checks of accessibility and the list of the shortcuts (#135).
+        # The journey of the recipe (#135): it saves in a project directory of its own, and loads the firmware given here.
+        set(_ui_journey_project ${CMAKE_CURRENT_BINARY_DIR}/ui-journey-project)
+        add_test(NAME UI-CircuitEditorJourney-Project COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DPROJECT=${_ui_journey_project}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/CircuitFilesProject.cmake)
+        set_tests_properties(UI-CircuitEditorJourney-Project PROPERTIES FIXTURES_SETUP ui-journey-project LABELS ui)
+        set(_ui_journey_hex "")
+        foreach(_firmware blink blink_mega)
+            file(READ ${PROJECT_SOURCE_DIR}/firmware/prebuilt/${_firmware}.hex _hex)
+            string(REPLACE "\r" "" _hex "${_hex}")
+            string(REPLACE "\n" "\\n" _hex "${_hex}")
+            list(APPEND _ui_journey_hex "\"${_hex}\"")
+        endforeach()
+        list(GET _ui_journey_hex 0 _blink)
+        list(GET _ui_journey_hex 1 _blink_mega)
+        file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ui-journey-fixtures.js "window.sfJourney = {blink: ${_blink}, blinkMega: ${_blink_mega}};\n")
         webfront_add_jasmine_test(NAME UI-CircuitEditorJourney TARGET siliconforge_ui_test FRONTEND WebKitGTK
-            SPECS ui/circuit-editor-journey.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+            SPECS ${CMAKE_CURRENT_BINARY_DIR}/ui-journey-fixtures.js ui/circuit-editor-journey.spec.js
+            ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 600)
+        set_tests_properties(UI-CircuitEditorJourney PROPERTIES WORKING_DIRECTORY ${_ui_journey_project} FIXTURES_REQUIRED ui-journey-project)
         # The inspector of the circuit editor (#122): the properties of the selection, set while the chip runs.
+        webfront_add_jasmine_test(NAME UI-CircuitEditorLoad TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-load.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        webfront_add_jasmine_test(NAME UI-CircuitEditorShortcuts TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-shortcuts.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         webfront_add_jasmine_test(NAME UI-CircuitEditorInspector TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-inspector.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         # The support of the circuit (#129): the formats of breadboard, the board of the chip, and a change that removes parts.
@@ -255,6 +276,9 @@ if(SILICONFORGE_BUILD_APP)
         # The board of the microcontroller beside the breadboard (#130): the Mega 2560, its connectors, its wires.
         webfront_add_jasmine_test(NAME UI-CircuitEditorMcuBoard TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-mcu-board.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        # The layout of the window does not depend on what the board shows: its height, the starters, the card of Save.
+        webfront_add_jasmine_test(NAME UI-CircuitEditorLayout TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-layout.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         # Starting from nothing and saving (#126): New, the starters, Ctrl+S in a project directory remade before each run.
         set(_ui_circuit_files_project ${CMAKE_CURRENT_BINARY_DIR}/ui-circuit-files-project)
         add_test(NAME UI-CircuitEditorFiles-Project COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DPROJECT=${_ui_circuit_files_project}
@@ -318,6 +342,12 @@ if(SILICONFORGE_BUILD_APP)
         # Screenshots of the real window for the documentation, each backed by an assertion.
         webfront_add_jasmine_test(NAME UI-Tour TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/tour.spec.js ARGS --port 0)
+        # The animation of the README and the pictures of the guide of the circuit editor (#135).
+        webfront_add_jasmine_test(NAME UI-EditorTour TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/editor-tour.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
+        # The pictures of the stories of the editor, in both themes (#154); tools/editor-captures.sh copies them to docs/images.
+        webfront_add_jasmine_test(NAME UI-EditorCaptures TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/editor-captures.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
         # The component catalog of the editor (#123): sf.catalog() and a preview of every type, in both themes.
         webfront_add_jasmine_test(NAME UI-Catalog TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/catalog.spec.js ARGS --port 0)
@@ -379,7 +409,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent-join.spec.js ARGS --port 0)
         set_tests_properties(UI-AgentJoin PROPERTIES WORKING_DIRECTORY ${_ui_join_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}/ui/fake-client")
-        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorBoards UI-CircuitEditorMcuBoard UI-CircuitEditorDiscretes UI-CircuitEditorView UI-CircuitEditorPalette UI-CircuitEditorDiagnostics UI-CircuitEditorAgent UI-CircuitEditorComponents UI-CircuitEditorInputs UI-CircuitEditorProtocol UI-CircuitEditorJourney UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-Bench APPEND PROPERTY LABELS ui)
+        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorBoards UI-CircuitEditorMcuBoard UI-CircuitEditorLayout UI-CircuitEditorDiscretes UI-CircuitEditorView UI-CircuitEditorPalette UI-CircuitEditorDiagnostics UI-CircuitEditorAgent UI-CircuitEditorComponents UI-CircuitEditorInputs UI-CircuitEditorProtocol UI-CircuitEditorJourney UI-CircuitEditorLoad UI-CircuitEditorShortcuts UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-EditorTour UI-EditorCaptures UI-Bench APPEND PROPERTY LABELS ui)
     elseif((CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WKWEBVIEW")
            OR (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WEBVIEW2"))
         # macOS and Windows (#55, #56): only the agent terminal and the editor are wired to the native frontend so far. The window needs the

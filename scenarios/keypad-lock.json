@@ -1,0 +1,216 @@
+{
+  "formatVersion": 1,
+  "name": "Keypad lock",
+  "description": "A wrong code, the right one, then *, typed on the keypad.",
+  "circuit": "../circuits/keypad-lock.json",
+  "firmware": "../firmware/prebuilt/keypad.hex",
+  "steps": [
+    {
+      "wait": "20ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "1"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "2"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "3"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "5"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "label": "a wrong code leaves the LED out",
+      "waitFor": {
+        "pin": "PB5",
+        "state": "low"
+      },
+      "timeout": "1ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "1"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "2"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "3"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "4"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "label": "the code lights it",
+      "waitFor": {
+        "pin": "PB5",
+        "state": "high"
+      },
+      "timeout": "1ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": "*"
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "set": {
+        "component": "pad",
+        "state": "key",
+        "value": ""
+      }
+    },
+    {
+      "wait": "40ms"
+    },
+    {
+      "label": "and * puts it out",
+      "waitFor": {
+        "pin": "PB5",
+        "state": "low"
+      },
+      "timeout": "1ms"
+    }
+  ]
+}

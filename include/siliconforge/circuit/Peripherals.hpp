@@ -119,8 +119,9 @@ class I2cSlave {
 public:
     virtual ~I2cSlave() = default;
     void power(bool on);
-    /// The levels of SCL and SDA now (true: high); an edge since the previous call is acted on.
-    void bus(bool scl, bool sda);
+    /// The levels of SCL and SDA now (true: high); an edge since the previous call is acted on. `now` is the date in
+    /// simulated seconds, negative when the test has no clock: with a date, a clock faster than `minimumPeriod` is refused.
+    void bus(bool scl, bool sda, double now = -1);
     /// Whether the device pulls SDA low now (an acknowledge, or a zero it sends).
     [[nodiscard]] bool        pullsSda() const noexcept { return pulling; }
     [[nodiscard]] std::size_t errors() const noexcept { return refused; }
@@ -132,10 +133,12 @@ protected:
     virtual bool         written(std::uint8_t value) = 0;  ///< A byte from the master: false refuses it (not acknowledged).
     virtual std::uint8_t read() = 0;                       ///< The next byte to send.
     bool                 supplied{false};
+    double               minimumPeriod{0};  ///< Of SCL, in seconds; 0: not checked.
 
 private:
     enum class State { Idle, Address, Write, Read };
     bool         lastScl{true}, lastSda{true};
+    double       lastRise{-1};
     State        state{State::Idle};
     unsigned     bits{0};
     std::uint8_t shiftIn{0};
@@ -151,7 +154,9 @@ private:
 /// acknowledged and counted.
 class Lm75 : public I2cSlave {
 public:
-    explicit Lm75(std::uint8_t a210 = 0) : base(static_cast<std::uint8_t>(0x48 | (a210 & 7))) {}
+    explicit Lm75(std::uint8_t a210 = 0) : base(static_cast<std::uint8_t>(0x48 | (a210 & 7))) {
+        minimumPeriod = 2.5e-6;  // TI SNIS153D, I2C timing: SCL period of 2.5 us at least (400 kHz)
+    }
     /// The registers are volatile: they come back to their values at power on when the supply returns.
     void                       power(bool on) {
         if (on && !supplied) {

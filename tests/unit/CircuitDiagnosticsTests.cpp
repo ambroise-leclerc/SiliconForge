@@ -6,6 +6,7 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/testing/Bench.hpp>
 
+#include "../support/AvrAssembler.hpp"
 #include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -209,6 +210,65 @@ const Scenario anInputNothingDrivesFloats{"An input with something wired to it a
     });
 }};
 
+const Scenario aFloatingInputMattersWhenTheFirmwareReadsIt{"A floating input is noted once the firmware reads it, not before and not for a firmware that never does", {"circuit", "diagnostics"}, [] {
+    // The demonstration circuit with a push-button between D2 (PD2) and nothing else.
+    auto edited = circuit::apply(circuit::builtinDescription("arduino-demo"),
+                                 Json::parse(R"({"op":"batch","operations":[{"op":"add","type":"push-button","id":"loose","at":{"a":"h27","b":"h29"}},
+                                                 {"op":"addWire","from":"j27","to":"j10"}]})"));
+    require(edited);
+    const auto floating = [](testing::Bench& bench) {
+        const auto found = bench.circuit().diagnose();
+        return named(found, "floating-input") != nullptr;
+    };
+    const auto run = [&](test::AvrAssembler& program) {
+        auto bench = std::make_unique<testing::Bench>(mcu::create("atmega328p"));
+        bench->attach(edited->circuit);
+        bench->load(program.image());
+        bench->runFor(1ms);
+        return bench;
+    };
+
+    section("with no firmware, nothing is known of the reads: it is noted", [&] {
+        testing::Bench bench{mcu::create("atmega328p")};
+        bench.attach(edited->circuit);
+        check(floating(bench));
+    });
+    section("a firmware that never reads the port", [&] {
+        test::AvrAssembler program;
+        program.rjmp(-1);
+        check(!floating(*run(program)));
+    });
+    section("IN of PIND reads the pin; a reset forgets it until it is read again", [&] {
+        test::AvrAssembler program;
+        program.in(16, 0x09).rjmp(-1);
+        auto bench = run(program);
+        check(floating(*bench));
+        bench->mcu().reset();
+        check(!floating(*bench));
+    });
+    section("SBIS looks at its own bit only", [&] {
+        test::AvrAssembler other;
+        other.sbis(0x09, 3).rjmp(-1).rjmp(-2);
+        check(!floating(*run(other)));
+        test::AvrAssembler same;
+        same.sbis(0x09, 2).rjmp(-1).rjmp(-2);
+        check(floating(*run(same)));
+    });
+    section("writing to PINx toggles the output and reads nothing", [&] {
+        test::AvrAssembler program;
+        program.sbi(0x09, 2).rjmp(-1);
+        check(!floating(*run(program)));
+    });
+    section("an SPI master watches its SS input, not an SS it drives", [&] {
+        test::AvrAssembler input;
+        input.ldi(16, 0x50).out(0x2C, 16).rjmp(-1);  // SPCR = SPE | MSTR
+        check(!run(input)->mcu().pin("PB2")->ignoredByFirmware());
+        test::AvrAssembler output;
+        output.sbi(0x04, 2).ldi(16, 0x50).out(0x2C, 16).rjmp(-1);  // DDRB2: SS is driven
+        check(run(output)->mcu().pin("PB2")->ignoredByFirmware());
+    });
+}};
+
 const Scenario aTerminalAloneOnAStripIsNoted{"A terminal on a strip where nothing else arrives is noted", {"circuit", "diagnostics"}, [] {
     dg::Facts facts;
     facts.nets  = {net(false, false, {}, 1), net(false, false, {}, 2)};
@@ -251,7 +311,7 @@ const Scenario theExamplesStayCleanWhileTheyRun{"The circuits provided have no e
         {"rgb-fade", "rgb_fade"},          {"buzzer-melody", "buzzer_melody"},      {"tft-spi-demo", "tft_spi"},           {"lcd1602-demo", "lcd1602"},
         {"lcd1602-i2c-demo", "lcd1602_i2c"}, {"shift-register-chase", "shift_register_chase"}, {"servo-sweep", "servo_sweep"}, {"ws2812-rainbow", "ws2812_rainbow"},
         {"pwm-dac", "pwm_dac"},            {"transistor-switch", "transistor_switch"}, {"button-debounce", "button_debounce"}, {"night-light", "night_light"}, {"lm75-demo", "lm75_read"},
-        {"thermostat", "thermostat"},      {"attiny424-demo", "attiny424_tca"},     {"atmega2560-demo", "blink_mega"},
+        {"thermostat", "thermostat"},      {"encoder-menu", "encoder"},       {"keypad-lock", "keypad"},         {"attiny424-demo", "attiny424_tca"},     {"atmega2560-demo", "blink_mega"},
     };
     for (const auto& [name, firmware] : examples) {
         const auto path = firmwareDir / (std::string{firmware} + ".hex");
@@ -426,28 +486,29 @@ const Scenario theAdcFollowsTheDutyCycle{"The ADC of the PWM DAC follows the dut
         bench.attach(circuit::builtinDescription("pwm-dac"));
         bench.load(dac);
         // (OCR0A + 1) / 256 of 5 V, on a converter of 1024 counts.
-        const std::pair<double, double> steps[] = {{0.95, 104}, {1.95, 512}, {2.95, 920}};
-        double                          at      = 0;
-        for (const auto& [seconds, count] : steps) {
-            bench.mcu().run(static_cast<std::uint64_t>((seconds - at) * static_cast<double>(bench.mcu().clockHz())));
-            bench.circuit().update();
-            at = seconds;
-            const auto volts = bench.circuit().state("c-filter", "voltage");
-            require(volts);
-            check(std::abs(*volts / 5.0 * 1024.0 - count) <= 2.0);
+        bench.mcu().run(bench.mcu().clockHz() * 33 / 10);
+        // What the firmware read and wrote on the serial port: (OCR0A + 1) / 256 of 5 V, on a converter of 1024 counts.
+        const auto& output = bench.serial().output();
+        const auto  note   = info(output);
+        for (const auto& [duty, count] : {std::pair{"D=10 A=", 104}, std::pair{"D=50 A=", 512}, std::pair{"D=90 A=", 920}}) {
+            const auto at = output.find(duty);
+            require(at != std::string::npos);
+            check(std::abs(std::stoi(output.substr(at + std::string_view{duty}.size(), 4)) - count) <= 2);
         }
     });
-    given("the transistor switch with a 24 ohm load", [&] {
+    given("the transistor switch with its 25 ohm load, the pin high", [&] {
         testing::Bench bench{mcu::create("atmega328p")};
         bench.attach(circuit::builtinDescription("transistor-switch"));
-        require(bench.circuit().set("load", "resistance", 24).has_value());
         bench.load(sw);
         bench.mcu().run(bench.mcu().clockHz() / 10);
         bench.circuit().update();
         then("it saturates, the load takes 200 mA and the pin less than 5 mA", [&] {
-            const auto note = info(std::format("load {} A, {} V, vce {}, region {}, base {}", bench.circuit().state("load", "current").value_or(-1), bench.circuit().state("load", "voltage").value_or(-1), bench.circuit().state("q1", "vce").value_or(-1), bench.circuit().state("q1", "region").value_or(-1), bench.circuit().state("q1", "baseCurrent").value_or(-1)));
-            checkEqual(bench.circuit().state("q1", "region").value_or(-1), 2.0);
-            check(bench.circuit().state("load", "current").value_or(0) > 0.19);
+            const auto at   = [&](const char* name) { return bench.circuit().state("q1", name).value_or(-1); };
+            const auto note = info(std::format("collector {} A, vce {}, region {}, base {}", at("collectorCurrent"), at("vce"), at("region"), at("baseCurrent")));
+            checkEqual(at("region"), 2.0);
+            check(at("collectorCurrent") > 0.19);
+            check(at("collectorCurrent") < 0.21);
+            check(at("overheating") == 0.0);
             check(std::abs(bench.circuit().pinCurrent("D5")) < 0.005);
         });
     });

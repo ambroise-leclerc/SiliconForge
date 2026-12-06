@@ -23,6 +23,8 @@ window.SiliconForgeShortcuts = ({typing, board}) => {
     if (text !== undefined) element.textContent = text;
     return element;
   };
+  // Cmd stands for Ctrl on macOS (the charter).
+  const platform = (keys) => (document.documentElement.dataset.platform === "macos" ? keys.replace("Ctrl", "Cmd") : keys);
   const veil = $make("div", "pal-veil sc-veil");
   veil.hidden = true;
   const panel = $make("div", "pal-panel sc-panel");
@@ -52,7 +54,7 @@ window.SiliconForgeShortcuts = ({typing, board}) => {
       const list = $make("dl", "sc-list");
       for (const [keys, what] of kept) {
         list.append($make("dt", "", ""), $make("dd", "", what));
-        list.lastElementChild.previousElementSibling.append(...keys.split(" ").map((key) => $make("kbd", "", key)));
+        list.lastElementChild.previousElementSibling.append(...keys.split(" ").map((key) => $make("kbd", "", platform(key))));
         ++shown;
       }
       section.append(list);
@@ -81,6 +83,8 @@ window.SiliconForgeShortcuts = ({typing, board}) => {
   panel.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (field.value) { field.value = ""; render(); } else close(); }
     else if (event.key === "Tab") { event.preventDefault(); field.focus(); }
+    // The list is read from the field: the arrows scroll it.
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); body.scrollBy(0, event.key === "ArrowDown" ? 40 : -40); }
   });
   veil.addEventListener("pointerdown", (event) => { if (event.target === veil) close(); });
   document.addEventListener("keydown", (event) => {

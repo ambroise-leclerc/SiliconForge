@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "keypad-4x4",
   "name": "Matrix keypad 4×4",
-  "description": "16 keys: each joins a row (r1 to r4) to a column (c1 to c4) while it is held, as the keypad of a kit does. Press them with the mouse, or with the keys of the computer (0 to 9, A to D, *, #) while the keypad has the focus. Not simulated: the bounce (not yet).",
+  "description": "16 keys: each joins a row (r1 to r4) to a column (c1 to c4) while it is held, as the keypad of a kit does; one key at a time. Press them with the mouse, or with the keys of the computer while the keypad has the focus. Not simulated: the contact resistance, two keys held together. With a bounce, each change is a burst of transitions over that time, the same from one run to the next.",
   "catalog": {
     "category": "inputs/buttons",
     "keywords": [
@@ -24,7 +24,14 @@
       "c3": "f7",
       "c4": "f8"
     },
-    "presets": []
+    "presets": [
+      {
+        "label": "Realistic (5 ms bounce)",
+        "properties": {
+          "bounce": 5
+        }
+      }
+    ]
   },
   "terminals": [
     {
@@ -52,7 +59,21 @@
       "name": "c4"
     }
   ],
-  "properties": {},
+  "properties": {
+    "layout": {
+      "type": "string",
+      "default": "123A/456B/789C/*0#D",
+      "description": "What is written on the keys, four rows of four characters separated by '/'."
+    },
+    "bounce": {
+      "type": "number",
+      "unit": "ms",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Duration of the bounce of the contacts; 0 for none."
+    }
+  },
   "footprint": {
     "kind": "fixed",
     "rotatable": false,
@@ -101,7 +122,8 @@
           "r1",
           "c1"
         ],
-        "state": "key1"
+        "state": "key",
+        "equals": 1
       },
       {
         "type": "switch",
@@ -110,7 +132,8 @@
           "r1",
           "c2"
         ],
-        "state": "key2"
+        "state": "key",
+        "equals": 2
       },
       {
         "type": "switch",
@@ -119,7 +142,8 @@
           "r1",
           "c3"
         ],
-        "state": "key3"
+        "state": "key",
+        "equals": 3
       },
       {
         "type": "switch",
@@ -128,7 +152,8 @@
           "r1",
           "c4"
         ],
-        "state": "keyA"
+        "state": "key",
+        "equals": 4
       },
       {
         "type": "switch",
@@ -137,7 +162,8 @@
           "r2",
           "c1"
         ],
-        "state": "key4"
+        "state": "key",
+        "equals": 5
       },
       {
         "type": "switch",
@@ -146,7 +172,8 @@
           "r2",
           "c2"
         ],
-        "state": "key5"
+        "state": "key",
+        "equals": 6
       },
       {
         "type": "switch",
@@ -155,7 +182,8 @@
           "r2",
           "c3"
         ],
-        "state": "key6"
+        "state": "key",
+        "equals": 7
       },
       {
         "type": "switch",
@@ -164,7 +192,8 @@
           "r2",
           "c4"
         ],
-        "state": "keyB"
+        "state": "key",
+        "equals": 8
       },
       {
         "type": "switch",
@@ -173,7 +202,8 @@
           "r3",
           "c1"
         ],
-        "state": "key7"
+        "state": "key",
+        "equals": 9
       },
       {
         "type": "switch",
@@ -182,7 +212,8 @@
           "r3",
           "c2"
         ],
-        "state": "key8"
+        "state": "key",
+        "equals": 10
       },
       {
         "type": "switch",
@@ -191,7 +222,8 @@
           "r3",
           "c3"
         ],
-        "state": "key9"
+        "state": "key",
+        "equals": 11
       },
       {
         "type": "switch",
@@ -200,7 +232,8 @@
           "r3",
           "c4"
         ],
-        "state": "keyC"
+        "state": "key",
+        "equals": 12
       },
       {
         "type": "switch",
@@ -209,7 +242,8 @@
           "r4",
           "c1"
         ],
-        "state": "keyStar"
+        "state": "key",
+        "equals": 13
       },
       {
         "type": "switch",
@@ -218,7 +252,8 @@
           "r4",
           "c2"
         ],
-        "state": "key0"
+        "state": "key",
+        "equals": 14
       },
       {
         "type": "switch",
@@ -227,7 +262,8 @@
           "r4",
           "c3"
         ],
-        "state": "keyHash"
+        "state": "key",
+        "equals": 15
       },
       {
         "type": "switch",
@@ -236,106 +272,20 @@
           "r4",
           "c4"
         ],
-        "state": "keyD"
+        "state": "key",
+        "equals": 16
       }
     ]
   },
   "state": {
-    "key1": {
-      "type": "boolean",
-      "default": false,
+    "key": {
+      "type": "number",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 16,
       "interactive": true,
-      "description": "Key 1 held."
-    },
-    "key2": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 2 held."
-    },
-    "key3": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 3 held."
-    },
-    "keyA": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key A held."
-    },
-    "key4": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 4 held."
-    },
-    "key5": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 5 held."
-    },
-    "key6": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 6 held."
-    },
-    "keyB": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key B held."
-    },
-    "key7": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 7 held."
-    },
-    "key8": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 8 held."
-    },
-    "key9": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 9 held."
-    },
-    "keyC": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key C held."
-    },
-    "keyStar": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key * held."
-    },
-    "key0": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key 0 held."
-    },
-    "keyHash": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key # held."
-    },
-    "keyD": {
-      "type": "boolean",
-      "default": false,
-      "interactive": true,
-      "description": "Key D held."
+      "choices": "layout",
+      "description": "The key held: its place in the layout, row by row from 1, or 0 for none. A scenario and an agent may give its character, \"\" for none."
     }
   }
 }

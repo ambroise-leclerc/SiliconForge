@@ -222,6 +222,8 @@ window.SiliconForgeInspector = (api, editor) => {
       } catch { /* Not rendered */ }
     };
     redraw();
+    // The card is built before it is shown, where a drawing has no box: framed again once it is (#135).
+    queueMicrotask(fit);
     return {
       svg,
       redraw: (properties) => { if (JSON.stringify({...part.properties, ...properties}) !== drawn) redraw(properties); },
@@ -291,24 +293,27 @@ window.SiliconForgeInspector = (api, editor) => {
       const row = make("label", {class: "ins-field ins-environment-field"}, section);
       make("span", {class: "ins-label"}, row, name);
       const boolean = descriptor.type === "boolean";
+      // A choice (a key of a keypad): the characters of the property the state names, 0 for none.
+      const words = descriptor.choices ? [...String(model.parts[0]?.properties?.[descriptor.choices] ?? model.description.properties?.[descriptor.choices]?.default ?? "")].filter((c) => c !== "/") : null;
       // A slider only where it reaches every value one wants: a fraction of 0 to 1, a state named temperature. Anything else (a waveform,
       // a voltage, a period, a resistance) is typed.
       const {minimum, maximum} = descriptor;
       const span = minimum !== undefined && maximum !== undefined ? maximum - minimum : Infinity;
       const ranged = span <= 1 || name === "temperature";
       const step = span <= 1 ? 0.005 : 0.0625;
-      const input = make("input", boolean ? {type: "checkbox", "data-state": name}
-        : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : "any"}, row);
+      const input = words ? make("select", {"data-state": name}, row) : make("input", boolean ? {type: "checkbox", "data-state": name}
+        : {type: ranged ? "range" : "number", "data-state": name, min: minimum, max: maximum, step: ranged ? step : descriptor.integer ? 1 : "any"}, row);
+      if (words) ["none", ...words].forEach((word, at) => make("option", {value: at}, input, word));
       const output = make("output", {class: "ins-environment-value"}, row);
       const unit = descriptor.unit ?? "";
       const show = (value) => {
-        output.textContent = boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
+        output.textContent = words ? words[value - 1] ?? "none" : boolean ? (value ? "on" : "off") : `${Number(Number(value).toPrecision(3))} ${unit}`.trim();
         input.setAttribute("aria-valuetext", output.textContent);
       };
       let actual = descriptor.default ?? 0;  // What the part last said it is
       const give = (value) => { actual = value; if (boolean) input.checked = Boolean(value); else input.value = value; show(value); };
       give(descriptor.default ?? 0);
-      input.addEventListener(boolean || !ranged ? "change" : "input", () => {
+      input.addEventListener(words || boolean || !ranged ? "change" : "input", () => {
         const value = boolean ? Number(input.checked) : Number(input.value);
         show(value);
         input.removeAttribute("aria-invalid");
@@ -322,6 +327,29 @@ window.SiliconForgeInspector = (api, editor) => {
       environment.push({name, input, give, hear: (value) => { actual = value; }, typed: !boolean && !ranged});
     }
   };
+  // What a part says of itself that is read, not set (#131): the states with a unit or with words (the region of a
+  // transistor, its current and its power).
+  let readings = [];  // {name, output, descriptor}
+  const readingsSection = (model) => {
+    readings = [];
+    const states = Object.entries(model.description.state ?? {}).filter(([, descriptor]) => descriptor.unit && !descriptor.interactive || descriptor.values);
+    if (model.ids.length !== 1 || !states.length) return;
+    const section = make("section", {class: "ins-section ins-readings", role: "group", "aria-label": "Readings"}, card);
+    for (const [name, descriptor] of states) {
+      const row = fact(section, name, "—");
+      readings.push({name, descriptor, output: row.querySelector(".ins-fact-value")});
+    }
+  };
+  const followReadings = (componentState) => {
+    for (const {name, descriptor, output} of readings) {
+      if (!(name in componentState)) continue;
+      const value = Number(componentState[name]);
+      output.dataset.reading = name;
+      output.textContent = descriptor.values ? descriptor.values[Math.round(value)] ?? String(value)
+        : `${Number((value * 1000).toPrecision(3))} m${descriptor.unit}`;
+    }
+  };
+
   // The protocol errors a part has counted (#133): a bus that rises too slowly, a pulse out of range.
   let errors = null;  // The <output> of the count, when the type has one
   const errorsLine = (model) => {
@@ -776,38 +804,40 @@ window.SiliconForgeInspector = (api, editor) => {
       select.value = current;
     }).catch(() => {});
     select.value = current;
-    const offer = (choice, ids, text) => {  // `ids` is everything a click removes
+    const offer = (choice, ids, text, place) => {  // `ids` is everything a click removes
       problem.replaceChildren();
       problem.hidden = false;
       make("span", {class: "ins-support-list"}, problem, text);
       const button = make("button", {type: "button", class: "ins-button ins-support-remove"}, problem, "Remove them and switch");
-      button.addEventListener("click", () => apply(choice, ids));  // With those already agreed to
+      button.addEventListener("click", () => apply(choice, ids, place));  // With those already agreed to
       select.value = current;
     };
-    const apply = (choice, remove = []) => {
+    const apply = (choice, remove = [], place = null) => {
       const circuit = context.board.circuit;  // As it is when the choice is made, not when the card was built
       // The wires to the points of a board that stands beside the breadboard have nowhere to go without it.
       const stranded = supports.stranded(circuit, choice).filter((id) => !remove.includes(id));
       if (stranded.length) {
-        offer(choice, [...remove, ...stranded], `${stranded.length} ${stranded.length === 1 ? "wire goes" : "wires go"} to the board: ${stranded.join(", ")}`);
+        offer(choice, [...remove, ...stranded], `${stranded.length} ${stranded.length === 1 ? "wire goes" : "wires go"} to the board: ${stranded.join(", ")}`, place);
         return;
       }
-      const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...supports.operations(circuit, context.board.chip.half, choice, known)];
+      const list = [...(remove.length ? [{op: "remove", ids: remove}] : []), ...supports.operations(circuit, context.board.chip.half, choice, known, place)];
       send("chip/support", list.length === 1 ? list[0] : {op: "batch", operations: list}, {
         accepted: () => { problem.hidden = true; problem.replaceChildren(); },
         refused: (text) => {
           const misfit = /(\d+) parts? (?:do|does) not fit: ([^.]*)/.exec(text);
           if (!misfit) { problem.replaceChildren(); problem.hidden = false; problem.textContent = text; select.value = current; return; }
           const ids = misfit[2].split(/[,\s]+/).filter((name) => identifier.test(name));
-          offer(choice, [...new Set([...remove, ...ids])], `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`);
+          offer(choice, [...new Set([...remove, ...ids])], `${misfit[1]} ${Number(misfit[1]) === 1 ? "part does" : "parts do"} not fit: ${ids.join(", ")}`, place);
         },
       });
     };
     select.addEventListener("change", () => apply(select.value));
-    attemptSupport = (choice, boards) => { known = boards; apply(choice); };
+    attemptSupport = (choice, boards, place) => { known = boards; apply(choice, [], place); };
   };
 
   // Building and updating the card ----------------------------------------------------------------------------------
+  /** The properties a person sets: a deprecated one is only read from older circuits. */
+  const shownProperties = (model) => Object.entries(model.description.properties ?? {}).filter(([, descriptor]) => !descriptor.deprecated);
   const valuesOf = (model, name, descriptor) => model.parts.map((part) => part.properties?.[name] ?? descriptor.default);
   const build = (model) => {
     const focused = card.contains(document.activeElement) ? document.activeElement : null;
@@ -817,6 +847,7 @@ window.SiliconForgeInspector = (api, editor) => {
     header(model);
     environment = [];
     errors = null;
+    readings = [];
     if (model.kind === "chip") {
       const section = make("section", {class: "ins-section ins-properties", role: "group", "aria-label": "Chip"}, card);
       const chip = context.board.chip;
@@ -838,8 +869,9 @@ window.SiliconForgeInspector = (api, editor) => {
       const currents = make("section", {class: "ins-section ins-currents", role: "group", "aria-label": "Pin currents"}, card);
       fillCurrents(currents);
     } else if (model.kind === "parts") {
-      const properties = Object.entries(model.description.properties ?? {});
+      const properties = shownProperties(model);
       environmentSection(model);
+      readingsSection(model);
       errorsLine(model);
       if (model.type === "buzzer" && model.ids.length === 1) {
         soundButton(make("section", {class: "ins-section", role: "group", "aria-label": "Sound"}, card), model.ids[0]);
@@ -867,7 +899,7 @@ window.SiliconForgeInspector = (api, editor) => {
   const sync = (model) => {
     if (model.kind === "chip") { fields.get("column")?.set([context.board.circuit.chip.column]); return; }
     if (model.kind !== "parts") return;
-    for (const [name, descriptor] of Object.entries(model.description.properties ?? {})) fields.get(name)?.set(valuesOf(model, name, descriptor));
+    for (const [name, descriptor] of shownProperties(model)) fields.get(name)?.set(valuesOf(model, name, descriptor));
     if (model.ids.length === 1) {
       thumb?.setPart(model.parts[0]);
       const length = card.querySelector(".ins-length .ins-fact-value");
@@ -922,7 +954,7 @@ window.SiliconForgeInspector = (api, editor) => {
       }
       const model = describe();
       if (!model) {
-        if (!card.hidden) { card.hidden = true; lightNet(null); }
+        if (!card.hidden) { card.hidden = true; card.parentElement.classList.remove("ce-inspecting"); lightNet(null); }
         shown = null;
         return;
       }
@@ -932,6 +964,7 @@ window.SiliconForgeInspector = (api, editor) => {
       shown = model;
       shown.fields = fields;
       if (card.hidden) card.hidden = false;
+      context.board.container.classList.add("ce-inspecting");  // A narrow window gives the card a room of its own
       place();
     },
     /** Each frame: the thumbnail shows the state of the part (a lit LED). */
@@ -943,7 +976,7 @@ window.SiliconForgeInspector = (api, editor) => {
       if (thumb && shown?.ids.length === 1) {
         const componentState = state?.components?.[shown.ids[0]];
         if (componentState) thumb.update(componentState);
-        if (componentState) followEnvironment(componentState);
+        if (componentState) followEnvironment(componentState), followReadings(componentState);
       }
     },
     /** Puts the focus in the first field; false when the card is hidden. */
@@ -955,11 +988,11 @@ window.SiliconForgeInspector = (api, editor) => {
       return card.contains(document.activeElement);
     },
     /** Selects the chip and tries the support `choice` from its card, which lists what is in the way or says why not. */
-    attemptSupport(choice, boards, select) {
+    attemptSupport(choice, boards, select, place = null) {
       attemptSupport = null;
       select([]);
       select([":chip"]);
-      const run = (left) => { if (attemptSupport) attemptSupport(choice, boards); else if (left) requestAnimationFrame(() => run(left - 1)); };
+      const run = (left) => { if (attemptSupport) attemptSupport(choice, boards, place); else if (left) requestAnimationFrame(() => run(left - 1)); };
       run(30);
     },
     get visible() { return !card.hidden; },

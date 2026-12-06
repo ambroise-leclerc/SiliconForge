@@ -6,7 +6,7 @@ L’éditeur de circuit est la vue Breadboard devenue éditable : on y pose, câ
 Ce document est la référence de ses stories. Il réunit la **charte de design et d’interaction**, que toute interface
 de l’éditeur respecte, et un résumé de son **architecture**, décidée dans
 l’[ADR 0013](adr/0013-editeur-de-circuit.md). Chaque story le complète avec ce qu’elle livre ; le guide d’utilisation
-arrive avec la recette (#135). Le format des fichiers reste décrit dans [CIRCUITS.md](CIRCUITS.md).
+est plus bas, dans « Guide d’utilisation ». Le format des fichiers reste décrit dans [CIRCUITS.md](CIRCUITS.md).
 
 ## Charte de design et d’interaction
 
@@ -32,6 +32,8 @@ Cette charte s’applique à toutes les stories de l’épique. Elle fixe ce qui
 │ (aide contextuelle)      [ dock des courants ]        [ zoom ]  │
 └─────────────────────────────────────────────────────────────────┘
 ```
+
+**Hauteur de la plaque.** La vue Breadboard a une hauteur propre, qui ne dépend pas de ce qu’elle montre : au moins 45 % de la zone de travail et jamais moins de 320 px (`grid-template-rows: minmax(0, max(320px, 45%)) minmax(0, 1fr)` de `.workspace`). Un circuit large (200 composants sur 400 colonnes) ne l’aplatit plus, les cartes de départ d’une plaque nue flottent au-dessus d’elle (elles défilent dans la vue si elle est trop basse) au lieu de la repousser, et les instruments, qui prennent le reste, défilent au besoin : ni eux ni la colonne latérale ne sortent de la fenêtre. La carte *Save* ne recouvre pas les onglets Bench, Terminal et Sources ; sous 1 200 px la barre du haut abandonne le compte de cycles, la cadence et le nom du produit pour tenir sur une ligne. `UI-CircuitEditorLayout` le vérifie à 1110x750, 1280x960, 1024x640 et 1366x768, avec 20 composants, 200 composants (dont 20 sélectionnés) et une plaque nue.
 
 - **Outils** (en haut à gauche) : Select `V`, Wire `W`, Hand `H`. Un seul actif, celui par défaut est Select.
 - **Dock** (en bas au centre) : les composants courants et le bouton du catalogue.
@@ -99,6 +101,7 @@ Les raccourcis globaux existants restent : `Espace` (run/pause), `S` (step), `R`
 | `Tab`, `Maj+Tab` | Sélectionner le composant suivant, précédent |
 | `F` | Ajuster la vue au montage |
 | `Échap` | Annuler le geste en cours, puis désélectionner |
+| `?` | Liste des raccourcis |
 
 Sous macOS, `Cmd` remplace `Ctrl`.
 
@@ -274,7 +277,15 @@ Livré par #120.
   depuis un menu) arme le fragment comme un **fantôme** à 55 % sous le pointeur, accroché à la position libre la plus
   proche à moins de deux trous ; un clic le pose (un seul `batch` d’`add` et d’`addWire`), `Échap` l’abandonne. Sans
   pointeur sur la plaque, il est posé à la première place libre. Un texte du presse-papiers qui n’est pas un fragment
-  est ignoré sans erreur, sauf après une copie que le presse-papiers du système a refusée (#153) : la page garde alors son fragment et le colle tant que le texte du système est celui qui s’y trouvait au moment du refus (ou qu’on ne peut pas le lire) ; un autre texte copié depuis ailleurs n’est jamais écrasé. Copier dans la page puis coller ne reste donc jamais sans effet. Le fantôme sert aussi au dock (#124) : `circuitEditor.arm(fragment, {sticky, footprints})`.
+  n’est pas une erreur ; après une copie faite dans la page, un message dit que rien n’est collé. Après une copie que le
+  presse-papiers du système a refusée (#153), la page colle son propre fragment tant que le texte du système est celui qui
+  s’y trouvait au moment du refus (même un fragment plus ancien), ou s’il n’est pas un fragment et que ce texte n’a pas pu
+  être lu. Un collage demandé avant que le refus soit connu attend la réponse du presse-papiers ;
+  `Échap`, une autre copie, un changement d’outil ou de circuit l’abandonnent (une simple retouche
+  du circuit, non). Limite : une page ne voit
+  pas les copies faites ailleurs, elle ne compare que des textes ; un texte identique à celui du refus, copié de nouveau,
+  est pris pour l’ancien, et sans lecture au moment du refus tout texte qui n’est pas un fragment est remplacé par celui
+  de la page. Le fantôme sert aussi au dock (#124) : `circuitEditor.arm(fragment, {sticky, footprints})`.
 - **Dupliquer** : `Ctrl+D` ou le bouton de la pastille pose une copie à la première place libre vers la droite, puis
   vers le bas ; la copie devient la sélection, un message dit quand la plaque est pleine.
 - **Tourner** : `Maj+R` tourne la sélection (animation de 140 ms) ou le fantôme. Le contexte de `render.js` reçoit
@@ -471,6 +482,7 @@ Zoomer sur une patte pour brancher un fil, reculer pour voir tout le montage (#1
 - **Clavier** : `+` et `-` (pavé numérique compris) ou `Ctrl` + `=` zooment par pas de 25 points, centrés sur la sélection sinon sur le centre ; `F` ajuste au montage entier (marge de 24 px) ; `Maj+F` à la sélection ; un double clic dans le vide ajuste au montage. Les transitions du clavier et des boutons durent 220 ms (instantanées sous `prefers-reduced-motion`) ; celles d’un geste continu ne sont pas animées.
 - **Commandes** : en bas à droite du canevas, `−`, le pourcentage (un clic revient à 100 %), `+` et **Fit**, chacun avec son raccourci en infobulle.
 - **Lisibilité** : au-delà de 300 %, la classe `bb-zoom-near` affiche le nom de chaque trou (« e6 », `var(--mono)`) et écrit sur la puce toutes les fonctions de chacune de ses pattes ; en dessous de 60 %, `bb-zoom-far` efface les étiquettes secondaires. Les poignées de sélection mesurent 8 pixels à l’écran, quels que soient le zoom et la taille de la fenêtre (contre-échelle CSS) avec une zone sensible de 44 unités ; les rayons du filtre de contour suivent l’échelle.
+- **Coût d’une image** : un changement de caméra ne redessine aucune pièce et ne restyle pas la plaque (la contre-échelle des poignées n’est posée que sur la couche qui les porte ; le texte du SVG est en `text-rendering: geometricPrecision`, sans quoi WebKit le recompose à chaque échelle). Les specs mesurent 60 images où la vue bouge. Partout, CI comprise, le travail d’une image (caméra, styles, mise en page) doit tenir en 16 ms pour 9 images sur 10. La cadence, peinture comprise (médiane des intervalles d’au plus 17 ms, un écran à 60 Hz), n’est exigée que sur une machine avec GPU : après la construction, depuis la session graphique, `tests/ui/measure-frame-period.sh [répertoire de build]` ouvre les deux specs dans des fenêtres, qui doivent rester visibles, et sort en erreur si l’une échoue (Linux). Sans GPU elle n’est pas tenue : sur le runner Linux de la CI, une image toutes les 71 à 72 ms avec 200 composants et toutes les 62 à 68 ms avec la carte Mega. Mesures sur une session Wayland (Radeon AI PRO R9700, Ryzen 9 3900X) : avec 200 composants, tenue dans 6 passages sur 6 ; avec la carte Mega, tenue dans 6 passages sur 10 avant la correction ci-dessous (médiane de 17 à 19 ms, travail de 6 à 7 ms), puis dans 10 passages sur 10 (médiane de 17,0 ms, travail de 2 ms). La cause : une fois la vue passée au-delà de 300 %, les 400 noms de trous restaient dans le dessin, cachés par une feuille de style ; ils coûtaient 5 ms par image au mouvement de la caméra. `ui/camera.js` les retire du dessin quand la vue s’éloigne, et n’écrit plus les classes de zoom que lorsqu’elles changent. Sur la même session, le glisser de 20 composants de `circuit-editor-load` n’est pas tenu : une image toutes les 26 à 31 ms (10 passages sur 10), pour 10 à 11 ms de travail. Le coût est celui de la peinture d’un SVG de 9 000 nœuds (sans trous, textes ni fils, 17 ms) ; il reste à traiter.
 - **Mémoire** : la vue est gardée par circuit et par personne (`localStorage`, repli silencieux). Un circuit jamais vu s’ouvre ajusté à son montage ; comme la plaque tient déjà dans le canevas, cet ajustement est l’identité.
 - **Automatisation** : `circuitEditor.camera` : `state` (`{x, y, scale}`), `percent`, `set(state, {animate})`, `zoomAtScreen(clientX, clientY, factor)`, `stepIn()`, `stepOut()`, `fit()`, `fitSelection()`, `reset()`, `panBy(dx, dy)`.
 
@@ -484,17 +496,17 @@ Trouver n’importe quel composant en trois frappes, ou flâner dans un catalogu
 - **Trois colonnes** : les catégories (160 px, avec leur effectif exact, estompées si elles n’ont aucun résultat pendant une recherche), la liste (lignes de 44 px, vignette, nom avec les lettres trouvées en `<mark>`, description ; groupée par catégorie avec des intertitres collants, « Common » en tête, quand il n’y a ni recherche ni catégorie), l’aperçu (240 px : grande vignette vivante qui parcourt les états du composant en boucle de 2 s, immobile sous `prefers-reduced-motion`, description, brochage, propriétés avec leur unité, variantes en pastilles, « Used in » : les circuits fournis qui l’emploient, cliquables). Sous 720 px de large, l’aperçu passe sous la liste et les catégories deviennent une rangée de pastilles.
 - **Recherche** : insensible à la casse et aux accents ; chaque terme doit correspondre à un début de mot (nom, mot-clé, catégorie, variante, description) ou à une sous-suite de lettres du nom (« ptm » trouve « Potentiometer »). Classement : nom, mot-clé exact, mot-clé, variante, catégorie, lettres du nom, description ; à égalité les courants (`catalog.common`), les récents, l’ordre alphabétique. Les valeurs se cherchent : « 220 », « 4k7 », « 10k » proposent en tête « Resistor · 4.7 kΩ » avec `resistance` renseigné, sauf si un autre type porte ce mot (« 1602 ») ; un terme qui correspond à une variante (`presets`) ou à une valeur d’`enum` préremplit la propriété (« red led » donne la LED rouge). Sans résultat : le message, les trois types les plus proches (distance d’édition) et le lien vers la section « Ajouter un type de composant » de `docs/CIRCUITS.md`, dans le dépôt en ligne (l’application ne sert pas la documentation).
 - **Clavier** : `↑` `↓` parcourent la liste (`role="listbox"` reliée au champ par `aria-activedescendant`, le nombre de résultats est annoncé dans une région `aria-live`), `Tab` et `Maj+Tab` passent d’une catégorie à l’autre, `→` (curseur en fin de recherche) va aux variantes, aux circuits de « Used in » ou aux suggestions et `←` en revient, `Entrée` arme le composant et ferme, `Maj+Entrée` l’arme pour plusieurs poses (le fantôme reste armé : Maj+clic le pose sans le lâcher, comme avec le dock). Choisie par un clic ou `Entrée`, la pièce se pose une fois.
-- **Après le choix** : le composant est armé sous le pointeur comme depuis le dock, et entre dans ses récents. Glisser une ligne ferme la palette dès que le glisser commence et le fantôme prend le relais.
+- **Après le choix** : le composant est armé sous le pointeur comme depuis le dock, et entre dans ses récents. Glisser une ligne ferme la palette dès que le glisser commence et le fantôme prend le relais. Une carte (catégorie **Boards**) se glisse aussi : sa vignette suit le pointeur et, lâchée sur la vue de la plaque, elle devient le support à cet endroit (carte autonome : centrée sur le pointeur ; adaptateur : à la colonne visée) ; lâchée ailleurs ou après `Échap`, rien ne change. Glisser la carte déjà en place la déplace.
 - **Données** : `sf.catalog` rend aussi, pour chaque type, son `state` (le schéma de ses états, qui sert à animer l’aperçu) et `usedIn` (les circuits fournis qui l’emploient).
 - **Automatisation** : `siliconForge.circuitEditor.palette` : `open()`, `close()`, `search(text)` (les résultats), `choose(type, properties)`, `isOpen`, `rows`, `active`.
 
-Au-delà de 200 résultats, la liste est fenêtrée par le navigateur (`content-visibility: auto`) : les lignes hors de vue ne sont ni disposées ni peintes ; les vignettes sont créées à la demande (`IntersectionObserver`) et gardées en cache. L’animation de l’aperçu est faite de seize images par cycle, d’après les états du type : les luminosités à tour de rôle (LED RGB, afficheur 7 segments), les leviers et les touches un par un, les pixels d’un ruban, l’angle d’un servo, le collage d’un relais, sinon `brightness`, `pressed`, `position`, `lit`, `level`, `light`, `voltage` ou `current`.
+Au-delà de 200 résultats, la liste est construite à mesure qu’on la regarde : les 16 premières lignes à la frappe, les suivantes quand on la fait défiler ou que le clavier y va (les lignes hors de vue ne sont pas non plus peintes, `content-visibility: auto`). L’aperçu suit à l’image d’après, et la recherche normalise le catalogue une fois, juste après l’ouverture. Les budgets à 500 types, mise en page comprise, sont 100 ms à l’ouverture et 16 ms à la frappe (`UI-CircuitEditorPalette`). Les vignettes sont créées à la demande (`IntersectionObserver`) et gardées en cache. L’animation de l’aperçu est faite de seize images par cycle, d’après les états du type : les luminosités à tour de rôle (LED RGB, afficheur 7 segments), les leviers et les touches un par un, les pixels d’un ruban, l’angle d’un servo, le collage d’un relais, sinon `brightness`, `pressed`, `position`, `lit`, `level`, `light`, `temperature`, `voltage` ou `current`.
 
 ## La carte du microcontrôleur à côté de la plaque (#130)
 
 *Nouveau circuit* sur l'ATmega2560 propose la **carte Mega 2560** (présélectionnée) et pose une demi-plaque à sa droite :
 la carte est dessinée au pas de la plaque, avec ses connecteurs noirs, sa sérigraphie (les noms sont masqués de loin,
-les dizaines restent), sa prise USB, son quartz, la LED **L**, la LED d'alimentation et un bouton **RESET** qui
+les dizaines restent), sa prise USB, son quartz (décrit parmi les composants soudés de `board.json`, sur les nœuds internes `XTAL1` et `XTAL2`), la LED **L**, la LED d'alimentation et un bouton **RESET** qui
 redémarre le microcontrôleur.
 
 - **Câbler** : l'outil Fil part d'un connecteur (le halo le montre) comme d'un trou ; un fil de carte est femelle et
@@ -509,31 +521,199 @@ redémarre le microcontrôleur.
   seule édition.
 - **Choix du support** : la carte *New circuit* propose une tuile dessinée par support (`ui/supports.js`), et la palette
   du catalogue liste les cartes du microcontrôleur courant dans la catégorie *Boards*.
-- Limites : pas de capture de thème dans cette PR (rendu relu en CSS seulement) ; `VIN` n'est pas alimenté.
+- Limites : `VIN` n’est pas alimenté.
 
 ## Les diagnostics en direct
 
 Le montage dit lui-même ce qui cloche, à l’endroit du problème, et propose de le corriger d’un clic (#128).
 
 - **Le moteur est en C++** (`include/siliconforge/circuit/Diagnostics.hpp`, `src/circuit/Diagnostics.cpp`). `Circuit::facts()` relève ce que lisent les règles (pièces, nets, broches, courants, courts-circuits) ; `Circuit::diagnose()` applique les règles dessus. Chaque règle est une fonction isolée, testée seule (`tests/unit/CircuitDiagnosticsTests.cpp`), et les seuils sont des constantes nommées (`diagnostics::ledOvercurrentFactor`, `pinWarningAmps`, `pinErrorAmps`, `seriesOhms`, `pullDownOhms`, `holdSeconds`).
-- **Les règles** : `short-circuit` (error : les deux rails reliés nomme les fils en cause ; une sortie contre un rail ou une source garde le texte du modèle et désigne les fils de son net ; `overheating` (warning) : une résistance au-delà de 0,25 W, une diode ou un transistor au-delà de 0,5 W), `led-without-resistor` (warning : courant au-delà du double de `nominalCurrent`, ou LED entre une sortie et un rail sans résistance en série ; correction : une résistance de 220 Ω insérée en série), `led-reversed` (info : anode côté masse, cathode côté source, à travers les résistances ; correction : retourner la LED), `pin-overcurrent` (warning au-delà de 20 mA, error au-delà de 40 mA ; le plus grand du courant calculé de la broche et de la somme des courants des LED câblées à la broche), `floating-input` (info : une entrée sans pull-up, sur un net où quelque chose arrive mais qu’aucune source n’atteint ; correction : une résistance de 10 kΩ vers la masse), `unconnected-terminal` (info), `both-ends-same-net` (info), `not-converged` (warning : le solveur non linéaire n'a pas réglé la solution autour de composants nommés ; la dernière est affichée).
+- **Les règles** : `short-circuit` (error : les deux rails reliés nomme les fils en cause ; une sortie contre un rail ou une source garde le texte du modèle et désigne les fils de son net ; `overheating` (warning) : une résistance au-delà de 0,25 W, une diode ou un transistor au-delà de 0,5 W), `led-without-resistor` (warning : courant au-delà du double de `nominalCurrent`, ou LED entre une sortie et un rail sans résistance en série ; correction : une résistance de 220 Ω insérée en série), `led-reversed` (info : anode côté masse, cathode côté source, à travers les résistances ; correction : retourner la LED), `pin-overcurrent` (warning au-delà de 20 mA, error au-delà de 40 mA ; le plus grand du courant calculé de la broche et de la somme des courants des LED câblées à la broche ; error aussi quand une sortie d’un 74HC595 dépasse 35 mA, ou l’ensemble 70 mA), `floating-input` (info : une entrée sans pull-up que le firmware lit, sur un net où quelque chose arrive mais qu’aucune source n’atteint ; correction : une résistance de 10 kΩ vers la masse), `unconnected-terminal` (info), `both-ends-same-net` (info), `not-converged` (warning : le solveur non linéaire n'a pas réglé la solution autour de composants nommés ; la dernière est affichée).
 - **Une correction est une opération ordinaire** de `circuit::apply`, calculée par le C++ (la page n’en fabrique aucune) : elle est essayée sur le circuit avant d’être proposée, et absente quand aucune place libre ne la permet.
-- **Un diagnostic doit tenir 150 ms de temps simulé** (`diagnostics::Monitor`) pour être émis : une sortie en PWM ne fait pas clignoter un avertissement. Quand l’émulation est en pause, le temps ne passe pas et la liste est émise aussitôt. Les diagnostics sont recalculés à chaque trame (une puissance varie avec le seul temps), puis poussés avec l’état (`diagnostics`, `diagnosticsRevision`).
+- **Un diagnostic doit tenir 150 ms de temps simulé** (`diagnostics::Monitor`) pour être émis : une sortie en PWM ne fait pas clignoter un avertissement. Quand l’émulation est en pause, le temps ne passe pas et la liste est émise aussitôt. Les diagnostics sont recalculés à chaque trame (une puissance varie avec le seul temps), puis poussés avec l’état (`diagnostics`, `diagnosticsRevision`). Leur coût, mesuré (`docs/benchmarks/circuit-diagnostics.json`, cible `siliconforge_circuit_bench`) : de 0,02 à 0,1 % du temps sur les circuits des benchmarks et 0,54 % sur un circuit à diagnostics avec corrections, pour une cible de moins de 2 %.
 - **Dans la page** (`ui/diagnostics.js`) : une pastille de 14 px au coin de la pièce (croix dans un cercle, triangle, point d’information : jamais la couleur seule), un halo de la même couleur sur la pièce et les trous en cause ; au survol ou au focus, une bulle avec le message et la correction en bouton, dont le survol la montre en fantôme sur la plaque et dont le clic l’applique en une seule entrée d’historique ; **Ignore** note la règle dans `view.ignored` du composant (partagé et annulable). Un compteur « N issues » dans la barre du canevas (absent quand il n’y en a pas) ouvre la liste ; choisir une ligne cadre la vue sur le composant et ouvre sa bulle ; `F8` et `Maj+F8` passent au diagnostic suivant et précédent. Pendant un glisser les pastilles sont masquées, et reviennent 300 ms après le relâchement. Le bandeau `#shorts` (`role="alert"`) est alimenté par les diagnostics `short-circuit`.
-- **Limites** : `pin-overcurrent` retient le plus grand du courant calculé de la broche (sortie, ou entrée écrêtée par ses diodes de protection, #137) et de la somme des courants des LED câblées à la broche ; `led-reversed` juge l’orientation, pas l’historique de la broche ; `floating-input` ne sait pas si le firmware lit la broche (la règle se limite aux entrées dont le net est sans source, qu’elles soient lues ou non) ; `overheating` juge la puissance de l’instant, avec des puissances admissibles fixes par type, et ignore les quartz.
+- **Limites** : `pin-overcurrent` retient le plus grand du courant calculé de la broche (sortie, ou entrée écrêtée par ses diodes de protection, #137) et de la somme des courants des LED câblées à la broche ; `led-reversed` juge l’orientation, pas l’historique de la broche ; `floating-input` tient une broche pour lue dès qu’elle l’a été depuis le reset : par `PINx` (`SBIS` et `SBIC` ne lisent que leur bit ; `IN`, `LDS` ou `LD` lisent les huit broches du port, même si le firmware n’en garde qu’une, comme `digitalRead`), par l’ADC sur sa voie, par le SPI (MISO, et SS en entrée quand il est maître) ou le TWI (SDA) ; les interruptions externes et les captures d’entrée ne sont pas émulées. Sans firmware chargé, toute entrée compte comme lue ; `overheating` juge la puissance de l’instant, avec des puissances admissibles fixes par type, et ignore les quartz.
 - **Automatisation** : `circuitEditor.diagnostics` : `diagnostics`, `badges`, `bubble`, `counter`, `open(i)`, `next()`.
 
 ## Guide d’utilisation
 
-Le parcours le plus court vers une LED qui clignote : **New**, un clic sur la carte de départ **Blink** (un geste : la LED, sa résistance, ses deux fils et le firmware d’exemple sont posés en une édition, qu’un `Ctrl+Z` reprend). À la main : `A`, taper « led », `Entrée`, un clic ; la touche `2` (la résistance du dock), un glisser entre deux colonnes ; `W` et quatre clics pour les deux fils (D13 vers la résistance, la résistance vers la LED, la LED vers la masse) ; `Entrée` sur la résistance pour saisir `470` dans l’inspecteur ; **Load firmware…**. Les sections de ce document décrivent chaque geste : poser (le dock, la palette), câbler, régler (l’inspecteur), naviguer (la caméra), enregistrer (New, Save, Export, brouillons), les diagnostics en direct, les composants.
+On construit le montage sur la vue **Breadboard**, à la souris ou au clavier, pendant que le firmware tourne. L’interface
+est en anglais : les noms de boutons sont repris tels quels. Sous macOS, `Cmd` remplace `Ctrl`.
 
-**`?`** ouvre la liste des raccourcis de la charte, groupés par usage, avec une recherche (`ui/shortcuts.js`) ; `Échap` la ferme et rend le focus. `circuitEditor.shortcuts` : `open()`, `close()`, `isOpen`, `groups`.
+![Depuis une plaque nue : la palette trouve une LED, la résistance est posée, deux fils sont tirés, la LED clignote](images/circuit-editor.gif)
+
+### Commencer
+
+**New** ouvre une carte : le nom du circuit, le microcontrôleur, le support et la longueur de la plaque. Sur une plaque
+vide, des cartes de départ proposent un montage complet : un clic sur **Blink** pose la LED, sa résistance, ses deux
+fils et le firmware d’exemple, puis lance l’exécution. Un seul `Ctrl+Z` reprend le tout.
+
+![Un circuit neuf : les cartes de départ au-dessus de la plaque nue, le dock en bas](images/editor-new.png)
+
+### Poser
+
+- **Le dock**, en bas, garde les composants courants et les trois derniers posés : clic sur une tuile, touche `1` à `9`,
+  ou glisser depuis la tuile.
+- **La palette** (`A`, `Ctrl+K` ou **Catalog**) cherche dans tout le catalogue : taper « led », `Entrée`.
+- Le composant suit le pointeur et les trous qu’il prendra s’éclairent ; un clic le pose, `Maj` + clic en pose plusieurs,
+  `Échap` abandonne. Un dipôle se pose aussi en pressant sur sa première borne et en relâchant sur la seconde.
+- Au clavier, les flèches déplacent le composant armé (`Maj` : cinq trous) et `Entrée` le pose.
+- Une pièce posée se glisse, se tourne (`Maj+R`, quand son empreinte le permet), se duplique (`Ctrl+D`), se copie et se
+  supprime (`Suppr`). Un lasso ou `Maj` + clic en sélectionne plusieurs.
+
+![La palette du catalogue : recherche, catégories, aperçu du composant](images/editor-place.png)
+
+### Câbler
+
+`W` choisit l’outil fil : un clic sur le premier trou, un clic sur le second. Avec l’outil de sélection, un glisser
+depuis un trou libre tire aussi un fil. Les bandes reliées s’éclairent et le nom du signal (« D13 », « GND ») suit le
+pointeur. Les rails sont des sources idéales : relier une cathode au rail `−` suffit pour la masse. Au clavier, les
+flèches déplacent le curseur de trou et `Entrée` pose chaque extrémité. `V` revient à la sélection.
+
+![Deux fils tirés, de D13 à la résistance et de la LED au rail de masse](images/editor-wiring.png)
+
+### Régler
+
+L’inspecteur s’ouvre sur la sélection (`Entrée` y place le focus) : valeur de la résistance (`470`, `4k7`, `4.7k`),
+couleur de la LED, identifiant, trous et signal de chaque borne. La valeur agit pendant la saisie ; `Échap` rend le
+focus à la pièce.
+
+![L’inspecteur d’une résistance : sa valeur, la série E12, le trou et le signal de chaque borne](images/editor-inspector.png)
+
+### Enregistrer
+
+`Ctrl+S` écrit `circuits/<nom>.json` dans le projet ; la première fois, une carte demande le nom du fichier
+(`Ctrl+Maj+S` pour un autre nom). **Export** télécharge le JSON. Quitter un circuit modifié ne pose pas de question : il
+est gardé en brouillon, qu’un message propose de restaurer. L’historique d’annulation repart à zéro à l’ouverture d’un
+circuit.
+
+![La carte qui nomme le fichier à la première sauvegarde](images/editor-save.png)
+
+### Supports
+
+La carte **New** propose les plaques (830, 400 ou 170 points) et les cartes du microcontrôleur choisi, par exemple la
+Mega 2560 à côté d’une demi-plaque : les fils partent alors de ses connecteurs. Le support se change dans l’inspecteur de
+la puce ou depuis la catégorie **Boards** de la palette.
+
+![L’ATmega2560 sur sa carte, une LED câblée depuis un connecteur](images/editor-supports.png)
+
+### Naviguer
+
+`Ctrl` + molette zoome sur le pointeur, la molette déplace la vue, `H` choisit la main, `F` ajuste au montage et `Maj+F`
+à la sélection.
+
+### Diagnostics
+
+Une pastille signale la pièce en cause et le compteur « N issues » ouvre la liste (`F8`, `Maj+F8`). La bulle dit ce qui
+ne va pas et propose, quand une correction existe, de l’appliquer en un clic.
+
+![Une LED sans résistance : la bulle propose d’en insérer une de 220 Ω](images/editor-diagnostics.png)
+
+### Raccourcis
+
+**`?`** ouvre la liste des raccourcis, groupés par usage, avec une recherche (`ui/shortcuts.js`) ; `Échap` la ferme et
+rend le focus. `UI-CircuitEditorShortcuts` presse chaque ligne de la liste et vérifie son effet : une ligne ajoutée sans
+vérification fait échouer la spec. `circuitEditor.shortcuts` : `open()`, `close()`, `isOpen`, `groups`.
+
+![La liste des raccourcis ouverte par la touche ?](images/editor-shortcuts.png)
+
+Les images de ce guide et l’animation viennent de la fenêtre elle-même (`UI-EditorTour`,
+`tests/ui/editor-tour.spec.js`). La CI refait les images et l’animation à chaque exécution et les publie dans
+l’artefact `ui-captures` ; celles du dépôt viennent de `tools/editor-captures.sh` (voir ci-dessous).
+
+### Captures par thème
+
+Chaque histoire de l’éditeur, dans le thème sombre puis dans le thème clair, prise dans la fenêtre elle-même.
+`tools/editor-captures.sh` les refait : il lance `UI-EditorCaptures` (`tests/ui/editor-captures.spec.js`, qui prend chaque
+image dans les deux thèmes depuis le même état, avec une assertion) ainsi que `UI-Catalog`, `UI-CircuitEditorPalette` et
+`UI-CircuitEditorMcuBoard`, puis copie les images dans `docs/images/editor/`. L’animation du câblage est celle du guide
+(`images/circuit-editor.gif`, produite par `UI-EditorTour`).
+
+| Histoire | Sombre | Clair |
+| --- | --- | --- |
+| Le dock, une LED armée au-dessus des trous qu’elle prendra (#124) | ![Le dock, une LED armée au-dessus des trous qu’elle prendra](images/editor/dock-dark.png) | ![Le dock, une LED armée au-dessus des trous qu’elle prendra](images/editor/dock-light.png) |
+| L’inspecteur d’une résistance (#122) | ![L’inspecteur d’une résistance](images/editor/inspector-dark.png) | ![L’inspecteur d’une résistance](images/editor/inspector-light.png) |
+| Trois pièces sélectionnées ensemble (#120) | ![Trois pièces sélectionnées ensemble](images/editor/multi-select-dark.png) | ![Trois pièces sélectionnées ensemble](images/editor/multi-select-light.png) |
+| Un potentiomètre tourné d’un quart de tour (#120) | ![Un potentiomètre tourné d’un quart de tour](images/editor/rotate-dark.png) | ![Un potentiomètre tourné d’un quart de tour](images/editor/rotate-light.png) |
+| Un circuit neuf et ses cartes de départ (#126) | ![Un circuit neuf et ses cartes de départ](images/editor/new-dark.png) | ![Un circuit neuf et ses cartes de départ](images/editor/new-light.png) |
+| La carte qui nomme le fichier à l’enregistrement (#126) | ![La carte qui nomme le fichier à l’enregistrement](images/editor/save-dark.png) | ![La carte qui nomme le fichier à l’enregistrement](images/editor/save-light.png) |
+| Un fil en cours de tracé (#121) | ![Un fil en cours de tracé](images/editor/wire-drawing-dark.png) | ![Un fil en cours de tracé](images/editor/wire-drawing-light.png) |
+| Un fil sélectionné, ses couleurs et son inspecteur (#121) | ![Un fil sélectionné, ses couleurs et son inspecteur](images/editor/wire-selected-dark.png) | ![Un fil sélectionné, ses couleurs et son inspecteur](images/editor/wire-selected-light.png) |
+| Le signal d’un net sous le pointeur (#121) | ![Le signal d’un net sous le pointeur](images/editor/net-hover-dark.png) | ![Le signal d’un net sous le pointeur](images/editor/net-hover-light.png) |
+| Un fil refusé : trop long (#121) | ![Un fil refusé : trop long](images/editor/wire-too-long-dark.png) | ![Un fil refusé : trop long](images/editor/wire-too-long-light.png) |
+| La palette du catalogue (#125) | ![La palette du catalogue](images/editor/palette-dark.png) | ![La palette du catalogue](images/editor/palette-light.png) |
+| Les aperçus de chaque type du catalogue (#123) | ![Les aperçus de chaque type du catalogue](images/editor/catalog-dark.png) | ![Les aperçus de chaque type du catalogue](images/editor/catalog-light.png) |
+| L’ATmega2560 sur sa carte (#130) | ![L’ATmega2560 sur sa carte](images/editor/mega-dark.png) | ![L’ATmega2560 sur sa carte](images/editor/mega-light.png) |
+| Une LED sans résistance et sa correction (#135) | ![Une LED sans résistance et sa correction](images/editor/diagnostics-dark.png) | ![Une LED sans résistance et sa correction](images/editor/diagnostics-light.png) |
+| La liste des raccourcis (#135) | ![La liste des raccourcis](images/editor/shortcuts-dark.png) | ![La liste des raccourcis](images/editor/shortcuts-light.png) |
+
+## Audit d’accessibilité (WCAG 2.1 AA)
+
+Portée : la vue de l’éditeur, la palette, la liste des raccourcis, la carte New, l’état vide et les panneaux qui les
+entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas un moteur de l’application) ; noms,
+`tabindex`, atteinte au clavier et contraste des jetons vérifiés sous WebKitGTK par les specs.
+
+| Critère | Constat | Suite |
+| --- | --- | --- |
+| 1.4.3 Contraste du texte | Sous 4,5 : 1 : drapeaux du CPU, état « running », bouton Live actif, registres modifiés, compte et description de la ligne choisie de la palette, avertissement des diagnostics | Corrigé ; plus aucun échec relevé sur le texte HTML, dans les deux thèmes |
+| 1.4.11 Contraste non textuel | Contour de sélection, trous valides et refusés : au moins 3 : 1 sur les fonds de la charte | Vérifié par la spec, deux thèmes |
+| 2.1.1 Clavier | Load firmware, Load circuit et Load MCU n’étaient pas atteignables ; `Espace` sur un bouton lançait aussi l’exécution | Corrigé |
+| 2.1.1 Clavier | Après **New**, le focus restait sur le bouton et `A` ou les chiffres ne faisaient rien | Corrigé |
+| 2.1.2 Pas de piège | Palette et raccourcis retiennent le focus et se quittent par `Échap` | Conforme |
+| 2.4.3 Ordre du focus | Un arrêt pour la plaque (`tabindex` tournant), aucun `tabindex` positif | Vérifié par la spec |
+| 4.1.2 Nom et rôle | Le moniteur série n’avait ni nom ni rôle | Corrigé ; aucun élément interactif sans nom (spec) |
+| 4.1.3 Messages | Éditions et refus annoncés dans une région `aria-live="polite"` | Conforme |
+| 2.5.5 Cibles | Au moins 28 px dans l’éditeur ; lien des messages porté à 24 px ; plus petit ailleurs, 44 px au doigt incomplet | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 1.4.4 et 1.4.10 Zoom à 200 % | Simulé par une fenêtre de 640 px : l’inspecteur a sa place sous la plaque, le dock ne couvre plus le zoom | Corrigé ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 2.3.3 Mouvement | `prefers-reduced-motion` : fondus de 90 ms au plus | Corrigé pour le retrait et les diagnostics |
+| `forced-colors` | Sélection, choix actif, drapeaux et voyants avaient leur état dans la seule couleur | Contours ajoutés ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| Texte en SVG, lecteur d’écran | Non mesurés, non essayés | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+
+## Performance
+
+`UI-CircuitEditorLoad` engendre un circuit de 200 résistances et 300 fils sur une plaque de 400 colonnes.
+
+| Mesure | Budget | Avant | Après |
+| --- | --- | --- | --- |
+| Ouverture (médiane de 3) | 500 ms | 3 473 ms | 239 à 256 ms |
+| Glisser de 20 résistances, travail d’une image (9 sur 10) | 16 ms | non mesuré | 14 à 15 ms |
+| Annulation du déplacement, jusqu’au dessin (médiane de 5) | 100 ms | environ 1 550 ms | 50 à 56 ms |
+
+Mesures sous WebKitGTK, sans GPU (Xvfb), sur un Ryzen 9 3900X occupé par d’autres tâches (charge moyenne d’environ 7) ;
+sous une charge de 10 à 15, le glisser monte à 17 à 19 ms et la spec échoue. La spec mesure ce que la page fait (script,
+styles, mise en page). La cadence, peinture comprise (60 images par seconde), n’est exigée que sur une machine avec GPU
+(`tests/ui/measure-frame-period.sh`), comme pour les autres mesures de cadence ; sans GPU, une image sort toutes les 31 à
+34 ms sur cette machine ; avec le GPU de la session Wayland (Radeon), 26 à 31 ms : la cible de 17 ms n’y est pas tenue (voir plus haut).
+
+## Durée de la suite d’IHM (#135)
+
+Critère de #135 : la suite complète ne dure pas plus de 20 % de plus qu’avant l’épique (65 à 85 s). **Non tenu**, et non rattrapé par la PR qui a ajouté cette section : elle rapporte les mesures et ce qui a été essayé.
+
+Étape « Test native UI » du job Linux de la CI (`ctest -L ui`, 46 specs, une fenêtre à la fois dans son Xvfb) : 356 s (PR #202), puis 446 s et 360 s sur le même code (PR #203) : le runner varie de 25 % d’un passage à l’autre. Sur la machine de développement (Ryzen 9 3900X, 24 cœurs), 47 specs en série : 472 s, dont 74 s pour `UI-TerminalClients`, qui n’est pas exécuté en CI.
+
+Les plus longues (CI, 356 s) : `UI-CircuitEditorJourney` 38 s (trois parcours complets), `UI-CircuitEditor` 38 s (chaque pièce de deux circuits déplacée à la souris et aux flèches, un geste refusé attendant 800 ms), `UI-CircuitEditorInputs` 29 s, `UI-EditorCaptures` 26 s, `UI-CircuitEditorMulti` 22 s, `UI-CircuitEditorView` 19 s. Les 25 specs de l’éditeur (#119 à #154) représentent environ 250 s de la suite ; une spec ouverte seule coûte de 1 à 3 s de démarrage (fenêtre, Xvfb, page).
+
+Ce qui a été essayé :
+- Les attentes fixes (`setTimeout` de 100 ms à 2,5 s : une quarantaine, quelques secondes par spec) sont des délais d’animation ou d’enregistrement différé de l’application, pas d’une attente d’événement évitable ; les remplacer par des attentes d’événement ne retire pas plus de quelques secondes et risque de rendre les specs instables.
+- `ctest -j3` (trois fenêtres à la fois, `taskset` sur quatre cœurs, specs qui mesurent le temps en `RUN_SERIAL`) : 285 à 289 s au lieu d’environ 400 s en série (moins 30 %), mais sur la CI deux specs de plus échouent à chaque passage (`UI-CircuitEditorDock` et `UI-Instruments` par les 5 s par défaut de Jasmine ; avec `-j2`, `UI-Instruments` et `UI-CircuitEditorDiagnostics`) et le gain n’est que de 20 % (446 s contre 348 s) pour un runner qui varie déjà de 25 %. Non retenu.
+
+Specs qui mesurent le temps et que la CI laisse échouer au hasard, sans que leurs seuils soient relâchés : la frappe de la palette à 500 types (`UI-CircuitEditorPalette`, 16 ms : 11 ms sur la machine de développement, 17 à 38 ms sur un runner) et le glisser de 20 composants (`UI-CircuitEditorLoad`, 16 ms de travail : 10 à 11 ms en local, 17 à 19 ms sur un runner, une image toutes les 124 ms sans GPU). La frappe de la palette passe un passage sur deux sur la CI ; la relancer suffit.
 
 ## Recette (#135)
 
-`tests/ui/circuit-editor-journey.spec.js` (`UI-CircuitEditorJourney`) joue le parcours **par les gestes** (événements de pointeur et de clavier ; l’édition par `circuitEditor.edit` n’y sert pas à construire) : un nouveau circuit sur l’ATmega328P montre ses cartes de départ ; la palette pose une LED ; la touche du dock pose la résistance par un glisser ; `W` tire les fils ; l’inspecteur saisit 470 ; le circuit n’a aucun diagnostic de gravité `warning` ou `error` ; l’annulation ramène à la plaque nue et le rétablissement au même circuit. Il vérifie aussi les contrôles automatisables d’accessibilité (un nom sur chaque contrôle de la plaque, aucun `tabindex` positif, le contraste du texte et du texte atténué sur le panneau, au moins 4,5 : 1) et la liste des raccourcis.
+`UI-CircuitEditorJourney` (`tests/ui/circuit-editor-journey.spec.js`) joue le parcours **par les gestes** (événements de
+pointeur et de clavier ; `circuitEditor.edit` n’y sert pas) : nouveau circuit et ses cartes de départ, LED depuis la
+palette, résistance depuis le dock, deux fils, 470 dans l’inspecteur, chargement de `blink.hex`, 1 Hz en temps simulé sans
+diagnostic, annulation jusqu’à la plaque nue et rétablissement, `Ctrl+S` et réouverture. L’annulation est jouée avant
+l’enregistrement, parce que la réouverture vide l’historique. Il est joué à la souris, au clavier seul, puis sur
+l’ATmega2560 et sa carte. Les événements étant synthétiques, la spec fait elle-même ce que le navigateur ferait
+d’`Entrée` et de `Tab`, et donne le fichier au champ sans le sélecteur du système.
 
-**Pas faits dans cette étape** (la story est large, la PR le dit) : le même parcours au clavier seul et sur l’ATmega2560, le chargement de `blink.hex` et l’enregistrement dans le parcours, le compteur de gestes figé en spec, l’audit WCAG 2.1 AA complet (contrastes de chaque élément dans les deux thèmes, zoom du texte à 200 %, `forced-colors`), la vérification que chaque raccourci de la liste fonctionne, le circuit de 200 composants et ses seuils, la capture animée du README par la CI, la relecture d’ensemble des durées et des rayons, et les trois essais d’utilisabilité.
+Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de départ, **8** à la main avec la carte de départ
+ignorée (la spec échoue au-delà).
+
+La CI joue ces specs sous Linux. Elle ne les joue ni sous Windows (les specs d’IHM y sont exclues) ni sous macOS (seuls
+les tests sans fenêtre y sont construits) : le parcours sur les trois plateformes n’est pas acquis.
 
 ### Essais d’utilisabilité : grille d’observation
 
@@ -545,8 +725,8 @@ Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui d�
 | 2 | | | | | |
 | 3 | | | | | |
 
-Cette étape demande des personnes : elle revient à la personne qui pilote le projet.
+Les essais n’ont pas été faits : ils demandent des personnes.
 
 ## Composants à protocole (#133)
 
-Le catalogue compte six pièces de plus : le registre à décalage 74HC595 (Logic), le servomoteur (Outputs / Motion), le module relais (Outputs / Motion), le ruban WS2812B (Opto / LEDs), le DS18B20 et le LM75 (Inputs / Sensors). Le servo et le ruban se dessinent sur une plaque flottante qu’on tire hors de la plaque d’essai, comme l’afficheur LCD ; le palonnier du servo suit l’angle du modèle, par saut avec `prefers-reduced-motion`. Les deux capteurs de température se règlent comme la thermistance : flèches, molette (0,5 °C, 5 °C avec Maj) ou curseur de l’inspecteur. Le détail des modèles et de leurs limites est dans [CIRCUITS.md](CIRCUITS.md#composants-à-protocole-133).
+Le catalogue compte six pièces de plus : le registre à décalage 74HC595 (Logic), le servomoteur (Outputs / Motion), le module relais (Outputs / Motion), le ruban WS2812B (Opto / LEDs), le DS18B20 et le LM75 (Inputs / Sensors). Le servo et le ruban se dessinent sur une plaque flottante qu’on tire hors de la plaque d’essai, comme l’afficheur LCD ; le palonnier du servo suit l’angle du modèle et saute à la consigne avec `prefers-reduced-motion`. Le 74HC595 nomme ses broches au zoom, le module relais bleu montre son contact et un bref éclat à chaque basculement, chaque LED du ruban a un halo et suit une courbe perceptive. Les deux capteurs de température se règlent comme la thermistance : curseur au-dessus du composant sélectionné, flèches, molette (0,5 °C, 5 °C avec Maj) ou curseur de l’inspecteur. Le détail des modèles et de leurs limites est dans [CIRCUITS.md](CIRCUITS.md#composants-à-protocole-133).

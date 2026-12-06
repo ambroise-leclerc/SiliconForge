@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "thermistor-ntc",
   "name": "NTC thermistor",
-  "description": "A negative-temperature-coefficient thermistor: R = R0 e^(B (1/T - 1/T0)) with T0 = 25 °C. Not simulated: the response time (instant here), the self-heating and the manufacturing tolerance.",
+  "description": "A negative-temperature-coefficient thermistor: R = R0 e^(B (1/T - 1/T0)) with T0 = 25 °C. Not simulated: the self-heating and the manufacturing tolerance. It follows the temperature with a time constant (5 s).",
   "catalog": {
     "category": "inputs/sensors",
     "keywords": [
@@ -52,6 +52,14 @@
       "default": 3950,
       "minimum": 500,
       "maximum": 10000
+    },
+    "responseTime": {
+      "type": "number",
+      "unit": "s",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Time constant of the temperature; 0 answers at once."
     }
   },
   "footprint": {
@@ -78,12 +86,18 @@
       "maximum": 125,
       "default": 25,
       "interactive": true,
-      "description": "The temperature, in degrees Celsius."
+      "description": "The temperature, in degrees Celsius.",
+      "unit": "°C"
     },
     "resistance": {
       "type": "number",
       "default": 10000,
       "description": "The resistance now, in ohms."
+    },
+    "sensed": {
+      "type": "number",
+      "default": 25,
+      "description": "The temperature the part has reached."
     }
   }
 }

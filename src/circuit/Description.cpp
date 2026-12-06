@@ -66,7 +66,7 @@ ElementRule ruleFor(std::string_view type) {
     if (type == "bjt")
         return {3, {"gain", "reverseGain", "saturationCurrent"}, "collectorCurrent", "number", {{"baseCurrent", "number"}, {"vce", "number"}, {"region", "number"}}};
     if (type == "mosfet")
-        return {3, {"threshold", "transconductance"}, "drainCurrent", "number", {{"vgs", "number"}, {"vds", "number"}, {"region", "number"}}};
+        return {3, {"threshold"}, "drainCurrent", "number", {{"vgs", "number"}, {"vds", "number"}, {"region", "number"}}};
     if (type == "switch")
         return {2, {}, "pressed", "boolean"};
     if (type == "potentiometer")
@@ -109,6 +109,8 @@ ElementRule ruleFor(std::string_view type) {
         return {2, {"darkResistance", "lightResistance"}, "light", "number", {{"resistance", "number"}}};
     if (type == "thermistor")
         return {2, {"nominalResistance", "beta"}, "temperature", "number", {{"resistance", "number"}}};
+    if (type == "encoder")
+        return {3, {"detents", "transitionTime"}, "steps", "number"};
     if (type == "buzzer")
         return {2, {"resistance", "resonance"}, "frequency", "number", {{"sounding", "boolean"}, {"level", "number"}}};
     if (type == "first-order")
@@ -227,9 +229,15 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
         if (between.size() != rule.terminals)
             fail(path + "/between", "A " + type + " connects " + std::to_string(rule.terminals) + " terminals");
         std::set<std::string> connected;
+        const auto            nodes = component.at("model").value("nodes", Json::array());
+        // A private node named as a terminal would take its place in the model and leave the terminal unconnected.
+        std::set<std::string> privates;
+        for (std::size_t k = 0; k < nodes.size(); ++k)
+            if (const std::string node = nodes[k]; terminals.contains(node) || !privates.insert(node).second)
+                fail(at("/model/nodes", k), "A private node needs a name of its own: " + node);
         for (std::size_t k = 0; k < between.size(); ++k) {
             const std::string terminal = between[k];
-            if (!terminals.contains(terminal))
+            if (!terminals.contains(terminal) && std::ranges::find(nodes, Json(terminal)) == nodes.end())
                 fail(at(path + "/between", k), "Unknown terminal: " + terminal);
             if (!connected.insert(terminal).second)
                 fail(at(path + "/between", k), "Terminal used twice by the same element");
@@ -240,23 +248,40 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
         if (!names.insert(name).second)
             fail(path + "/name", "Duplicate element name");
         for (const auto property : rule.properties)
-            if (!properties.contains(property) || properties.at(std::string(property)).at("type") != "number")
+            if (!(element.contains("values") && element.at("values").contains(property))
+                && (!properties.contains(property) || properties.at(std::string(property)).at("type") != "number"))
                 fail(path + "/type", "A " + type + " needs the numeric property '" + std::string(property) + "'");
         if (element.contains("swapWhen")) {
             const std::string property = element.at("swapWhen");
             if (type != "led")
                 fail(path + "/swapWhen", "Only a led can be reversed");
-            if (!properties.contains(property) || properties.at(property).at("type") != "boolean")
-                fail(path + "/swapWhen", "A reversed led needs the boolean property '" + property + "'");
+            const auto named = properties.contains(property) ? properties.at(property) : Json::object();
+            const auto kind  = named.value("type", std::string{});
+            if (kind != "boolean"
+                && !(kind == "string" && named.contains("enum") && std::find(named.at("enum").begin(), named.at("enum").end(), Json("anode")) != named.at("enum").end()))
+                fail(path + "/swapWhen", "A reversed led needs the boolean property '" + property + "', or a choice with the value 'anode'");
+        }
+        if (type == "mosfet" && !(properties.contains("transconductance") && properties.at("transconductance").at("type") == "number")
+            && !(properties.contains("onResistance") && properties.at("onResistance").at("type") == "number"))
+            fail(path + "/type", "A mosfet needs the numeric property 'transconductance' or 'onResistance'");
+        if (element.contains("polarity")) {
+            const std::string polarity = element.at("polarity");
+            if (!(type == "bjt" && (polarity == "npn" || polarity == "pnp")) && !(type == "mosfet" && (polarity == "n" || polarity == "p")))
+                fail(path + "/polarity", "Only a bjt (npn, pnp) or a mosfet (n, p) has a polarity");
         }
         if (element.contains("state") && type != "switch")
             fail(path + "/state", "Only a switch names its state");
         if (element.contains("invert") && type != "switch")
             fail(path + "/invert", "Only a switch can be inverted");
+        if (element.contains("equals") && type != "switch")
+            fail(path + "/equals", "Only a switch is closed by one value of its state");
         if (!rule.state.empty()) {
             // A switch may name its state in full (a DIP switch has one per lever); the others keep <name>.<state>.
-            const auto key = element.contains("state") ? element.at("state").get<std::string>() : name.empty() ? std::string(rule.state) : name + "." + std::string(rule.state);
-            if (!state.contains(key) || state.at(key).at("type") != std::string(rule.stateType))
+            // An encoder is the one of its component: its steps are "steps".
+            const auto key = element.contains("state") ? element.at("state").get<std::string>() : name.empty() || type == "encoder" ? std::string(rule.state) : name + "." + std::string(rule.state);
+            // A switch closed by one value of its state (a key of a keypad) reads a number.
+            const auto wanted = element.contains("equals") ? std::string("number") : std::string(rule.stateType);
+            if (!state.contains(key) || state.at(key).at("type") != wanted)
                 fail(path + "/type", "A " + type + " needs the " + std::string(rule.stateType) + " state '" + key + "'");
         }
         if (type == "tft-spi" || type == "tft-parallel" || type == "hd44780" || type == "hd44780-i2c")
@@ -270,11 +295,16 @@ void checkModel(const Json& component, const std::set<std::string>& terminals) {
             if (!entry.contains("default") || entry.at("default").get<double>() <= 0.0)
                 fail(path + "/type", "The state '" + key + "' of a variable-resistor needs a default above zero");
         }
-        // What an element with memory divides by: above zero in every value the property can take.
-        for (const auto* divisor : {"capacitance", "inductance", "timeConstant"})
-            if (std::ranges::find(rule.properties, std::string_view{divisor}) != rule.properties.end()
-                && (!properties.at(divisor).contains("minimum") || properties.at(divisor).at("minimum").get<double>() <= 0.0))
+        // What an element with memory divides by: above zero, as a fixed value or in every value the property can take.
+        for (const auto* divisor : {"capacitance", "inductance", "timeConstant"}) {
+            if (std::ranges::find(rule.properties, std::string_view{divisor}) == rule.properties.end())
+                continue;
+            if (element.contains("values") && element.at("values").contains(divisor)) {
+                if (element.at("values").at(divisor).get<double>() <= 0.0)  // The value the element takes, whatever the property says
+                    fail(path + "/values/" + divisor, "The " + std::string(divisor) + " of a " + type + " must be above zero");
+            } else if (!properties.at(divisor).contains("minimum") || properties.at(divisor).at("minimum").get<double>() <= 0.0)
                 fail(path + "/type", "The property '" + std::string(divisor) + "' of a " + type + " needs a minimum above zero");
+        }
         for (const auto& [extra, extraType] : rule.more) {
             const auto key = name.empty() ? std::string(extra) : name + "." + std::string(extra);
             if (!state.contains(key) || state.at(key).at("type") != std::string(extraType))
@@ -287,6 +317,11 @@ void checkState(const Json& component) {
     for (const auto& [name, entry] : component.at("state").items()) {
         const auto        path = child("/state", name);
         const std::string type = entry.at("type");
+        if (entry.contains("choices")) {
+            const std::string property = entry.at("choices");
+            if (type != "number" || !component.at("properties").contains(property) || component.at("properties").at(property).at("type") != "string")
+                fail(path + "/choices", "The choices of a number state are the characters of the string property '" + property + "'");
+        }
         if (entry.contains("minimum") && entry.contains("maximum") && entry.at("minimum").get<double>() > entry.at("maximum").get<double>())
             fail(path + "/minimum", "Minimum is above maximum");
         if (!entry.contains("default"))

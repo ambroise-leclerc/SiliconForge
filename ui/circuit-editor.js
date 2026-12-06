@@ -18,8 +18,10 @@ window.SiliconForgeCircuitEditor = (api) => {
   // Whether the last copy reached the system clipboard (#153), and what that clipboard held when it did not (undefined
   // while unknown: it could not be read either). A paste of this page's fragment over other text depends on them.
   let clipboardSynced = false;
-  let clipboardPending = false;  // The write is not settled yet: a refusal is not known, nothing is pasted in its place
+  let clipboardPending = false;  // The write is not settled yet: a refusal is not known, a paste of other text waits
+  let clipboardSettling;         // Resolved when the last copy is no longer pending
   let clipboardBefore;
+  let waitingPaste = null;       // A paste waiting for the pending copy; cancelPaste drops it
   let arming = 0;         // Counts the calls of arm and disarm: a ghost still loading its modules is dropped by a later one
   let ghost = null;       // A fragment armed under the pointer (Ctrl+V, the dock): {fragment, layer, holes, valid, sticky}
   let hover = null;       // Where the pointer is on the board ({x, y} in board units), null when it is elsewhere
@@ -105,10 +107,12 @@ window.SiliconForgeCircuitEditor = (api) => {
 
   // The camera (#127, ui/camera.js): zoom, pan and fit of the board, and its controls at the bottom right.
   /** The box of the selection in board units, null when nothing is selected. */
-  const selectionBox = () => {
-    if (!board || !selection.length) return null;
+  const selectionBox = () => (selection.length ? boxOf(selection) : null);
+  /** The box around parts in board units, whatever is drawn over their nodes (a wire beyond its holes); null for none. */
+  const boxOf = (ids) => {
+    if (!board) return null;
     let box = null;
-    for (const id of selection) {
+    for (const id of ids) {
       const layer = layerOf(id);
       if (!layer) continue;
       const rect = layer.getBoundingClientRect();
@@ -243,6 +247,13 @@ window.SiliconForgeCircuitEditor = (api) => {
     pill.hidden = false;
     pill.style.left = `${box.left + box.width / 2 - host.left}px`;
     pill.style.top = `${box.top - host.top - 8}px`;
+    // Beside the inspector, never under it.
+    const card = board.container.querySelector(".ce-inspector:not([hidden])");
+    if (!card || getComputedStyle(card).position !== "absolute") return;
+    const over = card.getBoundingClientRect(), mine = pill.getBoundingClientRect();
+    if (mine.right <= over.left || mine.left >= over.right || mine.bottom <= over.top || mine.top >= over.bottom) return;
+    const shift = card.classList.contains("ins-left") ? over.right + 8 - mine.left : over.left - 8 - mine.right;
+    pill.style.left = `${parseFloat(pill.style.left) + shift}px`;
   };
   /**
    * One stop for the board in the order of Tab (a roving tabindex): the selected part, else the first one. Tab and
@@ -251,7 +262,10 @@ window.SiliconForgeCircuitEditor = (api) => {
   const rove = () => {
     if (!board) return;
     const current = layerOf(selection[0]) ?? board.svg.querySelector("[data-id], .bb-chip");
-    for (const element of board.svg.querySelectorAll("[data-id], .bb-chip")) element.setAttribute("tabindex", element === current ? "0" : "-1");
+    for (const element of board.svg.querySelectorAll("[data-id], .bb-chip")) {
+      const index = element === current ? "0" : "-1";
+      if (element.getAttribute("tabindex") !== index) element.setAttribute("tabindex", index);
+    }
   };
   const select = (ids, {focus = false} = {}) => {
     const wanted = [...new Set(Array.isArray(ids) ? ids : ids ? [ids] : [])].filter((id) => exists(id));
@@ -264,6 +278,23 @@ window.SiliconForgeCircuitEditor = (api) => {
     return selection;
   };
   const inspect = () => inspector?.show({board, selection: [...selection], layerOf});
+
+  // What the agent adds (#134) ---------------------------------------------------------------------------------------
+  const awaited = new Set();  // The ids it added that have not had their turn to appear
+  const hideAwaited = () => { for (const id of awaited) layerOf(id)?.classList.add("ce-agent-pending"); };
+  /** A part is posed as one placed by hand; a wire is stretched from its first end to the other. */
+  const poseByAgent = (layer, type) => {
+    if (reducedMotion()) return;
+    if (type !== "wire") { layer.classList.add("ce-agent-posed"); return; }
+    const timing = {duration: 200, easing: "ease-out"};
+    for (const path of layer.querySelectorAll("path.bb-wire-outline, path.bb-wire-core")) {
+      const length = path.getTotalLength();
+      path.animate([{strokeDasharray: `${length} ${length}`, strokeDashoffset: length},
+                    {strokeDasharray: `${length} ${length}`, strokeDashoffset: 0}], timing);
+    }
+    const ends = layer.querySelectorAll("circle.bb-wire-end");
+    ends[ends.length - 1]?.animate([{opacity: 0}, {opacity: 0, offset: 0.9}, {opacity: 1}], timing);  // Where it arrives
+  };
   const setHelp = (text) => {
     const next = text ?? (drawing ? (drawing.drag ? "Release on a free hole to place the wire · Esc to cancel" : "Click a free hole to end the wire · Esc to cancel")
       : tool === "wire" ? "Click a hole to start a wire · Esc to cancel"
@@ -374,6 +405,9 @@ window.SiliconForgeCircuitEditor = (api) => {
   /** Lights the holes parts would take: green where they may go, red with a cross where they may not. */
   const lightHoles = (good, bad = []) => {
     const layer = board.overlay.querySelector(".ce-targets") ?? board.el("g", {class: "ce-targets"}, board.overlay);
+    const lit = `${good.join()}!${bad.join()}`;
+    if (layer.dataset.lit === lit) return;
+    layer.dataset.lit = lit;
     layer.replaceChildren();
     const refused = new Set(bad);
     for (const spec of new Set([...good, ...bad])) {
@@ -449,16 +483,20 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   const snapGroup = (parts, anchor, terminal, target, vacate = true) => {
     const [dr0, dc0] = offsetTo(anchor.origin[terminal], target);
-    let best = null, bestDistance = Infinity;
+    // The nearest places first: the first valid one is the answer, and the group is checked there only (#135).
+    const places = [];
     for (let dr = dr0 - 2; dr <= dr0 + 2; ++dr)
       for (let dc = dc0 - 2; dc <= dc0 + 2; ++dc) {
-        const found = groupAt(parts, dr, dc, vacate);
-        if (!found?.valid) continue;
-        const {x, y} = board.hole(found.placed.get(anchor.id)[terminal]);
-        const distance = Math.hypot(x - target.x, y - target.y);
-        if (distance < bestDistance) { best = found; bestDistance = distance; }
+        const moved = translate({[terminal]: anchor.origin[terminal]}, dr, dc);
+        if (!moved) continue;
+        const {x, y} = board.hole(moved[terminal]);
+        places.push({dr, dc, distance: Math.hypot(x - target.x, y - target.y)});
       }
-    return best ?? groupAt(parts, dr0, dc0, vacate);
+    for (const {dr, dc} of places.sort((a, b) => a.distance - b.distance)) {
+      const found = groupAt(parts, dr, dc, vacate);
+      if (found?.valid) return found;
+    }
+    return groupAt(parts, dr0, dc0, vacate);
   };
   const moves = (parts, placed) => parts.flatMap((part) => {
     const holes = placed.get(part.id);
@@ -508,6 +546,14 @@ window.SiliconForgeCircuitEditor = (api) => {
     const point = board.pointIn(event);
     if (event.target.closest?.(".bb-chip") && board.circuit.chipBoard?.mount !== "standalone") {  // A board of its own is moved by the view
       gesture = {kind: "chip", id: chipId, screen: {x: event.clientX, y: event.clientY}, point, dragging: false, pointerId: event.pointerId};
+      return;
+    }
+    // A control of a part (a lever, a key, a knob, the slider of a sensor) keeps its gestures, selected or not: the part is
+    // moved by the rest of its drawing, and selected by the focus its control takes.
+    const control = event.target.closest?.(".bb-control");
+    if (control && tool === "select") {
+      const owner = control.closest("[data-plate]")?.dataset.plate ?? control.closest("[data-id]")?.dataset.id;
+      if (owner && board.entry(owner) && !selection.includes(owner)) select(owner);
       return;
     }
     const plate = event.target.closest?.("[data-plate]");
@@ -869,10 +915,12 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     try { await place(parts, placed, {what: "Duplicated as"}); } catch (error) { toast(reason(error)); announce(reason(error)); }
   };
+  const cancelPaste = () => { clearTimeout(waitingPaste?.timer); waitingPaste = null; };
   const copy = (cut = false) => {
     const ids = selection.filter((id) => id !== chipId);
     if (!ids.length || !board?.circuit) return;
     const fragment = fragmentOf(ids);
+    cancelPaste();  // It was asked for the previous copy
     clipboard = fragment;
     clipboardSynced = false;
     clipboardPending = true;
@@ -880,8 +928,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     // A copy refused by the system clipboard leaves this page's fragment as the one to paste, unless another copy
     // changes the text there: what it held at the time is kept to tell the two apart.
     // The copy is pending until the write is settled and, when it was refused, until what the clipboard held is known (or
-    // known to be unreadable): a paste in between does not guess.
-    const settled = () => { if (clipboard === fragment) clipboardPending = false; };
+    // known to be unreadable): a paste in between does not guess, it waits.
+    let done;
+    clipboardSettling = new Promise((resolve) => { done = resolve; });
+    const settled = () => { if (clipboard === fragment) clipboardPending = false; done(); };
     const remember = () => {
       const read = navigator.clipboard?.readText?.();
       if (!read) { settled(); return; }
@@ -894,15 +944,40 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (cut) remove(ids).catch(() => {});
   };
   /**
-   * Pastes the text of the system clipboard when it is a fragment, the fragment of this page when there is no text.
-   * Other text pastes nothing, without an error, except after a copy the system clipboard refused (#153): the fragment
-   * of this page is pasted while that text is what was there then, or cannot be compared. Copying in the page and
-   * pasting never does nothing silently.
+   * The fragment a paste of `text` stands for, or null. The text of the system clipboard when it is a fragment, the
+   * fragment of this page when there is no text. After a copy the system clipboard refused (#153), the fragment of this
+   * page too while the text is the one that was there then (even an older fragment), or is no fragment and could not be
+   * compared. A page cannot see a copy made elsewhere: the same text copied again is taken for the old one.
    */
+  const fragmentToPaste = (text) => {
+    if (!text) return clipboard;
+    const refused = clipboard && !clipboardSynced && !clipboardPending;
+    if (refused && text === clipboardBefore) return clipboard;
+    return parseFragment(text) ?? (refused && clipboardBefore === undefined ? clipboard : null);
+  };
+  /** Pastes what the text stands for. After a copy in this page, a paste never does nothing without saying why. */
   const paste = (text) => {
+    cancelPaste();  // The last paste asked for is the one that counts
     if (!board?.circuit) return;
-    let fragment = text ? parseFragment(text) : clipboard;
-    if (!fragment && text && clipboard && !clipboardSynced && !clipboardPending && (clipboardBefore === undefined || text === clipboardBefore)) fragment = clipboard;
+    // Until the last copy is settled, only its own text is known for what it is. The wait is dropped by whatever changes
+    // what the paste was asked for: Escape, another copy, tool, ghost or circuit.
+    if (clipboardPending && text && text !== JSON.stringify(clipboard)) {
+      const waiting = {epoch: api.state?.circuitEpoch, timer: setTimeout(() => toast("Waiting for the system clipboard before pasting."), 500)};
+      waitingPaste = waiting;
+      clipboardSettling.then(() => {
+        if (waitingPaste !== waiting) return;
+        // A redraw keeps the wait; a circuit loaded or chosen since (state.circuitEpoch) drops it.
+        if (api.state?.circuitEpoch !== waiting.epoch) { cancelPaste(); return; }
+        // A write that succeeded replaced the text this paste came with.
+        paste(clipboardSynced ? JSON.stringify(clipboard) : text);
+      });
+      return;
+    }
+    const fragment = fragmentToPaste(text);
+    if (!fragment && clipboard) {
+      toast("Nothing pasted: the system clipboard holds other text.");
+      announce("Nothing pasted: the system clipboard holds other text");
+    }
     if (!fragment) return;
     if (hover) arm(fragment).catch(() => {});
     else {
@@ -1019,6 +1094,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
   };
   const disarm = () => {
+    cancelPaste();
     ++arming;
     if (!ghost) return;
     const gone = ghost;
@@ -1145,6 +1221,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     if (event.altKey) return;
     if (event.key === "Escape") {
+      cancelPaste();
       if (ghost) { disarm(); event.preventDefault(); return; }
       if (gesture?.dragging) { finish(null, true); event.preventDefault(); return; }
       if (selection.length) { select([]); event.preventDefault(); }
@@ -1422,6 +1499,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   };
   const setTool = (name) => {
     if (name !== "select" && name !== "wire" && name !== "hand") throw new Error(`Unknown tool: ${name}`);
+    cancelPaste();
     cancelDrawing();
     const changed = tool !== name;
     tool = name;
@@ -1691,7 +1769,13 @@ window.SiliconForgeCircuitEditor = (api) => {
         if (ghost && !gesture) followGhost();
       });
       if (ghost) drawGhost();
-      board.onPlaced = (id) => { if (selection.includes(id)) showSelection(); rove(); };
+      hideAwaited();
+      let roving = false;  // Once for all the parts placed in a turn: it walks the whole board (#135)
+      board.onPlaced = (id) => {
+        if (selection.includes(id)) showSelection();
+        if (!roving) { roving = true; queueMicrotask(() => { roving = false; rove(); }); }
+        hideAwaited();
+      };
       board.onRefused = (text) => { toast(text); announce(text); };
       selection = selection.filter((id) => id === chipId ? Boolean(board.circuit) : board.circuit?.components.some((c) => c.id === id) || board.circuit?.wires.some((w) => w.id === id));
       setHelp();
@@ -1716,6 +1800,7 @@ window.SiliconForgeCircuitEditor = (api) => {
         }
       }
       flashNext = false;
+      hideAwaited();
     },
     update(state) {
       if (undoToast && (!undoToast.isConnected || (state && state.circuitRevision !== undoToast.revision))) { undoToast.remove(); undoToast = null; }
@@ -1764,35 +1849,54 @@ window.SiliconForgeCircuitEditor = (api) => {
     },
     /** Whether a part is being dragged on the board, or a ghost carried over it (the dock fades under the pointer). */
     get dragging() { return Boolean(gesture?.dragging) || Boolean(ghost && hover); },
+    /** Whether a drag of the person is under way (a part, a wire, a lasso): the board is not drawn again under it. */
+    get busy() { return Boolean(gesture?.dragging) || Boolean(drawing?.drag); },
     /**
-     * What the agent just made (#134) appears as what the person makes does: parts and wires come in one after the other,
-     * 80 ms apart (1.5 s at most for the whole), as the C++ made them all at once, each with a halo of the accent that
-     * fades in 1.2 s. The view moves to show them unless the person is handling it.
+     * What the agent just did (#134) appears as what the person does: what it added comes in one after the other, 80 ms
+     * apart (1.5 s at most for the whole), as the C++ made them all at once, a part with the pose of a part placed by
+     * hand and a wire stretched from one end to the other in 200 ms; what it added or changed has a halo of the accent
+     * that fades in 1.2 s. The view moves to show it unless the person is handling it. A drag of the person ends first:
+     * the board is drawn again after it.
      */
-    async showAgentEdit(ids) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await api.circuitEditor.settled().catch(() => {});
-      if (!board) return;
-      const layers = ids.map((id) => layerOf(id)).filter(Boolean);
-      if (!layers.length) return;
-      const step = reducedMotion() ? 0 : Math.min(80, 1500 / layers.length);
-      for (const layer of layers) layer.classList.add("ce-agent-pending");
-      for (const [index, layer] of layers.entries()) {
-        await new Promise((resolve) => setTimeout(resolve, index ? step : 0));
-        layer.classList.remove("ce-agent-pending");
-        layer.classList.add("ce-agent-new");
+    async showAgentEdit(created, touched = created) {
+      for (const id of created) awaited.add(id);  // Hidden as soon as it is drawn, until its turn comes
+      const ids = [...new Set([...created, ...touched])];
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        for (let attempt = 0; attempt < 3; ++attempt) {
+          while (this.busy) await new Promise((resolve) => setTimeout(resolve, 50));
+          try { await api.circuitEditor.settled(); break; } catch { /* A drag began meanwhile, or the page is slow */ }
+        }
+        if (!board) return;
+        const shown = ids.filter((id) => layerOf(id));
+        if (!shown.length) return;
+        hideAwaited();
+        if (!gesture && !drawing && !(ghost && hover) && !camera.touched) {
+          const view = board.svg.getBoundingClientRect();
+          const outside = shown.some((id) => {
+            const rect = layerOf(id).getBoundingClientRect();
+            return rect.left < view.left || rect.right > view.right || rect.top < view.top || rect.bottom > view.bottom;
+          });
+          // Nothing to do when what was done is in sight already.
+          if (outside) camera.show(boxOf(shown), {animate: !reducedMotion()});
+        }
+        const step = reducedMotion() ? 0 : Math.min(80, 1500 / shown.length);
+        for (const [index, id] of shown.entries()) {
+          await new Promise((resolve) => setTimeout(resolve, index ? step : 0));
+          awaited.delete(id);
+          const layer = layerOf(id);
+          if (!layer) continue;
+          layer.classList.remove("ce-agent-pending");
+          layer.classList.add("ce-agent-new");
+          if (created.includes(id)) poseByAgent(layer, board.entry(id)?.component.type);
+          setTimeout(() => layer.classList.remove("ce-agent-new", "ce-agent-posed"), 1300);
+        }
+      } finally {
+        for (const id of created) {
+          awaited.delete(id);
+          layerOf(id)?.classList.remove("ce-agent-pending");
+        }
       }
-      if (!gesture && !camera.touched) {
-        const box = layers.reduce((union, layer) => {
-          const rect = layer.getBoundingClientRect();
-          return union ? {x0: Math.min(union.x0, rect.left), y0: Math.min(union.y0, rect.top), x1: Math.max(union.x1, rect.right), y1: Math.max(union.y1, rect.bottom)}
-                       : {x0: rect.left, y0: rect.top, x1: rect.right, y1: rect.bottom};
-        }, null);
-        const view = board.svg.getBoundingClientRect();
-        // Nothing to do when what was made is in sight already.
-        if (box.x0 < view.left || box.x1 > view.right || box.y0 < view.top || box.y1 > view.bottom) camera.fit({animate: !reducedMotion()});
-      }
-      setTimeout(() => { for (const layer of layers) layer.classList.remove("ce-agent-new"); }, 1300);
     },
     /** Lights parts of the board while the pointer is on a line of the journal of the agent. */
     highlight(ids, on) {

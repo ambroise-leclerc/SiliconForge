@@ -2,18 +2,72 @@
   "formatVersion": 1,
   "type": "push-button",
   "name": "Push button",
-  "description": "Momentary switch: connects its two terminals while pressed.",
+  "description": "Momentary switch: connects its two terminals while pressed. With a bounce, each change is a burst of transitions over that time, the same from one run to the next.",
   "catalog": {
     "category": "inputs/buttons",
-    "keywords": ["switch", "tactile", "momentary", "bouton", "bouton poussoir", "interrupteur", "poussoir"],
+    "keywords": [
+      "switch",
+      "tactile",
+      "momentary",
+      "bouton",
+      "bouton poussoir",
+      "interrupteur",
+      "poussoir"
+    ],
     "common": 4,
-    "placement": {"a": "c1", "b": "c3"}
+    "placement": {
+      "a": "c1",
+      "b": "c3"
+    },
+    "presets": [
+      {
+        "label": "Realistic (5 ms bounce)",
+        "properties": {
+          "bounce": 5
+        }
+      }
+    ]
   },
-  "terminals": [{"name": "a"}, {"name": "b"}],
-  "properties": {},
-  "footprint": {"kind": "span", "minimum": 2, "maximum": 2, "description": "Rigid 6 mm tactile switch: exactly two holes."},
-  "model": {"elements": [{"type": "switch", "between": ["a", "b"]}]},
+  "terminals": [
+    {
+      "name": "a"
+    },
+    {
+      "name": "b"
+    }
+  ],
+  "properties": {
+    "bounce": {
+      "type": "number",
+      "unit": "ms",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Duration of the bounce of the contacts; 0 for none."
+    }
+  },
+  "footprint": {
+    "kind": "span",
+    "minimum": 2,
+    "maximum": 2,
+    "description": "Rigid 6 mm tactile switch: exactly two holes."
+  },
+  "model": {
+    "elements": [
+      {
+        "type": "switch",
+        "between": [
+          "a",
+          "b"
+        ]
+      }
+    ]
+  },
   "state": {
-    "pressed": {"type": "boolean", "default": false, "interactive": true}
+    "pressed": {
+      "type": "boolean",
+      "default": false,
+      "interactive": true
+    }
   }
 }

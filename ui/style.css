@@ -111,8 +111,8 @@ button:hover, .button:hover, select:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; min-width: 5.4em; }
 button.small, .button.small { padding: 2px 9px; font-size: 12px; height: 24px; }
 button.icon { padding: 5px 7px; display: inline-flex; color: var(--muted); }
-button.toggle.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-raised)); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-button.link { background: none; border: 0; padding: 0 4px; height: auto; color: var(--info); font-size: inherit; }
+button.toggle.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-raised)); border-color: var(--accent); color: color-mix(in srgb, var(--accent-ink) 85%, var(--text)); font-weight: 600; }
+button.link { background: none; border: 0; padding: 0 4px; height: auto; min-height: 24px; color: var(--info); font-size: inherit; }
 select {
   appearance: none; -webkit-appearance: none;
   padding: 0 26px 0 10px; max-width: 17em; text-overflow: ellipsis;
@@ -124,7 +124,7 @@ select {
 
 /* Application bar --------------------------------------------------------------------------------------------------- */
 .appbar {
-  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--panel-edge);
@@ -133,21 +133,24 @@ select {
 .brand span { color: var(--text); }
 .target { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chip { font-family: var(--mono); font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--panel-edge); border-radius: 999px; background: var(--panel-raised); white-space: nowrap; }
-.firmware { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 32ch; }
+.firmware { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
 .transport { display: flex; align-items: center; gap: 6px; }
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 12px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .clock #time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .clock #cycles, .clock #rate { font-variant-numeric: tabular-nums; }
+/* On a narrow window the bar keeps to one line: the cycles, the rate and the name of the product give way. */
+@media (max-width: 1200px) { .clock #cycles, .clock #rate, .brand span { display: none; } }
 .status {
   font-weight: 600; font-size: 12.5px; padding: 3px 10px; border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted);
   max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .status::before { content: "● "; }
-.status[data-state="running"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.status[data-state="running"] { color: color-mix(in srgb, var(--ok) 80%, var(--text)); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .status[data-state="stopped"] { color: var(--error); background: color-mix(in srgb, var(--error) 16%, transparent); }
 
-.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 16px; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 16px; }
+.toolbar select { max-width: 11em; }
 .separator { width: 1px; align-self: stretch; background: var(--panel-edge); margin: 2px 2px; }
 .error { color: var(--error); font-size: 12.5px; max-width: 34em; overflow-wrap: anywhere; }
 .banner {
@@ -182,7 +185,9 @@ select {
   /* The side column widens for the terminal and the sources (.wide); the board and the instruments narrow. */
   --side-wide: 55%;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
-  grid-template-rows: auto minmax(250px, 1fr);
+  /* The board has a height of its own, whatever it shows: at least 45 % of the area and never under 320 px (a wide circuit
+     or the starters of a bare board no longer change it); the instruments take the rest and scroll. */
+  grid-template-rows: minmax(0, max(320px, 45%)) minmax(0, 1fr);
   grid-template-areas: "board side" "instruments side";
   transition: grid-template-columns .18s ease-out;
   gap: 10px;
@@ -196,12 +201,14 @@ select {
 .panel { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 10px 12px; min-width: 0; box-shadow: var(--shadow); }
 .panel-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13.5px; font-weight: 650; }
 .panel h3 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
-.board { grid-area: board; }
+.board { grid-area: board; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.board > .view.selected { flex: 1 1 0; min-height: 0; overflow: auto; }
+.board > #breadboard.selected { display: flex; flex-direction: column; overflow: hidden; }
 .instruments { grid-area: instruments; display: flex; flex-direction: column; min-height: 0; }
 /* Above the breakpoint only: below it, everything stacks in one column, whatever the tab. */
 @media (min-width: 1001px) { .workspace.wide { grid-template-columns: minmax(0, 1fr) minmax(420px, var(--side-wide)); } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
-.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow: auto; }
 .side > .side-tabs { display: flex; align-self: stretch; margin-left: 0; }
 .side > .side-tabs button { flex: 1; height: 28px; }
 .side-tabs button[aria-selected=true] { background: var(--accent); color: var(--accent-text); font-weight: 650; }
@@ -231,7 +238,8 @@ select {
 .tabs button.selected { background: var(--accent); color: var(--accent-text); font-weight: 650; }
 .view { display: none; }
 .view.selected { display: block; }
-.view svg { display: block; width: 100%; height: auto; max-height: 46vh; user-select: none; -webkit-user-select: none; }
+.view svg { display: block; width: 100%; height: auto; max-height: 100%; user-select: none; -webkit-user-select: none; }
+#breadboard > svg.breadboard { flex: 1 1 0; min-height: 0; height: auto; }
 .circuit-name { font-size: 12.5px; }
 
 .leds { display: flex; gap: 16px; margin-left: auto; font-size: 12.5px; }
@@ -291,11 +299,11 @@ select {
 .special { display: flex; flex-wrap: wrap; gap: 4px 14px; font-family: var(--mono); font-size: 12.5px; margin-bottom: 8px; }
 .special b { color: var(--muted); font-weight: normal; margin-right: 5px; }
 .flags { display: flex; gap: 4px; margin-bottom: 8px; font-family: var(--mono); font-size: 12px; }
-.flags span { width: 22px; text-align: center; border-radius: 4px; background: var(--low); color: var(--muted); }
+.flags span { width: 22px; text-align: center; border-radius: 4px; background: var(--low); color: var(--text); }
 .flags span.on { background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .registers { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; font-family: var(--mono); font-size: 11.5px; }
 .registers div { display: flex; justify-content: space-between; gap: 2px; padding: 2px 4px; border-radius: 3px; background: var(--bg); }
-.registers div.changed { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.registers div.changed { color: color-mix(in srgb, var(--accent-ink) 85%, var(--text)); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
 .registers b { color: var(--muted); font-weight: normal; }
 @media (max-width: 1280px) { .registers { grid-template-columns: repeat(4, 1fr); } }
 
@@ -377,6 +385,18 @@ select {
 .bb-wire-end { fill: #8b8f94; }
 .bb-resistor-body { fill: #d9b98b; stroke: #a8865a; stroke-width: .6; }
 .bb-crystal-body { fill: #c7cbd0; stroke: #8c9096; stroke-width: .8; }
+.bb-diode-body { fill: #1b1c1f; stroke: #7b828c; stroke-width: .8; }  /* The edge keeps a black part visible on a dark tile */
+.bb-diode-body.glass { fill: #d9772b; fill-opacity: .9; stroke: #8a4513; stroke-width: .6; }
+.bb-diode-band { fill: #d9d9d9; }
+.bb-diode-band.glass { fill: #17181a; }
+.bb-diode-glow { fill: var(--accent); pointer-events: none; }
+.bb-diode-breakdown { fill: none; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
+.bb-to92-body { fill: #1c1e22; stroke: #8b929c; stroke-width: 1; }
+.bb-to92-face { fill: none; stroke: #4a505a; stroke-width: .8; }
+.bb-to92-lit { fill: #fff; pointer-events: none; }
+.bb-to92-halo { fill: var(--error); pointer-events: none; }
+.bb-to92-marking { fill: #e6e6e6; font: 600 6.5px var(--mono); pointer-events: none; }
+.bb-pin-function.bb-to92-leg { font-size: 6px; font-weight: 700; fill: #1a1a1a; stroke: #fff; stroke-width: 1.6px; paint-order: stroke; }
 .bb-capacitor-body { fill: #d88a2e; stroke: #8f5413; stroke-width: .8; }
 .bb-inductor-body { fill: #3f7d4f; stroke: #24512f; stroke-width: .6; }
 .bb-inductor-band { fill: #c9a227; }
@@ -416,6 +436,7 @@ select {
 @keyframes ce-drop { from { scale: 1.08; } to { scale: 1; } }
 .ce-returning { transition: transform 260ms cubic-bezier(.34, 1.56, .64, 1); }
 .ce-removing { opacity: 0; transition: opacity 140ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .ce-removing { transition-duration: 90ms; } }
 .ce-flash { animation: ce-flash 400ms ease-out; }
 @keyframes ce-flash { 0%, 60% { filter: url(#ce-outline); } 100% { filter: none; } }
 #breadboard { position: relative; }
@@ -484,7 +505,7 @@ select {
 /* The inspector (#122): a card at the right edge of the board while something is selected, at the left edge when the
    selection is under it, a drawer at the bottom on a narrow window. */
 .ce-inspector {
-  top: 48px; right: 12px; width: 264px; max-height: calc(100% - 60px); overflow: auto; margin: 0; z-index: 3;
+  top: 48px; right: 12px; width: 264px; max-height: calc(100% - 128px);  /* Above the dock and the zoom */ overflow: auto; margin: 0; z-index: 3;
   font: 12px var(--sans); animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
 }
 .ce-inspector[hidden] { display: none; }
@@ -560,7 +581,12 @@ select {
 .ins-terminal-net { text-align: right; }
 .ins-net-hole { fill: color-mix(in srgb, var(--edit-select) 45%, transparent); stroke: var(--edit-select); stroke-width: 1.2; pointer-events: none; }
 @media (max-width: 720px) {
-  .ce-inspector, .ce-inspector.ins-left { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 45%; }
+  /* A drawer in a room of its own under the board: the board of a narrow window is too short to give a part of itself away.
+     The dock, the zoom and the messages stay above it. */
+  #breadboard.ce-inspecting { --drawer: min(300px, 45vh); padding-bottom: calc(var(--drawer) + 8px); }
+  .ce-inspector, .ce-inspector.ins-left { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: var(--drawer); max-height: none; }
+  #breadboard .ce-dock, #breadboard .ce-zoom { bottom: calc(var(--drawer, -8px) + 16px); }
+  #breadboard .ce-toast:not(.ce-toast-at) { bottom: calc(var(--drawer, -8px) + 84px); }
 }
 @media (pointer: coarse) {
   .ins-control input, .ins-control select, .ins-neighbour, .ins-reset, .ins-id, .ins-terminal { min-height: 44px; }
@@ -854,11 +880,12 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   padding: 6px 12px; font: 12px var(--sans); animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1);
 }
 .sf-toast button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
-.ce-starters { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 12px 8px; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
+/* Over the bare board, not above it: the board keeps its place and its height (the charter: no permanent panel crops it). */
+.ce-starters { position: absolute; inset: 52px 0 84px; width: max-content; max-width: calc(100% - 24px); margin-inline: auto; overflow: auto; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 8px; pointer-events: none; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
 .ce-starters[hidden] { display: none; }
 .ce-starter-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ce-starter {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 210px;
+  pointer-events: auto; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 210px;
   height: auto; min-height: 56px; padding: 8px 10px; text-align: left; line-height: 1.3; border: 1px solid var(--panel-edge);
   border-radius: var(--edit-radius); background: var(--panel); background: var(--edit-surface); box-shadow: var(--edit-shadow); color: var(--text);
   transition: transform 90ms ease-out, border-color 90ms ease-out;
@@ -891,6 +918,8 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ce-zoom-button:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
 .ce-zoom-percent { min-width: 48px; font-variant-numeric: tabular-nums; }
 .breadboard { touch-action: none; }
+/* A narrow window: the dock keeps to the left of the zoom controls, and scrolls. */
+@media (max-width: 720px) { .ce-dock { left: 8px; transform: none; max-width: calc(100% - 172px); } }
 .breadboard.ce-tool-hand, .breadboard.ce-tool-hand * { cursor: grab !important; }
 .breadboard.ce-panning, .breadboard.ce-panning * { cursor: grabbing !important; }
 .bb-hole-names { pointer-events: none; display: none; }
@@ -930,6 +959,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pal-list { overflow-y: auto; position: relative; }
 .pal-heading { position: sticky; top: 0; z-index: 1; padding: 4px 12px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+/* WebKit lays the text of an SVG out again at each change of scale, to hint it for the new size: at each image of a zoom,
+   for the hundreds of names of a board. Geometric precision keeps one layout and scales it. */
+.breadboard .bb-world text { text-rendering: geometricPrecision; }
+.pal-carried { position: fixed; z-index: 1000; width: 96px; transform: translate(-50%, -50%); pointer-events: none; opacity: .85; }
+.pal-carried svg { width: 100%; display: block; }
 .pal-row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; cursor: pointer; }
 .pal-windowed .pal-row { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .pal-row[aria-selected="true"] { background: color-mix(in srgb, var(--edit-select) 20%, transparent); }
@@ -937,6 +971,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-text { display: flex; flex-direction: column; min-width: 0; }
 .pal-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pal-name mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+.pal-row[aria-selected="true"] .pal-description, .pal-category.current .pal-count { color: var(--text); }
 .pal-description { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pal-none { padding: 24px 16px; }
 .pal-none p { margin: 0 0 8px; }
@@ -969,7 +1004,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 
 /* The diagnostics of the circuit (ui/diagnostics.js, #128): a badge of 14 px at the corner of the part, with an icon by
    severity (never the colour alone), the bubble with the correction, the counter and the list. */
-.ce-diags { position: absolute; inset: 0; z-index: 3; pointer-events: none; transition: opacity 150ms; }
+.ce-diags { position: absolute; inset: 0; z-index: 3; pointer-events: none; transition: opacity 140ms ease-out; }
 .ce-diags-hidden { opacity: 0; }
 .ce-diags-hidden .ce-diag { pointer-events: none; }
 .ce-diag {
@@ -978,7 +1013,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 }
 .ce-diag svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .ce-diag.error, .ce-diag-count.error, .ce-diag-head.error, .ce-diag-row.error { color: var(--error); }
-.ce-diag.warning, .ce-diag-count.warning, .ce-diag-head.warning, .ce-diag-row.warning { color: var(--accent); }
+.ce-diag.warning, .ce-diag-count.warning, .ce-diag-head.warning, .ce-diag-row.warning { color: var(--accent-ink); }
 .ce-diag.info, .ce-diag-count.info, .ce-diag-head.info, .ce-diag-row.info { color: var(--info); }
 .ce-diag:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
 .ce-diag-halo-error { filter: drop-shadow(0 0 4px var(--error)); }
@@ -1010,10 +1045,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 /* What the agent makes (#134): it appears as what the person makes does, with a halo of the accent that fades in 1.2 s. */
 .ce-agent-pending { opacity: 0; }
 .ce-agent-new { animation: ce-agent-halo 1200ms ease-out; }
+.ce-agent-new.ce-agent-posed { animation: ce-drop 140ms cubic-bezier(.2, .8, .2, 1), ce-agent-halo 1200ms ease-out; transform-box: fill-box; transform-origin: center; }
 @keyframes ce-agent-halo { 0% { filter: drop-shadow(0 0 7px var(--accent)); } 100% { filter: drop-shadow(0 0 0 transparent); } }
 .ce-agent-lit { filter: drop-shadow(0 0 6px var(--accent)); }
 .agent-undo { margin-left: auto; font: inherit; }
-@media (prefers-reduced-motion: reduce) { .ce-agent-new { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ce-agent-new, .ce-agent-new.ce-agent-posed { animation: none; } }
 
 /* Components of the first batch (#131): the capacitor, the inductor, the RGB LED and the buzzer. */
 .bb-capacitor-can { fill: #25324a; stroke: #111827; stroke-width: 1; }
@@ -1026,7 +1062,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-inductor-flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 5; stroke-linecap: round; animation: bb-inductor-run 600ms linear infinite; filter: drop-shadow(0 0 3px var(--accent)); pointer-events: none; }
 .bb-inductor-flow.reverse { animation-direction: reverse; }
 @keyframes bb-inductor-run { to { stroke-dashoffset: -8; } }
-.bb-buzzer-body { fill: #14161a; stroke: #3a3f48; stroke-width: 1.2; }
+.bb-buzzer-body { fill: #14161a; stroke: #7b828c; stroke-width: 1.2; }
 .bb-buzzer-vent { fill: #000; stroke: #3a3f48; }
 .bb-buzzer-sign { fill: #aab; font: 700 8px var(--mono); }
 .bb-buzzer-wave { fill: none; stroke: var(--accent); stroke-width: 1.4; pointer-events: none; }
@@ -1046,10 +1082,35 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .bb-keypad-cap { fill: #d9dde4; stroke: #8b94a3; transition: transform 60ms; }
 .bb-keypad-label { fill: #1b1f26; font: 600 10px var(--mono); pointer-events: none; }
 .bb-keypad-key.down .bb-keypad-cap { fill: var(--accent); transform: translateY(2px); }
+.bb-keypad-lead { fill: none; stroke: #9aa2ad; stroke-width: 1.8; stroke-linecap: round; }
+.bb-keypad-key { cursor: pointer; }
+.bb-keypad-module.focused .bb-keypad-body { stroke: var(--accent); stroke-width: 2.5; }
+.bb-encoder-body { fill: #3a424d; stroke: #161a20; }
+.bb-encoder-control { cursor: grab; }
+.bb-encoder-grip { fill: #c9ced6; stroke: #5b626d; stroke-width: 2.5; stroke-dasharray: 2 2; }
+.bb-encoder-cap { fill: #e8ebf0; stroke: #8b94a3; }
+.bb-encoder-mark { stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
+.bb-encoder.pressed .bb-encoder-cap { fill: var(--accent); }
+.bb-env-slider { display: none; cursor: pointer; }
+.bb-selected .bb-env-slider { display: inline; }
+.bb-env-card { fill: #fff; stroke: #8b94a3; }
+.bb-env-track { stroke: #8b94a3; stroke-width: 2.5; stroke-linecap: round; }
+.bb-env-handle circle { stroke: #3a424d; }
+.bb-env-sun { stroke: #b88700; stroke-width: 1.2; }
+.bb-env-value { fill: #1b1f26; font: 600 8px var(--mono); pointer-events: none; }
 .bb-photoresistor-body { fill: #c9a227; stroke: #6d5710; }
 .bb-ldr-track { fill: none; stroke: #6d5710; stroke-width: 1; }
 .bb-thermistor-ntc-body { fill: #1f2530; stroke: #3b82f6; stroke-width: 1.6; }
 @media (prefers-reduced-motion: reduce) { .bb-dip-knob, .bb-keypad-cap { transition: none; } }
+
+/* The parts with a protocol (#133). */
+.bb-pin-function.bb-595-pin { font-size: 2.4px; }
+.bb-ws2812-halo { pointer-events: none; filter: blur(2.5px); }
+.bb-relay-lever { stroke: #f2f2f2; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.bb-relay-flash { fill: #fff6a8; opacity: 0; pointer-events: none; }
+.bb-relay-click { animation: bb-relay-click .25s ease-out; }
+@keyframes bb-relay-click { from { opacity: .9; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bb-relay-click { animation: none; } }
 
 /* The list of the shortcuts (ui/shortcuts.js, #135) reuses the dialog of the palette. */
 .sc-panel { max-height: min(520px, 88%); }
@@ -1074,3 +1135,12 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ins-environment-field { display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .ins-environment-field input[type="range"] { flex: 1; min-width: 0; }
 .ins-environment-field [aria-invalid="true"] { border-color: var(--error); }
+
+/* Forced colours (high contrast): what is told by a background gets a border of the system. */
+@media (forced-colors: active) {
+  [aria-pressed="true"], [aria-selected="true"], .tabs button.selected, .ce-dock-tile.armed, .flags span.on, .pal-category.current {
+    outline: 2px solid Highlight; outline-offset: -2px;
+  }
+  .ce-swatch, .ins-dot { forced-color-adjust: none; }
+  .lamp { border: 1px solid CanvasText; }
+}

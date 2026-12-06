@@ -24,6 +24,16 @@ en charge est l’ATmega328P à 16 MHz, celui de l’Arduino Uno.
 > SiliconForge est pour l’instant un démonstrateur : il sert à comprendre comment un tel outil s’utilise et quelles
 > fonctions il doit offrir. Voir les [prochaines étapes](#prochaines-étapes).
 
+## L’éditeur de circuit
+
+La plaque d’essai se construit à la souris ou au clavier, sans écrire de JSON : on cherche un composant dans le
+catalogue, on le pose, on tire les fils, on règle sa valeur, et le firmware tourne pendant l’édition. Depuis une plaque
+nue, la carte de départ **Blink** mène en un clic à une LED qui clignote. Diagnostics en direct, annulation, supports
+(plaques et cartes microcontrôleur) et enregistrement dans le projet sont décrits dans le
+[guide de l’éditeur](docs/CIRCUIT-EDITOR.md#guide-dutilisation).
+
+![Depuis une plaque nue : la palette trouve une LED, la résistance est posée, deux fils sont tirés, la LED clignote](docs/images/circuit-editor.gif)
+
 ## Répartition des rôles
 
 | | Rôle |
@@ -132,8 +142,8 @@ circuit se charge avec `--circuit montage.json`, le bouton **Load circuit…** o
 Les composants disponibles sont la LED, la résistance, le bouton-poussoir, le potentiomètre, l’afficheur 7 segments,
 le quartz, l’alimentation pilotable, la charge variable, le multimètre, le générateur de signaux, les deux écrans
 TFT et l’afficheur LCD 1602 (HD44780), en parallèle ou derrière un module I2C (PCF8574). Le
-[guide des circuits](docs/CIRCUITS.md) explique comment en ajouter. L’édition graphique du circuit fait partie des
-prochaines étapes.
+[guide des circuits](docs/CIRCUITS.md) explique comment en ajouter. L’[éditeur de circuit](#léditeur-de-circuit) permet de le faire
+sans écrire ce fichier.
 
 ## Vérifier les broches
 

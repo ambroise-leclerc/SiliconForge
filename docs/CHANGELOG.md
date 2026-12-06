@@ -9,6 +9,39 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ## Unreleased
 
+### Breaking
+- Le clavier matriciel a un seul état `key` (la touche tenue, réglable par son caractère) à la place de `key0`…`keyHash` : les scénarios et les appels d’agent qui les nommaient sont à adapter (#132).
+- La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
+
+### Added
+- Captures de chaque histoire de l’éditeur dans les thèmes clair et sombre, refaites par `tools/editor-captures.sh` dans `docs/images/editor/` (#154, `docs/CIRCUIT-EDITOR.md`).
+- Recette de l’éditeur de circuit : guide d’utilisation illustré, liste des raccourcis (`?`), audit d’accessibilité (#135, `docs/CIRCUIT-EDITOR.md`).
+- Glisser une carte depuis la palette vers l’endroit où la poser (#190, `docs/CIRCUIT-EDITOR.md`).
+- Voir les noms des broches du 74HC595 au zoom, le contact du relais basculer, les halos du ruban WS2812B, et régler la température du DS18B20 et du LM75 au-dessus du composant sélectionné (#133).
+- Poser un encodeur rotatif, donner un rebond reproductible à tout contact mécanique, choisir les touches du clavier (`layout`), et essayer les exemples `encoder` et `keypad` (#132, `docs/CIRCUITS.md`).
+- Manipuler sur la plaque : inverseur glissé, clavier flottant, curseurs au-dessus des capteurs sélectionnés ; les trois DIP forment une entrée du catalogue (#132).
+- Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
+
+### Changed
+- Un circuit de 200 composants s’ouvre, se glisse et s’annule dans ses budgets (#135, `docs/CIRCUIT-EDITOR.md`).
+- Le diagnostic d’entrée flottante ne porte plus que sur les broches que le firmware lit (#190, `docs/CIRCUIT-EDITOR.md`).
+- La palette tient ses budgets avec 500 types et un zoom coûte moins de travail par image ; la période d’image n’est pas tenue partout (#190, `docs/CIRCUIT-EDITOR.md`).
+- Les sorties du 74HC595 ont la résistance et les limites de leur fiche technique et ne sont plus écrêtées à 35 mA : un diagnostic signale le dépassement (#133, `docs/CIRCUITS.md`).
+- La bobine du relais est une inductance commandée par un transistor, avec sa diode de roue libre : les contacts changent quelques millisecondes après la commande (#133).
+- Les capacités des composants d’un fil de bus s’ajoutent ; le thermostat écrit la température à quatre décimales (`T=25.0000`) (#133).
+- La LED RGB se règle par `common` (`cathode`, `anode`) et un seuil par couleur ; les anciens circuits sont lus comme tels et se simulent comme avant (#131).
+- Le buzzer passif mesure sa fréquence sur une fenêtre glissante ; les exemples `pwm_dac` (ondulation visible) et `transistor_switch` (charge de 200 mA incluse) changent de montage (#131).
+- Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
+
+### Fixed
+- La vue Breadboard garde une hauteur stable (au moins 45 % de la zone et 320 px), quel que soit le circuit ; les cartes de départ flottent au-dessus de la plaque nue, la carte Save ne recouvre plus les onglets, la barre du haut tient sur une ligne à 1110 px, les instruments et la colonne latérale restent dans la fenêtre.
+- La vue de la carte Mega tient la cadence de 60 images par seconde : les noms des trous ne restent plus dans le dessin, cachés, quand la vue s’éloigne (5 ms par image de moins) ; `tests/ui/measure-frame-period.sh` refuse de démarrer quand l’économiseur d’écran est actif, s’exécute sous un inhibiteur d’inactivité et rapporte ses mesures (#190).
+- Les icônes des diagnostics et la vignette de l’inspecteur s’affichent à leur taille ; la carte New propose les supports du microcontrôleur choisi (#135).
+- Les chargeurs de fichiers s’atteignent au clavier et les contrastes insuffisants de l’éditeur sont corrigés (#135).
+- Après une copie refusée par le presse-papiers du système, le collage pose cette copie et non un fragment plus ancien ; un collage qui ne pose rien après une copie le dit (#153).
+- Les éditions de l’agent se voient comme les vôtres : pose, fil tendu, vue amenée sur la zone modifiée, résumé et **Undo** aussi pour ce qui ne crée rien ; un glisser en cours n’est plus redessiné sous le pointeur (#134, `docs/AGENT-MCP.md`).
+- En mode `--saas`, la page racine `/` part pour une nouvelle session avant de se connecter, et n’en réserve plus qu’une (#152).
+
 ## [0.1.0] - 2026-12-05
 
 Première version de SiliconForge, un banc d’essai simulé pour microcontrôleurs sur lequel un agent de programmation peut
