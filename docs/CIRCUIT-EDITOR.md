@@ -33,6 +33,8 @@ Cette charte s’applique à toutes les stories de l’épique. Elle fixe ce qui
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+**Hauteur de la plaque.** La vue Breadboard a une hauteur propre, qui ne dépend pas de ce qu’elle montre : au moins 45 % de la zone de travail et jamais moins de 320 px (`grid-template-rows: minmax(0, max(320px, 45%)) minmax(0, 1fr)` de `.workspace`). Un circuit large (200 composants sur 400 colonnes) ne l’aplatit plus, les cartes de départ d’une plaque nue flottent au-dessus d’elle (elles défilent dans la vue si elle est trop basse) au lieu de la repousser, et les instruments, qui prennent le reste, défilent au besoin : ni eux ni la colonne latérale ne sortent de la fenêtre. La carte *Save* ne recouvre pas les onglets Bench, Terminal et Sources ; sous 1 200 px la barre du haut abandonne le compte de cycles, la cadence et le nom du produit pour tenir sur une ligne. `UI-CircuitEditorLayout` le vérifie à 1110x750, 1280x960, 1024x640 et 1366x768, avec 20 composants, 200 composants (dont 20 sélectionnés) et une plaque nue.
+
 - **Outils** (en haut à gauche) : Select `V`, Wire `W`, Hand `H`. Un seul actif, celui par défaut est Select.
 - **Dock** (en bas au centre) : les composants courants et le bouton du catalogue.
 - **Inspecteur** (au bord droit) : n’apparaît que s’il y a une sélection.

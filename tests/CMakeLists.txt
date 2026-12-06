@@ -276,6 +276,9 @@ if(SILICONFORGE_BUILD_APP)
         # The board of the microcontroller beside the breadboard (#130): the Mega 2560, its connectors, its wires.
         webfront_add_jasmine_test(NAME UI-CircuitEditorMcuBoard TARGET siliconforge_ui_test FRONTEND WebKitGTK
             SPECS ui/circuit-editor-mcu-board.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        # The layout of the window does not depend on what the board shows: its height, the starters, the card of Save.
+        webfront_add_jasmine_test(NAME UI-CircuitEditorLayout TARGET siliconforge_ui_test FRONTEND WebKitGTK
+            SPECS ui/circuit-editor-layout.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         # Starting from nothing and saving (#126): New, the starters, Ctrl+S in a project directory remade before each run.
         set(_ui_circuit_files_project ${CMAKE_CURRENT_BINARY_DIR}/ui-circuit-files-project)
         add_test(NAME UI-CircuitEditorFiles-Project COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DPROJECT=${_ui_circuit_files_project}
@@ -406,7 +409,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent-join.spec.js ARGS --port 0)
         set_tests_properties(UI-AgentJoin PROPERTIES WORKING_DIRECTORY ${_ui_join_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}/ui/fake-client")
-        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorBoards UI-CircuitEditorMcuBoard UI-CircuitEditorDiscretes UI-CircuitEditorView UI-CircuitEditorPalette UI-CircuitEditorDiagnostics UI-CircuitEditorAgent UI-CircuitEditorComponents UI-CircuitEditorInputs UI-CircuitEditorProtocol UI-CircuitEditorJourney UI-CircuitEditorLoad UI-CircuitEditorShortcuts UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-EditorTour UI-EditorCaptures UI-Bench APPEND PROPERTY LABELS ui)
+        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorBoards UI-CircuitEditorMcuBoard UI-CircuitEditorLayout UI-CircuitEditorDiscretes UI-CircuitEditorView UI-CircuitEditorPalette UI-CircuitEditorDiagnostics UI-CircuitEditorAgent UI-CircuitEditorComponents UI-CircuitEditorInputs UI-CircuitEditorProtocol UI-CircuitEditorJourney UI-CircuitEditorLoad UI-CircuitEditorShortcuts UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-EditorTour UI-EditorCaptures UI-Bench APPEND PROPERTY LABELS ui)
     elseif((CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WKWEBVIEW")
            OR (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND _ui_webfront_definitions MATCHES "WEBFRONT_EMBED_WEBVIEW2"))
         # macOS and Windows (#55, #56): only the agent terminal and the editor are wired to the native frontend so far. The window needs the
