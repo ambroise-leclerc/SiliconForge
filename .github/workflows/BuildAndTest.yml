@@ -49,8 +49,8 @@ jobs:
         if: success() || failure()
         # WebFront opens WebKitGTK in development mode, without its sandbox (docs/WEBFRONT-1.0.md): the runner's kernel
         # forbids the user namespaces the sandbox needs, and the page under test is our own.
-        # Three windows at a time, each in its own Xvfb; the specs that measure time run alone (RUN_SERIAL, tests/CMakeLists.txt).
-        run: cd build && ctest --output-on-failure --no-tests=error -L ui -j3
+        # Two windows at a time, each in its own Xvfb; the specs that measure time run alone (RUN_SERIAL, tests/CMakeLists.txt).
+        run: cd build && ctest --output-on-failure --no-tests=error -L ui -j2
       - name: Animate the tour of the interface
         # The demo animation of the README, from the sequence UI-Tour recorded in the real window (#10).
         if: always()
