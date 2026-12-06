@@ -269,7 +269,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       form.append(field("Name", name), field("Microcontroller", mcu), support, lengths, error, actions(button("Create", {primary: true, type: "submit"})));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        await filling;  // The supports of the microcontroller chosen, not those of the one before
+        // The supports of the microcontroller chosen, not those of the one before, even when it changes during the wait.
+        for (let waited = null; waited !== filling;) await (waited = filling);
+        if (!form.isConnected) return;  // The card was closed meanwhile
         const choice = form.elements.namedItem("board-length").value;
         const columns = choice === "custom" ? Number(custom.value) : Number(choice);
         // The length is the business of the full breadboard (and of an adapter on it): a half or a mini one has its own.
