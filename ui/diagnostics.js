@@ -12,7 +12,7 @@ window.SiliconForgeDiagnostics = ({api, editor, camera}) => {
     warning: '<path d="M7 1.6l5.8 10.2H1.2z"/><path d="M7 5.6v3M7 10.2v.4"/>',
     info: '<circle cx="7" cy="7" r="6"/><path d="M7 6.2v3.6M7 4.2v.4"/>',
   };
-  const icon = (severity, size = 14) => `<svg class="sf-glyph" viewBox="0 0 14 14" width="${size}" height="${size}" aria-hidden="true">${icons[severity]}</svg>`;
+  const icon = (severity, size = 14) => `<svg viewBox="0 0 14 14" width="${size}" height="${size}" style="width:${size}px;height:${size}px" aria-hidden="true">${icons[severity]}</svg>`;
   const $make = (tag, className, text) => {
     const element = document.createElement(tag);
     if (className) element.className = className;

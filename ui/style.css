@@ -231,8 +231,7 @@ select {
 .tabs button.selected { background: var(--accent); color: var(--accent-text); font-weight: 650; }
 .view { display: none; }
 .view.selected { display: block; }
-/* The drawings of the view fill it; a glyph keeps the size it says (#135). */
-.view svg:where(:not(.sf-glyph)) { display: block; width: 100%; height: auto; max-height: 46vh; user-select: none; -webkit-user-select: none; }
+.view svg { display: block; width: 100%; height: auto; max-height: 46vh; user-select: none; -webkit-user-select: none; }
 .circuit-name { font-size: 12.5px; }
 
 .leds { display: flex; gap: 16px; margin-left: auto; font-size: 12.5px; }
@@ -576,7 +575,7 @@ select {
 @media (max-width: 720px) {
   /* A drawer in a room of its own under the board: the board of a narrow window is too short to give a part of itself away.
      The dock, the zoom and the messages stay above it. */
-  #breadboard:has(.ce-inspector:not([hidden])) { --drawer: min(300px, 45vh); padding-bottom: calc(var(--drawer) + 8px); }
+  #breadboard.ce-inspecting { --drawer: min(300px, 45vh); padding-bottom: calc(var(--drawer) + 8px); }
   .ce-inspector, .ce-inspector.ins-left { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: var(--drawer); max-height: none; }
   #breadboard .ce-dock, #breadboard .ce-zoom { bottom: calc(var(--drawer, -8px) + 16px); }
   #breadboard .ce-toast:not(.ce-toast-at) { bottom: calc(var(--drawer, -8px) + 84px); }

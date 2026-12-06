@@ -954,7 +954,7 @@ window.SiliconForgeInspector = (api, editor) => {
       }
       const model = describe();
       if (!model) {
-        if (!card.hidden) { card.hidden = true; lightNet(null); }
+        if (!card.hidden) { card.hidden = true; card.parentElement.classList.remove("ce-inspecting"); lightNet(null); }
         shown = null;
         return;
       }
@@ -964,6 +964,7 @@ window.SiliconForgeInspector = (api, editor) => {
       shown = model;
       shown.fields = fields;
       if (card.hidden) card.hidden = false;
+      context.board.container.classList.add("ce-inspecting");  // A narrow window gives the card a room of its own
       place();
     },
     /** Each frame: the thumbnail shows the state of the part (a lit LED). */
