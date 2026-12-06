@@ -285,7 +285,7 @@ const Scenario aServoFollowsThePulseWidth{"A servo follows the width of the puls
         const auto first = servo.angle();
         for (int i = 0; i < 4; ++i)
             wire.pulse(2000);
-        then("it moves at 60 degrees in 0.15 s: 45 degrees take 0.1125 s, not an instant", [&] {
+        then("it moves at 60 degrees in 0.12 s: 45 degrees take 0.09 s, not an instant", [&] {
             check(first < 135.0);
             check(servo.angle() < 135.0 + 1e-9);
         });
@@ -360,38 +360,38 @@ const Scenario aStripRestoresAFrame{"A WS2812 strip restores a frame of eight co
             checkEqual(strip.frames(), 1u);
             checkEqual(strip.errors(), 0u);
         });
-        then("white on every LED draws 60 mA each plus the quiescent current, as the supply sees it", [&] {
+        then("white on every LED draws 36 mA each (12 mA a colour) plus the static current, as the supply sees it", [&] {
             Ws2812Strip white{8};
             white.power(true);
             Wire w{white};
             for (int i = 0; i < 8; ++i)
                 w.colour(255, 255, 255);
             w.reset();
-            check(std::abs(white.current() - (8 * 0.060 + 8 * 0.001)) < 0.05 * 8 * 0.060);
+            check(std::abs(white.current() - (8 * 0.036 + 8 * 0.0006)) < 0.05 * 8 * 0.036);
         });
     });
     given("the limits of the high time", [&] {
         Ws2812Strip strip{1};
         strip.power(true);
         Wire wire{strip};
-        for (const auto& [high, accepted] : {std::pair{0.25, true}, std::pair{0.55, true}, std::pair{0.65, true}, std::pair{0.95, true}}) {
+        for (const auto& [high, accepted] : {std::pair{0.20, true}, std::pair{0.41, true}, std::pair{0.64, true}, std::pair{1.00, true}}) {
             const auto before = strip.errors();
             wire.bit(false, high * us);
             check((strip.errors() == before) == accepted);
         }
         then("the four bounds of the data sheet are accepted", [&] { checkEqual(strip.errors(), 0u); });
-        wire.bit(false, 0.60 * us);
-        then("a high of 600 ns, between a zero and a one, is refused and counted", [&] { checkEqual(strip.errors(), 1u); });
-        wire.bit(false, 0.20 * us);
+        wire.bit(false, 0.50 * us);
+        then("a high of 500 ns, between a zero and a one, is refused and counted", [&] { checkEqual(strip.errors(), 1u); });
+        wire.bit(false, 0.15 * us);
         wire.bit(false, 1.10 * us);
-        then("a high under 250 ns or over 950 ns is refused too", [&] { checkEqual(strip.errors(), 3u); });
+        then("a high under 200 ns or over 1000 ns is refused too", [&] { checkEqual(strip.errors(), 3u); });
     });
     given("a complete frame with one ambiguous bit in it", [&] {
         Ws2812Strip strip{1};
         strip.power(true);
         Wire wire{strip};
         for (int i = 0; i < 24; ++i)
-            wire.bit(true, (i == 2 ? 0.60 : 0.80) * us);
+            wire.bit(true, (i == 2 ? 0.50 : 0.80) * us);
         wire.reset();
         then("only that bit is lost: one error, and the other 23 bits stay in place", [&] {
             checkEqual(strip.errors(), 1u);
@@ -663,16 +663,16 @@ const Scenario theLimitsOfTheTimingsAreHeld{"The limits of the 1-Wire slots, the
         low(479 * us);
         then("121 and 479 us are neither a slot nor a reset: counted", [&] { checkEqual(device.errors(), 2u); });
     });
-    given("a servo of 0.15 s for 60 degrees, at 90 degrees, given a pulse for 135", [&] {
+    given("a servo of 0.12 s for 60 degrees, at 90 degrees, given a pulse for 135", [&] {
         Servo servo;
         servo.power(true, 0);
         servo.signal(true, 0);
         servo.signal(false, 2000 * us);
         const double asked = 2000 * us;
-        servo.advance(asked + 0.110);
-        then("after 110 ms the horn is on its way", [&] { check(servo.angle() < 135.0 - 0.5); });
-        servo.advance(asked + 0.1126);
-        then("after 112.5 ms, the time of 45 degrees, it is there", [&] { check(std::abs(servo.angle() - 135.0) < 0.1); });
+        servo.advance(asked + 0.080);
+        then("after 80 ms the horn is on its way", [&] { check(servo.angle() < 135.0 - 0.5); });
+        servo.advance(asked + 0.0901);
+        then("after 90 ms, the time of 45 degrees, it is there", [&] { check(std::abs(servo.angle() - 135.0) < 0.1); });
     });
     given("an LM75 addressed with SCL at 400 kHz, then faster", [&] {
         const auto address = [](Lm75& device, double period) {

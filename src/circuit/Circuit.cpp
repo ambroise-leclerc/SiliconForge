@@ -2517,7 +2517,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
                 device.capacitance = property("busCapacitance", 50.0) * 1e-12;
                 device.activeLow   = component.properties.value("activeLow", false);
                 if (device.type == Model::Device::Type::Servo)
-                    device.servo = Servo{property("speed", 0.15)};
+                    device.servo = Servo{property("speed", 0.12)};
                 else if (device.type == Model::Device::Type::Ws2812) {
                     device.strip = Ws2812Strip{static_cast<unsigned>(std::clamp(property("count", 8), 1.0, 64.0))};
                     for (unsigned i = 0; i < device.strip.pixels().size(); ++i) {

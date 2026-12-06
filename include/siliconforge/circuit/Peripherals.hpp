@@ -43,11 +43,11 @@ private:
 /// A hobby servo (SG90 class): the width of the pulse on its signal wire sets the angle, 1500 us the middle. The pulse is
 /// measured from the rising to the falling edge: 500 to 2500 us is accepted and gives 0 to 180 degrees, anything else is
 /// counted and ignored. The period between two pulses (20 ms) is tolerated from 5 to 30 ms, outside it the pulse is
-/// counted and ignored. The horn moves towards the target at a finite speed (seconds for 60 degrees, 0.15 for an SG90 at
-/// 4.8 V) and never moves unpowered.
+/// counted and ignored. The horn moves towards the target at a finite speed (seconds for 60 degrees, 0.12 for an SG90 at
+/// 4.8 V (SG90 data sheet: 0.12 s per 60 degrees at 4.8 V)) and never moves unpowered.
 class Servo {
 public:
-    explicit Servo(double secondsPer60Degrees = 0.15) : pace(secondsPer60Degrees) {}
+    explicit Servo(double secondsPer60Degrees = 0.12) : pace(secondsPer60Degrees) {}
 
     void power(bool on, double now);
     /// The signal level at the date `now`.
@@ -79,10 +79,10 @@ struct Rgb {
     [[nodiscard]] bool operator==(const Rgb&) const = default;
 };
 
-/// A strip of WS2812B LEDs on one wire (Worldsemi data sheet, "Data transfer time" and "Timing waveform"): a bit is a
-/// pulse whose high time is T0H 0.40 us (0.25 to 0.55) for a zero and T1H 0.80 us (0.65 to 0.95) for a one; a low longer
-/// than 50 us latches the frame. Each LED takes 24 bits (green, red, blue, most significant first) and passes the bits
-/// that follow to DOUT, as the next strip of a chain receives them. A high time between the two ranges (0.55 to 0.65 us)
+/// A strip of WS2812B LEDs on one wire (data sheet of the XL-5050RGBC-WS2812B-S, "Signal transmission definition" and its
+/// note a): a bit is a pulse whose high time is 0.20 to 0.41 us for a zero and 0.64 to 1.00 us for a one; a low longer
+/// than 80 us (the minimum of the reset code) latches the frame. Each LED takes 24 bits (green, red, blue, most significant first) and passes the bits
+/// that follow to DOUT, as the next strip of a chain receives them. A high time between the two ranges (0.41 to 0.64 us)
 /// is ambiguous: the bit is refused and counted. A frame that stops inside an LED is counted too.
 class Ws2812Strip {
 public:
@@ -90,7 +90,7 @@ public:
 
     void power(bool on);
     void line(bool din, double now);
-    /// Latches the frame when the line was low for 50 us by `now`.
+    /// Latches the frame when the line was low for 80 us by `now`.
     void advance(double now);
     /// When the next latch is due (to wake the model), if a frame is under way.
     [[nodiscard]] std::optional<double> wake() const;
@@ -99,7 +99,7 @@ public:
     [[nodiscard]] bool                    dout() const noexcept { return supplied && forwarding && level; }
     [[nodiscard]] std::size_t             errors() const noexcept { return refused; }
     [[nodiscard]] std::size_t             frames() const noexcept { return latched; }
-    /// The supply current: 1 mA of quiescent current per LED and up to 20 mA per colour at full level.
+    /// The supply current: 0.6 mA of static current per LED and 12 mA per colour at full level (36 mA per white LED).
     [[nodiscard]] double current() const;
 
 private:
@@ -187,7 +187,8 @@ private:
     unsigned     sent{0};   ///< Bytes sent since the pointer was set.
 };
 
-/// A DS18B20 on a 1-Wire bus (Maxim data sheet, "1-Wire Bus System", "Transaction sequence", "ROM commands", "Memory"):
+/// A DS18B20 on a 1-Wire bus (Maxim data sheet, "AC Electrical Characteristics" for tRSTL, tPDHIGH, tPDLOW, tLOW0, tLOW1, tRDV and
+/// tCONV, Figure 15 to 17 for the slots, "ROM Commands" and "DS18B20 Function Commands", "CRC Generation"; all checked against it):
 /// reset pulse of at least 480 us, then a presence pulse 15 to 60 us after the release, 60 to 240 us long; ROM commands
 /// Read ROM 33h, Match ROM 55h, Skip ROM CCh; function commands Convert T 44h, Write Scratchpad 4Eh, Read Scratchpad
 /// BEh. A write slot is a low of 1 to 15 us (a one) or 60 to 120 us (a zero), sampled 15 to 60 us after the falling edge

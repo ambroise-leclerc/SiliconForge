@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "servo",
   "name": "Servo motor (SG90)",
-  "description": "A hobby servo: the width of the pulse on SIGNAL sets the angle (500 to 2500 us for 0 to 180 degrees, 1500 us the middle), repeated every 20 ms (5 to 30 ms tolerated). The horn follows at a finite speed (`speed`: seconds for 60 degrees, 0.15 for an SG90 at 4.8 V) and does not move unpowered. A pulse out of range or a period out of tolerance is counted in `errors` and ignored. It draws 10 mA at rest and 250 mA while moving between VCC and GND: powered from a microcontroller pin instead of the rail it overloads it. Not simulated: the load torque, the dead band, the jitter and the noise of the motor.",
+  "description": "A hobby servo: the width of the pulse on SIGNAL sets the angle (500 to 2500 us for 0 to 180 degrees, 1500 us the middle), repeated every 20 ms (5 to 30 ms tolerated). The horn follows at a finite speed (`speed`: seconds for 60 degrees, 0.12 for an SG90 at 4.8 V) and does not move unpowered. A pulse out of range or a period out of tolerance is counted in `errors` and ignored. It draws 10 mA at rest and 250 mA while moving between VCC and GND: powered from a microcontroller pin instead of the rail it overloads it. Not simulated: the load torque, the dead band, the jitter and the noise of the motor.",
   "catalog": {
     "category": "outputs/motion",
     "keywords": [
@@ -22,9 +22,9 @@
     },
     "presets": [
       {
-        "label": "SG90, 0.15 s per 60°",
+        "label": "SG90, 0.12 s per 60° (4.8 V)",
         "properties": {
-          "speed": 0.15
+          "speed": 0.12
         }
       },
       {
@@ -50,7 +50,7 @@
     "speed": {
       "type": "number",
       "unit": "s",
-      "default": 0.15,
+      "default": 0.12,
       "minimum": 0.02,
       "maximum": 2,
       "description": "Seconds for 60 degrees of travel."

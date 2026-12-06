@@ -60,7 +60,7 @@ int main(void) {
 #endif
             sendPixel(red, green, blue);
         }
-        _delay_us(80);  // Latch: more than 50 us low
+        _delay_us(80);  // Latch: more than 80 us low
         _delay_ms(50);
     }
 }

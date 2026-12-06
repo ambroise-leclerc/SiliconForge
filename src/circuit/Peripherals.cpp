@@ -107,7 +107,7 @@ void Ws2812Strip::line(bool din, double now) {
         return;
     }
     if (din) {  // The start of a bit
-        if (inFrame && now - edgeAt >= 50 * us)
+        if (inFrame && now - edgeAt >= 80 * us)
             advance(now);
         forwarding = bits >= static_cast<std::size_t>(count) * 24;
         inFrame    = true;
@@ -125,9 +125,9 @@ void Ws2812Strip::line(bool din, double now) {
     }
     int value = -1;
     constexpr auto slack = 1e-12;  // Dates are rounded to cycles; the bounds of the data sheet are inclusive
-    if (high >= 0.25 * us - slack && high <= 0.55 * us + slack)
+    if (high >= 0.20 * us - slack && high <= 0.41 * us + slack)
         value = 0;
-    else if (high >= 0.65 * us - slack && high <= 0.95 * us + slack)
+    else if (high >= 0.64 * us - slack && high <= 1.00 * us + slack)
         value = 1;
     else
         ++refused;  // Ambiguous or out of range: the bit is refused
@@ -144,7 +144,7 @@ void Ws2812Strip::line(bool din, double now) {
 }
 
 void Ws2812Strip::advance(double now) {
-    if (!supplied || !inFrame || level || now - edgeAt < 50 * us)
+    if (!supplied || !inFrame || level || now - edgeAt < 80 * us)
         return;
     const auto own = std::min<std::size_t>(bits / 24, count);
     for (std::size_t i = 0; i < own; ++i)
@@ -158,16 +158,16 @@ void Ws2812Strip::advance(double now) {
 
 std::optional<double> Ws2812Strip::wake() const {
     if (supplied && inFrame && !level)
-        return edgeAt + 50 * us;
+        return edgeAt + 80 * us;
     return std::nullopt;
 }
 
 double Ws2812Strip::current() const {
     if (!supplied)
         return 0;
-    double amperes = 0.001 * count;  // Quiescent current of each LED
+    double amperes = 0.0006 * count;  // Static current of each LED (XL-5050RGBC-WS2812B-S, electrical parameters)
     for (const auto& pixel : shown)
-        amperes += (pixel.r + pixel.g + pixel.b) / 255.0 * 0.020;
+        amperes += (pixel.r + pixel.g + pixel.b) / 255.0 * 0.012;  // Constant current of 12 mA per colour
     return amperes;
 }
 

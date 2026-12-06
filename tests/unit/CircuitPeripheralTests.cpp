@@ -369,8 +369,8 @@ const Scenario eightWhiteLedsDrawTheirCurrentFromTheLabSupply{"A strip of eight 
         bench.set("psu", "enabled", 1);
         bench.load(hex("ws2812_white"));
         bench.runFor(std::chrono::milliseconds{120});
-        const double expected = 8 * 0.061;  // 20 mA a colour and 1 mA of quiescent current a LED
-        then("the supply delivers 488 mA within 5 %", [&] {
+        const double expected = 8 * 0.0366;  // 12 mA a colour and 0.6 mA of static current a LED
+        then("the supply delivers 293 mA within 5 %", [&] {
             checkEqual(bench.component("strip").state("pixel7"), 16777215.0);
             check(std::abs(bench.component("psu").state("outputCurrent") - expected) < 0.05 * expected);
         });
