@@ -95,6 +95,13 @@ describe("Circuit editor, view", () => {
     camera().zoomAtScreen(before.clientX, before.clientY, 1.1);
     expect(board().classList.contains("bb-zoom-near")).toBe(true);
     expect(board().querySelectorAll(".bb-hole-name").length).toBeGreaterThan(100);
+    // Away again, the names leave the drawing: hidden by a style they cost the camera 5 ms an image on the Mega board
+    const names = board().querySelector(".bb-hole-names");
+    camera().set({x: 0, y: 0, scale: 1});
+    expect(board().querySelectorAll(".bb-hole-name").length).toBe(0);
+    camera().set({x: 0, y: 0, scale: 3.5});
+    expect(board().querySelector(".bb-hole-names")).toBe(names);  // The same layer is attached again, not drawn again
+    camera().set({x: 0, y: 0, scale: 1});
     expect(document.querySelector("#breadboard .ce-zoom-percent").textContent).toBe(`${Math.round(camera().state.scale * 100)}%`);
   });
 
@@ -242,6 +249,7 @@ describe("Circuit editor, view", () => {
     const [busy, spaced] = [sorted(work), sorted(intervals)];
     const measured = `work: median ${busy[30]} ms, 9 in 10 within ${busy[53]} ms; images every ${spaced[30].toFixed(1)} ms (median)`;
     console.log(`200 parts: ${measured}`);
+    (window.siliconForgeMeasures ??= []).push(`200 parts: ${measured}`);
     expect(busy[53]).withContext(measured).toBeLessThanOrEqual(16);
     // The period includes the painting: it is required only on a machine with a GPU (tests/ui/measure-frame-period.sh).
     if (window.siliconForgeFramePeriod) expect(spaced[30]).withContext(measured).toBeLessThanOrEqual(17);  // 60 Hz: 16.7 ms

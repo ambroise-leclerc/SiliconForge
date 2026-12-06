@@ -59,6 +59,7 @@ describe("Circuit editor, 200 parts and 300 wires", () => {
     }
     const median = [...times].sort((a, b) => a - b)[1];
     console.log(`200 parts and 300 wires: opened in ${median.toFixed(0)} ms (median of ${times.map((time) => time.toFixed(0)).join(", ")})`);
+    (window.siliconForgeMeasures ??= []).push(`200 parts and 300 wires: opened in ${median.toFixed(0)} ms (median of ${times.map((time) => time.toFixed(0)).join(", ")})`);
     expect((await sf().circuit()).wires.length).toBe(300);
     expect(median).toBeLessThanOrEqual(500);
   });
@@ -92,6 +93,7 @@ describe("Circuit editor, 200 parts and 300 wires", () => {
     const [busy, spaced] = [sorted(work), sorted(intervals)];
     const measured = `drag of 20: work median ${busy[30].toFixed(1)} ms, 9 in 10 within ${busy[53].toFixed(1)} ms; images every ${spaced[30].toFixed(1)} ms (median)`;
     console.log(measured);
+    (window.siliconForgeMeasures ??= []).push(measured);
     expect(busy[53]).withContext(measured).toBeLessThanOrEqual(16);
     if (window.siliconForgeFramePeriod) expect(spaced[30]).withContext(measured).toBeLessThanOrEqual(17);
 
@@ -116,6 +118,7 @@ describe("Circuit editor, 200 parts and 300 wires", () => {
     }
     const median = sorted(times)[2];
     console.log(`undo of the move: ${median.toFixed(0)} ms (median of ${times.map((time) => time.toFixed(0)).join(", ")})`);
+    (window.siliconForgeMeasures ??= []).push(`undo of the move: ${median.toFixed(0)} ms (median of ${times.map((time) => time.toFixed(0)).join(", ")})`);
     await editor().undo();
     await editor().settled();
     expect(await position()).toBe(before);
