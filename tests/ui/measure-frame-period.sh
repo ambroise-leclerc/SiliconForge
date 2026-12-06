@@ -29,7 +29,7 @@ for spec in circuit-editor-view circuit-editor-mcu-board circuit-editor-load; do
     echo "$spec:"
     echo "$failures" | grep 'reports the measures' | sed 's/^"[^"]*reports the measures: /  measures: /; s/"$//' || true
     real=$(echo "$failures" | grep -v 'reports the measures' | grep . || true)
-    if [ -n "$real" ] || ! echo "$failures" | grep -q 'reports the measures'; then
+    if [ -n "$real" ] || ! echo "$failures" | grep -q 'reports the measures' || ! grep -q '"incomplete":""' "$out/report.json"; then
         echo "$real" | sed 's/^"//; s/"$//; s/^/  FAILED: /'; echo "  see $out"; status=1
     else rm -rf "$out"; fi
 done

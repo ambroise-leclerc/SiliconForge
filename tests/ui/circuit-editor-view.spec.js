@@ -96,8 +96,12 @@ describe("Circuit editor, view", () => {
     expect(board().classList.contains("bb-zoom-near")).toBe(true);
     expect(board().querySelectorAll(".bb-hole-name").length).toBeGreaterThan(100);
     // Away again, the names leave the drawing: hidden by a style they cost the camera 5 ms an image on the Mega board
+    const names = board().querySelector(".bb-hole-names");
     camera().set({x: 0, y: 0, scale: 1});
     expect(board().querySelectorAll(".bb-hole-name").length).toBe(0);
+    camera().set({x: 0, y: 0, scale: 3.5});
+    expect(board().querySelector(".bb-hole-names")).toBe(names);  // The same layer is attached again, not drawn again
+    camera().set({x: 0, y: 0, scale: 1});
     expect(document.querySelector("#breadboard .ce-zoom-percent").textContent).toBe(`${Math.round(camera().state.scale * 100)}%`);
   });
 

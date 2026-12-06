@@ -222,7 +222,7 @@ window.SiliconForgeCamera = (() => {
     const holeNames = (wanted) => {
       if (!wanted) { names?.remove(); return; }
       if (names?.isConnected) return;
-      if (!names || names.ownerSVGElement !== board.svg) {
+      if (!names) {  // bind() forgets the layer of the previous drawing
         names = board.el("g", {class: "bb-hole-names", "aria-hidden": "true"});
         for (const row of board.rows) {
           for (let column = 1; column <= board.columns; ++column) {
