@@ -98,6 +98,10 @@ jobs:
             build/siliconforge.gif
             build/circuit-editor.gif
             build/tests/webfront-jasmine/UI-EditorTour/captures/*.png
+            build/tests/webfront-jasmine/UI-EditorCaptures/captures/*.png
+            build/tests/webfront-jasmine/UI-Catalog/captures/*.png
+            build/tests/webfront-jasmine/UI-CircuitEditorPalette/captures/*.png
+            build/tests/webfront-jasmine/UI-CircuitEditorMcuBoard/captures/*.png
             build/tests/webfront-jasmine/UI-Tour/captures/*.png
             build/tests/webfront-jasmine/UI-Agent/captures/*.png
           if-no-files-found: warn

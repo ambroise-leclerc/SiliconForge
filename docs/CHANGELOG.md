@@ -14,6 +14,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Captures de chaque histoire de l’éditeur dans les thèmes clair et sombre, refaites par `tools/editor-captures.sh` dans `docs/images/editor/` (#154, `docs/CIRCUIT-EDITOR.md`).
 - Recette de l’éditeur de circuit : guide d’utilisation illustré, liste des raccourcis (`?`), audit d’accessibilité (#135, `docs/CIRCUIT-EDITOR.md`).
 - Glisser une carte depuis la palette vers l’endroit où la poser (#190, `docs/CIRCUIT-EDITOR.md`).
 - Voir les noms des broches du 74HC595 au zoom, le contact du relais basculer, les halos du ruban WS2812B, et régler la température du DS18B20 et du LM75 au-dessus du composant sélectionné (#133).
