@@ -225,12 +225,18 @@ describe("Accessibility of the window", () => {
         await sf().selectCircuit(circuit);
         await editor().settled();
         click("#tab-breadboard");
-        // A change of microcontroller draws the board again once it has restarted.
-        await until(() => document.querySelectorAll("#breadboard svg.breadboard text").length > 10, `the board of ${circuit}`);
-        await settle();
-        measured = 0;
-        for (const line of faint()) found.add(`${name}, ${circuit}: ${line}`);
-        expect(measured).withContext(`${name}, ${circuit}: labels measured`).toBeGreaterThan(10);
+        // The board may still be drawn again (a change of microcontroller restarts it first): measured once two images in a
+        // row show the same labels.
+        let lines = [], last = 0;
+        await until(async () => {
+          await settle();
+          measured = 0;
+          lines = faint();
+          const steady = measured > 10 && measured === last;
+          last = measured;
+          return steady;
+        }, `the labels of ${circuit}, ${name} theme`);
+        for (const line of lines) found.add(`${name}, ${circuit}: ${line}`);
       }
       click("#tab-pinout");
       await settle();
