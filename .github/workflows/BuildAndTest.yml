@@ -170,8 +170,8 @@ jobs:
           if-no-files-found: warn
 
   macos-tools:
-    # The C++ tools and unit tests that replace Python (#50), and the journey of the circuit editor in the WKWebView window
-    # (#135). The rest of the interface specs run on Linux.
+    # The C++ tools and unit tests that replace Python (#50), and in the WKWebView window the journey of the circuit editor
+    # (#135) and the accessibility spec (#200). The rest of the interface specs run on Linux.
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -191,12 +191,12 @@ jobs:
         run: |
           build/tests/siliconforge_tests
           cd build && ctest --output-on-failure -R Atdf2JsonCommandLine
-      - name: Journey of the circuit editor (WKWebView)
+      - name: Journey of the circuit editor and accessibility (WKWebView)
         if: success() || failure()
-        run: cd build && ctest --output-on-failure --no-tests=error -R '^UI-CircuitEditorJourney$'
+        run: cd build && ctest --output-on-failure --no-tests=error -R '^(UI-CircuitEditorJourney|UI-Accessibility)$'
   windows-msvc:
     # The whole build and CTest suite on MSVC with /W4 /WX (#50), Release like the other jobs. Of the interface specs (label
-    # ui), the journey of the circuit editor runs in the WebView2 window (#135); the others run on Linux, and those of the
+    # ui), the journey of the circuit editor (#135) and the accessibility spec (#200) run in the WebView2 window; the others run on Linux, and those of the
     # agent terminal and the editor by hand (docs/TERMINAL.md, docs/EDITOR.md). The firmware is not compiled (no avr-gcc):
     # prebuilt hex files.
     runs-on: windows-latest
@@ -220,7 +220,7 @@ jobs:
       - name: Test
         shell: bash
         run: cd build && ctest --output-on-failure --no-tests=error -LE ui
-      - name: Journey of the circuit editor (WebView2)
+      - name: Journey of the circuit editor and accessibility (WebView2)
         if: success() || failure()
         shell: bash
-        run: cd build && ctest --output-on-failure --no-tests=error -R '^UI-CircuitEditorJourney$'
+        run: cd build && ctest --output-on-failure --no-tests=error -R '^(UI-CircuitEditorJourney|UI-Accessibility)$'
