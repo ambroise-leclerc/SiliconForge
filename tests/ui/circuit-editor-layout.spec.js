@@ -50,6 +50,7 @@ describe("Circuit editor, layout of the window", () => {
     const work = box(".workspace"), board = box(".board"), instruments = box(".instruments"), side = box(".side");
     const minimum = Math.max(320, Math.round((work.height - 16) * 0.45)) - 1;
     expect(board.height).withContext(`${label}: the board is at least ${minimum} px high`).toBeGreaterThanOrEqual(minimum);
+    expect(instruments.bottom - box(".device:not([hidden])").bottom).withContext(`${label}: no empty band under the instrument`).toBeLessThanOrEqual(14);
     const plate = box("#breadboard svg.breadboard");
     expect(plate.height).withContext(`${label}: the plate`).toBeGreaterThanOrEqual(minimum - 120);
     for (const [name, rect] of [["workspace", work], ["board", board], ["instruments", instruments], ["side column", side]]) {
@@ -76,6 +77,14 @@ describe("Circuit editor, layout of the window", () => {
     await until(() => document.querySelector("#breadboard .bb-led") !== null, "the board");
   });
   afterAll(() => { root.style.cssText = ""; });
+
+  it("keeps the size of the board from one instrument to the next", async () => {
+    const heightsByTab = ["scope", "supply", "generator", "load", "multimeter", "logic"].map((device) => {
+      document.querySelector(`.device-bar [data-device="${device}"]`).click();
+      return Math.round(box(".board").height);
+    });
+    expect(new Set(heightsByTab).size).withContext(heightsByTab.join(" ")).toBe(1);
+  });
 
   for (const [count, selected] of [[20, 0], [200, 0], [200, 20]]) {
     it(`keeps the height of the board with ${count} parts${selected ? ` and ${selected} selected` : ""}`, async () => {
