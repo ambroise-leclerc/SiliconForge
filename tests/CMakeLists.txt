@@ -420,7 +420,10 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/agent-join.spec.js ARGS --port 0)
         set_tests_properties(UI-AgentJoin PROPERTIES WORKING_DIRECTORY ${_ui_join_project} LABELS ui
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}/ui/fake-client")
-        set_property(TEST UI-Uart UI-Blink UI-Led UI-CircuitEditor UI-CircuitEditorMulti UI-CircuitEditor-Wires UI-CircuitEditorInspector UI-CircuitEditorBoards UI-CircuitEditorMcuBoard UI-CircuitEditorLayout UI-CircuitEditorDiscretes UI-CircuitEditorView UI-CircuitEditorPalette UI-CircuitEditorDiagnostics UI-CircuitEditorAgent UI-CircuitEditorComponents UI-CircuitEditorInputs UI-CircuitEditorProtocol UI-CircuitEditorJourney UI-CircuitEditorLoad UI-CircuitEditorShortcuts UI-CircuitEditorDock UI-CircuitEditorDockBare UI-CircuitEditorFiles UI-LedRealtime UI-Files UI-Instruments UI-Devices UI-Saas UI-Generator UI-Transient UI-Circuits UI-Mcu UI-Tour UI-EditorTour UI-EditorCaptures UI-Bench APPEND PROPERTY LABELS ui)
+        # Every test of a window is labelled ui, whichever way it was registered above: `ctest -LE ui` opens none.
+        get_property(_ui_tests DIRECTORY PROPERTY TESTS)
+        list(FILTER _ui_tests INCLUDE REGEX "^UI-")
+        set_property(TEST ${_ui_tests} APPEND PROPERTY LABELS ui)
     else()
         message(STATUS "Native UI tests skipped: they need WebFront's WebKitGTK (Linux), WKWebView (macOS) or WebView2 (Windows) frontend")
     endif()
