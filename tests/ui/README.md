@@ -49,7 +49,7 @@ Pins are named after the datasheet (`PB5`) or the Arduino Uno board (`D13`).
 
 ## Running the suite
 
-On macOS (WKWebView) and Windows (WebView2), the same specs are registered (#135); they need the desktop session of a logged-in user, with the screen unlocked and the windows visible: a locked screen or a hidden window receives no animation frame, and the waits expire. The CI runs `UI-CircuitEditorJourney` and `UI-Accessibility` on both; the others run on Linux in the CI, and have not been qualified on these two frontends. `UI-Terminal` and `UI-Editor` adapt their few shell commands to `cmd.exe`.
+On macOS (WKWebView) and Windows (WebView2), the same specs are registered (#135); they need the desktop session of a logged-in user, with the screen unlocked and the windows visible: a locked screen or a hidden window receives no animation frame, and the waits expire. The CI runs `UI-CircuitEditorJourney` and `UI-Accessibility` on both; the others run on Linux in the CI. On a Mac (2026-12-07) they pass too, except `UI-CircuitEditorLayout` and the LCD case of `UI-Circuits`; on Windows they have not been run. `UI-Terminal` and `UI-Editor` adapt their few shell commands to `cmd.exe`.
 
 On Linux, install `libwebkitgtk-6.0-dev`, `xvfb` and `xauth` before configuring. Build with the application and tests
 enabled, then run:

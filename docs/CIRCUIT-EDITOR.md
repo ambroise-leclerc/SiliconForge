@@ -686,6 +686,11 @@ styles, mise en page). La cadence, peinture comprise (60 images par seconde), n�
 (`tests/ui/measure-frame-period.sh`), comme pour les autres mesures de cadence ; sans GPU, une image sort toutes les 31 à
 34 ms sur cette machine ; avec le GPU de la session Wayland (Radeon), 26 à 31 ms : la cible de 17 ms n’y est pas tenue (voir plus haut).
 
+Sous macOS (WKWebView, Mac Apple Silicon, 2026-12-07, deux passages des trois specs qui mesurent la cadence, avec
+`frame-period.js`) : le glisser de 20 résistances sort une image toutes les 17 ms (médiane), pour 1 à 2 ms de travail ;
+200 composants et la carte Mega aussi ; ouverture en 87 ms et annulation en 46 ms. La cible y est tenue : l’écart ci-dessus
+est propre à la peinture de WebKitGTK.
+
 ## Durée de la suite d’IHM (#135)
 
 Critère de #135 : la suite complète ne dure pas plus de 20 % de plus qu’avant l’épique (65 à 85 s, soit 102 s au plus).
@@ -715,7 +720,10 @@ Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de dépar
 ignorée (la spec échoue au-delà).
 
 La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` et `UI-Accessibility` sous macOS
-(WKWebView) et Windows (WebView2). Les autres specs de l’éditeur sont enregistrées sur ces deux moteurs, mais n’y sont pas qualifiées.
+(WKWebView) et Windows (WebView2). Passée entière sur un Mac le 2026-12-07 (sans
+`UI-TerminalClients`), la suite n’y échoue que sur `UI-CircuitEditorLayout` (la plaque a 1,4 px de moins que le seuil à
+1024x640) et `UI-Circuits` (les points de l’afficheur LCD), deux échecs qui précèdent ces changements. Sous Windows, les
+autres specs sont enregistrées mais n’ont pas été passées.
 
 ### État des critères
 
@@ -725,7 +733,7 @@ La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` 
 | Compteur de gestes : un clic, douze au plus à la main | Tenu : 1 et 8 |
 | Audit versé ici, chaque écart corrigé ou suivi | Tenu ; restent dans [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) `forced-colors` et le zoom à 200 % sur les moteurs de l’application, et l’essai avec un lecteur d’écran |
 | Trois vérifications automatiques d’accessibilité | Tenu |
-| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec. La cadence de 60 images par seconde pendant le glisser n’est **pas tenue** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») |
+| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec, et les 60 images par seconde pendant le glisser sous WKWebView avec GPU. Elles ne le sont **pas** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») |
 | Panneau des raccourcis complet, chacun vérifié | Tenu |
 | Animation du README refaite par la CI | Tenu |
 | Grille d’observation dans le dépôt | Tenu (ci-dessous) |
