@@ -34,6 +34,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La LED RGB se règle par `common` (`cathode`, `anode`) et un seuil par couleur ; les anciens circuits sont lus comme tels et se simulent comme avant (#131).
 - Le buzzer passif mesure sa fréquence sur une fenêtre glissante ; les exemples `pwm_dac` (ondulation visible) et `transistor_switch` (charge de 200 mA incluse) changent de montage (#131).
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
+- Les contrôles de la fenêtre font au moins 28 px à la souris et 44 px au doigt, et les textes dessinés sur la plaque et la carte Mega sont plus contrastés (#200, `docs/CIRCUIT-EDITOR.md`).
 
 ### Fixed
 - La vue Breadboard garde une hauteur stable (au moins 45 % de la zone et 320 px), quel que soit le circuit ; les cartes de départ flottent au-dessus de la plaque nue, la carte Save ne recouvre plus les onglets, la barre du haut tient sur une ligne à 1110 px, les instruments et la colonne latérale restent dans la fenêtre.

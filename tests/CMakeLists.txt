@@ -350,6 +350,9 @@ if(SILICONFORGE_BUILD_APP)
         # MCU descriptions selected, loaded and rejected in the window (the former manual Playwright scenario).
         webfront_add_jasmine_test(NAME UI-Mcu TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ${CMAKE_CURRENT_BINARY_DIR}/ui-fixtures.js ui/mcu.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex)
+        # The size of the pointer targets and the contrast of the text drawn in SVG (#200).
+        webfront_add_jasmine_test(NAME UI-Accessibility TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/accessibility.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 200)
         # Screenshots of the real window for the documentation, each backed by an assertion.
         webfront_add_jasmine_test(NAME UI-Tour TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/tour.spec.js ARGS --port 0)
