@@ -51,6 +51,13 @@ describe("Accessibility of the window", () => {
       [`the ${device} device`, () => click(`.device-bar [data-device="${device}"]`), () => {}]),
     ["the pins", () => click("#tab-pins"), () => {}],
     ["the pinout", () => click("#tab-pinout"), () => click("#tab-breadboard")],
+    // Shown only for a run compared with another one: shown here by hand.
+    ["the differences of two runs", () => [...document.querySelectorAll('[data-section="details"], [data-section="changes"]')]
+      .forEach((section) => { section.dataset.shownByHand = section.hidden; section.hidden = false; }),
+    () => document.querySelectorAll("[data-shown-by-hand]").forEach((section) => {
+      section.hidden = section.dataset.shownByHand === "true";
+      delete section.dataset.shownByHand;
+    })],
     ["the terminal tab", () => click("#terminal-toggle"), () => click("#bench-tab")],
     ["the sources tab", () => click("#editor-toggle"), () => click("#bench-tab")],
   ];
