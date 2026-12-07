@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "type": "ws2812-strip",
   "name": "WS2812B LED strip",
-  "description": "A strip of addressable RGB LEDs on one wire (5 V). Each bit is a pulse on DIN: 0.40 us high for a zero (0.25 to 0.55), 0.80 us for a one (0.65 to 0.95), 1.25 us per bit; a low of more than 50 us latches the frame. Each LED takes 24 bits (green, red, blue) and passes the following bits to DOUT, to chain a second strip. A high time between the ranges (about 0.6 us) is refused and counted in `errors`, like a frame cut inside an LED. The logic input needs 0.7 VDD: a 3.3 V signal on a 5 V strip is not read. It draws 1 mA per LED and up to 60 mA at white. Not simulated: the PWM flicker of the LEDs, the regeneration of the signal by each LED (DOUT repeats the bits as they come), the 6000 ns maximum latch time of some revisions.",
+  "description": "A strip of addressable RGB LEDs on one wire (5 V). Each bit is a pulse on DIN: 0.20 to 0.41 us high for a zero, 0.64 to 1.00 us for a one; a low of more than 80 us (the minimum of the reset code) latches the frame. Each LED takes 24 bits (green, red, blue) and passes the following bits to DOUT, to chain a second strip. A high time between the ranges (0.41 to 0.64 us) is refused and counted in `errors`, like a frame cut inside an LED. The logic input needs 0.7 VDD: a 3.3 V signal on a 5 V strip is not read. It draws 0.6 mA per LED at rest and 12 mA per colour, 36 mA per LED at white. Not simulated: the PWM flicker of the LEDs, the regeneration of the signal by each LED (DOUT repeats the bits as they come), the 6000 ns maximum latch time of some revisions, the low times of the bits.",
   "catalog": {
     "category": "opto/leds",
     "keywords": [
@@ -128,7 +128,7 @@
     "frames": {
       "type": "number",
       "default": 0,
-      "description": "Frames latched by a low of more than 50 us."
+      "description": "Frames latched by a low of more than 80 us."
     },
     "powered": {
       "type": "boolean",
@@ -138,7 +138,7 @@
     "current": {
       "type": "number",
       "default": 0,
-      "description": "Supply current now, in amperes: 1 mA per LED and up to 20 mA per colour."
+      "description": "Supply current now, in amperes: 0.6 mA per LED and 12 mA per colour."
     },
     "pixel0": {
       "type": "number",

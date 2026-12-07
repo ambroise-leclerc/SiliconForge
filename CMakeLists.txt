@@ -20,6 +20,10 @@ if(PROJECT_IS_TOP_LEVEL)
     if(MSVC)
         # Dependencies must see the same standard as our code.
         string(APPEND CMAKE_CXX_FLAGS " /std:c++latest /bigobj")  # /bigobj: the WebFront/stdexec translation units are large
+        # WebFront requires cxx_std_23, for which CMake adds -std:c++23: cl warns (D9025) that it and /std:c++latest
+        # override each other. The requirement is spelled as the standard that is already asked for.
+        set(CMAKE_CXX23_STANDARD_COMPILE_OPTION -std:c++latest)
+        set(CMAKE_CXX23_EXTENSION_COMPILE_OPTION -std:c++latest)
     else()
         set(CMAKE_CXX_STANDARD 26)
     endif()

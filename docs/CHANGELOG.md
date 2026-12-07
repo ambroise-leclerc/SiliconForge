@@ -23,6 +23,8 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Changed
+- Le ruban WS2812B suit sa fiche (zéro de 0,20 à 0,41 µs, un de 0,64 à 1,00 µs, verrou à 80 µs, 36 mA par LED au blanc) et le SG90 parcourt 60° en 0,12 s (#133).
+- Le DS18B20 compte dans `errors` les créneaux plus rapides que sa fiche, ne laisse écrire que la résolution dans sa configuration et reprend TH, TL et celle-ci à la mise sous tension (#133, `docs/CIRCUITS.md`).
 - Un circuit de 200 composants s’ouvre, se glisse et s’annule dans ses budgets (#135, `docs/CIRCUIT-EDITOR.md`).
 - Le diagnostic d’entrée flottante ne porte plus que sur les broches que le firmware lit (#190, `docs/CIRCUIT-EDITOR.md`).
 - La palette tient ses budgets avec 500 types et un zoom coûte moins de travail par image ; la période d’image n’est pas tenue partout (#190, `docs/CIRCUIT-EDITOR.md`).

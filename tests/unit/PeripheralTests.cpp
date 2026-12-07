@@ -285,7 +285,7 @@ const Scenario aServoFollowsThePulseWidth{"A servo follows the width of the puls
         const auto first = servo.angle();
         for (int i = 0; i < 4; ++i)
             wire.pulse(2000);
-        then("it moves at 60 degrees in 0.15 s: 45 degrees take 0.1125 s, not an instant", [&] {
+        then("it moves at 60 degrees in 0.12 s: 45 degrees take 0.09 s, not an instant", [&] {
             check(first < 135.0);
             check(servo.angle() < 135.0 + 1e-9);
         });
@@ -360,38 +360,38 @@ const Scenario aStripRestoresAFrame{"A WS2812 strip restores a frame of eight co
             checkEqual(strip.frames(), 1u);
             checkEqual(strip.errors(), 0u);
         });
-        then("white on every LED draws 60 mA each plus the quiescent current, as the supply sees it", [&] {
+        then("white on every LED draws 36 mA each (12 mA a colour) plus the static current, as the supply sees it", [&] {
             Ws2812Strip white{8};
             white.power(true);
             Wire w{white};
             for (int i = 0; i < 8; ++i)
                 w.colour(255, 255, 255);
             w.reset();
-            check(std::abs(white.current() - (8 * 0.060 + 8 * 0.001)) < 0.05 * 8 * 0.060);
+            check(std::abs(white.current() - (8 * 0.036 + 8 * 0.0006)) < 0.05 * 8 * 0.036);
         });
     });
     given("the limits of the high time", [&] {
         Ws2812Strip strip{1};
         strip.power(true);
         Wire wire{strip};
-        for (const auto& [high, accepted] : {std::pair{0.25, true}, std::pair{0.55, true}, std::pair{0.65, true}, std::pair{0.95, true}}) {
+        for (const auto& [high, accepted] : {std::pair{0.20, true}, std::pair{0.41, true}, std::pair{0.64, true}, std::pair{1.00, true}}) {
             const auto before = strip.errors();
             wire.bit(false, high * us);
             check((strip.errors() == before) == accepted);
         }
         then("the four bounds of the data sheet are accepted", [&] { checkEqual(strip.errors(), 0u); });
-        wire.bit(false, 0.60 * us);
-        then("a high of 600 ns, between a zero and a one, is refused and counted", [&] { checkEqual(strip.errors(), 1u); });
-        wire.bit(false, 0.20 * us);
+        wire.bit(false, 0.50 * us);
+        then("a high of 500 ns, between a zero and a one, is refused and counted", [&] { checkEqual(strip.errors(), 1u); });
+        wire.bit(false, 0.15 * us);
         wire.bit(false, 1.10 * us);
-        then("a high under 250 ns or over 950 ns is refused too", [&] { checkEqual(strip.errors(), 3u); });
+        then("a high under 200 ns or over 1000 ns is refused too", [&] { checkEqual(strip.errors(), 3u); });
     });
     given("a complete frame with one ambiguous bit in it", [&] {
         Ws2812Strip strip{1};
         strip.power(true);
         Wire wire{strip};
         for (int i = 0; i < 24; ++i)
-            wire.bit(true, (i == 2 ? 0.60 : 0.80) * us);
+            wire.bit(true, (i == 2 ? 0.50 : 0.80) * us);
         wire.reset();
         then("only that bit is lost: one error, and the other 23 bits stay in place", [&] {
             checkEqual(strip.errors(), 1u);
@@ -544,6 +544,76 @@ const Scenario aDs18b20AnswersOnAOneWireBus{"A DS18B20 answers on a 1-Wire bus: 
     });
 }};
 
+const Scenario aDs18b20HoldsTheSlotsOfItsDataSheet{"A DS18B20 counts what a master does faster than its data sheet allows", {"circuit", "peripheral", "ds18b20", "tolerance"}, [] {
+    // The low and then the high of one slot, in microseconds, repeated eight times after a reset: a Skip ROM of ones and zeros.
+    const auto slots = [](double lowTime, double highTime) {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        master.reset();
+        for (int i = 0; i < 2; ++i) {
+            master.drive(true);
+            master.wait(lowTime * us);
+            master.drive(false);
+            master.wait(highTime * us);
+        }
+        return device.errors();
+    };
+    given("slots at the limits of tSLOT, tREC and the shortest low", [&] {
+        then("60 us slots with 1 us of recovery pass", [&] {
+            checkEqual(slots(1, 59), 0u);
+            checkEqual(slots(60, 1), 0u);
+        });
+        then("a slot of 59 us is counted", [&] { checkEqual(slots(5, 54), 1u); });
+        then("a recovery of 0.5 us is counted", [&] { checkEqual(slots(70, 0.5), 1u); });
+        then("a low of 0.5 us is counted", [&] { checkEqual(slots(0.5, 70), 2u); });
+    });
+    given("a slot started less than 480 us after the release of the reset", [&] {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        master.drive(true);
+        master.wait(480 * us);
+        master.drive(false);
+        master.wait(300 * us);  // The presence pulse is over, tRSTH is not
+        master.write(true);
+        then("it is counted", [&] { checkEqual(device.errors(), 1u); });
+    });
+    given("TH, TL and a configuration byte of 00h written to the scratchpad", [&] {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        const auto scratchpad = [&] {
+            master.reset();
+            master.writeByte(0xCC);
+            master.writeByte(0xBE);
+            std::array<std::uint8_t, 5> pad{};
+            for (auto& byte : pad)
+                byte = master.readByte();
+            return pad;
+        };
+        master.reset();
+        master.writeByte(0xCC);
+        master.writeByte(0x4E);
+        for (const auto byte : std::array<std::uint8_t, 3>{0x20, 0x10, 0x00})
+            master.writeByte(byte);
+        const auto written = scratchpad();
+        device.power(false, master.now);
+        device.power(true, master.now);
+        const auto restarted = scratchpad();
+        then("only the two resolution bits of the configuration can be written", [&] {
+            checkEqual(written[2], 0x20);
+            checkEqual(written[3], 0x10);
+            checkEqual(written[4], 0x1F);
+        });
+        then("without Copy Scratchpad, the EEPROM values come back at the next power on", [&] {
+            checkEqual(restarted[2], 0x4B);
+            checkEqual(restarted[3], 0x46);
+            checkEqual(restarted[4], 0x7F);
+        });
+    });
+}};
+
 const Scenario anLm75AnswersOnAnI2cBus{"An LM75 answers at its address on an I2C bus, with a pointer register and a temperature on two bytes", {"circuit", "peripheral", "lm75"}, [] {
     given("two sensors at different addresses on the same bus at 21.5 C and -10 C", [&] {
         Lm75 warm{0}, cold{1};
@@ -663,16 +733,16 @@ const Scenario theLimitsOfTheTimingsAreHeld{"The limits of the 1-Wire slots, the
         low(479 * us);
         then("121 and 479 us are neither a slot nor a reset: counted", [&] { checkEqual(device.errors(), 2u); });
     });
-    given("a servo of 0.15 s for 60 degrees, at 90 degrees, given a pulse for 135", [&] {
+    given("a servo of 0.12 s for 60 degrees, at 90 degrees, given a pulse for 135", [&] {
         Servo servo;
         servo.power(true, 0);
         servo.signal(true, 0);
         servo.signal(false, 2000 * us);
         const double asked = 2000 * us;
-        servo.advance(asked + 0.110);
-        then("after 110 ms the horn is on its way", [&] { check(servo.angle() < 135.0 - 0.5); });
-        servo.advance(asked + 0.1126);
-        then("after 112.5 ms, the time of 45 degrees, it is there", [&] { check(std::abs(servo.angle() - 135.0) < 0.1); });
+        servo.advance(asked + 0.080);
+        then("after 80 ms the horn is on its way", [&] { check(servo.angle() < 135.0 - 0.5); });
+        servo.advance(asked + 0.0901);
+        then("after 90 ms, the time of 45 degrees, it is there", [&] { check(std::abs(servo.angle() - 135.0) < 0.1); });
     });
     given("an LM75 addressed with SCL at 400 kHz, then faster", [&] {
         const auto address = [](Lm75& device, double period) {

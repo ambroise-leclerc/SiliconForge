@@ -107,7 +107,7 @@ void Ws2812Strip::line(bool din, double now) {
         return;
     }
     if (din) {  // The start of a bit
-        if (inFrame && now - edgeAt >= 50 * us)
+        if (inFrame && now - edgeAt >= 80 * us)
             advance(now);
         forwarding = bits >= static_cast<std::size_t>(count) * 24;
         inFrame    = true;
@@ -125,9 +125,9 @@ void Ws2812Strip::line(bool din, double now) {
     }
     int value = -1;
     constexpr auto slack = 1e-12;  // Dates are rounded to cycles; the bounds of the data sheet are inclusive
-    if (high >= 0.25 * us - slack && high <= 0.55 * us + slack)
+    if (high >= 0.20 * us - slack && high <= 0.41 * us + slack)
         value = 0;
-    else if (high >= 0.65 * us - slack && high <= 0.95 * us + slack)
+    else if (high >= 0.64 * us - slack && high <= 1.00 * us + slack)
         value = 1;
     else
         ++refused;  // Ambiguous or out of range: the bit is refused
@@ -144,7 +144,7 @@ void Ws2812Strip::line(bool din, double now) {
 }
 
 void Ws2812Strip::advance(double now) {
-    if (!supplied || !inFrame || level || now - edgeAt < 50 * us)
+    if (!supplied || !inFrame || level || now - edgeAt < 80 * us)
         return;
     const auto own = std::min<std::size_t>(bits / 24, count);
     for (std::size_t i = 0; i < own; ++i)
@@ -158,16 +158,16 @@ void Ws2812Strip::advance(double now) {
 
 std::optional<double> Ws2812Strip::wake() const {
     if (supplied && inFrame && !level)
-        return edgeAt + 50 * us;
+        return edgeAt + 80 * us;
     return std::nullopt;
 }
 
 double Ws2812Strip::current() const {
     if (!supplied)
         return 0;
-    double amperes = 0.001 * count;  // Quiescent current of each LED
+    double amperes = 0.0006 * count;  // Static current of each LED (XL-5050RGBC-WS2812B-S, electrical parameters)
     for (const auto& pixel : shown)
-        amperes += (pixel.r + pixel.g + pixel.b) / 255.0 * 0.020;
+        amperes += (pixel.r + pixel.g + pixel.b) / 255.0 * 0.012;  // Constant current of 12 mA per colour
     return amperes;
 }
 
@@ -325,10 +325,15 @@ void Ds18b20::power(bool on, double now) {
     if (on == supplied)
         return;
     supplied = on;
-    if (on) {  // The temperature bytes of the scratchpad are volatile: 85 degrees at power on (TH, TL and the configuration are in EEPROM)
+    if (on) {  // The temperature bytes of the scratchpad are volatile: 85 degrees at power on
         scratchpad[0] = 0x50;
         scratchpad[1] = 0x05;
+        // TH, TL and the configuration are reloaded from the EEPROM, which keeps its values: Copy Scratchpad is not simulated
+        scratchpad[2] = 0x4B;
+        scratchpad[3] = 0x46;
+        scratchpad[4] = 0x7F;
     }
+    slotAt = recoveredAt = resetEndedAt = -1;
     phase    = Phase::Idle;
     sampling = false;
     presenceFrom = presenceTo = holdFrom = holdUntil = 0;
@@ -367,7 +372,12 @@ void Ds18b20::edge(bool high, double at) {
         return;
     }
     if (!high) {
-        fellAt = at;
+        // "AC Electrical Characteristics": a slot lasts 60 us at least (tSLOT), the line stays high 1 us between two of them
+        // (tREC) and 480 us after a reset pulse (tRSTH). A master that goes faster is counted once for the slot it starts.
+        const auto early = [at](double since, double minimum) { return since >= 0 && at - since < minimum - 1e-9; };
+        if (early(slotAt, 60 * us) || early(recoveredAt, 1 * us) || early(resetEndedAt, 480 * us))
+            ++refused;
+        slotAt = fellAt = at;
         // A slot is armed on the falling edge, before the length of the low tells whether it is a reset. Whatever it touches (the
         // bit position, the byte under way) is taken back by the reset that the rising edge confirms: keep it that way.
         writeSlot = expectsWrite();
@@ -390,9 +400,10 @@ void Ds18b20::edge(bool high, double at) {
         return;
     }
     const auto low = at - fellAt;
+    recoveredAt    = at;
     if (riseDelay > 15 * us)
         ++refused;  // The bus released too slowly for the slot: the pull-up is too weak for its capacitance
-    if (low >= 480 * us) {
+    if (low >= 480 * us - 1e-9) {  // A pulse of exactly the minimum is a reset, whatever the rounding of the dates
         ++resetCount;
         phase        = Phase::RomCommand;
         got          = 0;
@@ -402,10 +413,13 @@ void Ds18b20::edge(bool high, double at) {
         holdUntil    = 0;
         presenceFrom = at + 30 * us;  // 15 to 60 us after the release
         presenceTo   = presenceFrom + 120 * us;  // 60 to 240 us long
+        resetEndedAt = at - riseDelay;           // From the release: the master counts tRSTH from there
     } else if (writeSlot && low > 15 * us + 1e-12 && low < 60 * us - 1e-12) {
         ++refused;  // Neither a one (at most 15 us) nor a zero (at least 60 us)
     } else if (low > 120 * us + 1e-9) {
         ++refused;  // Longer than a slot (120 us) and shorter than a reset (480 us)
+    } else if (low < 1 * us - 1e-9) {
+        ++refused;  // A slot is started by a low of 1 us at least
     }
     writeSlot = false;
 }
@@ -465,7 +479,8 @@ void Ds18b20::byteDone(std::uint8_t value, double at) {
             }
             break;
         case Phase::WriteScratchpad:
-            scratchpad[2 + position] = value;  // TH, TL, configuration
+            // TH, TL, configuration. Of the last one only R1 and R0 can be written ("Configuration Register").
+            scratchpad[2 + position] = position == 2 ? static_cast<std::uint8_t>((value & 0x60) | 0x1F) : value;
             if (++position == 3)
                 phase = Phase::Idle;
             break;
