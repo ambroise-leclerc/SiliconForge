@@ -128,18 +128,27 @@ describe("Accessibility of the window", () => {
   };
   /** Whether the middle of a label is on its drawing: one scrolled or clipped away is not read, and has no ground. */
   const onItsDrawing = (text) => stackUnder(text).some((element) => element === text.ownerSVGElement || element.ownerSVGElement === text.ownerSVGElement);
+  /** The filled shapes of a drawing and their boxes, read once for all its labels. */
+  const shapesOf = new Map();
+  const shapes = (svg) => {
+    if (!shapesOf.has(svg))
+      shapesOf.set(svg, [...svg.querySelectorAll("rect, circle, ellipse, path, polygon, polyline")]
+        .filter((shape) => !shape.closest("defs, clipPath, mask, pattern, marker") && visible(shape))
+        .map((shape) => [shape, shape.getBoundingClientRect()]));
+    return shapesOf.get(svg);
+  };
   /**
    * The colours a label can be read on: what is painted under its middle, from the page up. A gradient gives one ground per
-   * stop; the worst of them counts.
+   * stop; the worst of them counts. The shapes are found by their geometry: the hit test of an engine does not always list
+   * them all, nor in the same order.
    */
   const groundsOf = (text) => {
-    const stack = stackUnder(text);
     const svg = text.ownerSVGElement;
-    // What is painted before the label, in the order of the document: the order of the stack is not the same in every engine.
-    const below = stack
-      .filter((element) => element instanceof SVGGeometryElement && element.ownerSVGElement === svg
-        && (text.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING))
-      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    const box = text.getBoundingClientRect();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const below = shapes(svg).filter(([shape, around]) => x >= around.left && x <= around.right && y >= around.top && y <= around.bottom
+      && (text.compareDocumentPosition(shape) & Node.DOCUMENT_POSITION_PRECEDING)
+      && shape.isPointInFill(new DOMPoint(x, y).matrixTransform(shape.getScreenCTM().inverse()))).map(([shape]) => shape);
     // A halo painted under the letters (paint-order: stroke) is their ground.
     const style = getComputedStyle(text);
     if (style.paintOrder.startsWith("stroke") && style.stroke !== "none" && Number.parseFloat(style.strokeWidth) >= 2)
@@ -156,7 +165,7 @@ describe("Accessibility of the window", () => {
   };
   /** The SVG labels drawn now whose contrast is under 4.5, or 3 for large text (18.66 px bold, 24 px). */
   let measured = 0;
-  const faint = () => [...document.querySelectorAll("svg text")].flatMap((text) => {
+  const faint = () => (shapesOf.clear(), [...document.querySelectorAll("svg text")]).flatMap((text) => {
     const content = text.textContent.trim();
     if (!content || !visible(text) || text.closest("[aria-hidden=true] .visually-hidden, defs")) return [];
     if (!onItsDrawing(text)) return [];
