@@ -19,6 +19,7 @@ UI-CircuitEditorInspector 8
 UI-CircuitEditorProtocol 8
 UI-CircuitEditorAgent 6
 UI-Circuits 6
+UI-Accessibility 8
 UI-SessionsFull 6
 UI-Terminal 6
 UI-Agent 5
