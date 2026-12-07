@@ -262,15 +262,20 @@ describe("Circuit editor, palette", () => {
     await until(() => palette().isOpen && dialog().querySelectorAll(".pal-row").length > 0, "the rows");
     laidOut();
     const opened = performance.now() - opening;
-    // The slowest of three keystrokes, each once the list before it is on the screen.
-    let typed = 0;
-    for (const query of ["r", "re", "res"]) {
-      await painted();
-      const typing = performance.now();
-      type(query);
-      laidOut();
-      typed = Math.max(typed, performance.now() - typing);
+    // The slowest of three keystrokes, each once the list before it is on the screen. Each is the median of three runs: one
+    // interruption of a shared CI machine is not the time of the palette.
+    const queries = ["r", "re", "res"], times = queries.map(() => []);
+    for (let run = 0; run < 3; ++run) {
+      type("");
+      for (const [index, query] of queries.entries()) {
+        await painted();
+        const typing = performance.now();
+        type(query);
+        laidOut();
+        times[index].push(performance.now() - typing);
+      }
     }
+    const typed = Math.max(...times.map((runs) => runs.sort((a, b) => a - b)[1]));
     console.log(`palette of 500 types: opened in ${opened.toFixed(0)} ms, a keystroke in ${typed.toFixed(0)} ms at worst`);
     // The 500 are listed, those in sight are built; the others come as the list is scrolled or the keyboard goes there.
     expect(dialog().querySelector(".pal-list").classList.contains("pal-windowed")).toBe(true);

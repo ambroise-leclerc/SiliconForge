@@ -26,7 +26,7 @@
   --scope-cursor: #ffffff;
   --shadow: 0 1px 2px rgb(0 0 0 / .4);
   --syn-keyword: #ff7b72; --syn-string: #a5d6ff; --syn-number: #79c0ff; --syn-comment: #8d99a8; --syn-function: #d2a8ff; --syn-type: #ffa657;
-  --probe-plus: #e5484d; --probe-minus: #2b2f36; --probe-volt: #f5d90a; --probe-com: #6b7280; --probe-load: #2fb5e0;
+  --probe-plus: #cd2b31; --probe-minus: #2b2f36; --probe-volt: #f5d90a; --probe-com: #6b7280; --probe-load: #2fb5e0;
   /* Circuit editor (docs/CIRCUIT-EDITOR.md, "Jetons visuels"). */
   --edit-select: var(--info);
   --edit-valid: var(--ok);
@@ -61,7 +61,7 @@
   --high: #f59e0b;
   --low: #d5dbe3;
   --floating: #9aa5b3;
-  --pcb: #1b7f9a;
+  --pcb: #17718b;
   --pcb-edge: #12647b;
   --pcb-silk: #f4fafc;
   --pcb-socket: #20262d;
@@ -109,10 +109,10 @@ button, .button, select { cursor: pointer; }
 button:hover, .button:hover, select:hover { border-color: var(--accent); }
 :is(button, .button, select, input, [tabindex], summary):focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; min-width: 5.4em; }
-button.small, .button.small { padding: 2px 9px; font-size: 12px; height: 24px; }
+button.small, .button.small { padding: 2px 9px; font-size: 12px; height: 28px; }
 button.icon { padding: 5px 7px; display: inline-flex; color: var(--muted); }
 button.toggle.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-raised)); border-color: var(--accent); color: color-mix(in srgb, var(--accent-ink) 85%, var(--text)); font-weight: 600; }
-button.link { background: none; border: 0; padding: 0 4px; height: auto; min-height: 24px; color: var(--info); font-size: inherit; }
+button.link { background: none; border: 0; padding: 0 4px; height: auto; min-height: 28px; color: var(--info); font-size: inherit; }
 select {
   appearance: none; -webkit-appearance: none;
   padding: 0 26px 0 10px; max-width: 17em; text-overflow: ellipsis;
@@ -185,9 +185,9 @@ select {
   /* The side column widens for the terminal and the sources (.wide); the board and the instruments narrow. */
   --side-wide: 55%;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
-  /* The board has a height of its own, whatever it shows: at least 45 % of the area and never under 320 px (a wide circuit
-     or the starters of a bare board no longer change it); the instruments take the rest and scroll. */
-  grid-template-rows: minmax(0, max(320px, 45%)) minmax(0, 1fr);
+  /* The instruments have the height of the logic analyser (340 px, at most half of the area) and scroll beyond; the board
+     takes all the rest, never under 320 px. Neither depends on what is shown: a circuit, the starters or another device. */
+  grid-template-rows: minmax(320px, 1fr) minmax(0, min(340px, 50%));
   grid-template-areas: "board side" "instruments side";
   transition: grid-template-columns .18s ease-out;
   gap: 10px;
@@ -197,11 +197,15 @@ select {
   body { display: block; }
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "board" "instruments" "side"; }
   .instruments { min-height: 340px; }
+  /* In one column no grid row gives the board its height: it has one of its own, or the plate has none (200 % zoom). */
+  .workspace > .board { height: max(560px, 85vh); }
 }
 .panel { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: 10px 12px; min-width: 0; box-shadow: var(--shadow); }
 .panel-header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13.5px; font-weight: 650; }
 .panel h3 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
 .board { grid-area: board; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+/* The tabs of the board are 28 px high (#200): the room under them gives back what they took from the plate. */
+.board > .panel-header { margin-bottom: 4px; }
 .board > .view.selected { flex: 1 1 0; min-height: 0; overflow: auto; }
 .board > #breadboard.selected { display: flex; flex-direction: column; overflow: hidden; }
 .instruments { grid-area: instruments; display: flex; flex-direction: column; min-height: 0; }
@@ -217,7 +221,7 @@ select {
 /* The calls the agent makes since the page opened, newest first; a count on the Bench tab while it is not shown. */
 .side-tabs button[data-unseen]::after { content: attr(data-unseen); margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 11px; background: var(--accent-ink, var(--accent)); color: var(--panel); }
 .agent[hidden] { display: none; }
-.agent .check { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; font-size: 12.5px; }
+.agent .check { display: inline-flex; align-items: center; min-height: 28px; gap: 5px; font-weight: 400; font-size: 12.5px; }
 .agent[data-drives=false] { border-color: var(--accent-ink, var(--accent)); }
 .agent-log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; font-size: 12px; }
 .agent-log li { padding: 4px 0; border-top: 1px solid var(--panel-edge); }
@@ -233,7 +237,7 @@ select {
 .hint .warning, .hint.warning { color: var(--accent-ink); }
 
 .tabs { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--bg); border: 1px solid var(--panel-edge); }
-.tabs button { border: 0; border-radius: 6px; padding: 3px 12px; font-size: 12.5px; height: 24px; background: transparent; color: var(--muted); }
+.tabs button { border: 0; border-radius: 6px; padding: 3px 12px; font-size: 12.5px; height: 28px; background: transparent; color: var(--muted); }
 .tabs button:hover { color: var(--text); }
 .tabs button.selected { background: var(--accent); color: var(--accent-text); font-weight: 650; }
 .view { display: none; }
@@ -277,7 +281,7 @@ select {
 .pin[data-output="true"] { cursor: default; border-color: color-mix(in srgb, var(--accent) 55%, var(--panel-edge)); }
 .pin[data-forced="high"] { outline: 2px solid var(--high); }
 .pin[data-forced="low"] { outline: 2px solid var(--info); }
-.pin input[type="range"] { width: 100%; padding: 0; margin: 2px 0 0; accent-color: var(--accent); }
+.pin input[type="range"] { width: 100%; height: 28px; padding: 0; margin: 2px 0 0; accent-color: var(--accent); }
 
 /* Serial monitor and CPU -------------------------------------------------------------------------------------------- */
 #serial-output {
@@ -309,7 +313,7 @@ select {
 
 /* Instruments ------------------------------------------------------------------------------------------------------- */
 .instruments .group { display: inline-flex; align-items: center; gap: 4px; }
-.instruments .group select { padding: 0 24px 0 8px; font-size: 12px; height: 24px; line-height: 14px; }
+.instruments .group select { padding: 0 24px 0 8px; font-size: 12px; height: 28px; line-height: 14px; }
 .readout { font: 600 12px var(--mono); min-width: 9.5ch; text-align: center; color: var(--accent-ink); }
 .scope { flex: 1; min-height: 170px; position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--panel-edge); background: var(--scope-bg); }
 .scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
@@ -324,17 +328,19 @@ select {
   box-shadow: 0 8px 24px rgb(0 0 0 / .35); font: 12px var(--mono); font-weight: normal;
 }
 .channels .popover label:first-child { grid-column: 1 / -1; font-family: var(--sans); padding-bottom: 4px; }
-.channels .popover label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.channels .popover label { display: flex; min-height: 28px; align-items: center; gap: 4px; cursor: pointer; }
 .channels .popover input { padding: 0; accent-color: var(--accent); }
 
 /* Breadboard: a physical object, drawn the same in both themes ------------------------------------------------------ */
-.breadboard { --bb-board: #f1efe8; --bb-hole: #3a3a3a; --bb-label: #8d8a80; }
+.breadboard { --bb-board: #f1efe8; --bb-hole: #3a3a3a; --bb-label: #5f5c54; }
 .bb-board { fill: var(--bb-board); }
 .bb-channel { fill: color-mix(in srgb, var(--bb-board) 80%, #000); }
 .bb-hole { fill: var(--bb-hole); }
 .bb-label { fill: var(--bb-label); font: 9px var(--mono); }
+/* A reading written over the holes: a halo of the colour of the board keeps it readable. */
+.bb-halo { stroke: var(--bb-board); stroke-width: 2.5px; stroke-linejoin: round; paint-order: stroke; }
 .bb-rail-label { fill: var(--bb-label); font: bold 12px var(--mono); }
-.bb-rail-label.plus { fill: #d8312b; }
+.bb-rail-label.plus { fill: #b3231e; }
 .bb-value-box { fill: #1d2329; opacity: .85; }
 .bb-rail-plus { stroke: #d8312b; stroke-width: 1.5; }
 .bb-rail-minus { stroke: #2f6fd8; stroke-width: 1.5; }
@@ -357,7 +363,7 @@ select {
 .mega-socket { fill: var(--pcb-socket); }
 .mega-socket-hole { fill: #05080b; }
 .bb-silk, .mega-silk-title, .mega-led-text, .mega-reset text { fill: var(--pcb-silk); font: 500 6.4px var(--mono); }
-.mega-silk-title { font-weight: 700; letter-spacing: .08em; opacity: .85; }
+.mega-silk-title { font-weight: 700; letter-spacing: .08em; }
 .bb-zoom-far .bb-silk:not(.bb-silk-ten), .bb-zoom-far .mega-silk-title { opacity: 0; }
 .bb-zoom-near .bb-silk { font-size: 7px; }
 .mega-chip-body { fill: #1d2025; stroke: #0d0f12; stroke-width: 1; }
@@ -650,7 +656,7 @@ select {
 .bench-inputs li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .bench-inputs .muted { overflow-wrap: anywhere; }
 .bench-changes { font-size: 12px; margin: 2px 0 6px; }
-.bench-changes summary { cursor: pointer; color: var(--muted); }
+.bench-changes summary { min-height: 28px; line-height: 28px; cursor: pointer; color: var(--muted); }
 .bench-changes ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 12em; overflow: auto; }
 .bench-changes li { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .bench-changes code { overflow-wrap: anywhere; }
@@ -668,13 +674,13 @@ select {
 /* Sources ----------------------------------------------------------------------------------------------------------- */
 .editor { display: flex; flex-direction: column; flex: 1; min-height: 360px; overflow: hidden; }
 .editor[hidden] { display: none; }
-.editor .check { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; font-size: 12.5px; }
+.editor .check { display: inline-flex; align-items: center; min-height: 28px; gap: 5px; font-weight: 400; font-size: 12.5px; }
 /* The files above the text, which takes the whole width of the column; the list scrolls past a few lines. */
 .editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
 .editor-files { display: flex; flex-direction: column; gap: 6px; min-height: 0; max-height: 150px; }
 .editor-files input { width: 100%; box-sizing: border-box; }
 .file-list { list-style: none; margin: 0; padding: 0; flex: 1; overflow: auto; font: 12px var(--mono); }
-.file-list button.file { display: flex; align-items: baseline; gap: 6px; width: 100%; height: auto; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; text-align: left; font: inherit; }
+.file-list button.file { display: flex; align-items: center; gap: 6px; width: 100%; height: auto; min-height: 28px; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; text-align: left; font: inherit; }
 .file-list button.file[aria-current=true] { background: color-mix(in srgb, var(--accent) 22%, var(--panel-raised)); }
 .file-list .name { overflow-wrap: anywhere; flex: 1; }
 .file-list .unsaved { color: var(--accent-ink); }
@@ -730,11 +736,11 @@ select {
 
 /* Bench devices ----------------------------------------------------------------------------------------------------- */
 .device-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 8px; }
-.device-bar button { height: 26px; padding: 0 10px; font-size: 12.5px; }
+.device-bar button { height: 28px; padding: 0 10px; font-size: 12.5px; }
 .device-bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
 .device-bar button[data-count="0"] { opacity: .6; }
 .device-bar .end { margin-left: auto; }
-.devices { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; overflow: auto; }
+.devices { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 10px; overflow: auto; }
 .device { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; }
 .device[hidden] { display: none; }
 .device.analyser { flex: 2 1 460px; min-height: 260px; }
@@ -764,7 +770,7 @@ select {
 .knob { display: inline-flex; align-items: center; gap: 6px; }
 .knob input { width: 90px; font-family: var(--mono); text-align: right; cursor: text; }
 .knob small { color: var(--muted); }
-.output { height: 26px; padding: 0 14px; font-weight: 600; }
+.output { height: 28px; padding: 0 14px; font-weight: 600; }
 .output[aria-pressed="true"] { background: var(--ok); color: #04130a; border-color: var(--ok); }
 .presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .faceplate footer { display: flex; flex-wrap: wrap; gap: 8px 16px; border-top: 1px solid var(--panel-edge); padding-top: 8px; }
@@ -1143,4 +1149,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   }
   .ce-swatch, .ins-dot { forced-color-adjust: none; }
   .lamp { border: 1px solid CanvasText; }
+}
+
+/* A finger: 44 px for every control, as the charter of the editor asks (#116, #200). Last, to prevail over the sizes above. */
+@media (pointer: coarse) {
+  :root:root :is(button, .button, summary, select, input:not([type="checkbox"], [type="radio"]), .check, .channels .popover label,
+                 .sf-support-tile, .sf-card-lengths label) { min-height: 44px; }
+  :root:root :is(button, .button, input:not([type="checkbox"], [type="radio"]), .channels .popover label) { min-width: 44px; }
 }

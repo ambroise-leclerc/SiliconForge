@@ -13,7 +13,7 @@ SiliconForge.components.define("relay-module", {
     ctx.layer.setAttribute("aria-label", "Relay module " + component.id);
     const y = top - 44;
     ctx.el("rect", {x: left - 8, y, width: right - left + 16, height: 38, rx: 3, fill: "#1f4f8f", stroke: "#0d2a52"}, ctx.layer);
-    ctx.el("rect", {x: left + 4, y: y + 5, width: 22, height: 20, rx: 2, fill: "#2f7fd6", stroke: "#173a63"}, ctx.layer);
+    ctx.el("rect", {x: left + 4, y: y + 5, width: 22, height: 20, rx: 2, fill: "#1d5e9e", stroke: "#173a63"}, ctx.layer);
     ctx.el("text", {x: left + 15, y: y + 17, "text-anchor": "middle", "font-size": 6, fill: "#dbe8fb", "pointer-events": "none"}, ctx.layer, "RELAY");
     const lamp = ctx.el("circle", {cx: left + 33, cy: y + 8, r: 3, fill: "#2b2f36", stroke: "#000", "stroke-width": 0.4}, ctx.layer);
     for (const name of names) {

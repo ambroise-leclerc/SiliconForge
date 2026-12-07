@@ -45,29 +45,6 @@ jobs:
       - name: Speed of the electrical model
         # The figures of docs/benchmarks/circuit-transient.json on this machine (#136): a PWM through an RC keeps real time.
         run: build/tests/siliconforge_circuit_bench --seconds 1 --rounds 3 --require-realtime rc-pwm
-      - name: Test native UI
-        if: success() || failure()
-        # WebFront opens WebKitGTK in development mode, without its sandbox (docs/WEBFRONT-1.0.md): the runner's kernel
-        # forbids the user namespaces the sandbox needs, and the page under test is our own.
-        run: cd build && ctest --output-on-failure --no-tests=error -L ui
-      - name: Animate the tour of the interface
-        # The demo animation of the README, from the sequence UI-Tour recorded in the real window (#10).
-        if: always()
-        continue-on-error: true
-        run: |
-          frames=build/tests/webfront-jasmine/UI-Tour/captures/demo
-          count=$(ls "$frames" | wc -l)
-          build/tools/captures2gif "$frames" build/siliconforge.gif --fps "$(awk -v n="$count" 'BEGIN { print n / 4 }')"
-          [ "$(stat -c %s build/siliconforge.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
-      - name: Animate the circuit editor
-        # The editor animation of the README, from the journey UI-EditorTour recorded (#135): under fifteen seconds.
-        if: always()
-        continue-on-error: true
-        run: |
-          frames=build/tests/webfront-jasmine/UI-EditorTour/captures/editor
-          build/tools/captures2gif "$frames" build/circuit-editor.gif --fps 8
-          [ "$(ls "$frames" | wc -l)" -lt 120 ] || { echo "The animation is over 15 s"; exit 1; }
-          [ "$(stat -c %s build/circuit-editor.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
       - name: Qualification matrix
         # Consolidates what the tests above measured (ADR 0006): opcode coverage, cycles, programs, simavr differential.
         # The ATmega328P must be qualified; the other targets are published at their level.
@@ -89,29 +66,6 @@ jobs:
             build/qualification/*.json
             build/qualification/programs
           if-no-files-found: warn
-      - name: Upload the captures of the interface
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-captures
-          path: |
-            build/siliconforge.gif
-            build/circuit-editor.gif
-            build/tests/webfront-jasmine/UI-EditorTour/captures/*.png
-            build/tests/webfront-jasmine/UI-EditorCaptures/captures/*.png
-            build/tests/webfront-jasmine/UI-Catalog/captures/*.png
-            build/tests/webfront-jasmine/UI-CircuitEditorPalette/captures/*.png
-            build/tests/webfront-jasmine/UI-CircuitEditorMcuBoard/captures/*.png
-            build/tests/webfront-jasmine/UI-Tour/captures/*.png
-            build/tests/webfront-jasmine/UI-Agent/captures/*.png
-          if-no-files-found: warn
-      - name: Upload UI test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-test-reports
-          path: build/tests/webfront-jasmine/*/report.json
-          if-no-files-found: warn
       - name: Check that firmware/prebuilt is up to date
         # CMake built firmware/src with avr-gcc into build/firmware. Every firmware listed by the Makefile (test variants
         # excluded) must have its committed .hex, identical to the compiled ones, and prebuilt/ must hold nothing else.
@@ -129,10 +83,95 @@ jobs:
           [ "$status" -eq 0 ] || { echo "firmware/prebuilt is stale: run 'make -C firmware prebuilt' and commit the result"; exit 1; }
       - name: Emulation speed (headless)
         run: build/apps/siliconforge/siliconforge --headless --speed max --duration 10 build/firmware/blink.hex
+      - name: Pack the build for the interface specs
+        # The linux-ui jobs run in the same container, at the same paths: the build and the sources CPM downloaded, without
+        # the object files.
+        if: success() || failure()
+        run: tar --exclude='*.o' --exclude='*.a' --exclude='*.gcm' -czf ui-build.tar.gz build .cache/CPM
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: ui-build
+          path: ui-build.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  linux-ui:
+    # The interface specs, in five shares on as many runners (#135): each spec has its machine to itself, as some measure
+    # what a frame costs, and the five together last about a fifth of the suite. ui_shard.sh makes the shares.
+    needs: linux-gcc16
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5]
+    steps:
+      - name: Install what the specs need
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
+            ca-certificates curl git cmake g++-16 gcc-avr avr-libc binutils-avr make libwebkitgtk-6.0-dev xvfb xauth
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ui-build
+      - name: Unpack the build
+        run: tar -xzf ui-build.tar.gz
+      - name: Test native UI
+        # WebFront opens WebKitGTK in development mode, without its sandbox (docs/WEBFRONT-1.0.md): the runner's kernel
+        # forbids the user namespaces the sandbox needs, and the page under test is our own.
+        run: |
+          specs=$(sh .github/scripts/ui_shard.sh build ${{ matrix.share }} 5)
+          cd build && ctest --output-on-failure --no-tests=error -L ui -R "$specs"
+      - name: Animate the tour of the interface
+        # The demo animation of the README, from the sequence UI-Tour recorded in the real window (#10).
+        # In the share that ran UI-Tour.
+        if: always() && hashFiles('build/tests/webfront-jasmine/UI-Tour/captures/demo/*') != ''
+        continue-on-error: true
+        run: |
+          frames=build/tests/webfront-jasmine/UI-Tour/captures/demo
+          count=$(ls "$frames" | wc -l)
+          build/tools/captures2gif "$frames" build/siliconforge.gif --fps "$(awk -v n="$count" 'BEGIN { print n / 4 }')"
+          [ "$(stat -c %s build/siliconforge.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
+      - name: Animate the circuit editor
+        # The editor animation of the README, from the journey UI-EditorTour recorded (#135): under fifteen seconds.
+        if: always() && hashFiles('build/tests/webfront-jasmine/UI-EditorTour/captures/editor/*') != ''
+        continue-on-error: true
+        run: |
+          frames=build/tests/webfront-jasmine/UI-EditorTour/captures/editor
+          build/tools/captures2gif "$frames" build/circuit-editor.gif --fps 8
+          [ "$(ls "$frames" | wc -l)" -lt 120 ] || { echo "The animation is over 15 s"; exit 1; }
+          [ "$(stat -c %s build/circuit-editor.gif)" -lt 2000000 ] || { echo "The animation is over 2 MB"; exit 1; }
+      - name: Upload the captures of the interface
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-captures-${{ matrix.share }}
+          path: |
+            build/siliconforge.gif
+            build/circuit-editor.gif
+            build/tests/webfront-jasmine/UI-EditorTour/captures/*.png
+            build/tests/webfront-jasmine/UI-EditorCaptures/captures/*.png
+            build/tests/webfront-jasmine/UI-Catalog/captures/*.png
+            build/tests/webfront-jasmine/UI-CircuitEditorPalette/captures/*.png
+            build/tests/webfront-jasmine/UI-CircuitEditorMcuBoard/captures/*.png
+            build/tests/webfront-jasmine/UI-Tour/captures/*.png
+            build/tests/webfront-jasmine/UI-Agent/captures/*.png
+          if-no-files-found: ignore
+      - name: Upload UI test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-reports-${{ matrix.share }}
+          path: build/tests/webfront-jasmine/*/report.json
+          if-no-files-found: warn
 
   macos-tools:
-    # The C++ tools and unit tests that replace Python (#50). The application is not built: WebFront does not compile with
-    # AppleClang's libc++ yet (docs/PYTHON-STUDY.md).
+    # The C++ tools and unit tests that replace Python (#50), and in the WKWebView window the journey of the circuit editor
+    # (#135) and the accessibility spec (#200). The rest of the interface specs run on Linux.
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -147,15 +186,19 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -DSILICONFORGE_WARNINGS_AS_ERRORS=ON -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
       - name: Build
-        run: cmake --build build --target atdf2json captures2gif siliconforge_tests
+        run: cmake --build build -j "$(sysctl -n hw.ncpu)" --target atdf2json captures2gif siliconforge_tests siliconforge siliconforge_ui_test
       - name: Test
         run: |
           build/tests/siliconforge_tests
           cd build && ctest --output-on-failure -R Atdf2JsonCommandLine
-
+      - name: Journey of the circuit editor and accessibility (WKWebView)
+        if: success() || failure()
+        run: cd build && ctest --output-on-failure --no-tests=error -R '^(UI-CircuitEditorJourney|UI-Accessibility)$'
   windows-msvc:
-    # The whole build and CTest suite on MSVC with /W4 /WX (#50), Release like the other jobs. The WebView2 interface
-    # tests (label ui: the agent terminal and the editor, docs/TERMINAL.md, docs/EDITOR.md) need a desktop session and run by hand, and the firmware is not compiled (no avr-gcc): prebuilt hex files.
+    # The whole build and CTest suite on MSVC with /W4 /WX (#50), Release like the other jobs. Of the interface specs (label
+    # ui), the journey of the circuit editor (#135) and the accessibility spec (#200) run in the WebView2 window; the others run on Linux, and those of the
+    # agent terminal and the editor by hand (docs/TERMINAL.md, docs/EDITOR.md). The firmware is not compiled (no avr-gcc):
+    # prebuilt hex files.
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -177,3 +220,7 @@ jobs:
       - name: Test
         shell: bash
         run: cd build && ctest --output-on-failure --no-tests=error -LE ui
+      - name: Journey of the circuit editor and accessibility (WebView2)
+        if: success() || failure()
+        shell: bash
+        run: cd build && ctest --output-on-failure --no-tests=error -R '^(UI-CircuitEditorJourney|UI-Accessibility)$'

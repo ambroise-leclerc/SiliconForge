@@ -18,7 +18,7 @@ SiliconForge.components.define("ds18b20", {
       ctx.el("polyline", {points: `${p.x},${p.y} ${p.x},${top - 6} ${cx + (p.x - cx) * 0.6},${top - 12}`, class: "bb-lead"}, ctx.layer);
     ctx.el("path", {d: `M${cx - 11} ${top - 12} h22 v-4 a11 13 0 0 0 -22 0 z`, fill: "#17191d", stroke: "#000", "stroke-width": 0.8}, ctx.layer);
     ctx.el("text", {x: cx, y: top - 17, "text-anchor": "middle", "font-size": 4.8, fill: "#c9ccd2", "pointer-events": "none"}, ctx.layer, "DS18B20");
-    const reading = ctx.el("text", {x: cx, y: top - 35, "text-anchor": "middle", "font-size": 7, fill: "#2b7de0", class: "bb-temperature"}, ctx.layer, "25 °C");
+    const reading = ctx.el("text", {x: cx, y: top - 35, "text-anchor": "middle", "font-size": 7, fill: "#11437a", class: "bb-temperature bb-halo"}, ctx.layer, "25 °C");
     for (const p of points) ctx.el("circle", {cx: p.x, cy: p.y, r: 4, class: "bb-probe-ring"}, ctx.layer);
     const title = ctx.el("title", {}, ctx.layer, component.id);
     let value = 25;

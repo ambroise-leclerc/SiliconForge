@@ -33,7 +33,7 @@ Cette charte s’applique à toutes les stories de l’épique. Elle fixe ce qui
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-**Hauteur de la plaque.** La vue Breadboard a une hauteur propre, qui ne dépend pas de ce qu’elle montre : au moins 45 % de la zone de travail et jamais moins de 320 px (`grid-template-rows: minmax(0, max(320px, 45%)) minmax(0, 1fr)` de `.workspace`). Un circuit large (200 composants sur 400 colonnes) ne l’aplatit plus, les cartes de départ d’une plaque nue flottent au-dessus d’elle (elles défilent dans la vue si elle est trop basse) au lieu de la repousser, et les instruments, qui prennent le reste, défilent au besoin : ni eux ni la colonne latérale ne sortent de la fenêtre. La carte *Save* ne recouvre pas les onglets Bench, Terminal et Sources ; sous 1 200 px la barre du haut abandonne le compte de cycles, la cadence et le nom du produit pour tenir sur une ligne. `UI-CircuitEditorLayout` le vérifie à 1110x750, 1280x960, 1024x640 et 1366x768, avec 20 composants, 200 composants (dont 20 sélectionnés) et une plaque nue.
+**Hauteur de la plaque.** Les instruments ont la hauteur de l’analyseur logique (340 px, au plus la moitié de la zone de travail), quel que soit l’appareil affiché ; la vue Breadboard prend tout le reste et jamais moins de 320 px (`grid-template-rows: minmax(320px, 1fr) minmax(0, min(340px, 50%))` de `.workspace`). Un circuit large (200 composants sur 400 colonnes) ne l’aplatit plus, les cartes de départ d’une plaque nue flottent au-dessus d’elle (elles défilent dans la vue si elle est trop basse) au lieu de la repousser, et les instruments défilent au besoin : ni eux ni la colonne latérale ne sortent de la fenêtre. La carte *Save* ne recouvre pas les onglets Bench, Terminal et Sources ; sous 1 200 px la barre du haut abandonne le compte de cycles, la cadence et le nom du produit pour tenir sur une ligne. `UI-CircuitEditorLayout` le vérifie à 1110x750, 1280x960, 1024x640 et 1366x768, avec 20 composants, 200 composants (dont 20 sélectionnés) et une plaque nue.
 
 - **Outils** (en haut à gauche) : Select `V`, Wire `W`, Hand `H`. Un seul actif, celui par défaut est Select.
 - **Dock** (en bas au centre) : les composants courants et le bouton du catalogue.
@@ -619,7 +619,7 @@ vérification fait échouer la spec. `circuitEditor.shortcuts` : `open()`, `clos
 
 Les images de ce guide et l’animation viennent de la fenêtre elle-même (`UI-EditorTour`,
 `tests/ui/editor-tour.spec.js`). La CI refait les images et l’animation à chaque exécution et les publie dans
-l’artefact `ui-captures` ; celles du dépôt viennent de `tools/editor-captures.sh` (voir ci-dessous).
+les artefacts `ui-captures-<n>` (un par part de la suite) ; celles du dépôt viennent de `tools/editor-captures.sh` (voir ci-dessous).
 
 ### Captures par thème
 
@@ -663,11 +663,12 @@ entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas u
 | 2.4.3 Ordre du focus | Un arrêt pour la plaque (`tabindex` tournant), aucun `tabindex` positif | Vérifié par la spec |
 | 4.1.2 Nom et rôle | Le moniteur série n’avait ni nom ni rôle | Corrigé ; aucun élément interactif sans nom (spec) |
 | 4.1.3 Messages | Éditions et refus annoncés dans une région `aria-live="polite"` | Conforme |
-| 2.5.5 Cibles | Au moins 28 px dans l’éditeur ; lien des messages porté à 24 px ; plus petit ailleurs, 44 px au doigt incomplet | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
-| 1.4.4 et 1.4.10 Zoom à 200 % | Simulé par une fenêtre de 640 px : l’inspecteur a sa place sous la plaque, le dock ne couvre plus le zoom | Corrigé ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 2.5.5 Cibles | Moins de 28 px à la souris : onglets, barre des instruments, petits boutons, listes, cases. Au doigt, 44 px incomplets | Corrigé (#200) : 28 px à la souris et 44 px au doigt pour les contrôles HTML, vérifiés par `UI-Accessibility`. Les formes de la plaque, qui suivent le zoom, ne sont pas mesurées |
+| 1.4.4 et 1.4.10 Zoom à 200 % | Simulé par la disposition en une colonne (1 000 px et moins) : la plaque n’y avait plus aucune hauteur | Corrigé (#200) : la plaque a sa hauteur, inspecteur ouvert compris, vérifié par `UI-Accessibility` sur les trois moteurs. Le zoom réel du moteur reste à vérifier : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
 | 2.3.3 Mouvement | `prefers-reduced-motion` : fondus de 90 ms au plus | Corrigé pour le retrait et les diagnostics |
 | `forced-colors` | Sélection, choix actif, drapeaux et voyants avaient leur état dans la seule couleur | Contours ajoutés ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
-| Texte en SVG, lecteur d’écran | Non mesurés, non essayés | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 1.4.3 Texte en SVG | Repères de la plaque à 3 : 1, `+5 V`, `+` des sondes, sérigraphie de la Mega en thème clair, relais et DS18B20 sous 4,5 : 1 | Corrigé (#200), vérifié par `UI-Accessibility` sur huit circuits et le brochage, dans les deux thèmes. Le fond est celui des formes peintes sous le milieu du texte ; le texte dessiné sur `canvas` (oscilloscope) n’est pas mesuré |
+| Lecteur d’écran | Non essayé (Orca, VoiceOver, NVDA) | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
 
 ## Performance
 
@@ -685,19 +686,25 @@ styles, mise en page). La cadence, peinture comprise (60 images par seconde), n�
 (`tests/ui/measure-frame-period.sh`), comme pour les autres mesures de cadence ; sans GPU, une image sort toutes les 31 à
 34 ms sur cette machine ; avec le GPU de la session Wayland (Radeon), 26 à 31 ms : la cible de 17 ms n’y est pas tenue (voir plus haut).
 
+Sous macOS (WKWebView, Mac Apple Silicon, 2026-12-07, deux passages des trois specs qui mesurent la cadence, avec
+`frame-period.js`) : le glisser de 20 résistances sort une image toutes les 17 ms (médiane), pour 1 à 2 ms de travail ;
+200 composants et la carte Mega aussi ; ouverture en 87 ms et annulation en 46 ms. La cible y est tenue : l’écart ci-dessus
+est propre à la peinture de WebKitGTK.
+
 ## Durée de la suite d’IHM (#135)
 
-Critère de #135 : la suite complète ne dure pas plus de 20 % de plus qu’avant l’épique (65 à 85 s). **Non tenu**, et non rattrapé par la PR qui a ajouté cette section : elle rapporte les mesures et ce qui a été essayé.
+Critère de #135 : la suite complète ne dure pas plus de 20 % de plus qu’avant l’épique (65 à 85 s, soit 102 s au plus).
 
-Étape « Test native UI » du job Linux de la CI (`ctest -L ui`, 46 specs, une fenêtre à la fois dans son Xvfb) : 356 s (PR #202), puis 446 s et 360 s sur le même code (PR #203) : le runner varie de 25 % d’un passage à l’autre. Sur la machine de développement (Ryzen 9 3900X, 24 cœurs), 47 specs en série : 472 s, dont 74 s pour `UI-TerminalClients`, qui n’est pas exécuté en CI.
+La CI la répartit sur cinq runners (jobs `linux-ui`), chacun jouant ses specs une à une : chaque spec garde la machine
+pour elle, ce que demandent celles qui mesurent le coût d’une image. `.github/scripts/ui_shard.sh` compose les parts à
+partir des durées de `ui_durations.txt` (une spec absente compte pour 8 s) ; une spec ajoutée est prise sans rien changer.
 
-Les plus longues (CI, 356 s) : `UI-CircuitEditorJourney` 38 s (trois parcours complets), `UI-CircuitEditor` 38 s (chaque pièce de deux circuits déplacée à la souris et aux flèches, un geste refusé attendant 800 ms), `UI-CircuitEditorInputs` 29 s, `UI-EditorCaptures` 26 s, `UI-CircuitEditorMulti` 22 s, `UI-CircuitEditorView` 19 s. Les 25 specs de l’éditeur (#119 à #154) représentent environ 250 s de la suite ; une spec ouverte seule coûte de 1 à 3 s de démarrage (fenêtre, Xvfb, page).
+Premier passage (PR #209) : étape « Test native UI » de 73 à 102 s selon la part, contre 356 à 446 s en une seule file. Le
+critère est tenu sur le temps d’attente de la suite, sans marge sur la part la plus lente. Le temps de machine, lui, ne
+baisse pas, et chaque part paie en plus l’installation de ses paquets (94 à 382 s sur ce passage, au gré des miroirs).
 
-Ce qui a été essayé :
-- Les attentes fixes (`setTimeout` de 100 ms à 2,5 s : une quarantaine, quelques secondes par spec) sont des délais d’animation ou d’enregistrement différé de l’application, pas d’une attente d’événement évitable ; les remplacer par des attentes d’événement ne retire pas plus de quelques secondes et risque de rendre les specs instables.
-- `ctest -j3` (trois fenêtres à la fois, `taskset` sur quatre cœurs, specs qui mesurent le temps en `RUN_SERIAL`) : 285 à 289 s au lieu d’environ 400 s en série (moins 30 %), mais sur la CI deux specs de plus échouent à chaque passage (`UI-CircuitEditorDock` et `UI-Instruments` par les 5 s par défaut de Jasmine ; avec `-j2`, `UI-Instruments` et `UI-CircuitEditorDiagnostics`) et le gain n’est que de 20 % (446 s contre 348 s) pour un runner qui varie déjà de 25 %. Non retenu.
-
-Specs qui mesurent le temps et que la CI laisse échouer au hasard, sans que leurs seuils soient relâchés : la frappe de la palette à 500 types (`UI-CircuitEditorPalette`, 16 ms : 11 ms sur la machine de développement, 17 à 38 ms sur un runner) et le glisser de 20 composants (`UI-CircuitEditorLoad`, 16 ms de travail : 10 à 11 ms en local, 17 à 19 ms sur un runner, une image toutes les 124 ms sans GPU). La frappe de la palette passe un passage sur deux sur la CI ; la relancer suffit.
+Un essai précédent, `ctest -j2` et `-j3` sur un seul runner, avait été écarté : des specs échouaient à chaque passage par
+manque de machine.
 
 ## Recette (#135)
 
@@ -712,8 +719,28 @@ d’`Entrée` et de `Tab`, et donne le fichier au champ sans le sélecteur du sy
 Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de départ, **8** à la main avec la carte de départ
 ignorée (la spec échoue au-delà).
 
-La CI joue ces specs sous Linux. Elle ne les joue ni sous Windows (les specs d’IHM y sont exclues) ni sous macOS (seuls
-les tests sans fenêtre y sont construits) : le parcours sur les trois plateformes n’est pas acquis.
+La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` et `UI-Accessibility` sous macOS
+(WKWebView) et Windows (WebView2). Passée entière sur un Mac le 2026-12-07 (sans
+`UI-TerminalClients`), la suite n’y échoue que sur `UI-CircuitEditorLayout` (la plaque a 1,4 px de moins que le seuil à
+1024x640) et `UI-Circuits` (les points de l’afficheur LCD), deux échecs qui précèdent ces changements. Sous Windows, les
+autres specs sont enregistrées mais n’ont pas été passées.
+
+### État des critères
+
+| Critère de #135 | État |
+| --- | --- |
+| Parcours à la souris, au clavier seul et sur l’ATmega2560, sur les trois plateformes de la CI | Tenu : `UI-CircuitEditorJourney` sous Linux, macOS et Windows |
+| Compteur de gestes : un clic, douze au plus à la main | Tenu : 1 et 8 |
+| Audit versé ici, chaque écart corrigé ou suivi | Tenu ; restent dans [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) `forced-colors` et le zoom à 200 % sur les moteurs de l’application, et l’essai avec un lecteur d’écran |
+| Trois vérifications automatiques d’accessibilité | Tenu |
+| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec, et les 60 images par seconde pendant le glisser sous WKWebView avec GPU. Elles ne le sont **pas** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») |
+| Panneau des raccourcis complet, chacun vérifié | Tenu |
+| Animation du README refaite par la CI | Tenu |
+| Grille d’observation dans le dépôt | Tenu (ci-dessous) |
+| Specs existantes, et suite pas plus de 20 % plus longue qu’avant l’épique | Tenu en temps d’attente, la suite étant répartie sur cinq runners (« Durée de la suite d’IHM ») |
+
+Hors de ces critères, la recette demande des **essais avec trois personnes** : ils n’ont pas eu lieu, le tableau ci-dessous
+est vide.
 
 ### Essais d’utilisabilité : grille d’observation
 
