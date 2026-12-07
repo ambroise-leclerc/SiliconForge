@@ -108,7 +108,7 @@
     "errors": {
       "type": "number",
       "default": 0,
-      "description": "Slots and lows out of tolerance (a write slot of 15 to 60 us, a low of 120 to 480 us), unsupported ROM commands, and releases slower than 15 us (a pull-up too weak for the bus)."
+      "description": "Slots and lows out of tolerance (a write slot of 15 to 60 us, a low under 1 us or of 120 to 480 us, a slot under 60 us, a recovery under 1 us, less than 480 us after a reset), unsupported commands, and releases slower than 15 us (a pull-up too weak for the bus)."
     },
     "resets": {
       "type": "number",

@@ -108,11 +108,11 @@ state = {
 }
 state.update(load_states())
 common("servo", "Servo motor (SG90)",
-       "A hobby servo: the width of the pulse on SIGNAL sets the angle (500 to 2500 us for 0 to 180 degrees, 1500 us the middle), repeated every 20 ms (5 to 30 ms tolerated). The horn follows at a finite speed (`speed`: seconds for 60 degrees, 0.15 for an SG90 at 4.8 V) and does not move unpowered. A pulse out of range or a period out of tolerance is counted in `errors` and ignored. It draws 10 mA at rest and 250 mA while moving between VCC and GND: powered from a microcontroller pin instead of the rail it overloads it. Not simulated: the load torque, the dead band, the jitter and the noise of the motor.",
+       "A hobby servo: the width of the pulse on SIGNAL sets the angle (500 to 2500 us for 0 to 180 degrees, 1500 us the middle), repeated every 20 ms (5 to 30 ms tolerated). The horn follows at a finite speed (`speed`: seconds for 60 degrees, 0.12 for an SG90 at 4.8 V) and does not move unpowered. A pulse out of range or a period out of tolerance is counted in `errors` and ignored. It draws 10 mA at rest and 250 mA while moving between VCC and GND: powered from a microcontroller pin instead of the rail it overloads it. Not simulated: the load torque, the dead band, the jitter and the noise of the motor.",
        "outputs/motion", ["servo", "servomoteur", "SG90", "PWM", "motor", "moteur", "horn", "palonnier"],
-       {"gnd": "j1", "vcc": "j2", "signal": "j3"}, [{"label": "SG90, 0.15 s per 60°", "properties": {"speed": 0.15}}, {"label": "Slow servo, 0.30 s per 60°", "properties": {"speed": 0.3}}],
+       {"gnd": "j1", "vcc": "j2", "signal": "j3"}, [{"label": "SG90, 0.12 s per 60° (4.8 V)", "properties": {"speed": 0.12}}, {"label": "Slow servo, 0.30 s per 60°", "properties": {"speed": 0.3}}],
        ["gnd", "vcc", "signal"], fixed(row(["gnd", "vcc", "signal"], 0), "Three pins, 2.54 mm apart, in one row: brown, red, orange."),
-       {"speed": {"type": "number", "unit": "s", "default": 0.15, "minimum": 0.02, "maximum": 2, "description": "Seconds for 60 degrees of travel."}},
+       {"speed": {"type": "number", "unit": "s", "default": 0.12, "minimum": 0.02, "maximum": 2, "description": "Seconds for 60 degrees of travel."}},
        [{"type": "servo", "name": "chip", "between": ["signal", "vcc", "gnd"]},
         {"type": "variable-resistor", "name": "load", "between": ["vcc", "gnd"]}], state)
 
@@ -157,16 +157,16 @@ common("relay-module", "Relay module",
 # WS2812 strip -------------------------------------------------------------------------------------------------------
 state = {
     "errors": {"type": "number", "default": 0, "description": "Bits refused (a high time out of the ranges of the data sheet) and frames cut inside an LED."},
-    "frames": {"type": "number", "default": 0, "description": "Frames latched by a low of more than 50 us."},
+    "frames": {"type": "number", "default": 0, "description": "Frames latched by a low of more than 80 us."},
     "powered": {"type": "boolean", "default": False, "description": "VDD is at least 3.5 V above GND."},
-    "current": {"type": "number", "default": 0, "description": "Supply current now, in amperes: 1 mA per LED and up to 20 mA per colour."},
+    "current": {"type": "number", "default": 0, "description": "Supply current now, in amperes: 0.6 mA per LED and 12 mA per colour."},
 }
 for i in range(64):
     state[f"pixel{i}"] = {"type": "number", "default": 0, "minimum": 0, "maximum": 16777215, "description": f"Colour of LED {i + 1} as 0xRRGGBB."}
 state.update(supply_states("dout", 0.02, "DOUT drives the next strip"))
 state.update(load_states())
 common("ws2812-strip", "WS2812B LED strip",
-       "A strip of addressable RGB LEDs on one wire (5 V). Each bit is a pulse on DIN: 0.40 us high for a zero (0.25 to 0.55), 0.80 us for a one (0.65 to 0.95), 1.25 us per bit; a low of more than 50 us latches the frame. Each LED takes 24 bits (green, red, blue) and passes the following bits to DOUT, to chain a second strip. A high time between the ranges (about 0.6 us) is refused and counted in `errors`, like a frame cut inside an LED. The logic input needs 0.7 VDD: a 3.3 V signal on a 5 V strip is not read. It draws 1 mA per LED and up to 60 mA at white. Not simulated: the PWM flicker of the LEDs, the regeneration of the signal by each LED (DOUT repeats the bits as they come), the 6000 ns maximum latch time of some revisions.",
+       "A strip of addressable RGB LEDs on one wire (5 V). Each bit is a pulse on DIN: 0.20 to 0.41 us high for a zero, 0.64 to 1.00 us for a one; a low of more than 80 us (the minimum of the reset code) latches the frame. Each LED takes 24 bits (green, red, blue) and passes the following bits to DOUT, to chain a second strip. A high time between the ranges (0.41 to 0.64 us) is refused and counted in `errors`, like a frame cut inside an LED. The logic input needs 0.7 VDD: a 3.3 V signal on a 5 V strip is not read. It draws 0.6 mA per LED at rest and 12 mA per colour, 36 mA per LED at white. Not simulated: the PWM flicker of the LEDs, the regeneration of the signal by each LED (DOUT repeats the bits as they come), the 6000 ns maximum latch time of some revisions, the low times of the bits.",
        "opto/leds", ["WS2812", "WS2812B", "NeoPixel", "addressable LED", "LED adressable", "ruban", "strip", "RGB", "FastLED", "one wire"],
        {"gnd": "j1", "vcc": "j2", "din": "j3", "dout": "j4"},
        [{"label": "8 LEDs", "properties": {"count": 8}}, {"label": "16 LEDs", "properties": {"count": 16}}, {"label": "1 LED", "properties": {"count": 1}}],
@@ -179,7 +179,7 @@ common("ws2812-strip", "WS2812B LED strip",
 # DS18B20 -----------------------------------------------------------------------------------------------------------
 state = {
     "temperature": {"type": "number", "minimum": -55, "maximum": 125, "default": 25, "interactive": True, "description": "The temperature, in degrees Celsius (read at the end of a conversion, in steps of 0.0625 degree)."},
-    "errors": {"type": "number", "default": 0, "description": "Slots and lows out of tolerance (a write slot of 15 to 60 us, a low of 120 to 480 us), unsupported ROM commands, and releases slower than 15 us (a pull-up too weak for the bus)."},
+    "errors": {"type": "number", "default": 0, "description": "Slots and lows out of tolerance (a write slot of 15 to 60 us, a low under 1 us or of 120 to 480 us, a slot under 60 us, a recovery under 1 us, less than 480 us after a reset), unsupported commands, and releases slower than 15 us (a pull-up too weak for the bus)."},
     "resets": {"type": "number", "default": 0, "description": "Reset pulses of at least 480 us seen."},
     "converting": {"type": "boolean", "default": False, "description": "A conversion is under way (750 ms at 12 bits)."},
     "powered": {"type": "boolean", "default": False, "description": "VDD is at least 3 V above GND."},

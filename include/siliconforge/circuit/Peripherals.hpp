@@ -194,8 +194,10 @@ private:
 /// BEh. A write slot is a low of 1 to 15 us (a one) or 60 to 120 us (a zero), sampled 15 to 60 us after the falling edge
 /// (30 us here); a read slot is started by a low of at least 1 us and the device holds the line low (a zero) for 45 us
 /// or releases it (a one). The conversion lasts 750 ms at 12 bits and the part reads zeros meanwhile. The scratchpad ends
-/// with a CRC. A write slot whose low lasts 15 to 60 us is ambiguous, a ROM command that is not supported is refused:
-/// both are counted.
+/// with a CRC. Counted in `errors()`: a write slot whose low lasts 15 to 60 us (ambiguous), a low under 1 us, a low of 120
+/// to 480 us, a slot started less than 60 us after the previous one (tSLOT), with less than 1 us at high before it (tREC)
+/// or less than 480 us after a reset pulse (tRSTH), and a command that is not supported. TH, TL and the configuration
+/// come back to the values of the EEPROM at power on ("Memory").
 ///
 /// The line is open drain with a pull-up: the device sees the level that the bus has, which rises with the time constant
 /// of the pull-up and the capacitance of the bus (`setRiseDelay`). A release that takes longer than the 15 us of a slot
@@ -244,6 +246,7 @@ private:
     bool         seen{true};        ///< The level as the device sees it, once the rise took its time.
     double       seenAt{0};
     double       fellAt{-1};
+    double       slotAt{-1}, recoveredAt{-1}, resetEndedAt{-1};  ///< For tSLOT, tREC and tRSTH.
     bool         sampling{false};
     bool         writeSlot{false};  ///< The low under way started a write slot.
     double       sampleAt{0};

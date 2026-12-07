@@ -544,6 +544,76 @@ const Scenario aDs18b20AnswersOnAOneWireBus{"A DS18B20 answers on a 1-Wire bus: 
     });
 }};
 
+const Scenario aDs18b20HoldsTheSlotsOfItsDataSheet{"A DS18B20 counts what a master does faster than its data sheet allows", {"circuit", "peripheral", "ds18b20", "tolerance"}, [] {
+    // The low and then the high of one slot, in microseconds, repeated eight times after a reset: a Skip ROM of ones and zeros.
+    const auto slots = [](double lowTime, double highTime) {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        master.reset();
+        for (int i = 0; i < 2; ++i) {
+            master.drive(true);
+            master.wait(lowTime * us);
+            master.drive(false);
+            master.wait(highTime * us);
+        }
+        return device.errors();
+    };
+    given("slots at the limits of tSLOT, tREC and the shortest low", [&] {
+        then("60 us slots with 1 us of recovery pass", [&] {
+            checkEqual(slots(1, 59), 0u);
+            checkEqual(slots(60, 1), 0u);
+        });
+        then("a slot of 59 us is counted", [&] { checkEqual(slots(5, 54), 1u); });
+        then("a recovery of 0.5 us is counted", [&] { checkEqual(slots(70, 0.5), 1u); });
+        then("a low of 0.5 us is counted", [&] { checkEqual(slots(0.5, 70), 2u); });
+    });
+    given("a slot started less than 480 us after the release of the reset", [&] {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        master.drive(true);
+        master.wait(480 * us);
+        master.drive(false);
+        master.wait(300 * us);  // The presence pulse is over, tRSTH is not
+        master.write(true);
+        then("it is counted", [&] { checkEqual(device.errors(), 1u); });
+    });
+    given("TH, TL and a configuration byte of 00h written to the scratchpad", [&] {
+        Ds18b20 device;
+        device.power(true, 0);
+        Master master{device};
+        const auto scratchpad = [&] {
+            master.reset();
+            master.writeByte(0xCC);
+            master.writeByte(0xBE);
+            std::array<std::uint8_t, 5> pad{};
+            for (auto& byte : pad)
+                byte = master.readByte();
+            return pad;
+        };
+        master.reset();
+        master.writeByte(0xCC);
+        master.writeByte(0x4E);
+        for (const std::uint8_t byte : {0x20, 0x10, 0x00})
+            master.writeByte(byte);
+        const auto written = scratchpad();
+        device.power(false, master.now);
+        device.power(true, master.now);
+        const auto restarted = scratchpad();
+        then("only the two resolution bits of the configuration can be written", [&] {
+            checkEqual(written[2], 0x20);
+            checkEqual(written[3], 0x10);
+            checkEqual(written[4], 0x1F);
+        });
+        then("without Copy Scratchpad, the EEPROM values come back at the next power on", [&] {
+            checkEqual(restarted[2], 0x4B);
+            checkEqual(restarted[3], 0x46);
+            checkEqual(restarted[4], 0x7F);
+        });
+    });
+}};
+
 const Scenario anLm75AnswersOnAnI2cBus{"An LM75 answers at its address on an I2C bus, with a pointer register and a temperature on two bytes", {"circuit", "peripheral", "lm75"}, [] {
     given("two sensors at different addresses on the same bus at 21.5 C and -10 C", [&] {
         Lm75 warm{0}, cold{1};

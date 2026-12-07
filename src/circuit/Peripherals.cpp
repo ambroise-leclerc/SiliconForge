@@ -325,10 +325,15 @@ void Ds18b20::power(bool on, double now) {
     if (on == supplied)
         return;
     supplied = on;
-    if (on) {  // The temperature bytes of the scratchpad are volatile: 85 degrees at power on (TH, TL and the configuration are in EEPROM)
+    if (on) {  // The temperature bytes of the scratchpad are volatile: 85 degrees at power on
         scratchpad[0] = 0x50;
         scratchpad[1] = 0x05;
+        // TH, TL and the configuration are reloaded from the EEPROM, which keeps its values: Copy Scratchpad is not simulated
+        scratchpad[2] = 0x4B;
+        scratchpad[3] = 0x46;
+        scratchpad[4] = 0x7F;
     }
+    slotAt = recoveredAt = resetEndedAt = -1;
     phase    = Phase::Idle;
     sampling = false;
     presenceFrom = presenceTo = holdFrom = holdUntil = 0;
@@ -367,7 +372,12 @@ void Ds18b20::edge(bool high, double at) {
         return;
     }
     if (!high) {
-        fellAt = at;
+        // "AC Electrical Characteristics": a slot lasts 60 us at least (tSLOT), the line stays high 1 us between two of them
+        // (tREC) and 480 us after a reset pulse (tRSTH). A master that goes faster is counted once for the slot it starts.
+        const auto early = [at](double since, double minimum) { return since >= 0 && at - since < minimum - 1e-9; };
+        if (early(slotAt, 60 * us) || early(recoveredAt, 1 * us) || early(resetEndedAt, 480 * us))
+            ++refused;
+        slotAt = fellAt = at;
         // A slot is armed on the falling edge, before the length of the low tells whether it is a reset. Whatever it touches (the
         // bit position, the byte under way) is taken back by the reset that the rising edge confirms: keep it that way.
         writeSlot = expectsWrite();
@@ -390,9 +400,10 @@ void Ds18b20::edge(bool high, double at) {
         return;
     }
     const auto low = at - fellAt;
+    recoveredAt    = at;
     if (riseDelay > 15 * us)
         ++refused;  // The bus released too slowly for the slot: the pull-up is too weak for its capacitance
-    if (low >= 480 * us) {
+    if (low >= 480 * us - 1e-9) {  // A pulse of exactly the minimum is a reset, whatever the rounding of the dates
         ++resetCount;
         phase        = Phase::RomCommand;
         got          = 0;
@@ -402,10 +413,13 @@ void Ds18b20::edge(bool high, double at) {
         holdUntil    = 0;
         presenceFrom = at + 30 * us;  // 15 to 60 us after the release
         presenceTo   = presenceFrom + 120 * us;  // 60 to 240 us long
+        resetEndedAt = at - riseDelay;           // From the release: the master counts tRSTH from there
     } else if (writeSlot && low > 15 * us + 1e-12 && low < 60 * us - 1e-12) {
         ++refused;  // Neither a one (at most 15 us) nor a zero (at least 60 us)
     } else if (low > 120 * us + 1e-9) {
         ++refused;  // Longer than a slot (120 us) and shorter than a reset (480 us)
+    } else if (low < 1 * us - 1e-9) {
+        ++refused;  // A slot is started by a low of 1 us at least
     }
     writeSlot = false;
 }
@@ -465,7 +479,8 @@ void Ds18b20::byteDone(std::uint8_t value, double at) {
             }
             break;
         case Phase::WriteScratchpad:
-            scratchpad[2 + position] = value;  // TH, TL, configuration
+            // TH, TL, configuration. Of the last one only R1 and R0 can be written ("Configuration Register").
+            scratchpad[2 + position] = position == 2 ? static_cast<std::uint8_t>((value & 0x60) | 0x1F) : value;
             if (++position == 3)
                 phase = Phase::Idle;
             break;
