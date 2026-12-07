@@ -687,17 +687,18 @@ styles, mise en page). La cadence, peinture comprise (60 images par seconde), n�
 
 ## Durée de la suite d’IHM (#135)
 
-Critère de #135 : la suite complète ne dure pas plus de 20 % de plus qu’avant l’épique (65 à 85 s). **Non tenu**, et non rattrapé par la PR qui a ajouté cette section : elle rapporte les mesures et ce qui a été essayé.
+Critère de #135 : la suite complète ne dure pas plus de 20 % de plus qu’avant l’épique (65 à 85 s, soit 102 s au plus).
 
-Étape « Test native UI » du job Linux de la CI (`ctest -L ui`, 46 specs, une fenêtre à la fois dans son Xvfb) : 356 s (PR #202), puis 446 s et 360 s sur le même code (PR #203) : le runner varie de 25 % d’un passage à l’autre. Sur la machine de développement (Ryzen 9 3900X, 24 cœurs), 47 specs en série : 472 s, dont 74 s pour `UI-TerminalClients`, qui n’est pas exécuté en CI.
+La CI la répartit sur cinq runners (jobs `linux-ui`), chacun jouant ses specs une à une : chaque spec garde la machine
+pour elle, ce que demandent celles qui mesurent le coût d’une image. `.github/scripts/ui_shard.sh` compose les parts à
+partir des durées de `ui_durations.txt` (une spec absente compte pour 8 s) ; une spec ajoutée est prise sans rien changer.
 
-Les plus longues (CI, 356 s) : `UI-CircuitEditorJourney` 38 s (trois parcours complets), `UI-CircuitEditor` 38 s (chaque pièce de deux circuits déplacée à la souris et aux flèches, un geste refusé attendant 800 ms), `UI-CircuitEditorInputs` 29 s, `UI-EditorCaptures` 26 s, `UI-CircuitEditorMulti` 22 s, `UI-CircuitEditorView` 19 s. Les 25 specs de l’éditeur (#119 à #154) représentent environ 250 s de la suite ; une spec ouverte seule coûte de 1 à 3 s de démarrage (fenêtre, Xvfb, page).
+Premier passage (PR #209) : étape « Test native UI » de 73 à 102 s selon la part, contre 356 à 446 s en une seule file. Le
+critère est tenu sur le temps d’attente de la suite, sans marge sur la part la plus lente. Le temps de machine, lui, ne
+baisse pas, et chaque part paie en plus l’installation de ses paquets (94 à 382 s sur ce passage, au gré des miroirs).
 
-Ce qui a été essayé :
-- Les attentes fixes (`setTimeout` de 100 ms à 2,5 s : une quarantaine, quelques secondes par spec) sont des délais d’animation ou d’enregistrement différé de l’application, pas d’une attente d’événement évitable ; les remplacer par des attentes d’événement ne retire pas plus de quelques secondes et risque de rendre les specs instables.
-- `ctest -j3` (trois fenêtres à la fois, `taskset` sur quatre cœurs, specs qui mesurent le temps en `RUN_SERIAL`) : 285 à 289 s au lieu d’environ 400 s en série (moins 30 %), mais sur la CI deux specs de plus échouent à chaque passage (`UI-CircuitEditorDock` et `UI-Instruments` par les 5 s par défaut de Jasmine ; avec `-j2`, `UI-Instruments` et `UI-CircuitEditorDiagnostics`) et le gain n’est que de 20 % (446 s contre 348 s) pour un runner qui varie déjà de 25 %. Non retenu.
-
-Specs qui mesurent le temps et que la CI laisse échouer au hasard, sans que leurs seuils soient relâchés : la frappe de la palette à 500 types (`UI-CircuitEditorPalette`, 16 ms : 11 ms sur la machine de développement, 17 à 38 ms sur un runner) et le glisser de 20 composants (`UI-CircuitEditorLoad`, 16 ms de travail : 10 à 11 ms en local, 17 à 19 ms sur un runner, une image toutes les 124 ms sans GPU). La frappe de la palette passe un passage sur deux sur la CI ; la relancer suffit.
+Un essai précédent, `ctest -j2` et `-j3` sur un seul runner, avait été écarté : des specs échouaient à chaque passage par
+manque de machine.
 
 ## Recette (#135)
 
