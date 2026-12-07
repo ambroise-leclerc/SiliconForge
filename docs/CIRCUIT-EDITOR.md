@@ -717,6 +717,23 @@ ignorée (la spec échoue au-delà).
 La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` et `UI-Accessibility` sous macOS
 (WKWebView) et Windows (WebView2). Les autres specs de l’éditeur sont enregistrées sur ces deux moteurs, mais n’y sont pas qualifiées.
 
+### État des critères
+
+| Critère de #135 | État |
+| --- | --- |
+| Parcours à la souris, au clavier seul et sur l’ATmega2560, sur les trois plateformes de la CI | Tenu : `UI-CircuitEditorJourney` sous Linux, macOS et Windows |
+| Compteur de gestes : un clic, douze au plus à la main | Tenu : 1 et 8 |
+| Audit versé ici, chaque écart corrigé ou suivi | Tenu ; restent dans [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) `forced-colors` et le zoom à 200 % sur les moteurs de l’application, et l’essai avec un lecteur d’écran |
+| Trois vérifications automatiques d’accessibilité | Tenu |
+| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec. La cadence de 60 images par seconde pendant le glisser n’est **pas tenue** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») |
+| Panneau des raccourcis complet, chacun vérifié | Tenu |
+| Animation du README refaite par la CI | Tenu |
+| Grille d’observation dans le dépôt | Tenu (ci-dessous) |
+| Specs existantes, et suite pas plus de 20 % plus longue qu’avant l’épique | Tenu en temps d’attente, la suite étant répartie sur cinq runners (« Durée de la suite d’IHM ») |
+
+Hors de ces critères, la recette demande des **essais avec trois personnes** : ils n’ont pas eu lieu, le tableau ci-dessous
+est vide.
+
 ### Essais d’utilisabilité : grille d’observation
 
 Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui développent pour l’embarqué et ne connaissent pas SiliconForge ; une issue par problème constaté.
