@@ -595,7 +595,7 @@ const Scenario aDs18b20HoldsTheSlotsOfItsDataSheet{"A DS18B20 counts what a mast
         master.reset();
         master.writeByte(0xCC);
         master.writeByte(0x4E);
-        for (const std::uint8_t byte : {0x20, 0x10, 0x00})
+        for (const auto byte : std::array<std::uint8_t, 3>{0x20, 0x10, 0x00})
             master.writeByte(byte);
         const auto written = scratchpad();
         device.power(false, master.now);
