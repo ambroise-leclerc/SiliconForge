@@ -55,10 +55,19 @@ describe("Circuit editor, diagnostics", () => {
     const found = badge("led-without-resistor");
     found.dispatchEvent(new PointerEvent("pointerenter", {bubbles: false}));
     await until(() => diagnostics().bubble, "the bubble");
-    const fix = diagnostics().bubble.querySelector(".ce-diag-fix");
+    let fix = diagnostics().bubble.querySelector(".ce-diag-fix");
     expect(fix.textContent).toBe("Add a 220 Ω resistor");
     fix.dispatchEvent(new PointerEvent("pointerenter", {bubbles: false}));
-    await until(() => diagnostics().previewing && document.querySelector("#breadboard .ce-diag-preview [data-type='resistor']"), "the ghost of the resistor");
+    // A new drawing of the board closes the bubble and its ghost: hover again, as a pointer that stayed there would.
+    await until(() => {
+      if (diagnostics().previewing && document.querySelector("#breadboard .ce-diag-preview [data-type='resistor']")) return true;
+      if (!diagnostics().bubble) badge("led-without-resistor")?.dispatchEvent(new PointerEvent("pointerenter", {bubbles: false}));
+      else if (!diagnostics().previewing) {
+        fix = diagnostics().bubble.querySelector(".ce-diag-fix");
+        fix.dispatchEvent(new PointerEvent("pointerenter", {bubbles: false}));
+      }
+      return false;
+    }, "the ghost of the resistor");
     fix.dispatchEvent(new PointerEvent("pointerleave", {bubbles: false}));
     expect(diagnostics().previewing).toBe(false);
     const before = (await parts()).filter((part) => part.type === "resistor").length;
