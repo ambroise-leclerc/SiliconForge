@@ -158,13 +158,12 @@ describe("Circuit editor, inputs and sensors", () => {
     await until(() => layer(ldr) !== null && layer(ntc) !== null, "the sensors");
     layer(ldr).focus();
     layer(ldr).dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", shiftKey: true, bubbles: true, cancelable: true}));
-    await sf().waitFor((state) => state.components?.[ldr]?.light > 0.7, 5000);
-    expect(sf().state.components[ldr].resistance).toBeLessThan(31622);
+    // The setting is there at once, the resistance follows it with the response time of the part: both are waited for.
+    await sf().waitFor((state) => state.components?.[ldr]?.light > 0.7 && state.components[ldr].resistance < 31622, 5000);
     expect(layer(ldr).getAttribute("role")).toBe("slider");
     layer(ntc).focus();
     layer(ntc).dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", shiftKey: true, bubbles: true, cancelable: true}));
-    await sf().waitFor((state) => state.components?.[ntc]?.temperature > 29, 5000);
-    expect(sf().state.components[ntc].resistance).toBeLessThan(10000);
+    await sf().waitFor((state) => state.components?.[ntc]?.temperature > 29 && state.components[ntc].resistance < 9999, 5000);
   });
 
   it("keeps the keys of the computer to the keypad that has the focus, away from the shortcuts of the editor", async () => {
