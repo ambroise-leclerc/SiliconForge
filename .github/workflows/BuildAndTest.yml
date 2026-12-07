@@ -131,8 +131,8 @@ jobs:
         run: build/apps/siliconforge/siliconforge --headless --speed max --duration 10 build/firmware/blink.hex
 
   macos-tools:
-    # The C++ tools and unit tests that replace Python (#50). The application is not built: WebFront does not compile with
-    # AppleClang's libc++ yet (docs/PYTHON-STUDY.md).
+    # The C++ tools and unit tests that replace Python (#50), and the journey of the circuit editor in the WKWebView window
+    # (#135). The rest of the interface specs run on Linux.
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -147,15 +147,19 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -DSILICONFORGE_WARNINGS_AS_ERRORS=ON -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
       - name: Build
-        run: cmake --build build --target atdf2json captures2gif siliconforge_tests
+        run: cmake --build build -j "$(sysctl -n hw.ncpu)" --target atdf2json captures2gif siliconforge_tests siliconforge siliconforge_ui_test
       - name: Test
         run: |
           build/tests/siliconforge_tests
           cd build && ctest --output-on-failure -R Atdf2JsonCommandLine
-
+      - name: Journey of the circuit editor (WKWebView)
+        if: success() || failure()
+        run: cd build && ctest --output-on-failure --no-tests=error -R '^UI-CircuitEditorJourney$'
   windows-msvc:
-    # The whole build and CTest suite on MSVC with /W4 /WX (#50), Release like the other jobs. The WebView2 interface
-    # tests (label ui: the agent terminal and the editor, docs/TERMINAL.md, docs/EDITOR.md) need a desktop session and run by hand, and the firmware is not compiled (no avr-gcc): prebuilt hex files.
+    # The whole build and CTest suite on MSVC with /W4 /WX (#50), Release like the other jobs. Of the interface specs (label
+    # ui), the journey of the circuit editor runs in the WebView2 window (#135); the others run on Linux, and those of the
+    # agent terminal and the editor by hand (docs/TERMINAL.md, docs/EDITOR.md). The firmware is not compiled (no avr-gcc):
+    # prebuilt hex files.
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -177,3 +181,7 @@ jobs:
       - name: Test
         shell: bash
         run: cd build && ctest --output-on-failure --no-tests=error -LE ui
+      - name: Journey of the circuit editor (WebView2)
+        if: success() || failure()
+        shell: bash
+        run: cd build && ctest --output-on-failure --no-tests=error -R '^UI-CircuitEditorJourney$'

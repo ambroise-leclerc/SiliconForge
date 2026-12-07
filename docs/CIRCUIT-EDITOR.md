@@ -712,8 +712,8 @@ d’`Entrée` et de `Tab`, et donne le fichier au champ sans le sélecteur du sy
 Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de départ, **8** à la main avec la carte de départ
 ignorée (la spec échoue au-delà).
 
-La CI joue ces specs sous Linux. Elle ne les joue ni sous Windows (les specs d’IHM y sont exclues) ni sous macOS (seuls
-les tests sans fenêtre y sont construits) : le parcours sur les trois plateformes n’est pas acquis.
+La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` sous macOS (WKWebView) et Windows
+(WebView2). Les autres specs de l’éditeur sont enregistrées sur ces deux moteurs, mais n’y sont pas qualifiées.
 
 ### Essais d’utilisabilité : grille d’observation
 
