@@ -663,11 +663,12 @@ entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas u
 | 2.4.3 Ordre du focus | Un arrêt pour la plaque (`tabindex` tournant), aucun `tabindex` positif | Vérifié par la spec |
 | 4.1.2 Nom et rôle | Le moniteur série n’avait ni nom ni rôle | Corrigé ; aucun élément interactif sans nom (spec) |
 | 4.1.3 Messages | Éditions et refus annoncés dans une région `aria-live="polite"` | Conforme |
-| 2.5.5 Cibles | Au moins 28 px dans l’éditeur ; lien des messages porté à 24 px ; plus petit ailleurs, 44 px au doigt incomplet | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 2.5.5 Cibles | Moins de 28 px à la souris : onglets, barre des instruments, petits boutons, listes, cases. Au doigt, 44 px incomplets | Corrigé (#200) : 28 px à la souris et 44 px au doigt pour les contrôles HTML, vérifiés par `UI-Accessibility`. Les formes de la plaque, qui suivent le zoom, ne sont pas mesurées |
 | 1.4.4 et 1.4.10 Zoom à 200 % | Simulé par une fenêtre de 640 px : l’inspecteur a sa place sous la plaque, le dock ne couvre plus le zoom | Corrigé ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
 | 2.3.3 Mouvement | `prefers-reduced-motion` : fondus de 90 ms au plus | Corrigé pour le retrait et les diagnostics |
 | `forced-colors` | Sélection, choix actif, drapeaux et voyants avaient leur état dans la seule couleur | Contours ajoutés ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
-| Texte en SVG, lecteur d’écran | Non mesurés, non essayés | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 1.4.3 Texte en SVG | Repères de la plaque à 3 : 1, `+5 V`, `+` des sondes, sérigraphie de la Mega en thème clair, relais et DS18B20 sous 4,5 : 1 | Corrigé (#200), vérifié par `UI-Accessibility` sur huit circuits et le brochage, dans les deux thèmes. Le fond est celui des formes peintes sous le milieu du texte ; le texte dessiné sur `canvas` (oscilloscope) n’est pas mesuré |
+| Lecteur d’écran | Non essayé (Orca, VoiceOver, NVDA) | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
 
 ## Performance
 
