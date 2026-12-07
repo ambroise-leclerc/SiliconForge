@@ -619,7 +619,7 @@ vérification fait échouer la spec. `circuitEditor.shortcuts` : `open()`, `clos
 
 Les images de ce guide et l’animation viennent de la fenêtre elle-même (`UI-EditorTour`,
 `tests/ui/editor-tour.spec.js`). La CI refait les images et l’animation à chaque exécution et les publie dans
-l’artefact `ui-captures` ; celles du dépôt viennent de `tools/editor-captures.sh` (voir ci-dessous).
+les artefacts `ui-captures-<n>` (un par part de la suite) ; celles du dépôt viennent de `tools/editor-captures.sh` (voir ci-dessous).
 
 ### Captures par thème
 
