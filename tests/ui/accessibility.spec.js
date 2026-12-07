@@ -75,16 +75,17 @@ describe("Accessibility of the window", () => {
     return [...new Map(found.map((line) => [line.slice(line.indexOf(": ") + 2), line])).values()];
   };
 
-  /** The rules of `@media (pointer: coarse)`, applied whatever the pointer of the machine; the returned function undoes it. */
-  const asWithAFinger = () => {
-    const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
-      .filter((rule) => rule instanceof CSSMediaRule && rule.media.mediaText.includes("pointer: coarse"))
-      .flatMap((rule) => [...rule.cssRules].map((inner) => inner.cssText));
-    expect(rules.length).toBeGreaterThan(0);
-    const style = document.createElement("style");
-    style.textContent = rules.join("\n");
-    document.head.append(style);
-    return () => style.remove();
+  /**
+   * The `@media` blocks of `condition`, applied whatever the machine; the returned function undoes it. The rules are not
+   * copied: an engine may not write back a grid it was given as it read it.
+   */
+  const asUnder = (condition) => {
+    const blocks = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule) => rule instanceof CSSMediaRule && rule.media.mediaText.includes(condition))
+      .map((rule) => [rule, rule.media.mediaText]);
+    expect(blocks.length).withContext(condition).toBeGreaterThan(0);
+    for (const [rule] of blocks) rule.media.mediaText = "all";
+    return () => { for (const [rule, text] of blocks) rule.media.mediaText = text; };
   };
 
   // Contrast ------------------------------------------------------------------------------------------------------
@@ -121,17 +122,24 @@ describe("Accessibility of the window", () => {
     for (let at = element; at; at = at.parentElement) if (at instanceof HTMLElement) chain.unshift(getComputedStyle(at).backgroundColor);
     return chain.reduce((under, colour) => painted(colour, under), [255, 255, 255]);
   };
+  const stackUnder = (text) => {
+    const box = text.getBoundingClientRect();
+    return document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  /** Whether the middle of a label is on its drawing: one scrolled or clipped away is not read, and has no ground. */
+  const onItsDrawing = (text) => stackUnder(text).some((element) => element === text.ownerSVGElement || element.ownerSVGElement === text.ownerSVGElement);
   /**
    * The colours a label can be read on: what is painted under its middle, from the page up. A gradient gives one ground per
    * stop; the worst of them counts.
    */
   const groundsOf = (text) => {
-    const box = text.getBoundingClientRect();
-    const stack = document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    const stack = stackUnder(text);
     const svg = text.ownerSVGElement;
-    const below = stack.slice(stack.indexOf(text) + 1)
+    // What is painted before the label, in the order of the document: the order of the stack is not the same in every engine.
+    const below = stack
       .filter((element) => element instanceof SVGGeometryElement && element.ownerSVGElement === svg
-        && (text.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING)).reverse();
+        && (text.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING))
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
     // A halo painted under the letters (paint-order: stroke) is their ground.
     const style = getComputedStyle(text);
     if (style.paintOrder.startsWith("stroke") && style.stroke !== "none" && Number.parseFloat(style.strokeWidth) >= 2)
@@ -147,11 +155,12 @@ describe("Accessibility of the window", () => {
     return grounds;
   };
   /** The SVG labels drawn now whose contrast is under 4.5, or 3 for large text (18.66 px bold, 24 px). */
+  let measured = 0;
   const faint = () => [...document.querySelectorAll("svg text")].flatMap((text) => {
     const content = text.textContent.trim();
     if (!content || !visible(text) || text.closest("[aria-hidden=true] .visually-hidden, defs")) return [];
-    const box = text.getBoundingClientRect();
-    if (box.x + box.width / 2 < 0 || box.y + box.height / 2 < 0 || box.x + box.width / 2 > innerWidth || box.y + box.height / 2 > innerHeight) return [];
+    if (!onItsDrawing(text)) return [];
+    ++measured;
     const style = getComputedStyle(text);
     const opacity = opacityOf(text) * Number(style.fillOpacity);
     if (!opacity || style.fill === "none") return [];
@@ -174,9 +183,34 @@ describe("Accessibility of the window", () => {
   });
 
   it("gives every control 44 px with a finger", async () => {
-    const restore = asWithAFinger();
+    const restore = asUnder("pointer: coarse");
     try {
       expect(await measure(44)).toEqual([]);
+    } finally {
+      restore();
+    }
+  });
+
+  // A window of 1280 px zoomed to 200 % is 640 px wide: the layout of one column.
+  it("keeps the plate in sight in one column", async () => {
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const restore = asUnder("max-width: 1000px");
+    try {
+      click("#tab-breadboard");
+      await settle();
+      // The page may be drawing the board again (the circuit the previous spec left): its height once it is there.
+      const plate = async () => {
+        await until(() => document.querySelector("#breadboard svg.breadboard"), "the plate");
+        return document.querySelector("#breadboard svg.breadboard").getBoundingClientRect().height;
+      };
+      expect(await plate()).toBeGreaterThanOrEqual(200);
+      editor().select(["r-d13"]);
+      await until(() => editor().inspector.visible, "the inspector");
+      await settle();
+      expect(await plate()).withContext("with the inspector").toBeGreaterThanOrEqual(200);
+      editor().select([]);
     } finally {
       restore();
     }
@@ -191,8 +225,12 @@ describe("Accessibility of the window", () => {
         await sf().selectCircuit(circuit);
         await editor().settled();
         click("#tab-breadboard");
+        // A change of microcontroller draws the board again once it has restarted.
+        await until(() => document.querySelectorAll("#breadboard svg.breadboard text").length > 10, `the board of ${circuit}`);
         await settle();
+        measured = 0;
         for (const line of faint()) found.add(`${name}, ${circuit}: ${line}`);
+        expect(measured).withContext(`${name}, ${circuit}: labels measured`).toBeGreaterThan(10);
       }
       click("#tab-pinout");
       await settle();
