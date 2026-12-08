@@ -230,6 +230,14 @@ describe("Circuit editor, layout of the window", () => {
     await until(() => dock.classList.contains("ce-dock-aside"), "the dock out of the way");
     editor().camera.fit();
     await until(() => !dock.classList.contains("ce-dock-aside"), "the dock back");
+    // A window of another size moves the plate and the dock: the dock stays out of the way exactly when the group is under it.
+    const under = () => ["r-d13", "led-d13"].some((id) => meet(document.querySelector(`#breadboard [data-id="${id}"]`).getBoundingClientRect(), dock.getBoundingClientRect()))
+      || meet(document.querySelector("#breadboard .ce-pill").getBoundingClientRect(), dock.getBoundingClientRect());
+    editor().camera.panBy(dockX - x, dockY - y);
+    for (const size of [[1366, 768], [1024, 640], [1280, 960]]) {
+      await sizeTo(size);
+      await until(() => dock.classList.contains("ce-dock-aside") === under(), `the dock as the group is, at ${size.join("x")}`);
+    }
     editor().select([]);
   });
 });

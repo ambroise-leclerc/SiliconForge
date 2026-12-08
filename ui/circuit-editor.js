@@ -147,6 +147,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     selectionBox,
     announce: (text) => announce(text),
     onChange: (state) => { zoomPercent.textContent = `${Math.round(state.scale * 100)}%`; viewMoved(); },
+    onResize: () => viewMoved(),
   });
 
   /** A message that fades away: at the point of a gesture (a refusal), or at the bottom centre (a deletion, with Undo). */
@@ -714,6 +715,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       board.chip.layer.setAttribute("transform", `translate(${(gesture.column - gesture.origin) * board.pitch} 0)`);
       board.chip.layer.classList.toggle("ce-invalid", !valid);
       lightHoles(valid ? legs : [], valid ? [] : legs);
+      placePill();  // The pill follows the chip, and the dock makes way
       return;
     }
     if (gesture.kind === "group") {
