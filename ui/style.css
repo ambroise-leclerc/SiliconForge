@@ -134,7 +134,7 @@ select {
 .target { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chip { font-family: var(--mono); font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--panel-edge); border-radius: 999px; background: var(--panel-raised); white-space: nowrap; }
 .firmware { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
-.transport { display: flex; align-items: center; gap: 6px; }
+.transport { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }  /* The speed goes under in 320 px (WCAG 1.4.10) */
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 12px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .clock #time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .clock #cycles, .clock #rate { font-variant-numeric: tabular-nums; }

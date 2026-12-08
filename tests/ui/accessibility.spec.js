@@ -200,29 +200,77 @@ describe("Accessibility of the window", () => {
     }
   });
 
-  // A window of 1280 px zoomed to 200 % is 640 px wide: the layout of one column.
-  it("keeps the plate in sight in one column", async () => {
+  // Zoom ----------------------------------------------------------------------------------------------------------
+  /**
+   * The page as a window of this size lays it out: a copy of it without its scripts, in a frame of that size, whose style
+   * sheets and media queries are the real ones. A second page that ran would take the place of the page under test.
+   */
+  const inWindow = async (width, height, use) => {
+    const copy = document.documentElement.cloneNode(true);
+    copy.querySelectorAll("script").forEach((script) => script.remove());
+    const frame = document.createElement("iframe");
+    frame.style.cssText = `position: fixed; left: 0; top: 0; width: ${width}px; height: ${height}px; border: 0; z-index: 1000;`;
+    const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, {once: true}));
+    frame.srcdoc = "<!DOCTYPE html>" + copy.outerHTML;
+    document.body.append(frame);
+    try {
+      await loaded;
+      await until(() => frame.contentDocument.styleSheets.length === document.styleSheets.length, "the style sheets of the copy");
+      await settle();
+      expect(frame.contentWindow.innerWidth).toBe(width);
+      use(frame.contentDocument);
+    } finally {
+      frame.remove();
+    }
+  };
+  /**
+   * The controls a person cannot bring into view: beyond an edge that cuts them, with no region that scrolls towards them.
+   * The pill of the selection and the messages are placed by script from the size of the window, which a copy does not run.
+   */
+  const outOfReach = (page) => [...page.querySelectorAll(controls)]
+    .filter((element) => element.type !== "file" && !element.closest("svg, .xterm, .visually-hidden, .ce-pill, .ce-toast, [hidden], [inert]"))
+    .flatMap((element) => {
+      const box = element.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1 || page.defaultView.getComputedStyle(element).visibility === "hidden") return [];
+      let cut = box.left < -0.5 || box.right > page.documentElement.clientWidth + 0.5;
+      for (let at = element.parentElement; at && at !== page.body && at !== page.documentElement; at = at.parentElement) {
+        const style = page.defaultView.getComputedStyle(at), around = at.getBoundingClientRect();
+        if (["auto", "scroll"].includes(style.overflowX) && at.scrollWidth > at.clientWidth) return [];
+        if (style.overflowX === "hidden" && (box.left < around.left - 0.5 || box.right > around.right + 0.5)) cut = true;
+      }
+      return cut ? [`${element.id || element.className || element.localName} ${Math.round(box.left)}..${Math.round(box.right)}`] : [];
+    });
+  const sideways = (page) => page.documentElement.scrollWidth - page.documentElement.clientWidth;
+
+  // 640 x 480 is a window of 1280 x 960 zoomed to 200 %, 740 x 480 the window of the application zoomed to 200 %.
+  it("keeps the plate and every control at 200 % zoom", async () => {
     await sf().selectCircuit("arduino-demo");
     await editor().settled();
     await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
-    const restore = asUnder("max-width: 1000px");
-    try {
-      click("#tab-breadboard");
+    click("#tab-breadboard");
+    for (const selection of [[], ["r-d13"]]) {
+      editor().select(selection);
+      await until(() => editor().inspector.visible === selection.length > 0, "the inspector");
       await settle();
-      // The page may be drawing the board again (the circuit the previous spec left): its height once it is there.
-      const plate = async () => {
-        await until(() => document.querySelector("#breadboard svg.breadboard"), "the plate");
-        return document.querySelector("#breadboard svg.breadboard").getBoundingClientRect().height;
-      };
-      expect(await plate()).toBeGreaterThanOrEqual(200);
-      editor().select(["r-d13"]);
-      await until(() => editor().inspector.visible, "the inspector");
-      await settle();
-      expect(await plate()).withContext("with the inspector").toBeGreaterThanOrEqual(200);
-      editor().select([]);
-    } finally {
-      restore();
+      for (const [width, height] of [[740, 480], [640, 480]]) {
+        const label = `${width}x${height}${selection.length ? ", with the inspector" : ""}`;
+        await inWindow(width, height, (page) => {
+          expect(sideways(page)).withContext(`${label}: no sideways scroll`).toBeLessThanOrEqual(0);
+          expect(page.querySelector("#breadboard svg.breadboard").getBoundingClientRect().height).withContext(`${label}: the plate`).toBeGreaterThanOrEqual(200);
+          expect(outOfReach(page)).withContext(label).toEqual([]);
+        });
+      }
     }
+    editor().select([]);
+  });
+
+  // WCAG 2.1, 1.4.10: 320 px of width, without scrolling in two directions.
+  it("reflows in 320 px without a sideways scroll", async () => {
+    click("#tab-breadboard");
+    await inWindow(320, 640, (page) => {
+      expect(sideways(page)).toBeLessThanOrEqual(0);
+      expect(outOfReach(page)).toEqual([]);
+    });
   });
 
   it("keeps the text drawn in SVG readable in both themes", async () => {
