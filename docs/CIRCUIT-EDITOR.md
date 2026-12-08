@@ -678,7 +678,7 @@ entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas u
 | --- | --- | --- | --- |
 | Ouverture (médiane de 3) | 500 ms | 3 473 ms | 239 à 256 ms |
 | Glisser de 20 résistances, travail d’une image (9 sur 10) | 16 ms | non mesuré | 14 à 15 ms |
-| Annulation du déplacement, jusqu’au dessin (médiane de 5) | 100 ms | environ 1 550 ms | 50 à 56 ms |
+| Annulation du déplacement, jusqu’au dessin (quartile inférieur de 9 ; médiane de 5 pour les mesures « Avant » et « Après ») | 100 ms | environ 1 550 ms | 50 à 56 ms |
 
 Mesures sous WebKitGTK, sans GPU (Xvfb), sur un Ryzen 9 3900X occupé par d’autres tâches (charge moyenne d’environ 7) ;
 sous une charge de 10 à 15, le glisser monte à 17 à 19 ms et la spec échoue. La spec mesure ce que la page fait (script,

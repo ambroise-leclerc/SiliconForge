@@ -34,15 +34,22 @@
   let latestRevision = 0;  // The newest circuit revision an edit, an undo or a redo returned
   const known = (result) => { latestRevision = Math.max(latestRevision, result?.revision ?? 0); return result; };
 
+  const clearSerial = () => { serial = ""; $("serial-output").textContent = ""; };
+  /** A call that starts the serial stream again: cleared on its answer, unless a frame of the new stream already did. */
+  const restarting = async (...args) => {
+    const before = state?.serialRevision;
+    await call(...args);
+    if (state?.serialRevision === before) clearSerial();
+  };
+
   // Automation API ------------------------------------------------------------------------------------------------
   const api = {
     get state() { return state; },
     get output() { return serial; },
     onState(json) {
       const next = JSON.parse(json);
-      if (state && state.chipRevision !== next.chipRevision) {
-        serial = ""; $("serial-output").textContent = "";
-      }
+      // The stream started again (reset, new firmware, new chip): what a frame sent before left here goes.
+      if (state && (state.chipRevision !== next.chipRevision || state.serialRevision !== next.serialRevision)) clearSerial();
       state = next;
       serial += state.serial;
       render(state);
@@ -70,9 +77,7 @@
     catalog: () => (catalog ??= call("sf.catalog").then(JSON.parse).catch((error) => { catalog = null; throw error; })),
     /** Loads a built-in firmware with its circuit and runs it. */
     loadExample: async (id) => {
-      await call("sf.loadExample", id);
-      serial = "";
-      $("serial-output").textContent = "";
+      await restarting("sf.loadExample", id);
       await watchWithAnalyser(id);
     },
     /** State of a component of the circuit in the last frame: {brightness}, {pressed}, {position, voltage}... */
@@ -191,8 +196,7 @@
     pause: () => call("sf.pause"),
     step: () => call("sf.step"),
     reset: async () => {
-      serial = "";
-      $("serial-output").textContent = "";
+      clearSerial();
       await call("sf.reset");
     },
     setSpeed: (factor) => call("sf.setSpeed", factor),
@@ -202,9 +206,7 @@
     /** Voltage on a pin in the last frame. */
     voltage: (name) => api.pin(name)?.volts ?? 0,
     load: async (name, bytes) => {
-      await call("sf.loadFirmware", name, bytes);
-      serial = "";
-      $("serial-output").textContent = "";
+      await restarting("sf.loadFirmware", name, bytes);
     },
     pin: (name) => state?.pins.find((pin) => pin.name === name || pin.label === name),
     /** Resolves when predicate(state) holds on a received frame, rejects after timeoutMs of wall time. */
