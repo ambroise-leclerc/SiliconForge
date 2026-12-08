@@ -245,6 +245,8 @@ describe("Accessibility of the window", () => {
    * sheets and media queries are the real ones. A second page that ran would take the place of the page under test.
    */
   const inWindow = async (width, height, use) => {
+    // The page may be drawing the board again: copied once the plate is there, with nothing in between.
+    await until(() => document.querySelector("#breadboard svg.breadboard"), "the plate to copy");
     const copy = document.documentElement.cloneNode(true);
     copy.querySelectorAll("script").forEach((script) => script.remove());
     const frame = document.createElement("iframe");
