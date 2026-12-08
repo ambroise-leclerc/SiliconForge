@@ -269,7 +269,8 @@ describe("Circuits", () => {
     await sf().loadExample("lcd1602");
     await sf().run();
     const module = () => document.querySelector('#breadboard .bb-lcd-module[data-component="lcd"]');
-    await until(() => module()?.dataset.text?.startsWith("Hello, world!"), () => `the greeting on the LCD (${JSON.stringify(module()?.dataset.text)})`, 20000);
+    // Both rows: the greeting is written first, and a freeze between the two would keep the second one empty.
+    await until(() => /^Hello, world![^\n]*\nSeconds: \d/.test(module()?.dataset.text ?? ""), () => `both rows on the LCD (${JSON.stringify(module()?.dataset.text)})`, 20000);
     // The dots come from sf.screen, answered with the controller as it is then: they can be ahead of the last frame, which
     // still has the counters of an earlier instant (8 bits, no read). The state is compared once frozen (#216).
     await freeze();
