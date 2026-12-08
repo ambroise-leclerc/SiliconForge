@@ -721,10 +721,10 @@ Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de dépar
 ignorée (la spec échoue au-delà).
 
 La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` et `UI-Accessibility` sous macOS
-(WKWebView) et Windows (WebView2). Passée entière sur un Mac le 2026-12-07 (sans
-`UI-TerminalClients`), la suite n’y échouait que sur `UI-CircuitEditorLayout` (la plaque a 1,4 px de moins que le seuil à
-1024x640) et `UI-Circuits` (afficheur LCD : la spec comparait les points affichés à l’image d’état précédente, corrigé par
-#216). Sous Windows, les
+(WKWebView) et Windows (WebView2). La suite passe aussi sur un Mac (sans
+`UI-TerminalClients`, 2026-12-08), après trois corrections : l’afficheur LCD de `UI-Circuits` (#216), l’aide contextuelle
+qui passait sur deux lignes à 1024x640, et `UI-Foundry`, dont le faux agent recompilait dans la seconde même du build
+précédent, que le `make` de macOS ne distingue pas. Sous Windows, les
 autres specs sont enregistrées mais n’ont pas été passées.
 
 ### État des critères
