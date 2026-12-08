@@ -285,8 +285,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     // Above the selection, else below it, else above or below what is in the way (a drawer as wide as the board has no
     // side to pass by); beside the other floating elements, never under them, and never out of the board.
     const within = (x) => Math.max(host.left + width / 2 + 4, Math.min(x, host.right - width / 2 - 4));
-    const spot = (bottom) => {
-      let x = within(box.left + box.width / 2);
+    const spot = (bottom, from) => {
+      let x = within(from);
       for (const other of others) {
         if (!meets(at(x, bottom), other)) continue;
         x = within(other.left + other.width / 2 > host.left + host.width / 2 ? other.left - 8 - width / 2 : other.right + 8 + width / 2);
@@ -294,10 +294,14 @@ window.SiliconForgeCircuitEditor = (api) => {
       return {x, bottom, free: !others.some((other) => meets(at(x, bottom), other))};
     };
     const inside = (bottom) => bottom - height >= host.top && bottom <= host.bottom;
-    const chosen = [box.top - 8, box.bottom + 8 + height, ...others.flatMap((other) => [other.top - 8, other.bottom + 8 + height])]
-      .filter(inside).map(spot).find((candidate) => candidate.free && !meets(at(candidate.x, candidate.bottom), box))
-      // Nowhere free (a selection as large as the board): in the board all the same, as near above it as it can.
-      ?? spot(Math.max(host.top + height, Math.min(box.top - 8, host.bottom)));
+    const middle = box.left + box.width / 2;
+    // Free of the other floating elements: centred first, then against either side of the board.
+    const free = [box.top - 8, box.bottom + 8 + height, ...others.flatMap((other) => [other.top - 8, other.bottom + 8 + height])]
+      .filter(inside).flatMap((bottom) => [middle, host.left, host.right].map((from) => spot(bottom, from))).filter((candidate) => candidate.free);
+    // Of those, one that leaves the selection in sight: a lone wire is followed, whose box holds much more than it.
+    const clear = ({x, bottom}) => selection.length === 1 ? !isUnder(selection[0], at(x, bottom)) : !meets(at(x, bottom), box);
+    // Else in the board all the same, as near above the selection as it can (a selection as large as the board).
+    const chosen = free.find(clear) ?? free[0] ?? spot(Math.max(host.top + height, Math.min(box.top - 8, host.bottom)), middle);
     pill.style.left = `${chosen.x - host.left}px`;
     pill.style.top = `${chosen.bottom - host.top}px`;
     clearDock();

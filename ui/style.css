@@ -928,6 +928,9 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .breadboard { touch-action: none; }
 /* A narrow window: the dock keeps to the left of the zoom controls, and scrolls. */
 @media (max-width: 720px) { .ce-dock { left: 8px; transform: none; max-width: calc(100% - 172px); } }
+/* On a narrow board the pill of a wire, with its colours, is nearly as wide as the board: on two rows it finds a place
+   beside the selection. */
+@media (max-width: 720px) { .ce-pill { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 300px; row-gap: 0; } }
 .breadboard.ce-tool-hand, .breadboard.ce-tool-hand * { cursor: grab !important; }
 .breadboard.ce-panning, .breadboard.ce-panning * { cursor: grabbing !important; }
 .bb-hole-names { pointer-events: none; display: none; }
