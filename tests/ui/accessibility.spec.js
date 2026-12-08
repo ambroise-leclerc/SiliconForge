@@ -135,6 +135,17 @@ describe("Accessibility of the window", () => {
       } finally {
         for (const [rule, text] of rings) rule.selectorText = text;
       }
+      // The thumb of a switch of the inspector stays apart from its track, off and on.
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.className = "ins-switch";
+      document.body.append(toggle);
+      for (const checked of [false, true]) {
+        toggle.checked = checked;
+        expect(getComputedStyle(toggle, "::after").backgroundColor).withContext(`the thumb of a switch, ${checked ? "on" : "off"}`)
+          .not.toBe(getComputedStyle(toggle).backgroundColor);
+      }
+      toggle.remove();
       editor().dock.arm(null);
       editor().palette.open();
       await until(() => document.querySelector(".pal-row[aria-selected=true]"), "the palette");
