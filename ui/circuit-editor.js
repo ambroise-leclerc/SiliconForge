@@ -301,7 +301,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       : selection.includes(chipId) ? "Drag the chip, or use the arrows, to slide it · The chip cannot be deleted"
       : selection.length > 1 ? "Drag a member to move the group · Ctrl+D to duplicate · Shift+R to rotate · Del to delete"
       : selection.length ? "Drag to move · Arrows move by one hole · Shift+R to rotate · Del to delete · Esc to deselect"
-      : "Click a part to select it · Drag it to move it · Drag from a free hole to wire, elsewhere to lasso");
+      : "Click to select · Drag to move · Drag from a free hole to wire, elsewhere to lasso");
     if (next === lastHint) return;
     lastHint = next;
     help.textContent = next;
