@@ -1668,8 +1668,10 @@ private:
                 circuit->restart();
             restartActivity(mcu);
             restartCapture(mcu);
+            // With the simulation lock still held: no frame carries the new output under the old revision.
+            std::scoped_lock lock{clientsMutex};
+            resetSerialOffsetsLocked();
         });
-        resetSerialOffsets();
     }
 
     /// In a circuit, the voltage is applied by turning the potentiometer that feeds the pin, when there is one.
@@ -2065,11 +2067,6 @@ private:
 
     /// The state the session saves changed: the saver writes it within a second.
     void changed() { ++changes; }
-    void resetSerialOffsets() {
-        std::scoped_lock lock{clientsMutex};
-        resetSerialOffsetsLocked();
-    }
-
     // clientsMutex must be held. The epoch prevents an in-flight frame from undoing a reset at offset zero.
     void resetSerialOffsetsLocked() {
         ++serialEpoch;
@@ -2116,6 +2113,7 @@ private:
                 {"symbol", mcu.symbolAt(mcu.programCounter())},
                 {"firmware", firmwareName},
                 {"chipRevision", chipRevision},
+                {"serialRevision", serialEpoch},  // The serial output starts again from its beginning when it changes
                 {"circuitRevision", circuitRevision},
                 {"circuitEpoch", circuitEpoch},
                 {"canUndo", !undoStack.empty()},

@@ -88,6 +88,16 @@ describe("Circuits", () => {
     expect(sf().output.startsWith(decoded.text.slice(0, 9))).toBe(true, `serial monitor ${JSON.stringify(sf().output.slice(0, 12))}`);
   });
 
+  it("drops from the serial monitor what a frame sent before a reset brings after it", async () => {
+    await freeze();
+    const before = sf().state;
+    await sf().reset();
+    // The late frame, as the window could receive it: the state before the reset, with output of before.
+    sf().onState(JSON.stringify({...before, serial: "left over\r\n"}));
+    await sf().waitFor((state) => state.serialRevision !== before.serialRevision, 5000);
+    expect(sf().output).not.toContain("left over");
+  });
+
   it("refuses an interaction the component does not have, with a typed error", async () => {
     const unknown = await rejection(sf().setComponent("no-such-part", "pressed", 1));
     expect(unknown.code).toBe("siliconforge.unknownComponent");

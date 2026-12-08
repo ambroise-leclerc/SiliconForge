@@ -214,6 +214,26 @@ const Scenario webStateReplacesInvalidUtf8In{"Web state replaces invalid UTF-8 i
     checkEqual(nlohmann::json::parse(values.front())["serial"], "\xc3\xbf");
 }};
 
+const Scenario resetNumbersTheSerialStreamSoThat{"A reset numbers the serial stream, so that the page drops what a frame sent before it brought",
+                                                 {"app", "bridge"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp web;
+    auto frames = std::make_shared<Frames>();
+    app::WebBridge bridge{web, simulation, "firmware.hex"};
+    bool reset = false;
+    frames->beforeSend = [&] {
+        if (!reset) {
+            reset = true;
+            web.reset();  // While the first frame is in flight
+        }
+    };
+    web.started(TestUI{frames});
+    const auto values = frames->waitFor(2);
+    require(values.size() >= 2);
+    checkEqual(nlohmann::json::parse(values[1])["serialRevision"].get<unsigned>(),
+               nlohmann::json::parse(values[0])["serialRevision"].get<unsigned>() + 1);
+}};
+
 const Scenario mcuReplacementKeepsFrameMetadataCoherentAnd{"MCU replacement keeps frame metadata coherent and discards stale serial acknowledgements",
                                                            {"app", "bridge"}, [] {
     auto device = mcu::create("atmega328p");
@@ -249,6 +269,7 @@ const Scenario mcuReplacementKeepsFrameMetadataCoherentAnd{"MCU replacement keep
     checkEqual(old["stop"], std::string(app::toString(*previousStop)));
     checkEqual(old["serial"], "old");
     checkEqual(next["chipRevision"].get<unsigned>(), old["chipRevision"].get<unsigned>() + 1);
+    checkEqual(next["serialRevision"].get<unsigned>(), old["serialRevision"].get<unsigned>() + 1);
     checkEqual(next["firmware"], "");
     checkEqual(next["mcuId"], "atmega328p");
     check(next["stop"].is_null());
