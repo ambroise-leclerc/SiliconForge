@@ -1144,11 +1144,17 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 
 /* Forced colours (high contrast): what is told by a background gets a border of the system. */
 @media (forced-colors: active) {
-  [aria-pressed="true"], [aria-selected="true"], .tabs button.selected, .ce-dock-tile.armed, .flags span.on, .pal-category.current {
+  [aria-pressed="true"], [aria-selected="true"], [aria-current="true"], .tabs button.selected, button.toggle.active, .ce-dock-tile.armed,
+  .flags span.on, .pal-category.current, .ins-segment input:checked + .ins-segment-text {
     outline: 2px solid Highlight; outline-offset: -2px;
   }
-  .ce-swatch, .ins-dot { forced-color-adjust: none; }
+  /* What is a colour of its own: the wires, the choices of a colour and the level of a pin. */
+  .ce-swatch, .ins-dot, .pin .level { forced-color-adjust: none; }
   .lamp { border: 1px solid CanvasText; }
+  /* The thumb of a switch is a background, which the system paints as the page. */
+  .ins-switch::after { background: CanvasText; }
+  .ins-switch:checked::after { background: HighlightText; }
+  .ins-switch:checked { background: Highlight; }
 }
 
 /* A finger: 44 px for every control, as the charter of the editor asks (#116, #200). Last, to prevail over the sizes above. */

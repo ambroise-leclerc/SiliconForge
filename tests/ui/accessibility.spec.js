@@ -88,6 +88,45 @@ describe("Accessibility of the window", () => {
     return () => { for (const [rule, text] of blocks) rule.media.mediaText = text; };
   };
 
+  // Forced colours ------------------------------------------------------------------------------------------------
+  // The system paints the backgrounds: a state shown by one alone is lost. UI-ForcedColors replays this file in a Windows
+  // window under a high contrast theme; elsewhere the rules are applied by hand, in the colours of the page.
+  if (window.sfForcedColors) {
+    it("runs under the forced colours of the system", () => {
+      expect(matchMedia("(forced-colors: active)").matches).toBe(true);
+    });
+  }
+
+  it("marks each state without relying on a colour under forced colours", async () => {
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const restore = asUnder("forced-colors: active");
+    const marked = (selector) => {
+      const shown = [...document.querySelectorAll(selector)].filter(visible);
+      expect(shown.length).withContext(`${selector} is shown`).toBeGreaterThan(0);
+      for (const element of shown) {
+        const style = getComputedStyle(element);
+        expect(`${style.outlineStyle} ${Number.parseFloat(style.outlineWidth) >= 2}`).withContext(selector).toBe("solid true");
+      }
+    };
+    try {
+      click("#tab-breadboard");
+      await editor().dock.ready;
+      editor().dock.arm("resistor");
+      await until(() => document.querySelector(".ce-dock-tile.armed"), "the armed tile");
+      for (const selector of [".ce-tools [aria-pressed=true]", ".ce-dock-tile.armed", ".board .tabs button.selected",
+                              ".side-tabs [aria-selected=true]", ".device-bar [aria-pressed=true]"]) marked(selector);
+      editor().dock.arm(null);
+      editor().palette.open();
+      await until(() => document.querySelector(".pal-row[aria-selected=true]"), "the palette");
+      for (const selector of [".pal-category.current", ".pal-row[aria-selected=true]"]) marked(selector);
+      editor().palette.close();
+    } finally {
+      restore();
+    }
+  });
+
   // Contrast ------------------------------------------------------------------------------------------------------
   const canvas = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
   /** `value` as the engine paints it over `under`, with `opacity`. */
