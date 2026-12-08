@@ -186,6 +186,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     for (const layer of board.svg.querySelectorAll(".bb-selected")) layer.classList.remove("bb-selected");
     board.overlay.replaceChildren();
     pill.hidden = true;
+    clearDock();
     for (const id of selection) layerOf(id)?.classList.add("bb-selected");
     if (selection.length > 1) {
       // A group: each member outlined, a dashed frame around them all, the pill counts them.
@@ -237,6 +238,29 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     return box && {x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y};
   };
+  const meets = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  /** What a selected part covers on the screen: its box, or points along a wire (the box of a curve holds much more). */
+  const coveredBy = (id) => {
+    const layer = layerOf(id);
+    if (!layer) return [];
+    const path = layer.classList.contains("bb-wire") ? layer.querySelector("path") : null;
+    const matrix = path?.getScreenCTM();
+    if (!matrix) return [layer.getBoundingClientRect()];
+    const length = path.getTotalLength();
+    return Array.from({length: 21}, (_, i) => {
+      const at = path.getPointAtLength(length * i / 20).matrixTransform(matrix);
+      return {left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2};
+    });
+  };
+  /** The dock lets through what it would cover: the selection and its pill (the charter: nothing floats over them). */
+  const clearDock = () => {
+    const dock = board?.container.querySelector(".ce-dock");
+    if (!dock) return;
+    const over = dock.getBoundingClientRect();
+    const covered = selection.flatMap(coveredBy);
+    if (!pill.hidden) covered.push(pill.getBoundingClientRect());
+    dock.classList.toggle("ce-dock-aside", covered.some((box) => meets(box, over)));
+  };
   const placePill = () => {
     const layer = selection.length > 1 ? board?.overlay.querySelector(".ce-group-frame") : layerOf(selection[0]);
     if (!layer || !board) return;
@@ -245,15 +269,25 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!box.width && !box.height) return;
     const host = board.container.getBoundingClientRect();
     pill.hidden = false;
-    pill.style.left = `${box.left + box.width / 2 - host.left}px`;
-    pill.style.top = `${box.top - host.top - 8}px`;
-    // Beside the inspector, never under it.
-    const card = board.container.querySelector(".ce-inspector:not([hidden])");
-    if (!card || getComputedStyle(card).position !== "absolute") return;
-    const over = card.getBoundingClientRect(), mine = pill.getBoundingClientRect();
-    if (mine.right <= over.left || mine.left >= over.right || mine.bottom <= over.top || mine.top >= over.bottom) return;
-    const shift = card.classList.contains("ins-left") ? over.right + 8 - mine.left : over.left - 8 - mine.right;
-    pill.style.left = `${parseFloat(pill.style.left) + shift}px`;
+    const others = [".ce-inspector", ".ce-tools", ".ce-history"]
+      .map((name) => board.container.querySelector(`${name}:not([hidden])`))
+      .filter((element) => element && getComputedStyle(element).position === "absolute")
+      .map((element) => element.getBoundingClientRect());
+    const width = pill.offsetWidth, height = pill.offsetHeight;
+    // The pill hangs from its middle bottom (its transform); computed, not measured, while it appears with a movement.
+    const at = (x, bottom) => ({left: x - width / 2, right: x + width / 2, top: bottom - height, bottom});
+    // Above the selection, else below it; beside the other floating elements, never under them.
+    for (const bottom of [box.top - 8, box.bottom + 8 + height]) {
+      let x = box.left + box.width / 2;
+      for (const other of others) {
+        if (!meets(at(x, bottom), other)) continue;
+        x = other.left + other.width / 2 > host.left + host.width / 2 ? other.left - 8 - width / 2 : other.right + 8 + width / 2;
+      }
+      pill.style.left = `${x - host.left}px`;
+      pill.style.top = `${bottom - host.top}px`;
+      if (!others.some((other) => meets(at(x, bottom), other))) break;
+    }
+    clearDock();
   };
   /**
    * One stop for the board in the order of Tab (a roving tabindex): the selected part, else the first one. Tab and
@@ -277,7 +311,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (changed) { setHelp(); inspect(); }
     return selection;
   };
-  const inspect = () => inspector?.show({board, selection: [...selection], layerOf});
+  const inspect = () => {
+    inspector?.show({board, selection: [...selection], layerOf});
+    if (selection.length && !pill.hidden) placePill();  // The card is now where it stays
+  };
 
   // What the agent adds (#134) ---------------------------------------------------------------------------------------
   const awaited = new Set();  // The ids it added that have not had their turn to appear
@@ -1806,7 +1843,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (undoToast && (!undoToast.isConnected || (state && state.circuitRevision !== undoToast.revision))) { undoToast.remove(); undoToast = null; }
       undoButton.disabled = !state?.canUndo;
       redoButton.disabled = !state?.canRedo;
-      if (selection.length === 1 && !pill.hidden && !gesture) placePill();
+      if (selection.length && !pill.hidden && !gesture) placePill();
       inspector?.update(state);
     },
     /** The inspector of the selection (ui/inspector.js): `show({board, selection, layerOf})`, `update(state)`, `focus()`. */

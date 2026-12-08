@@ -735,7 +735,7 @@ autres specs sont enregistrées mais n’ont pas été passées.
 | Compteur de gestes : un clic, douze au plus à la main | Tenu : 1 et 8 |
 | Audit versé ici, chaque écart corrigé ou suivi | Tenu ; reste dans [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) l’essai avec un lecteur d’écran |
 | Trois vérifications automatiques d’accessibilité | Tenu |
-| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec, et les 60 images par seconde pendant le glisser sous WKWebView avec GPU. Elles ne le sont **pas** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») |
+| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec, et les 60 images par seconde pendant le glisser sous WKWebView avec GPU. Elles ne le sont **pas** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») : [#221](https://github.com/ambroise-leclerc/SiliconForge/issues/221) |
 | Panneau des raccourcis complet, chacun vérifié | Tenu |
 | Animation du README refaite par la CI | Tenu |
 | Grille d’observation dans le dépôt | Tenu (ci-dessous) |
@@ -743,6 +743,16 @@ autres specs sont enregistrées mais n’ont pas été passées.
 
 Hors de ces critères, la recette demande des **essais avec trois personnes** : ils n’ont pas eu lieu, le tableau ci-dessous
 est vide.
+
+### Éléments flottants
+
+Aucun élément flottant ne recouvre la sélection ni un autre : `UI-CircuitEditorLayout` le vérifie à 720, 1280 et 1920 px
+de large, vue ajustée au montage, pour chaque composant, la puce, un fil et un groupe, sur la plaque et sur la carte Mega.
+La pastille de la sélection passe à côté de la barre d’outils, de l’annulation et de l’inspecteur, au-dessus de la
+sélection ou en dessous. Le dock, quand il la recouvrirait, devient translucide et laisse passer le pointeur ; il redevient
+entier quand le clavier y entre ou quand la sélection change. Une exception : une sélection plus large que la place qui
+reste à côté de l’inspecteur (la carte Mega entière) passe sous lui. La spec donne à la page ces largeurs et applique les
+règles `max-width` correspondantes ; la fenêtre, elle, garde sa taille.
 
 ### Essais d’utilisabilité : grille d’observation
 

@@ -823,6 +823,8 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   max-width: calc(100% - 24px); overflow-x: auto; transition: opacity 220ms cubic-bezier(.2, .8, .2, 1);
 }
 .ce-dock.ce-dock-hidden { opacity: 0; pointer-events: none; }
+/* Over the selection: seen through, and the pointer reaches what is under. Whole again when the keyboard is in it. */
+.ce-dock.ce-dock-aside:not(:focus-within) { opacity: .25; pointer-events: none; }
 .ce-dock-group { display: flex; gap: 4px; }
 .ce-dock-separator { width: 1px; align-self: stretch; margin: 10px 2px; background: var(--panel-edge); }
 .ce-dock-separator[hidden] { display: none; }

@@ -130,4 +130,83 @@ describe("Circuit editor, layout of the window", () => {
       await until(() => !editor().files.card, "the card closed");
     }
   });
+
+  /** The `max-width` rules of a window of this width, applied whatever the window of the test; returns what undoes it. */
+  const asWide = (width) => {
+    const blocks = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule) => rule instanceof CSSMediaRule && width <= Number(/max-width: (\d+)px/.exec(rule.media.mediaText)?.[1] ?? 0))
+      .map((rule) => [rule, rule.media.mediaText]);
+    for (const [rule] of blocks) rule.media.mediaText = "all";
+    return () => { for (const [rule, text] of blocks) rule.media.mediaText = text; };
+  };
+  const floating = [".ce-tools", ".ce-history", ".ce-zoom", ".ce-dock", ".ce-inspector", ".ce-pill", ".ce-diag-count"];
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  /** The floating elements shown over the board, each with its box. */
+  const shownFloating = () => floating.flatMap((name) => {
+    const element = document.querySelector(`#breadboard ${name}`);
+    if (!element || element.hidden || getComputedStyle(element).display === "none") return [];
+    if (element.classList.contains("ce-dock-aside")) return [];  // Seen through, and the pointer passes
+    const around = element.getBoundingClientRect();
+    return around.width > 1 && around.height > 1 ? [[name, around]] : [];
+  });
+
+  /** What a part covers: its box, or for a wire the points along it (the box of a curve holds much it does not touch). */
+  const boxesOf = (layer) => {
+    const path = layer.classList.contains("bb-wire") ? (layer.matches("path") ? layer : layer.querySelector("path")) : null;
+    if (!path) return [layer.getBoundingClientRect()];
+    const matrix = path.getScreenCTM(), length = path.getTotalLength();
+    return Array.from({length: 41}, (_, i) => {
+      const at = path.getPointAtLength(length * i / 40).matrixTransform(matrix);
+      return {left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2};
+    });
+  };
+
+  // The charter and the recipe (#135): nothing floating covers the selection or another floating element, with the view
+  // fitted to the circuit (a view zoomed or panned by hand puts parts wherever the user wants them).
+  for (const name of ["arduino-demo", "atmega2560-demo"]) {
+    it(`covers neither the selection nor each other with the floating elements of ${name}`, async () => {
+      root.style.cssText = "";
+      await sf().selectCircuit(name);
+      await editor().settled();
+      const circuit = await sf().circuit();
+      await until(() => document.querySelector(`#breadboard [data-id="${circuit.components[0].id}"]`), name);
+      const parts = circuit.components.map((component) => component.id);
+      const wires = [...document.querySelectorAll("#breadboard .bb-wire[data-id]")].map((wire) => wire.dataset.id);
+      const selections = [[], ...parts.map((id) => [id]), [":chip"], wires.slice(0, 1), parts.slice(0, 3)].filter((ids, i) => !i || ids.length);
+      const covered = new Set();
+      for (const [width, height] of [[720, 960], [1280, 960], [1920, 1080]]) {
+        const restore = asWide(width);
+        try {
+          editor().select([]);
+          await sizeTo([width, height]);
+          for (const ids of selections) {
+            expect(editor().select(ids).length).toBe(ids.length);
+            window.dispatchEvent(new Event("resize"));  // The card of the inspector chooses its side
+            await until(() => editor().inspector.visible === ids.length > 0, "the inspector");
+            // The elements appear in 220 ms, moving: measured once there.
+            await new Promise((resolve) => setTimeout(resolve, 260));
+            await frame();
+            const shown = shownFloating();
+            expect(shown.length).withContext(`${width} px, ${ids}`).toBeGreaterThanOrEqual(4);
+            for (let i = 0; i < shown.length; ++i)
+              for (let j = i + 1; j < shown.length; ++j)
+                if (meet(shown[i][1], shown[j][1])) covered.add(`${width} px, [${ids}]: ${shown[i][0]} over ${shown[j][0]}`);
+            for (const id of ids) {
+              const boxes = boxesOf(document.querySelector(id === ":chip" ? "#breadboard .bb-chip" : `#breadboard [data-id="${id}"]`));
+              for (const [element, around] of shown) {
+                // A selection wider than what is left beside the card has no side to give it: a board beside the plate.
+                const host = document.getElementById("breadboard").getBoundingClientRect();
+                if (element === ".ce-inspector" && width > 720 && boxes[0].width > host.width - 2 * (around.width + 12)) continue;
+                if (boxes.some((box) => meet(box, around))) covered.add(`${width} px: ${element} over ${id}`);
+              }
+            }
+          }
+        } finally {
+          editor().select([]);
+          restore();
+        }
+      }
+      expect([...covered]).toEqual([]);
+    });
+  }
 });
