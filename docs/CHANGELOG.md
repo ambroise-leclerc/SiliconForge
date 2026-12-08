@@ -35,6 +35,8 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Le buzzer passif mesure sa fréquence sur une fenêtre glissante ; les exemples `pwm_dac` (ondulation visible) et `transistor_switch` (charge de 200 mA incluse) changent de montage (#131).
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
 - Les contrôles de la fenêtre font au moins 28 px à la souris et 44 px au doigt, et les textes dessinés sur la plaque et la carte Mega sont plus contrastés (#200, `docs/CIRCUIT-EDITOR.md`).
+- Sous un thème à contraste élevé de Windows, les états montrés par une couleur gardent une marque (#200).
+- La page ne défile plus de côté dans une fenêtre de 320 px (#200).
 - La plaque reste visible dans une fenêtre de 1 000 px ou moins, et donc au zoom à 200 %, où elle disparaissait (#200).
 
 ### Fixed
