@@ -239,27 +239,26 @@ window.SiliconForgeCircuitEditor = (api) => {
     return box && {x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y};
   };
   const meets = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
-  /** What a selected part covers on the screen: its box, or points along a wire (the box of a curve holds much more). */
-  const coveredBy = (id) => {
+  /**
+   * Whether a selected part is under `over` on the screen: its box, and for a wire points along it (the box of a curve
+   * holds much more). A wire is followed only when its box is there: a whole board may be selected.
+   */
+  const isUnder = (id, over) => {
     const layer = layerOf(id);
-    if (!layer) return [];
+    if (!layer || !meets(layer.getBoundingClientRect(), over)) return false;
     const path = layer.classList.contains("bb-wire") ? layer.querySelector("path") : null;
     const matrix = path?.getScreenCTM();
-    if (!matrix) return [layer.getBoundingClientRect()];
+    if (!matrix) return true;
     const length = path.getTotalLength();
-    return Array.from({length: 21}, (_, i) => {
-      const at = path.getPointAtLength(length * i / 20).matrixTransform(matrix);
-      return {left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2};
-    });
+    return Array.from({length: 21}, (_, i) => path.getPointAtLength(length * i / 20).matrixTransform(matrix))
+      .some((at) => meets({left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2}, over));
   };
   /** The dock lets through what it would cover: the selection and its pill (the charter: nothing floats over them). */
   const clearDock = () => {
     const dock = board?.container.querySelector(".ce-dock");
     if (!dock) return;
     const over = dock.getBoundingClientRect();
-    const covered = selection.flatMap(coveredBy);
-    if (!pill.hidden) covered.push(pill.getBoundingClientRect());
-    dock.classList.toggle("ce-dock-aside", covered.some((box) => meets(box, over)));
+    dock.classList.toggle("ce-dock-aside", (!pill.hidden && meets(pill.getBoundingClientRect(), over)) || selection.some((id) => isUnder(id, over)));
   };
   const placePill = () => {
     const layer = selection.length > 1 ? board?.overlay.querySelector(".ce-group-frame") : layerOf(selection[0]);
@@ -1843,7 +1842,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       if (undoToast && (!undoToast.isConnected || (state && state.circuitRevision !== undoToast.revision))) { undoToast.remove(); undoToast = null; }
       undoButton.disabled = !state?.canUndo;
       redoButton.disabled = !state?.canRedo;
-      if (selection.length && !pill.hidden && !gesture) placePill();
+      if (selection.length === 1 && !pill.hidden && !gesture) placePill();
       inspector?.update(state);
     },
     /** The inspector of the selection (ui/inspector.js): `show({board, selection, layerOf})`, `update(state)`, `focus()`. */
