@@ -721,8 +721,9 @@ ignorée (la spec échoue au-delà).
 
 La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` et `UI-Accessibility` sous macOS
 (WKWebView) et Windows (WebView2). Passée entière sur un Mac le 2026-12-07 (sans
-`UI-TerminalClients`), la suite n’y échoue que sur `UI-CircuitEditorLayout` (la plaque a 1,4 px de moins que le seuil à
-1024x640) et `UI-Circuits` (les points de l’afficheur LCD), deux échecs qui précèdent ces changements. Sous Windows, les
+`UI-TerminalClients`), la suite n’y échouait que sur `UI-CircuitEditorLayout` (la plaque a 1,4 px de moins que le seuil à
+1024x640) et `UI-Circuits` (afficheur LCD : la spec comparait les points affichés à l’image d’état précédente, corrigé par
+#216). Sous Windows, les
 autres specs sont enregistrées mais n’ont pas été passées.
 
 ### État des critères
