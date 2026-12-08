@@ -117,6 +117,14 @@ describe("Accessibility of the window", () => {
       await until(() => document.querySelector(".ce-dock-tile.armed"), "the armed tile");
       for (const selector of [".ce-tools [aria-pressed=true]", ".ce-dock-tile.armed", ".board .tabs button.selected",
                               ".side-tabs [aria-selected=true]", ".device-bar [aria-pressed=true]"]) marked(selector);
+      // The focus keeps a ring of its own on what is already marked.
+      for (const selector of [".ce-tools [aria-pressed=true]", ".board .tabs button.selected", ".side-tabs [aria-selected=true]"]) {
+        const element = document.querySelector(selector);
+        element.focus({focusVisible: true});
+        expect(element.matches(":focus-visible")).withContext(`${selector} takes a visible focus`).toBe(true);
+        expect(getComputedStyle(element).outlineStyle).withContext(`${selector} focused`).toBe("dashed");
+        element.blur();
+      }
       editor().dock.arm(null);
       editor().palette.open();
       await until(() => document.querySelector(".pal-row[aria-selected=true]"), "the palette");

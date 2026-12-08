@@ -1148,6 +1148,10 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   .flags span.on, .pal-category.current, .ins-segment input:checked + .ins-segment-text {
     outline: 2px solid Highlight; outline-offset: -2px;
   }
+  /* An element in a state that has the focus too: a ring of its own, which the mark of the state must not hide. */
+  :root :is([aria-pressed="true"], [aria-selected="true"], [aria-current="true"], .tabs button.selected, button.toggle.active,
+            .ce-dock-tile.armed, .pal-category.current):focus-visible,
+  :root .ins-segment input:checked:focus-visible + .ins-segment-text { outline: 3px dashed CanvasText; outline-offset: 1px; }
   /* What is a colour of its own: the wires, the choices of a colour and the level of a pin. */
   .ce-swatch, .ins-dot, .pin .level { forced-color-adjust: none; }
   .lamp { border: 1px solid CanvasText; }
