@@ -241,6 +241,35 @@ describe("Circuit editor, layout of the window", () => {
     editor().select([]);
   });
 
+  it("keeps the pill on the board and off the controls as the selection nears each edge", async () => {
+    root.style.cssText = "";
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    editor().select(["r-d13"]);
+    await until(() => editor().inspector.visible, "the inspector");
+    editor().camera.fit();
+    await frame();
+    const part = () => document.querySelector('#breadboard [data-id="r-d13"]').getBoundingClientRect();
+    const host = box("#breadboard"), zoom = box("#breadboard .ce-zoom");
+    const targets = {top: [host.left + host.width / 2, host.top + 4], bottom: [host.left + host.width / 2, host.bottom - 12],
+                     left: [host.left + 40, host.top + host.height / 2], "zoom controls": [zoom.left + zoom.width / 2, zoom.top + zoom.height + 8]};
+    for (const [where, [x, y]] of Object.entries(targets)) {
+      editor().camera.fit();
+      await frame();
+      const around = part();
+      editor().camera.panBy(x - (around.left + around.width / 2), y - (around.top + around.height / 2));
+      await frame();
+      await frame();
+      const pill = box("#breadboard .ce-pill");
+      expect(pill.left >= host.left - 0.5 && pill.right <= host.right + 0.5 && pill.top >= host.top - 0.5 && pill.bottom <= host.bottom + 0.5)
+        .withContext(`${where}: the pill ${JSON.stringify(pill)} is on the board ${JSON.stringify(host)}`).toBe(true);
+      expect(meet(pill, box("#breadboard .ce-zoom"))).withContext(`${where}: over the zoom controls`).toBe(false);
+    }
+    editor().select([]);
+    editor().camera.fit();
+  });
+
   it("keeps the pill on the board when the selection is under the drawer of a narrow window", async () => {
     root.style.cssText = "";
     await sf().selectCircuit("arduino-demo");

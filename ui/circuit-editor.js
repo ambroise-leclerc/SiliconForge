@@ -275,7 +275,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!box.width && !box.height) return;
     const host = board.container.getBoundingClientRect();
     pill.hidden = false;
-    const others = [".ce-inspector", ".ce-tools", ".ce-history"]
+    const others = [".ce-inspector", ".ce-tools", ".ce-history", ".ce-zoom", ".ce-diag-count"]
       .map((name) => board.container.querySelector(`${name}:not([hidden])`))
       .filter((element) => element && getComputedStyle(element).position === "absolute")
       .map((element) => element.getBoundingClientRect());
@@ -293,10 +293,11 @@ window.SiliconForgeCircuitEditor = (api) => {
       }
       return {x, bottom, free: !others.some((other) => meets(at(x, bottom), other))};
     };
-    const preferred = [box.top - 8, box.bottom + 8 + height];
-    const elsewhere = others.flatMap((other) => [other.top - 8, other.bottom + 8 + height])
-      .filter((bottom) => bottom - height >= host.top && bottom <= host.bottom);
-    const chosen = [...preferred, ...elsewhere].map(spot).find((candidate) => candidate.free) ?? spot(preferred[0]);
+    const inside = (bottom) => bottom - height >= host.top && bottom <= host.bottom;
+    const chosen = [box.top - 8, box.bottom + 8 + height, ...others.flatMap((other) => [other.top - 8, other.bottom + 8 + height])]
+      .filter(inside).map(spot).find((candidate) => candidate.free && !meets(at(candidate.x, candidate.bottom), box))
+      // Nowhere free (a selection as large as the board): in the board all the same, as near above it as it can.
+      ?? spot(Math.max(host.top + height, Math.min(box.top - 8, host.bottom)));
     pill.style.left = `${chosen.x - host.left}px`;
     pill.style.top = `${chosen.bottom - host.top}px`;
     clearDock();
