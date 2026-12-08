@@ -117,13 +117,23 @@ describe("Accessibility of the window", () => {
       await until(() => document.querySelector(".ce-dock-tile.armed"), "the armed tile");
       for (const selector of [".ce-tools [aria-pressed=true]", ".ce-dock-tile.armed", ".board .tabs button.selected",
                               ".side-tabs [aria-selected=true]", ".device-bar [aria-pressed=true]"]) marked(selector);
-      // The focus keeps a ring of its own on what is already marked.
-      for (const selector of [".ce-tools [aria-pressed=true]", ".board .tabs button.selected", ".side-tabs [aria-selected=true]"]) {
-        const element = document.querySelector(selector);
-        element.focus({focusVisible: true});
-        expect(element.matches(":focus-visible")).withContext(`${selector} takes a visible focus`).toBe(true);
-        expect(getComputedStyle(element).outlineStyle).withContext(`${selector} focused`).toBe("dashed");
-        element.blur();
+      // The focus keeps a ring of its own on what is already marked. No engine gives :focus-visible to a focus set by a
+      // script for sure: the ring is asked of :focus, which weighs the same in the cascade.
+      const rings = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+        .filter((rule) => rule instanceof CSSMediaRule && [...rule.cssRules].some((inner) => inner.selectorText?.includes(":checked")))
+        .flatMap((rule) => [...rule.cssRules]).filter((rule) => rule.selectorText?.includes(":focus-visible"))
+        .map((rule) => [rule, rule.selectorText]);
+      expect(rings.length).withContext("the ring of the focus under forced colours").toBe(1);
+      for (const [rule, text] of rings) rule.selectorText = text.replaceAll(":focus-visible", ":focus");
+      try {
+        for (const selector of [".ce-tools [aria-pressed=true]", ".board .tabs button.selected", ".side-tabs [aria-selected=true]"]) {
+          const element = document.querySelector(selector);
+          element.focus();
+          expect(getComputedStyle(element).outlineStyle).withContext(`${selector} focused`).toBe("dashed");
+          element.blur();
+        }
+      } finally {
+        for (const [rule, text] of rings) rule.selectorText = text;
       }
       editor().dock.arm(null);
       editor().palette.open();
