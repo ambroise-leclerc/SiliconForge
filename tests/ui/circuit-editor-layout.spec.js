@@ -228,6 +228,10 @@ describe("Circuit editor, layout of the window", () => {
     const [x, y] = middle(part()), [dockX, dockY] = middle(dock.getBoundingClientRect());
     editor().camera.panBy(dockX - x, dockY - y);
     await until(() => dock.classList.contains("ce-dock-aside"), "the dock out of the way");
+    // A drag under the dock hides it whole, see-through as it already is.
+    dock.classList.add("ce-dock-hidden");
+    await until(() => getComputedStyle(dock).opacity === "0", "the dock hidden by a drag");
+    dock.classList.remove("ce-dock-hidden");
     editor().camera.fit();
     await until(() => !dock.classList.contains("ce-dock-aside"), "the dock back");
     // A window of another size moves the plate and the dock: the dock stays out of the way exactly when the group is under it.
