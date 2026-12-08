@@ -155,8 +155,9 @@ describe("Circuit editor, layout of the window", () => {
     const path = layer.classList.contains("bb-wire") ? (layer.matches("path") ? layer : layer.querySelector("path")) : null;
     if (!path) return [layer.getBoundingClientRect()];
     const matrix = path.getScreenCTM(), length = path.getTotalLength();
-    return Array.from({length: 41}, (_, i) => {
-      const at = path.getPointAtLength(length * i / 40).matrixTransform(matrix);
+    const steps = Math.max(1, Math.ceil(length * Math.hypot(matrix.a, matrix.b) / 2));
+    return Array.from({length: steps + 1}, (_, i) => {
+      const at = path.getPointAtLength(length * i / steps).matrixTransform(matrix);
       return {left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2};
     });
   };
@@ -209,4 +210,26 @@ describe("Circuit editor, layout of the window", () => {
       expect([...covered]).toEqual([]);
     });
   }
+
+  it("takes the dock out of the way of a group as the view moves, and gives it back", async () => {
+    root.style.cssText = "";
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const dock = document.querySelector("#breadboard .ce-dock");
+    expect(editor().select(["r-d13", "led-d13"]).length).toBe(2);
+    await until(() => editor().inspector.visible, "the inspector");
+    editor().camera.fit();
+    await frame();
+    expect(dock.classList).not.toContain("ce-dock-aside");
+    // The view moves the group under the dock, then back: nothing else tells the editor.
+    const part = () => document.querySelector('#breadboard [data-id="r-d13"]').getBoundingClientRect();
+    const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
+    const [x, y] = middle(part()), [dockX, dockY] = middle(dock.getBoundingClientRect());
+    editor().camera.panBy(dockX - x, dockY - y);
+    await until(() => dock.classList.contains("ce-dock-aside"), "the dock out of the way");
+    editor().camera.fit();
+    await until(() => !dock.classList.contains("ce-dock-aside"), "the dock back");
+    editor().select([]);
+  });
 });

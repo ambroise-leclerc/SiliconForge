@@ -140,12 +140,13 @@ window.SiliconForgeCircuitEditor = (api) => {
   const zoomPercent = zoomButton("100%", "Back to 100%", () => camera.reset({animate: true}), "ce-zoom-button ce-zoom-percent");
   zoomControls.append(zoomButton("−", "Zoom out (−)", () => camera.stepOut()), zoomPercent,
                       zoomButton("+", "Zoom in (+)", () => camera.stepIn()), zoomButton("Fit", "Fit to the circuit (F)", () => camera.fit({animate: true}), "ce-zoom-button ce-zoom-fit"));
+  let viewMoved = () => {};  // What follows the selection on the screen, once defined
   const camera = window.SiliconForgeCamera.create({
     tool: () => tool,
     dragging: () => Boolean(gesture?.dragging) || Boolean(drawing?.drag),
     selectionBox,
     announce: (text) => announce(text),
-    onChange: (state) => { zoomPercent.textContent = `${Math.round(state.scale * 100)}%`; },
+    onChange: (state) => { zoomPercent.textContent = `${Math.round(state.scale * 100)}%`; viewMoved(); },
   });
 
   /** A message that fades away: at the point of a gesture (a refusal), or at the bottom centre (a deletion, with Undo). */
@@ -250,8 +251,13 @@ window.SiliconForgeCircuitEditor = (api) => {
     const matrix = path?.getScreenCTM();
     if (!matrix) return true;
     const length = path.getTotalLength();
-    return Array.from({length: 21}, (_, i) => path.getPointAtLength(length * i / 20).matrixTransform(matrix))
-      .some((at) => meets({left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2}, over));
+    // A point every 4 px of the screen, each 4 px wide: nothing of the wire passes between two of them.
+    const steps = Math.max(1, Math.ceil(length * Math.hypot(matrix.a, matrix.b) / 4));
+    for (let i = 0; i <= steps; ++i) {
+      const at = path.getPointAtLength(length * i / steps).matrixTransform(matrix);
+      if (meets({left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2}, over)) return true;
+    }
+    return false;
   };
   /** The dock lets through what it would cover: the selection and its pill (the charter: nothing floats over them). */
   const clearDock = () => {
@@ -288,6 +294,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     clearDock();
   };
+  viewMoved = () => { if (selection.length && !pill.hidden) placePill(); };
   /**
    * One stop for the board in the order of Tab (a roving tabindex): the selected part, else the first one. Tab and
    * Shift+Tab then go from part to part, and out of the board after the last one.
@@ -730,6 +737,7 @@ window.SiliconForgeCircuitEditor = (api) => {
         part.entry.layer.classList.toggle("ce-invalid", !found.valid);
       }
       lightHoles([...found.placed.values()].flatMap(Object.values), found.bad);
+      clearDock();  // The group has moved
       return;
     }
     const {entry, origin, terminal} = gesture;
