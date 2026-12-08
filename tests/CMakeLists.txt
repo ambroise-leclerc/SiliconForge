@@ -353,6 +353,13 @@ if(SILICONFORGE_BUILD_APP)
         # The size of the pointer targets and the contrast of the text drawn in SVG (#200).
         webfront_add_jasmine_test(NAME UI-Accessibility TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/accessibility.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 200)
+        # The same checks in a window under a high contrast theme of Windows (#200), the one engine of the application that
+        # forces colours. Asked for by whoever turns the theme on: the CI does, no other build has this test.
+        option(SILICONFORGE_UI_FORCED_COLORS "Register UI-ForcedColors: the system must be in a high contrast theme" OFF)
+        if(SILICONFORGE_UI_FORCED_COLORS)
+            webfront_add_jasmine_test(NAME UI-ForcedColors TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+                SPECS ui/forced-colors.js ui/accessibility.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 200)
+        endif()
         # Screenshots of the real window for the documentation, each backed by an assertion.
         webfront_add_jasmine_test(NAME UI-Tour TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/tour.spec.js ARGS --port 0)

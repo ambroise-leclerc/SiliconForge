@@ -140,12 +140,14 @@ window.SiliconForgeCircuitEditor = (api) => {
   const zoomPercent = zoomButton("100%", "Back to 100%", () => camera.reset({animate: true}), "ce-zoom-button ce-zoom-percent");
   zoomControls.append(zoomButton("−", "Zoom out (−)", () => camera.stepOut()), zoomPercent,
                       zoomButton("+", "Zoom in (+)", () => camera.stepIn()), zoomButton("Fit", "Fit to the circuit (F)", () => camera.fit({animate: true}), "ce-zoom-button ce-zoom-fit"));
+  let viewMoved = () => {};  // What follows the selection on the screen, once defined
   const camera = window.SiliconForgeCamera.create({
     tool: () => tool,
     dragging: () => Boolean(gesture?.dragging) || Boolean(drawing?.drag),
     selectionBox,
     announce: (text) => announce(text),
-    onChange: (state) => { zoomPercent.textContent = `${Math.round(state.scale * 100)}%`; },
+    onChange: (state) => { zoomPercent.textContent = `${Math.round(state.scale * 100)}%`; viewMoved(); },
+    onResize: () => viewMoved(),
   });
 
   /** A message that fades away: at the point of a gesture (a refusal), or at the bottom centre (a deletion, with Undo). */
@@ -186,6 +188,7 @@ window.SiliconForgeCircuitEditor = (api) => {
     for (const layer of board.svg.querySelectorAll(".bb-selected")) layer.classList.remove("bb-selected");
     board.overlay.replaceChildren();
     pill.hidden = true;
+    clearDock();
     for (const id of selection) layerOf(id)?.classList.add("bb-selected");
     if (selection.length > 1) {
       // A group: each member outlined, a dashed frame around them all, the pill counts them.
@@ -237,6 +240,33 @@ window.SiliconForgeCircuitEditor = (api) => {
     }
     return box && {x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y};
   };
+  const meets = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  /**
+   * Whether a selected part is under `over` on the screen: its box, and for a wire points along it (the box of a curve
+   * holds much more). A wire is followed only when its box is there: a whole board may be selected.
+   */
+  const isUnder = (id, over) => {
+    const layer = layerOf(id);
+    if (!layer || !meets(layer.getBoundingClientRect(), over)) return false;
+    const path = layer.classList.contains("bb-wire") ? layer.querySelector("path") : null;
+    const matrix = path?.getScreenCTM();
+    if (!matrix) return true;
+    const length = path.getTotalLength();
+    // A point every 4 px of the screen, each 4 px wide: nothing of the wire passes between two of them.
+    const steps = Math.max(1, Math.ceil(length * Math.hypot(matrix.a, matrix.b) / 4));
+    for (let i = 0; i <= steps; ++i) {
+      const at = path.getPointAtLength(length * i / steps).matrixTransform(matrix);
+      if (meets({left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2}, over)) return true;
+    }
+    return false;
+  };
+  /** The dock lets through what it would cover: the selection and its pill (the charter: nothing floats over them). */
+  const clearDock = () => {
+    const dock = board?.container.querySelector(".ce-dock");
+    if (!dock) return;
+    const over = dock.getBoundingClientRect();
+    dock.classList.toggle("ce-dock-aside", (!pill.hidden && meets(pill.getBoundingClientRect(), over)) || selection.some((id) => isUnder(id, over)));
+  };
   const placePill = () => {
     const layer = selection.length > 1 ? board?.overlay.querySelector(".ce-group-frame") : layerOf(selection[0]);
     if (!layer || !board) return;
@@ -245,16 +275,38 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (!box.width && !box.height) return;
     const host = board.container.getBoundingClientRect();
     pill.hidden = false;
-    pill.style.left = `${box.left + box.width / 2 - host.left}px`;
-    pill.style.top = `${box.top - host.top - 8}px`;
-    // Beside the inspector, never under it.
-    const card = board.container.querySelector(".ce-inspector:not([hidden])");
-    if (!card || getComputedStyle(card).position !== "absolute") return;
-    const over = card.getBoundingClientRect(), mine = pill.getBoundingClientRect();
-    if (mine.right <= over.left || mine.left >= over.right || mine.bottom <= over.top || mine.top >= over.bottom) return;
-    const shift = card.classList.contains("ins-left") ? over.right + 8 - mine.left : over.left - 8 - mine.right;
-    pill.style.left = `${parseFloat(pill.style.left) + shift}px`;
+    const others = [".ce-inspector", ".ce-tools", ".ce-history", ".ce-zoom", ".ce-diag-count"]
+      .map((name) => board.container.querySelector(`${name}:not([hidden])`))
+      .filter((element) => element && getComputedStyle(element).position === "absolute")
+      .map((element) => element.getBoundingClientRect());
+    const width = pill.offsetWidth, height = pill.offsetHeight;
+    // The pill hangs from its middle bottom (its transform); computed, not measured, while it appears with a movement.
+    const at = (x, bottom) => ({left: x - width / 2, right: x + width / 2, top: bottom - height, bottom});
+    // Above the selection, else below it, else above or below what is in the way (a drawer as wide as the board has no
+    // side to pass by); beside the other floating elements, never under them, and never out of the board.
+    const within = (x) => Math.max(host.left + width / 2 + 4, Math.min(x, host.right - width / 2 - 4));
+    const spot = (bottom, from) => {
+      let x = within(from);
+      for (const other of others) {
+        if (!meets(at(x, bottom), other)) continue;
+        x = within(other.left + other.width / 2 > host.left + host.width / 2 ? other.left - 8 - width / 2 : other.right + 8 + width / 2);
+      }
+      return {x, bottom, free: !others.some((other) => meets(at(x, bottom), other))};
+    };
+    const inside = (bottom) => bottom - height >= host.top && bottom <= host.bottom;
+    const middle = box.left + box.width / 2;
+    // Free of the other floating elements: centred first, then against either side of the board.
+    const free = [box.top - 8, box.bottom + 8 + height, ...others.flatMap((other) => [other.top - 8, other.bottom + 8 + height])]
+      .filter(inside).flatMap((bottom) => [middle, host.left, host.right].map((from) => spot(bottom, from))).filter((candidate) => candidate.free);
+    // Of those, one that leaves the selection in sight: a lone wire is followed, whose box holds much more than it.
+    const clear = ({x, bottom}) => selection.length === 1 ? !isUnder(selection[0], at(x, bottom)) : !meets(at(x, bottom), box);
+    // Else in the board all the same, as near above the selection as it can (a selection as large as the board).
+    const chosen = free.find(clear) ?? free[0] ?? spot(Math.max(host.top + height, Math.min(box.top - 8, host.bottom)), middle);
+    pill.style.left = `${chosen.x - host.left}px`;
+    pill.style.top = `${chosen.bottom - host.top}px`;
+    clearDock();
   };
+  viewMoved = () => { if (selection.length && !pill.hidden) placePill(); };
   /**
    * One stop for the board in the order of Tab (a roving tabindex): the selected part, else the first one. Tab and
    * Shift+Tab then go from part to part, and out of the board after the last one.
@@ -277,7 +329,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (changed) { setHelp(); inspect(); }
     return selection;
   };
-  const inspect = () => inspector?.show({board, selection: [...selection], layerOf});
+  const inspect = () => {
+    inspector?.show({board, selection: [...selection], layerOf});
+    if (selection.length && !pill.hidden) placePill();  // The card is now where it stays
+  };
 
   // What the agent adds (#134) ---------------------------------------------------------------------------------------
   const awaited = new Set();  // The ids it added that have not had their turn to appear
@@ -301,7 +356,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       : selection.includes(chipId) ? "Drag the chip, or use the arrows, to slide it · The chip cannot be deleted"
       : selection.length > 1 ? "Drag a member to move the group · Ctrl+D to duplicate · Shift+R to rotate · Del to delete"
       : selection.length ? "Drag to move · Arrows move by one hole · Shift+R to rotate · Del to delete · Esc to deselect"
-      : "Click a part to select it · Drag it to move it · Drag from a free hole to draw a wire, from elsewhere to select several");
+      : "Click to select · Drag to move · Drag from a free hole to wire, elsewhere to lasso");
     if (next === lastHint) return;
     lastHint = next;
     help.textContent = next;
@@ -671,6 +726,7 @@ window.SiliconForgeCircuitEditor = (api) => {
       board.chip.layer.setAttribute("transform", `translate(${(gesture.column - gesture.origin) * board.pitch} 0)`);
       board.chip.layer.classList.toggle("ce-invalid", !valid);
       lightHoles(valid ? legs : [], valid ? [] : legs);
+      placePill();  // The pill follows the chip, and the dock makes way
       return;
     }
     if (gesture.kind === "group") {
@@ -694,6 +750,7 @@ window.SiliconForgeCircuitEditor = (api) => {
         part.entry.layer.classList.toggle("ce-invalid", !found.valid);
       }
       lightHoles([...found.placed.values()].flatMap(Object.values), found.bad);
+      clearDock();  // The group has moved
       return;
     }
     const {entry, origin, terminal} = gesture;

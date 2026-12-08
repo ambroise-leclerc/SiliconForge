@@ -664,9 +664,10 @@ entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas u
 | 4.1.2 Nom et rôle | Le moniteur série n’avait ni nom ni rôle | Corrigé ; aucun élément interactif sans nom (spec) |
 | 4.1.3 Messages | Éditions et refus annoncés dans une région `aria-live="polite"` | Conforme |
 | 2.5.5 Cibles | Moins de 28 px à la souris : onglets, barre des instruments, petits boutons, listes, cases. Au doigt, 44 px incomplets | Corrigé (#200) : 28 px à la souris et 44 px au doigt pour les contrôles HTML, vérifiés par `UI-Accessibility`. Les formes de la plaque, qui suivent le zoom, ne sont pas mesurées |
-| 1.4.4 et 1.4.10 Zoom à 200 % | Simulé par la disposition en une colonne (1 000 px et moins) : la plaque n’y avait plus aucune hauteur | Corrigé (#200) : la plaque a sa hauteur, inspecteur ouvert compris, vérifié par `UI-Accessibility` sur les trois moteurs. Le zoom réel du moteur reste à vérifier : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| 1.4.4 Zoom à 200 % | La plaque n’avait plus aucune hauteur dans la disposition en une colonne | Corrigé (#200) : à 740x480 et 640x480, la taille CSS d’une fenêtre zoomée, la plaque garde 200 px, inspecteur ouvert compris, et chaque contrôle reste atteignable, sur les trois moteurs. `UI-Accessibility` met en page une copie sans scripts de la page dans un cadre de cette taille : ce qui est placé par script (pastille de sélection, messages) n’y est pas mesuré |
+| 1.4.10 Redistribution à 320 px | La page défilait de 5 px de côté : le sélecteur de vitesse dépassait | Corrigé (#200), vérifié de la même façon |
 | 2.3.3 Mouvement | `prefers-reduced-motion` : fondus de 90 ms au plus | Corrigé pour le retrait et les diagnostics |
-| `forced-colors` | Sélection, choix actif, drapeaux et voyants avaient leur état dans la seule couleur | Contours ajoutés ; moteurs de l’application : [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| `forced-colors` | Sélection, choix actif, drapeaux, voyants, choix segmentés, interrupteurs et niveaux des broches avaient leur état dans la seule couleur | Corrigé (#200). La CI rejoue la spec dans WebView2 sous un thème à contraste élevé de Windows (`UI-ForcedColors`). WebKit (macOS, Linux) ne force pas les couleurs |
 | 1.4.3 Texte en SVG | Repères de la plaque à 3 : 1, `+5 V`, `+` des sondes, sérigraphie de la Mega en thème clair, relais et DS18B20 sous 4,5 : 1 | Corrigé (#200), vérifié par `UI-Accessibility` sur huit circuits et le brochage, dans les deux thèmes. Le fond est celui des formes peintes sous le milieu du texte ; le texte dessiné sur `canvas` (oscilloscope) n’est pas mesuré |
 | Lecteur d’écran | Non essayé (Orca, VoiceOver, NVDA) | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
 
@@ -720,9 +721,10 @@ Gestes d’une plaque nue à une LED qui clignote : **1** par la carte de dépar
 ignorée (la spec échoue au-delà).
 
 La CI joue ces specs sous Linux (WebKitGTK) et rejoue `UI-CircuitEditorJourney` et `UI-Accessibility` sous macOS
-(WKWebView) et Windows (WebView2). Passée entière sur un Mac le 2026-12-07 (sans
-`UI-TerminalClients`), la suite n’y échoue que sur `UI-CircuitEditorLayout` (la plaque a 1,4 px de moins que le seuil à
-1024x640) et `UI-Circuits` (les points de l’afficheur LCD), deux échecs qui précèdent ces changements. Sous Windows, les
+(WKWebView) et Windows (WebView2). La suite passe aussi sur un Mac (sans
+`UI-TerminalClients`, 2026-12-08), après trois corrections : l’afficheur LCD de `UI-Circuits` (#216), l’aide contextuelle
+qui passait sur deux lignes à 1024x640, et `UI-Foundry`, dont le faux agent recompilait dans la seconde même du build
+précédent, que le `make` de macOS ne distingue pas. Sous Windows, les
 autres specs sont enregistrées mais n’ont pas été passées.
 
 ### État des critères
@@ -731,9 +733,9 @@ autres specs sont enregistrées mais n’ont pas été passées.
 | --- | --- |
 | Parcours à la souris, au clavier seul et sur l’ATmega2560, sur les trois plateformes de la CI | Tenu : `UI-CircuitEditorJourney` sous Linux, macOS et Windows |
 | Compteur de gestes : un clic, douze au plus à la main | Tenu : 1 et 8 |
-| Audit versé ici, chaque écart corrigé ou suivi | Tenu ; restent dans [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) `forced-colors` et le zoom à 200 % sur les moteurs de l’application, et l’essai avec un lecteur d’écran |
+| Audit versé ici, chaque écart corrigé ou suivi | Tenu ; reste dans [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) l’essai avec un lecteur d’écran |
 | Trois vérifications automatiques d’accessibilité | Tenu |
-| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec, et les 60 images par seconde pendant le glisser sous WKWebView avec GPU. Elles ne le sont **pas** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») |
+| Seuils de performance sur 200 composants | Tenu pour les seuils de la spec, et les 60 images par seconde pendant le glisser sous WKWebView avec GPU. Elles ne le sont **pas** sous WebKitGTK avec GPU (26 à 31 ms par image, « Performance ») : [#221](https://github.com/ambroise-leclerc/SiliconForge/issues/221) |
 | Panneau des raccourcis complet, chacun vérifié | Tenu |
 | Animation du README refaite par la CI | Tenu |
 | Grille d’observation dans le dépôt | Tenu (ci-dessous) |
@@ -741,6 +743,16 @@ autres specs sont enregistrées mais n’ont pas été passées.
 
 Hors de ces critères, la recette demande des **essais avec trois personnes** : ils n’ont pas eu lieu, le tableau ci-dessous
 est vide.
+
+### Éléments flottants
+
+Aucun élément flottant ne recouvre la sélection ni un autre : `UI-CircuitEditorLayout` le vérifie à 720, 1280 et 1920 px
+de large, vue ajustée au montage, pour chaque composant, la puce, un fil et un groupe, sur la plaque et sur la carte Mega.
+La pastille de la sélection passe à côté de la barre d’outils, de l’annulation et de l’inspecteur, au-dessus de la
+sélection ou en dessous. Le dock, quand il la recouvrirait, devient translucide et laisse passer le pointeur ; il redevient
+entier quand le clavier y entre ou quand la sélection change. Une exception : une sélection plus large que la place qui
+reste à côté de l’inspecteur (la carte Mega entière) passe sous lui. La spec donne à la page ces largeurs et applique les
+règles `max-width` correspondantes ; la fenêtre, elle, garde sa taille.
 
 ### Essais d’utilisabilité : grille d’observation
 

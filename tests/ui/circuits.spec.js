@@ -269,7 +269,11 @@ describe("Circuits", () => {
     await sf().loadExample("lcd1602");
     await sf().run();
     const module = () => document.querySelector('#breadboard .bb-lcd-module[data-component="lcd"]');
-    await until(() => module()?.dataset.text?.startsWith("Hello, world!"), () => `the greeting on the LCD (${JSON.stringify(module()?.dataset.text)})`, 20000);
+    // Both rows: the greeting is written first, and a freeze between the two would keep the second one empty.
+    await until(() => /^Hello, world![^\n]*\nSeconds: \d/.test(module()?.dataset.text ?? ""), () => `both rows on the LCD (${JSON.stringify(module()?.dataset.text)})`, 20000);
+    // The dots come from sf.screen, answered with the controller as it is then: they can be ahead of the last frame, which
+    // still has the counters of an earlier instant (8 bits, no read). The state is compared once frozen (#216).
+    await freeze();
     const state = sf().component("lcd");
     expect(state.early).toBe(0);
     expect(state.timing).toBe(0);
@@ -286,13 +290,13 @@ describe("Circuits", () => {
     const pinOf = (name) => pads.find((pad) => pad.dataset.terminal === name).dataset.pin;
     expect([pinOf("rs"), pinOf("rw"), pinOf("e"), pinOf("d4"), pinOf("d7")]).toEqual(["D8", "D9", "D10", "D4", "D7"]);
     expect(pinOf("d0")).toBe("");
-    await sf().pause();
   }, 40000);
   it("shows the text of the character LCD driven over I2C", async () => {
     await sf().loadExample("lcd1602_i2c");
     await sf().run();
     const module = () => document.querySelector('#breadboard .bb-lcd-module[data-component="lcd"]');
     await until(() => module()?.dataset.text?.startsWith("Hello over I2C!"), () => `the greeting on the LCD (${JSON.stringify(module()?.dataset.text)})`, 20000);
+    await freeze();  // As above: the frame may be older than the dots
     const state = sf().component("lcd");
     expect(state.early).toBe(0);
     expect(state.i2cReads).toBeGreaterThan(0);  // The busy flag, read through the PCF8574
@@ -300,7 +304,6 @@ describe("Circuits", () => {
     const pads = Array.from(module().querySelectorAll(".bb-lcd-pad"));
     expect(pads.map((pad) => pad.dataset.terminal)).toEqual(["gnd", "vcc", "sda", "scl"]);
     expect(pads.map((pad) => pad.dataset.pin).slice(2)).toEqual(["A4", "A5"]);
-    await sf().pause();
   }, 40000);
   it("sets the logic analyser to watch the display bus when the example loads", async () => {
     await sf().loadExample("tft_spi");

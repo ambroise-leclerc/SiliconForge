@@ -66,6 +66,8 @@ describe("Circuit editor, layout of the window", () => {
       expect(box(".appbar").height).withContext(`${label}: the top bar keeps to one line`).toBeLessThan(60);
       narrow.remove();
     }
+    // The charter: one line says what the next click does. A second one takes its height from the plate.
+    expect(box("#breadboard .ce-help").height).withContext(`${label}: the help keeps to one line`).toBeLessThan(24);
     const key = `${width}x${height}`;
     if (!heights.has(key)) heights.set(key, board.height);
     expect(board.height).withContext(`${label}: the height of the board is the one of the other contents`).toBeCloseTo(heights.get(key), 0);
@@ -126,6 +128,176 @@ describe("Circuit editor, layout of the window", () => {
       expect(covers).withContext(`${size.join("x")}: the card ${JSON.stringify(card)} and the tabs ${JSON.stringify(tabs)}`).toBe(false);
       document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
       await until(() => !editor().files.card, "the card closed");
+    }
+  });
+
+  /** The `max-width` rules of a window of this width, applied whatever the window of the test; returns what undoes it. */
+  const asWide = (width) => {
+    const blocks = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule) => rule instanceof CSSMediaRule && width <= Number(/max-width: (\d+)px/.exec(rule.media.mediaText)?.[1] ?? 0))
+      .map((rule) => [rule, rule.media.mediaText]);
+    for (const [rule] of blocks) rule.media.mediaText = "all";
+    return () => { for (const [rule, text] of blocks) rule.media.mediaText = text; };
+  };
+  const floating = [".ce-tools", ".ce-history", ".ce-zoom", ".ce-dock", ".ce-inspector", ".ce-pill", ".ce-diag-count"];
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  /** The floating elements shown over the board, each with its box. */
+  const shownFloating = () => floating.flatMap((name) => {
+    const element = document.querySelector(`#breadboard ${name}`);
+    if (!element || element.hidden || getComputedStyle(element).display === "none") return [];
+    if (element.classList.contains("ce-dock-aside")) return [];  // Seen through, and the pointer passes
+    const around = element.getBoundingClientRect();
+    return around.width > 1 && around.height > 1 ? [[name, around]] : [];
+  });
+
+  /** What a part covers: its box, or for a wire the points along it (the box of a curve holds much it does not touch). */
+  const boxesOf = (layer) => {
+    const path = layer.classList.contains("bb-wire") ? (layer.matches("path") ? layer : layer.querySelector("path")) : null;
+    if (!path) return [layer.getBoundingClientRect()];
+    const matrix = path.getScreenCTM(), length = path.getTotalLength();
+    const steps = Math.max(1, Math.ceil(length * Math.hypot(matrix.a, matrix.b) / 2));
+    return Array.from({length: steps + 1}, (_, i) => {
+      const at = path.getPointAtLength(length * i / steps).matrixTransform(matrix);
+      return {left: at.x - 2, right: at.x + 2, top: at.y - 2, bottom: at.y + 2};
+    });
+  };
+
+  // The charter and the recipe (#135): nothing floating covers the selection or another floating element, with the view
+  // fitted to the circuit (a view zoomed or panned by hand puts parts wherever the user wants them).
+  for (const name of ["arduino-demo", "atmega2560-demo"]) {
+    it(`covers neither the selection nor each other with the floating elements of ${name}`, async () => {
+      root.style.cssText = "";
+      await sf().selectCircuit(name);
+      await editor().settled();
+      const circuit = await sf().circuit();
+      await until(() => document.querySelector(`#breadboard [data-id="${circuit.components[0].id}"]`), name);
+      const parts = circuit.components.map((component) => component.id);
+      const wires = [...document.querySelectorAll("#breadboard .bb-wire[data-id]")].map((wire) => wire.dataset.id);
+      const selections = [[], ...parts.map((id) => [id]), [":chip"], wires.slice(0, 1), parts.slice(0, 3)].filter((ids, i) => !i || ids.length);
+      const covered = new Set();
+      for (const [width, height] of [[720, 960], [1280, 960], [1920, 1080]]) {
+        const restore = asWide(width);
+        try {
+          editor().select([]);
+          await sizeTo([width, height]);
+          for (const ids of selections) {
+            expect(editor().select(ids).length).toBe(ids.length);
+            window.dispatchEvent(new Event("resize"));  // The card of the inspector chooses its side
+            await until(() => editor().inspector.visible === ids.length > 0, "the inspector");
+            // The elements appear in 220 ms, moving: measured once there.
+            await new Promise((resolve) => setTimeout(resolve, 260));
+            await frame();
+            const shown = shownFloating();
+            expect(shown.length).withContext(`${width} px, ${ids}`).toBeGreaterThanOrEqual(4);
+            for (let i = 0; i < shown.length; ++i)
+              for (let j = i + 1; j < shown.length; ++j)
+                if (meet(shown[i][1], shown[j][1])) covered.add(`${width} px, [${ids}]: ${shown[i][0]} over ${shown[j][0]}`);
+            for (const id of ids) {
+              const boxes = boxesOf(document.querySelector(id === ":chip" ? "#breadboard .bb-chip" : `#breadboard [data-id="${id}"]`));
+              for (const [element, around] of shown) {
+                // A selection wider than what is left beside the card has no side to give it: a board beside the plate.
+                const host = document.getElementById("breadboard").getBoundingClientRect();
+                if (element === ".ce-inspector" && width > 720 && boxes[0].width > host.width - 2 * (around.width + 12)) continue;
+                if (boxes.some((box) => meet(box, around))) covered.add(`${width} px: ${element} over ${id}`);
+              }
+            }
+          }
+        } finally {
+          editor().select([]);
+          restore();
+        }
+      }
+      expect([...covered]).toEqual([]);
+    });
+  }
+
+  it("takes the dock out of the way of a group as the view moves, and gives it back", async () => {
+    root.style.cssText = "";
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const dock = document.querySelector("#breadboard .ce-dock");
+    expect(editor().select(["r-d13", "led-d13"]).length).toBe(2);
+    await until(() => editor().inspector.visible, "the inspector");
+    editor().camera.fit();
+    await frame();
+    expect(dock.classList).not.toContain("ce-dock-aside");
+    // The view moves the group under the dock, then back: nothing else tells the editor.
+    const part = () => document.querySelector('#breadboard [data-id="r-d13"]').getBoundingClientRect();
+    const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
+    const [x, y] = middle(part()), [dockX, dockY] = middle(dock.getBoundingClientRect());
+    editor().camera.panBy(dockX - x, dockY - y);
+    await until(() => dock.classList.contains("ce-dock-aside"), "the dock out of the way");
+    // A drag under the dock hides it whole, see-through as it already is.
+    dock.classList.add("ce-dock-hidden");
+    await until(() => getComputedStyle(dock).opacity === "0", "the dock hidden by a drag");
+    dock.classList.remove("ce-dock-hidden");
+    editor().camera.fit();
+    await until(() => !dock.classList.contains("ce-dock-aside"), "the dock back");
+    // A window of another size moves the plate and the dock: the dock stays out of the way exactly when the group is under it.
+    const under = () => ["r-d13", "led-d13"].some((id) => meet(document.querySelector(`#breadboard [data-id="${id}"]`).getBoundingClientRect(), dock.getBoundingClientRect()))
+      || meet(document.querySelector("#breadboard .ce-pill").getBoundingClientRect(), dock.getBoundingClientRect());
+    editor().camera.panBy(dockX - x, dockY - y);
+    for (const size of [[1366, 768], [1024, 640], [1280, 960]]) {
+      await sizeTo(size);
+      await until(() => dock.classList.contains("ce-dock-aside") === under(), `the dock as the group is, at ${size.join("x")}`);
+    }
+    editor().select([]);
+  });
+
+  it("keeps the pill on the board and off the controls as the selection nears each edge", async () => {
+    root.style.cssText = "";
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    editor().select(["r-d13"]);
+    await until(() => editor().inspector.visible, "the inspector");
+    editor().camera.fit();
+    await frame();
+    const part = () => document.querySelector('#breadboard [data-id="r-d13"]').getBoundingClientRect();
+    const host = box("#breadboard"), zoom = box("#breadboard .ce-zoom");
+    const targets = {top: [host.left + host.width / 2, host.top + 4], bottom: [host.left + host.width / 2, host.bottom - 12],
+                     left: [host.left + 40, host.top + host.height / 2], "zoom controls": [zoom.left + zoom.width / 2, zoom.top + zoom.height + 8]};
+    for (const [where, [x, y]] of Object.entries(targets)) {
+      editor().camera.fit();
+      await frame();
+      const around = part();
+      editor().camera.panBy(x - (around.left + around.width / 2), y - (around.top + around.height / 2));
+      await frame();
+      await frame();
+      const pill = box("#breadboard .ce-pill");
+      expect(pill.left >= host.left - 0.5 && pill.right <= host.right + 0.5 && pill.top >= host.top - 0.5 && pill.bottom <= host.bottom + 0.5)
+        .withContext(`${where}: the pill ${JSON.stringify(pill)} is on the board ${JSON.stringify(host)}`).toBe(true);
+      expect(meet(pill, box("#breadboard .ce-zoom"))).withContext(`${where}: over the zoom controls`).toBe(false);
+    }
+    editor().select([]);
+    editor().camera.fit();
+  });
+
+  it("keeps the pill on the board when the selection is under the drawer of a narrow window", async () => {
+    root.style.cssText = "";
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const restore = asWide(720);
+    try {
+      await sizeTo([720, 960]);
+      editor().select(["r-d13"]);
+      await until(() => editor().inspector.visible, "the drawer");
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      const drawer = () => document.querySelector("#breadboard .ce-inspector").getBoundingClientRect();
+      const part = document.querySelector('#breadboard [data-id="r-d13"]').getBoundingClientRect();
+      editor().camera.panBy(0, drawer().top + 60 - part.top);
+      await frame();
+      await frame();
+      const pill = document.querySelector("#breadboard .ce-pill").getBoundingClientRect(), host = box("#breadboard");
+      expect(pill.left).toBeGreaterThanOrEqual(host.left - 0.5);
+      expect(pill.right).toBeLessThanOrEqual(host.right + 0.5);
+      expect(meet(pill, drawer())).withContext("the pill is over the drawer").toBe(false);
+    } finally {
+      editor().select([]);
+      editor().camera.fit();
+      restore();
     }
   });
 });

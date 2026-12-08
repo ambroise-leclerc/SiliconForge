@@ -28,8 +28,12 @@ describe("The PWM correction loop in the window", () => {
     throw new Error(`"${text}" not on the screen:\n${screen()}`);
   };
   const type = (text) => terminal().terminal.input(text, true);
-  /** What the agent does after each change: build with the chain of the project, run the bench, say its exit code. */
-  const agent = (step, patch) => type(`git apply "$FOUNDRY_PATCHES/${patch}" && make -s -C firmware prebuilt && `
+  /**
+   * What the agent does after each change: build with the chain of the project, run the bench, say its exit code. It waits
+   * for the next second first: the make of macOS (3.81) compares dates to the second, and kept the .hex of the build before
+   * when the whole loop ran within one, which only an agent as quick as this one does.
+   */
+  const agent = (step, patch) => type(`sleep 1 && git apply "$FOUNDRY_PATCHES/${patch}" && make -s -C firmware prebuilt && `
     + `siliconforge bench run scenarios/pwm-setpoint.json; printf '${step}-exit-%s\\n' $?\r`);
   const measurement = (report, id) => report.measurements.find((entry) => entry.id === id);
   let started = 0;

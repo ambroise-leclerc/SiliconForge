@@ -134,7 +134,7 @@ select {
 .target { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chip { font-family: var(--mono); font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--panel-edge); border-radius: 999px; background: var(--panel-raised); white-space: nowrap; }
 .firmware { font-family: var(--mono); font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
-.transport { display: flex; align-items: center; gap: 6px; }
+.transport { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }  /* The speed goes under in 320 px (WCAG 1.4.10) */
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 12px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .clock #time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .clock #cycles, .clock #rate { font-variant-numeric: tabular-nums; }
@@ -823,6 +823,8 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   max-width: calc(100% - 24px); overflow-x: auto; transition: opacity 220ms cubic-bezier(.2, .8, .2, 1);
 }
 .ce-dock.ce-dock-hidden { opacity: 0; pointer-events: none; }
+/* Over the selection: seen through, and the pointer reaches what is under. Whole again when the keyboard is in it. */
+.ce-dock.ce-dock-aside:not(.ce-dock-hidden):not(:focus-within) { opacity: .25; pointer-events: none; }  /* A drag under it hides it whole */
 .ce-dock-group { display: flex; gap: 4px; }
 .ce-dock-separator { width: 1px; align-self: stretch; margin: 10px 2px; background: var(--panel-edge); }
 .ce-dock-separator[hidden] { display: none; }
@@ -926,6 +928,9 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .breadboard { touch-action: none; }
 /* A narrow window: the dock keeps to the left of the zoom controls, and scrolls. */
 @media (max-width: 720px) { .ce-dock { left: 8px; transform: none; max-width: calc(100% - 172px); } }
+/* On a narrow board the pill of a wire, with its colours, is nearly as wide as the board: on two rows it finds a place
+   beside the selection. */
+@media (max-width: 720px) { .ce-pill { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 300px; row-gap: 0; } }
 .breadboard.ce-tool-hand, .breadboard.ce-tool-hand * { cursor: grab !important; }
 .breadboard.ce-panning, .breadboard.ce-panning * { cursor: grabbing !important; }
 .bb-hole-names { pointer-events: none; display: none; }
@@ -1144,11 +1149,21 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 
 /* Forced colours (high contrast): what is told by a background gets a border of the system. */
 @media (forced-colors: active) {
-  [aria-pressed="true"], [aria-selected="true"], .tabs button.selected, .ce-dock-tile.armed, .flags span.on, .pal-category.current {
+  [aria-pressed="true"], [aria-selected="true"], [aria-current="true"], .tabs button.selected, button.toggle.active, .ce-dock-tile.armed,
+  .flags span.on, .pal-category.current, .ins-segment input:checked + .ins-segment-text {
     outline: 2px solid Highlight; outline-offset: -2px;
   }
-  .ce-swatch, .ins-dot { forced-color-adjust: none; }
+  /* An element in a state that has the focus too: a ring of its own, which the mark of the state must not hide. */
+  :root :is([aria-pressed="true"], [aria-selected="true"], [aria-current="true"], .tabs button.selected, button.toggle.active,
+            .ce-dock-tile.armed, .pal-category.current):focus-visible,
+  :root .ins-segment input:checked:focus-visible + .ins-segment-text { outline: 3px dashed CanvasText; outline-offset: 1px; }
+  /* What is a colour of its own: the wires, the choices of a colour and the level of a pin. */
+  .ce-swatch, .ins-dot, .pin .level { forced-color-adjust: none; }
   .lamp { border: 1px solid CanvasText; }
+  /* The thumb of a switch is a background, which the system paints as the page. */
+  .ins-switch::after { background: CanvasText; }
+  .ins-switch:checked::after { background: HighlightText; }
+  .ins-switch:checked { background: Highlight; }
 }
 
 /* A finger: 44 px for every control, as the charter of the editor asks (#116, #200). Last, to prevail over the sizes above. */

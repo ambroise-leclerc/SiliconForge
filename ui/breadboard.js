@@ -830,12 +830,16 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     const footprint = entry.footprint;
     const where = Object.values(holes).map(parse);
     if (!footprint || where.length !== 2) return name;
-    if (footprint.kind === "span") {
+    if (footprint.kind === "span" && where.every(Boolean)) {
       const span = Math.abs(where[0].column - where[1].column);
       const range = footprint.minimum === footprint.maximum ? `${footprint.maximum}` : `${footprint.minimum}–${footprint.maximum}`;
       return `${name} · ${span} hole${span === 1 ? "" : "s"} (${range})`;
     }
-    if (footprint.kind === "free" && footprint.maximum !== undefined) return `${name} · ${length(where[0], where[1]).toFixed(1)} of ${footprint.maximum} holes`;
+    if (footprint.kind === "free" && footprint.maximum !== undefined) {
+      const length = distanceOf(...Object.values(holes)).toFixed(1);
+      // A wire to a point of the board beside the plate has no length to keep within.
+      return where.every(Boolean) ? `${name} · ${length} of ${footprint.maximum} holes` : `${name} · ${length} holes`;
+    }
     return name;
   };
   const pointIn = (event) => {

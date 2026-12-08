@@ -35,10 +35,15 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Le buzzer passif mesure sa fréquence sur une fenêtre glissante ; les exemples `pwm_dac` (ondulation visible) et `transistor_switch` (charge de 200 mA incluse) changent de montage (#131).
 - Les sorties de l’ATmega2560 (26 Ω à l’état haut, 23 Ω à l’état bas) et de l’ATtiny424 (27 Ω et 23 Ω) prennent les résistances lues sur leurs fiches techniques (#137, `docs/CIRCUITS.md`).
 - Les contrôles de la fenêtre font au moins 28 px à la souris et 44 px au doigt, et les textes dessinés sur la plaque et la carte Mega sont plus contrastés (#200, `docs/CIRCUIT-EDITOR.md`).
+- Sous un thème à contraste élevé de Windows, les états montrés par une couleur gardent une marque (#200).
+- La page ne défile plus de côté dans une fenêtre de 320 px (#200).
 - La plaque reste visible dans une fenêtre de 1 000 px ou moins, et donc au zoom à 200 %, où elle disparaissait (#200).
 
 ### Fixed
 - Le moniteur série ne garde plus de caractères d’avant une réinitialisation, et ne perd plus les premiers d’un firmware que l’on charge (#135).
+- L’aide contextuelle de l’éditeur tient sur une ligne dans une fenêtre de 1 024 px sous macOS, au lieu d’en prendre une à la plaque (#135).
+- La pastille et le dock ne recouvrent plus la sélection ni la barre d’outils (#135).
+- Un fil branché sur un point de la carte Mega se sélectionne sans erreur, et sa longueur n’est plus comparée à la limite d’un fil de plaque (#135).
 - La plaque n’est plus réduite par une bande vide sous l’analyseur logique : les instruments ont la hauteur de l’analyseur et la plaque prend le reste (#116).
 - La vue Breadboard garde une hauteur stable (au moins 45 % de la zone et 320 px), quel que soit le circuit ; les cartes de départ flottent au-dessus de la plaque nue, la carte Save ne recouvre plus les onglets, la barre du haut tient sur une ligne à 1110 px, les instruments et la colonne latérale restent dans la fenêtre.
 - La vue de la carte Mega tient la cadence de 60 images par seconde : les noms des trous ne restent plus dans le dessin, cachés, quand la vue s’éloigne (5 ms par image de moins) ; `tests/ui/measure-frame-period.sh` refuse de démarrer quand l’économiseur d’écran est actif, s’exécute sous un inhibiteur d’inactivité et rapporte ses mesures (#190).

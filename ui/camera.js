@@ -53,7 +53,7 @@ window.SiliconForgeCamera = (() => {
   /** A scale pushed beyond its limits resists: what is added past the limit counts for a fraction, and it springs back. */
   const resist = (scale) => (scale > maxScale ? maxScale * (scale / maxScale) ** 0.4 : scale < minScale ? minScale * (scale / minScale) ** 0.4 : scale);
 
-  const create = ({tool = () => "select", dragging = () => false, selectionBox = () => null, announce = () => {}, onChange = () => {}} = {}) => {
+  const create = ({tool = () => "select", dragging = () => false, selectionBox = () => null, announce = () => {}, onChange = () => {}, onResize = () => {}} = {}) => {
     const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const memory = new Map();           // Circuit -> last state
     let board = null, key = "bare", abort = null;
@@ -429,7 +429,7 @@ window.SiliconForgeCamera = (() => {
         apply();
         resizes?.disconnect();
         if (typeof ResizeObserver === "function") {
-          resizes = new ResizeObserver(keepScreenSize);
+          resizes = new ResizeObserver(() => { keepScreenSize(); onResize(); });
           resizes.observe(board.svg);
         }
         bindEvents();
