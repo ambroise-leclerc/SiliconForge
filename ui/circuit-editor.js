@@ -282,17 +282,23 @@ window.SiliconForgeCircuitEditor = (api) => {
     const width = pill.offsetWidth, height = pill.offsetHeight;
     // The pill hangs from its middle bottom (its transform); computed, not measured, while it appears with a movement.
     const at = (x, bottom) => ({left: x - width / 2, right: x + width / 2, top: bottom - height, bottom});
-    // Above the selection, else below it; beside the other floating elements, never under them.
-    for (const bottom of [box.top - 8, box.bottom + 8 + height]) {
-      let x = box.left + box.width / 2;
+    // Above the selection, else below it, else above or below what is in the way (a drawer as wide as the board has no
+    // side to pass by); beside the other floating elements, never under them, and never out of the board.
+    const within = (x) => Math.max(host.left + width / 2 + 4, Math.min(x, host.right - width / 2 - 4));
+    const spot = (bottom) => {
+      let x = within(box.left + box.width / 2);
       for (const other of others) {
         if (!meets(at(x, bottom), other)) continue;
-        x = other.left + other.width / 2 > host.left + host.width / 2 ? other.left - 8 - width / 2 : other.right + 8 + width / 2;
+        x = within(other.left + other.width / 2 > host.left + host.width / 2 ? other.left - 8 - width / 2 : other.right + 8 + width / 2);
       }
-      pill.style.left = `${x - host.left}px`;
-      pill.style.top = `${bottom - host.top}px`;
-      if (!others.some((other) => meets(at(x, bottom), other))) break;
-    }
+      return {x, bottom, free: !others.some((other) => meets(at(x, bottom), other))};
+    };
+    const preferred = [box.top - 8, box.bottom + 8 + height];
+    const elsewhere = others.flatMap((other) => [other.top - 8, other.bottom + 8 + height])
+      .filter((bottom) => bottom - height >= host.top && bottom <= host.bottom);
+    const chosen = [...preferred, ...elsewhere].map(spot).find((candidate) => candidate.free) ?? spot(preferred[0]);
+    pill.style.left = `${chosen.x - host.left}px`;
+    pill.style.top = `${chosen.bottom - host.top}px`;
     clearDock();
   };
   viewMoved = () => { if (selection.length && !pill.hidden) placePill(); };

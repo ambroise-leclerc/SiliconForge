@@ -240,4 +240,31 @@ describe("Circuit editor, layout of the window", () => {
     }
     editor().select([]);
   });
+
+  it("keeps the pill on the board when the selection is under the drawer of a narrow window", async () => {
+    root.style.cssText = "";
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const restore = asWide(720);
+    try {
+      await sizeTo([720, 960]);
+      editor().select(["r-d13"]);
+      await until(() => editor().inspector.visible, "the drawer");
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      const drawer = () => document.querySelector("#breadboard .ce-inspector").getBoundingClientRect();
+      const part = document.querySelector('#breadboard [data-id="r-d13"]').getBoundingClientRect();
+      editor().camera.panBy(0, drawer().top + 60 - part.top);
+      await frame();
+      await frame();
+      const pill = document.querySelector("#breadboard .ce-pill").getBoundingClientRect(), host = box("#breadboard");
+      expect(pill.left).toBeGreaterThanOrEqual(host.left - 0.5);
+      expect(pill.right).toBeLessThanOrEqual(host.right + 0.5);
+      expect(meet(pill, drawer())).withContext("the pill is over the drawer").toBe(false);
+    } finally {
+      editor().select([]);
+      editor().camera.fit();
+      restore();
+    }
+  });
 });
