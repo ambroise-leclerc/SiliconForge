@@ -201,8 +201,8 @@ inline bool askInOpenCode(nlohmann::ordered_json& config) {
         return {"none", "This shell is yours, and confinement is turned off (SILICONFORGE_TERMINAL_UNCONFINED): nothing keeps it inside the project."};
     if (!support.available)
         return {"none", "Nothing keeps this shell inside the project: " + support.reason + "."};
-    return {"confined", "The system keeps this shell and what it starts from writing outside the project, the temporary directories and "
-                        "the directories of SILICONFORGE_TERMINAL_WRITABLE. Reading is not limited."};
+    return {"confined", "The system keeps this shell and what it starts from writing, creating, deleting or moving files outside the project, the temporary directories and "
+                        "the directories of SILICONFORGE_TERMINAL_WRITABLE. Reading is not limited, and neither are permissions or dates (chmod, touch) on Linux."};
 }
 
 /// Adds to `launch` the settings of `id` under which it asks before leaving the project, and says what they give. The

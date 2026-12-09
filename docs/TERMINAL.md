@@ -69,7 +69,7 @@ symbolique : c’est la cible qui est jugée), sont limitées par le système : 
 Seatbelt sous macOS, rien sous Windows. Sont permis le projet, les répertoires temporaires (`/tmp`, `/var/tmp`, `$TMPDIR`), les
 terminaux et les répertoires listés dans `SILICONFORGE_TERMINAL_WRITABLE` (séparés comme ceux de `PATH`, par exemple
 `~/.cache`). Un `git commit` dans le projet marche ; un `npm install -g` ou l’enregistrement de `~/.bash_history` échoue,
-ce que la variable corrige. Les lectures ne sont pas limitées. `SILICONFORGE_TERMINAL_UNCONFINED=1`, dans l’environnement
+ce que la variable corrige. Les lectures ne sont pas limitées, ni, sous Linux, les métadonnées d’un fichier extérieur (`chmod`, `chown`, dates, attributs étendus) : Landlock ne les couvre pas. `SILICONFORGE_TERMINAL_UNCONFINED=1`, dans l’environnement
 de l’application, rend son shell à la personne. La fenêtre dit lequel des trois cas s’applique. Les clients ne sont pas
 confinés de cette façon : leur bac à sable et leurs demandes d’accord s’empilent mal avec elle.
 
