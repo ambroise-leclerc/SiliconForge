@@ -227,7 +227,9 @@ describe("Circuits", () => {
     const read = async () => {
       const href = visible()?.getAttribute("href");
       if (!href) return null;
-      const bitmap = await createImageBitmap(await (await fetch(href)).blob());
+      const bitmap = new Image();  // Not fetch(): the Content-Security-Policy of the embedded interface keeps data: from it.
+      bitmap.src = href;
+      await bitmap.decode();
       const canvas = document.createElement("canvas");
       canvas.width = bitmap.width; canvas.height = bitmap.height;
       const context = canvas.getContext("2d");

@@ -1,7 +1,6 @@
 // Starting from nothing and saving (#126): the empty circuit of each chip, the text of a saved circuit, the name of a
 // circuit, and the starters of the empty state placed by the names of their pins.
 
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 #include <siliconforge/circuit/Description.hpp>

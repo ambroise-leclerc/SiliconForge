@@ -1,7 +1,6 @@
 // The component catalog of the editor (ADR 0013, decision 9): the catalog entry of a component.json is checked like the
 // rest of it, and circuit::Library::catalog() files every type of the library without any other declaration.
 
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 #include <siliconforge/circuit/Description.hpp>

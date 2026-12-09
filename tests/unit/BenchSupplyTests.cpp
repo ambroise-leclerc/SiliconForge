@@ -4,7 +4,6 @@
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Description.hpp>
 
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 

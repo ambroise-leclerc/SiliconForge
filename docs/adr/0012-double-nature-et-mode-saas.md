@@ -94,12 +94,10 @@ Les limites sont des options de l'exécutable, avec des valeurs par défaut prud
 - **Identifiant** : 128 bits tirés du générateur du système (`getentropy`, `BCryptGenRandom`), écrits en base32
   minuscule sans remplissage (26 caractères). La base32 survit à une recopie à la main et aux outils qui changent la
   casse. `std::random_device` n'est pas retenu : la norme ne le garantit pas cryptographique.
-- **Création** : `GET /new/` tire un identifiant, le range parmi les sessions **en attente**, en mémoire seulement, et
-  répond `303` vers `/s/<id>/`. La page `/` y mène d'elle-même : WebFront 1.3.0 refuse une route sur `/`, qui sert
-  `index.html`, dont le premier script, `/lobby/gate.js` (servi par le seul mode service), arrête la lecture de la page
-  et part pour `/new/` avant qu'elle se connecte (#152). Les autres pages hors de toute session (`/index.html`) y
-  trouvent `sf.mode()` à `"lobby"` et font de même ([WebFront #740](https://github.com/ambroise-leclerc/WebFront/issues/740)
-  demande une route sur `/`, et [WebFront #741](https://github.com/ambroise-leclerc/WebFront/issues/741) le statut `303`). Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
+- **Création** : `GET /` (et `GET /new/`, que les pages du service proposent en lien) tire un identifiant, le range
+  parmi les sessions **en attente**, en mémoire seulement, et répond `303` vers `/s/<id>/` (`app.addRootRoute` et
+  `http::redirectReply`, WebFront 1.4.0). La page hors de toute session (`/index.html`) trouve `sf.mode()` à `"lobby"`
+  et part pour `/new/`. Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
   sa date) n'est créé qu'à la connexion du premier WebSocket, qui démarre aussi l'émulation. Un robot qui suit le lien
   ne coûte qu'une entrée en mémoire.
 - **Création bornée** : `GET /` étant public et sans authentification, chaque étape a sa limite, pour qu'une boucle de

@@ -33,8 +33,7 @@
 /// The sessions of `siliconforge --saas` (ADR 0012, decisions 3 and 4): one process serves them all, each in a WebFront
 /// space under /s/<id>/ with its own emulation thread, its own bridge and its own working directory.
 ///
-/// - `/new/` hands out a session and redirects to its URL (303). The session waits in memory (session::Store); the root
-///   page `/` of the service goes there by itself (`/lobby/gate.js`).
+/// - `/` and `/new/` hand out a session and redirect to its URL (303). The session waits in memory (session::Store).
 /// - The first page of /s/<id>/ creates the space; the first WebSocket of the space opens the session: its directory is
 ///   created and its emulation started. A robot that only follows the link costs a space without an emulation, which is
 ///   dropped after the life of a waiting session.
@@ -162,26 +161,13 @@ public:
     SessionHost(App& app, session::Store& store, SessionStart start, HostLimits limits)
         : app(app), store(store), start(std::move(start)), limits(limits) {
         app.spaces(std::string{prefix}, [this](std::string_view id) { return resolve(id); });
-        handOut = app.addRoute("/new/", [this](const webfront::http::RouteRequest&) {
-            webfront::http::RouteReply reply = webfront::http::textReply(static_cast<webfront::http::Response::StatusCode>(303), "");
-            reply.headers.emplace_back("Location", std::format("{}{}/", prefix, this->store.create(session::Store::Clock::now())));
-            reply.headers.emplace_back("Cache-Control", "no-store");
-            return reply;
-        });
-        // The root page `/` is the interface outside any session, and WebFront takes no route there: index.html loads this
-        // script first. It stops the parser before WebFront.js, so the root page leaves without ever connecting (#152).
-        gate = app.addRoute("/lobby/", [](const webfront::http::RouteRequest& request) {
-            if (request.path != "/lobby/gate.js")
-                return webfront::http::textReply(webfront::http::Response::notFound, "Not Found\n");
-            auto reply = webfront::http::textReply(webfront::http::Response::ok,
-                                                   "if (location.pathname === \"/\" && !location.search) {\n"
-                                                   "  window.stop();\n"
-                                                   "  location.replace(\"/new/\");\n"
-                                                   "}\n",
-                                                   "text/javascript; charset=utf-8");
-            reply.headers.emplace_back("Cache-Control", "no-store");
-            return reply;
-        });
+        const auto create = [this](const webfront::http::RouteRequest&) {
+            return webfront::http::redirectReply(webfront::http::Response::seeOther,
+                                                 std::format("{}{}/", prefix, this->store.create(session::Store::Clock::now())));
+        };
+        handOut = app.addRoute("/new/", create);
+        // `/` alone: /index.html is still the interface outside any session, which sf.mode() sends to /new/.
+        root = app.addRootRoute(create);
         // Any other page outside a session (/index.html) asks for one over its link. A session registers its own sf.mode.
         app.cppFunction("sf.mode", [] { return std::string{R"({"mode":"lobby","session":"/new/"})"}; });
         purger = std::jthread([this](std::stop_token stop) {
@@ -462,7 +448,7 @@ private:
     std::mutex                                   stoppingMutex;
     std::set<std::string, std::less<>>           stopping;    // Sessions whose emulation is stopping and saving.
     std::optional<webfront::http::RouteTable::Registration> handOut;
-    std::optional<webfront::http::RouteTable::Registration> gate;
+    std::optional<webfront::http::RouteTable::Registration> root;
     std::jthread                                 purger;
 };
 

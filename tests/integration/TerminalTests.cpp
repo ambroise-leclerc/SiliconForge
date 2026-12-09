@@ -6,7 +6,6 @@
 #include "../../apps/siliconforge/Confinement.hpp"
 #include "../../apps/siliconforge/Mcp.hpp"
 #include "../../apps/siliconforge/Terminal.hpp"
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 
