@@ -219,7 +219,9 @@ inline bool askInOpenCode(nlohmann::ordered_json& config) {
 /// same on every system, with the means of each client: nothing is imposed on its processes from outside. `help` is the
 /// `--help` text of the installed client: an option it does not name is not passed, and the page then says so.
 /// `environment` is the one the session starts from. What the person already allowed in the client still applies.
-inline Guard guardWith(std::string_view id, std::string_view help, const std::map<std::string, std::string>& environment, Launch& launch) {
+/// `sandbox` says whether that of Claude Code can start (claudeSandbox): where it cannot, it is turned off.
+inline Guard guardWith(std::string_view id, std::string_view help, const std::map<std::string, std::string>& environment, Launch& launch,
+                       [[maybe_unused]] const confinement::Support& sandbox = {true, {}}) {
     const auto none = [](std::string message) { return Guard{"none", std::move(message)}; };
     const auto ask  = [](std::string message) { return Guard{"ask", std::move(message) + " What you already allowed in it still applies."}; };
     const auto add  = [&](std::initializer_list<std::string_view> arguments) {
@@ -242,6 +244,11 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
 #if defined(_WIN32)
         return ask("Claude Code asks before it edits a file or runs a command (it has no sandbox on Windows).");
 #else
+        if (!sandbox.available) {
+            // Turned off, not left out: the person's own settings may turn it on, and every command would then fail (#229).
+            add({"--settings", R"({"sandbox":{"enabled":false}})"});
+            return ask("Claude Code asks before it edits a file or runs a command. Its sandbox is turned off, as it cannot start here: " + sandbox.reason + ".");
+        }
         add({"--settings", R"({"sandbox":{"enabled":true}})"});
         return ask("Claude Code asks before it edits a file, and before a command leaves its sandbox (or before commands, where the sandbox cannot start).");
 #endif
@@ -564,18 +571,24 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
     return ended ? text : std::string{};
 }
 #else
-[[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
-                                          std::chrono::milliseconds timeout = std::chrono::seconds{5},
-                                          const std::filesystem::path& directory = {}) {
+/// What `program arguments...` prints (both streams) and how it ends, or nothing when it cannot be run or has not exited
+/// after `timeout`: it is then killed, with the processes it started.
+struct Run {
+    std::string text;
+    int         status{0};  ///< As waitpid gives it.
+};
+[[nodiscard]] inline std::optional<Run> run(const std::filesystem::path& program, std::vector<std::string> arguments,
+                                            const std::map<std::string, std::string>& environment, std::chrono::milliseconds timeout,
+                                            const std::filesystem::path& directory) {
     constexpr std::size_t limit = 1u << 16;
     int                   pipes[2];
     // Close-on-exec from the start where it can be: the probes run side by side.
 #if defined(__linux__)
     if (::pipe2(pipes, O_CLOEXEC) != 0)
-        return {};
+        return std::nullopt;
 #else
     if (::pipe(pipes) != 0)
-        return {};
+        return std::nullopt;
     ::fcntl(pipes[0], F_SETFD, FD_CLOEXEC);
     ::fcntl(pipes[1], F_SETFD, FD_CLOEXEC);
 #endif
@@ -587,8 +600,11 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
     for (auto& variable : variables)
         envp.push_back(variable.data());
     envp.push_back(nullptr);
-    std::string name = program.string(), help = "--help";
-    char*       argv[] = {name.data(), help.data(), nullptr};
+    std::string        name = program.string();
+    std::vector<char*> argv{name.data()};
+    for (auto& argument : arguments)
+        argv.push_back(argument.data());
+    argv.push_back(nullptr);
 
     posix_spawn_file_actions_t actions;
     ::posix_spawn_file_actions_init(&actions);
@@ -613,16 +629,16 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
 #endif
     ::posix_spawnattr_setflags(&attributes, flags);
     pid_t      child   = 0;
-    const auto spawned = ::posix_spawn(&child, name.c_str(), &actions, &attributes, argv, envp.data());
+    const auto spawned = ::posix_spawn(&child, name.c_str(), &actions, &attributes, argv.data(), envp.data());
     ::posix_spawnattr_destroy(&attributes);
     ::posix_spawn_file_actions_destroy(&actions);
     ::close(pipes[1]);
     std::string text;
     bool        exited = false;
+    int         status = 0;
     if (spawned == 0) {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
         bool       open     = true;
-        int        status   = 0;
         // The exit of the process ends the probe, not that of its output: a process it left behind may hold the pipe.
         for (;;) {
             if (!exited) {
@@ -652,9 +668,41 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
             }
     }
     ::close(pipes[0]);
-    return exited ? text : std::string{};
+    if (!exited)
+        return std::nullopt;
+    return Run{std::move(text), status};
+}
+
+[[nodiscard]] inline std::string helpText(const std::filesystem::path& program, const std::map<std::string, std::string>& environment,
+                                          std::chrono::milliseconds timeout = std::chrono::seconds{5},
+                                          const std::filesystem::path& directory = {}) {
+    auto result = run(program, {"--help"}, environment, timeout, directory);
+    return result ? std::move(result->text) : std::string{};
 }
 #endif
+
+/// Whether the sandbox of Claude Code can start (#229). On Linux it is bubblewrap, inside which its `apply-seccomp` makes
+/// user, process and mount namespaces of its own; where the system refuses them (Ubuntu 24.04 and later, through
+/// AppArmor), every command fails before it starts. This asks the same of the system with `unshare`. Elsewhere the
+/// sandbox is that of the system (macOS), or there is none (Windows), and nothing is tried.
+[[nodiscard]] inline confinement::Support claudeSandbox([[maybe_unused]] const std::map<std::string, std::string>& environment,
+                                                        [[maybe_unused]] const std::filesystem::path& directory = {}) {
+#if defined(__linux__)
+    const auto path  = searchPath(environment);
+    const auto bwrap = find("bwrap", path), socat = find("socat", path), unshare = find("unshare", path);
+    if (!bwrap || !socat)
+        return {false, "it needs bubblewrap (bwrap) and socat, which are not both installed"};
+    if (!unshare)
+        return {false, "unshare (util-linux), with which it is tried, is not installed"};
+    const auto tried = run(*bwrap,
+                           {"--new-session", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--unshare-pid", "--proc", "/proc",
+                            "--", unshare->string(), "--user", "--map-root-user", "--pid", "--mount", "--fork", "--mount-proc", "true"},
+                           environment, std::chrono::seconds{5}, directory);
+    if (!tried || !WIFEXITED(tried->status) || WEXITSTATUS(tried->status) != 0)
+        return {false, "the system refuses the namespaces it needs (Ubuntu 24.04 and later do, with kernel.apparmor_restrict_unprivileged_userns)"};
+#endif
+    return {true, {}};
+}
 
 /// The shell of the user, for the commands of the bench (`siliconforge bench`) and for what no client does.
 [[nodiscard]] inline std::string shellProgram(const std::map<std::string, std::string>& environment) {
@@ -685,11 +733,17 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
         for (const auto& client : clients)
             if (const auto program = find(client.program, path))
                     helps.emplace(client.id, std::async(std::launch::async, [program = *program, &environment, &directory] { return helpText(program, environment, std::chrono::seconds{5}, directory); }));
+        // Tried only when there is a Claude Code to start, beside the help texts.
+        std::future<confinement::Support> sandbox;
+        if (helps.contains("claude"))
+            sandbox = std::async(std::launch::async, [&environment, &directory] { return claudeSandbox(environment, directory); });
         const auto add = [&](std::string_view id, std::string_view title, std::string argv0, bool available) {
             const auto probed = helps.find(id);
             const auto help   = probed != helps.end() ? probed->second.get() : std::string{};
             auto       launch = server ? launchWith(id, *server, help) : Launch{};
-            auto guard = id == "shell" ? shellGuard(confinement::support(), confinement::declined(environment)) : guardWith(id, help, environment, launch);
+            auto guard = id == "shell" ? shellGuard(confinement::support(), confinement::declined(environment))
+                                      : guardWith(id, help, environment, launch,
+                                                  id == "claude" && sandbox.valid() ? sandbox.get() : confinement::Support{true, {}});
             if (id == "vibe")
                 guard = confineVibe(std::move(guard), confinement::support(), confinement::declined(environment), environment, launch);
             list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)},
