@@ -783,6 +783,10 @@ Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui d�
 | 2 | 57 s (OpenCode, Qwen 3.8 local) | non consignées | erreur de compilation du bac à sable | agent de l’onglet Terminal | [#229](https://github.com/ambroise-leclerc/SiliconForge/issues/229) |
 | 3 | 34 s (Claude Code, Sonnet 5.5) | non consignées | erreur de compilation du bac à sable | agent de l’onglet Terminal | [#229](https://github.com/ambroise-leclerc/SiliconForge/issues/229) |
 
+L’erreur de compilation des deux essais avec Claude Code est corrigée (#229) : la fenêtre désactive son bac à sable quand
+il ne peut pas démarrer ([terminal](TERMINAL.md#écritures-hors-du-projet)). Celle de l’essai avec OpenCode, qui n’a pas ce bac à
+sable, n’est pas expliquée par ce correctif. Les essais n’ont pas été refaits depuis.
+
 Temps médian : 57 s, sous la minute visée. Les trois essais ont réussi. La personne a demandé la LED à un agent de l’onglet **Terminal** (Claude Code ou OpenCode) plutôt que de poser les composants à la main ; la colonne « chemin » ne distingue donc pas la carte de départ, la palette ni le dock. Reste à faire avec des personnes qui montent à la main, et avec un lecteur d’écran (#223).
 
 ### Essai avec un lecteur d’écran : consigne et grille (#223)

@@ -40,6 +40,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La plaque reste visible dans une fenêtre de 1 000 px ou moins, et donc au zoom à 200 %, où elle disparaissait (#200).
 
 ### Fixed
+- Terminal : sur les systèmes où le bac à sable de Claude Code ne peut pas démarrer (Ubuntu 24.04 et suivants), la première commande n’échoue plus ; la fenêtre le désactive, le dit, et Claude Code demande avant les commandes (#229, `docs/TERMINAL.md`).
 - Le moniteur série ne garde plus de caractères d’avant une réinitialisation, et ne perd plus les premiers d’un firmware que l’on charge (#135).
 - L’aide contextuelle de l’éditeur tient sur une ligne dans une fenêtre de 1 024 px sous macOS, au lieu d’en prendre une à la plaque (#135).
 - La pastille et le dock ne recouvrent plus la sélection ni la barre d’outils (#135).

@@ -55,7 +55,7 @@ accord avant d’agir hors du projet (#173). Le principe est le même sur les tr
 
 | Client | Réglages passés au lancement | Ce qui est demandé |
 | --- | --- | --- |
-| Claude Code | `--permission-mode manual` (`default` sur les versions qui ne le connaissent pas) et `--settings` qui active son bac à sable | toute modification de fichier ; une commande qui sort du bac à sable. Sans bac à sable (Windows, dépendances absentes sous Linux), les commandes |
+| Claude Code | `--permission-mode manual` (`default` sur les versions qui ne le connaissent pas) et `--settings` qui active son bac à sable, ou le désactive quand il ne peut pas démarrer (voir plus bas) | toute modification de fichier ; une commande qui sort du bac à sable. Sans bac à sable (Windows, bac à sable qui ne démarre pas), les commandes |
 | Codex | `--sandbox workspace-write --ask-for-approval on-request`, sans autre racine d’écriture | une écriture hors du projet et des temporaires |
 | OpenCode | `OPENCODE_CONFIG_CONTENT` : `permission.bash` et `permission.external_directory` à `ask` | toute commande shell ; les outils de fichiers hors du projet |
 | Mistral Vibe | `--approval-policy ask`, **et** le confinement du système comme le Shell, avec `~/.vibe` (`VIBE_HOME`) en plus | modifications, commandes, chemins hors du projet ; une écriture hors du projet échoue même si vous l’approuvez (#223) |
@@ -63,6 +63,16 @@ accord avant d’agir hors du projet (#173). Le principe est le même sur les tr
 
 La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell sous Windows ou sur un noyau sans Landlock, une version dont
 l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé).
+
+**Bac à sable de Claude Code (#229).** Sous Linux, il tourne dans `bwrap`, où son `apply-seccomp` crée des espaces de
+noms imbriqués. Ubuntu 24.04 et suivants les refusent (`kernel.apparmor_restrict_unprivileged_userns=1`) : chaque
+commande échouait avant de démarrer (`apply-seccomp: write /proc/self/setgroups … Permission denied`), puis l’agent
+demandait à la relancer hors du bac à sable. À l’ouverture, la fenêtre essaie la même chose avec `unshare` sous
+`bwrap`. En cas de refus, ou si `bwrap`, `socat` ou `unshare` manque, elle désactive ce bac à sable
+(`"sandbox":{"enabled":false}`, qui l’emporte sur vos réglages personnels) et le dit : Claude Code demande alors avant
+chaque commande qui n’est pas en lecture seule et que vous n’avez pas déjà autorisée. Le confiner par Landlock, comme
+le Shell, a été écarté : il écrit dans `~/.claude`. Autoriser tous les sockets Unix dans son bac à sable
+(`allowAllUnixSockets`) l’aurait fait démarrer, en ouvrant à ses commandes des services qui écrivent hors du projet.
 
 **Shell confiné (#173).** Les écritures de l’onglet **Shell**, et de tout ce qu’il lance (processus enfants, lien
 symbolique : c’est la cible qui est jugée), sont limitées par le système : Landlock sous Linux (noyau 6.2 et suivants),
@@ -90,7 +100,9 @@ SiliconForge).
 
 **Qualification.** Le shell est testé pour de vrai, sur chaque système qui confine (`The system keeps the Shell from writing outside the project`, `tests/integration/TerminalTests.cpp`) : écriture dans le projet, chemin relatif, chemin absolu, lien symbolique, processus enfant, suppression, déplacement. Les autres tests vérifient les options passées à chaque client, non son comportement. La recette manuelle,
 à faire après un changement de version : dans chaque client, demander d’écrire `../essai.txt` avec un outil de fichiers
-puis avec une commande, et vérifier que l’accord est demandé. Elle n’a pas encore été faite.
+puis avec une commande, et vérifier que l’accord est demandé. Elle n’a été faite que pour une commande de Claude Code
+2.1.341 sans bac à sable (Linux, `claude -p`, 2026-12-09) : `echo no > ../essai.txt` a été refusé faute d’accord, et le
+fichier n’a pas été écrit.
 
 ## Dans la page
 

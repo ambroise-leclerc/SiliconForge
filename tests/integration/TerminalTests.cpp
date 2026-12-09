@@ -407,6 +407,37 @@ const Scenario eachClientIsStartedAskingBeforeItLeavesTheProject{"Each client is
     }
 }};
 
+#if !defined(_WIN32)
+const Scenario claudeCodeAsksWhereItsSandboxCannotStart{"Claude Code is started without its sandbox where it cannot start", {"app", "terminal"}, [] {
+    terminal::Launch launch;
+    const auto       guard = terminal::guardWith("claude", "--permission-mode <mode> (choices: \"manual\") --settings <json>", {}, launch,
+                                                 {false, "the system refuses it"});
+    checkEqual(guard.mode, "ask");
+    check(guard.message.contains("the system refuses it"));
+    checkEqual(launch.arguments, std::vector<std::string>{"--permission-mode", "manual", "--settings", R"({"sandbox":{"enabled":false}})"});
+}};
+#endif
+
+#if defined(__linux__)
+const Scenario theSandboxOfClaudeCodeIsTried{"Whether the sandbox of Claude Code can start is tried, not assumed", {"app", "terminal"}, [] {
+    Directory  root;
+    const auto program = [&](const char* name, const std::string& body) {
+        std::ofstream{root.path / name} << "#!/bin/sh\n" << body << "\n";
+        fs::permissions(root.path / name, fs::perms::owner_all);
+    };
+    const std::map<std::string, std::string> environment{{"PATH", root.path.string()}};
+    check(!terminal::claudeSandbox(environment).available);  // Neither bubblewrap nor socat.
+    program("socat", "exit 0");
+    program("unshare", "exit 0");
+    program("bwrap", "exit 1");  // What apply-seccomp meets where the namespaces are refused.
+    const auto refused = terminal::claudeSandbox(environment);
+    check(!refused.available);
+    check(refused.reason.contains("namespaces"));
+    program("bwrap", "exit 0");
+    check(terminal::claudeSandbox(environment).available);
+}};
+#endif
+
 const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the permission rules beside the configuration it is given", {"app", "terminal"}, [] {
     const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "token", ""};
     auto                        launch = terminal::launchWith("opencode", server);
