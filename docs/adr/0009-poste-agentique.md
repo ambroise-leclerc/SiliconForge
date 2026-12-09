@@ -34,3 +34,19 @@ Codex et empêchait Claude Code d’enregistrer sa configuration sous Linux.
 
 Conséquence : la protection dépend de la version et des réglages de chaque client ; elle n’est pas une barrière contre
 un programme déterminé.
+
+### Complément : le confinement de l’onglet Shell (#173, 2026-12-09)
+
+Les raisons d’écarter le confinement par le système valaient pour les clients (leur propre bac à sable, leur
+configuration à enregistrer). Elles ne valent pas pour l’onglet **Shell**, que rien ne protégeait et dont le critère de
+#173 demandait un test. Décision : le shell est lancé confiné par le système, là où il sait le faire :
+
+- **Linux** : Landlock (noyau 5.13 et suivants). `siliconforge --confine-exec <projet> -- <programme>` limite ses propres
+  écritures puis devient le programme ; il ne le lance jamais sans la limite.
+- **macOS** : Seatbelt (`sandbox-exec`) avec un profil qui refuse toute écriture hors des répertoires permis.
+- **Windows** : rien ; la fenêtre le dit.
+
+Écritures permises : le projet, les répertoires temporaires, les terminaux et `/dev/null`, et les répertoires de
+`SILICONFORGE_TERMINAL_WRITABLE`. Les lectures et l’exécution ne sont pas limitées. `SILICONFORGE_TERMINAL_UNCONFINED=1`
+rend son shell à la personne, et la fenêtre le dit. Les clients restent sous leurs propres réglages (décision 1) : le
+confinement du shell ne s’empile pas sur leur bac à sable.
