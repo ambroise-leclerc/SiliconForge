@@ -779,11 +779,11 @@ Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui d�
 
 | Personne | Temps jusqu’à la LED qui clignote | Hésitations (où, combien de secondes) | Erreurs (geste, message vu) | Chemin pris (carte de départ, palette, dock) | Issue ouverte |
 | --- | --- | --- | --- | --- | --- |
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
+| 1 | 59 s (Claude Code, Haiku 5.5) | non consignées | erreur de compilation du bac à sable : `apply-seccomp … Permission denied` | agent de l’onglet Terminal | [#229](https://github.com/ambroise-leclerc/SiliconForge/issues/229) |
+| 2 | 57 s (OpenCode, Qwen 3.8 local) | non consignées | erreur de compilation du bac à sable | agent de l’onglet Terminal | [#229](https://github.com/ambroise-leclerc/SiliconForge/issues/229) |
+| 3 | 34 s (Claude Code, Sonnet 5.5) | non consignées | erreur de compilation du bac à sable | agent de l’onglet Terminal | [#229](https://github.com/ambroise-leclerc/SiliconForge/issues/229) |
 
-Les essais n’ont pas été faits : ils demandent des personnes.
+Temps médian : 57 s, sous la minute visée. Les trois essais ont réussi. La personne a demandé la LED à un agent de l’onglet **Terminal** (Claude Code ou OpenCode) plutôt que de poser les composants à la main ; la colonne « chemin » ne distingue donc pas la carte de départ, la palette ni le dock. Reste à faire avec des personnes qui montent à la main, et avec un lecteur d’écran (#223).
 
 ## Composants à protocole (#133)
 
