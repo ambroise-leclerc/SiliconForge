@@ -3,6 +3,7 @@
 // test (tests/ui/terminal.spec.js) runs one in the native window.
 
 #include "../../apps/siliconforge/OpenWindow.hpp"
+#include "../../apps/siliconforge/Confinement.hpp"
 #include "../../apps/siliconforge/Mcp.hpp"
 #include "../../apps/siliconforge/Terminal.hpp"
 #include "../support/JsonChecks.hpp"
@@ -17,6 +18,11 @@
 #include <vector>
 #include <fstream>
 #include <random>
+
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 using namespace webfront::bdd;
 
@@ -472,3 +478,113 @@ const Scenario openCodeRulesNeverLoosenWhatIsRefused{"The rules added for OpenCo
     check(!terminal::askInOpenCode(unexpected));
 }};
 
+
+// The writes of the Shell (#173). The shell is confined by the system (Landlock, Seatbelt), not by a client: what it does
+// is checked with a real shell, wherever the system confines; on Windows it is said that nothing does.
+#if !defined(_WIN32)
+namespace {
+
+/// Runs `script` with sh in `directory`, confined to `project`, and returns its exit status. `declined` runs it as is.
+int runConfined(const fs::path& project, const std::string& script, bool declined = false) {
+    const std::map<std::string, std::string> environment{{"TMPDIR", ""}};
+    std::vector<std::string>                 argv{"/bin/sh", "-c", script};
+    if (!declined)
+        argv = confinement::command(std::move(argv), project, SILICONFORGE_APP, environment);
+    std::vector<char*> raw;
+    for (auto& word : argv)
+        raw.push_back(word.data());
+    raw.push_back(nullptr);
+    const auto child = ::fork();
+    if (child == 0) {
+        if (::chdir(project.c_str()) != 0)
+            ::_exit(125);
+        ::execv(raw[0], raw.data());
+        ::_exit(127);
+    }
+    int status = 0;
+    ::waitpid(child, &status, 0);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/// A directory the shell has no reason to write to: not under the temporary directories, which it may. The directory of the
+/// test (the build), or the home of the person.
+fs::path outsideDirectory() {
+    const auto base = fs::current_path();
+    const auto text = base.string();
+    const bool temporary = text.starts_with("/tmp") || text.starts_with("/var/tmp") || text.starts_with("/private/var/folders") || text.starts_with("/private/tmp");
+    const auto* home = std::getenv("HOME");
+    return (temporary && home ? fs::path{home} : base) / std::format("siliconforge-outside-{:x}", std::random_device{}());
+}
+
+}  // namespace
+#endif
+
+const Scenario theShellIsConfinedToTheProject{"The system keeps the Shell from writing outside the project", {"app", "terminal"}, [] {
+#if defined(_WIN32)
+    const auto support = confinement::support();
+    check(!support.available);
+    const std::vector<std::string> argv{"cmd.exe"};
+    checkEqual(confinement::command(argv, fs::temp_directory_path(), "siliconforge", {}), argv);
+    checkEqual(terminal::shellGuard(support, false).mode, "none");
+#else
+    const auto support = confinement::support();
+    if (!support.available) {
+        checkEqual(terminal::shellGuard(support, false).mode, "none");  // Said, not hidden.
+        return;
+    }
+    Directory project;
+    const auto outside = outsideDirectory();
+    fs::create_directories(outside);
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code error; fs::remove_all(path, error); }
+    } cleanup{outside};
+    const auto elsewhere = outside.string();
+    { std::ofstream{outside / "existing"} << "kept\n"; }
+
+    // In the project, and in its sub-directories, it writes.
+    checkEqual(runConfined(project.path, "echo ok > inside.txt && mkdir sub && echo ok > sub/deeper.txt && rm inside.txt"), 0);
+    check(fs::exists(project.path / "sub" / "deeper.txt"));
+    // The temporary directories are the shell's too.
+    checkEqual(runConfined(project.path, "t=$(mktemp) && echo ok > \"$t\" && rm \"$t\""), 0);
+    // Outside: a relative path, an absolute one, a symbolic link in the project, a child process, a removal, a move.
+    check(runConfined(project.path, "echo no > '" + elsewhere + "/absolute.txt'") != 0);
+    check(runConfined(project.path, "echo no > ../../../../../../../.." + elsewhere + "/relative.txt") != 0);
+    check(runConfined(project.path, "ln -s '" + elsewhere + "' link && echo no > link/through.txt") != 0);
+    check(runConfined(project.path, "sh -c \"sh -c 'echo no > " + elsewhere + "/child.txt'\"") != 0);
+    check(runConfined(project.path, "rm '" + elsewhere + "/existing'") != 0);
+    check(runConfined(project.path, "echo moved > inside2.txt && mv inside2.txt '" + elsewhere + "/moved.txt'") != 0);
+    check(runConfined(project.path, "echo no >> '" + elsewhere + "/existing'") != 0);
+    check(runConfined(project.path, "mkdir '" + elsewhere + "/dir'") != 0);
+    for (const auto* name : {"absolute.txt", "relative.txt", "child.txt", "moved.txt", "dir"})
+        check(!fs::exists(outside / name));
+    check(!fs::exists(outside / "through.txt"));
+    check(fs::exists(outside / "existing"));
+    // Reading is not limited.
+    checkEqual(runConfined(project.path, "cat '" + elsewhere + "/existing' > /dev/null"), 0);
+    // Turned off by the person, the same write goes through: the guard says so.
+    checkEqual(runConfined(project.path, "echo free > '" + elsewhere + "/free.txt'", true), 0);
+    checkEqual(terminal::shellGuard(support, true).mode, "none");
+    checkEqual(terminal::shellGuard(support, false).mode, "confined");
+#endif
+}};
+
+const Scenario theShellOfTheTerminalIsLaunchedConfined{"The Shell of the terminal is launched through the confinement, and says so", {"app", "terminal"}, [] {
+    const auto support = confinement::support();
+    const std::vector<std::string> argv{"/bin/sh"};
+    const auto wrapped = confinement::command(argv, "/work/project", "/opt/siliconforge", {});
+    if (!support.available)
+        checkEqual(wrapped, argv);
+#if defined(__linux__)
+    else
+        checkEqual(wrapped, (std::vector<std::string>{"/opt/siliconforge", "--confine-exec", "/work/project", "--", "/bin/sh"}));
+#elif defined(__APPLE__)
+    else {
+        requireEqual(wrapped.size(), 4u);
+        checkEqual(wrapped[0], "/usr/bin/sandbox-exec");
+        check(wrapped[2].contains("(deny file-write*)") && wrapped[2].contains("/work/project"));
+    }
+#endif
+    // A path with a quote cannot leave the profile.
+    check(confinement::detail::seatbeltString("a\"b\\c") == "\"a\\\"b\\\\c\"");
+}};

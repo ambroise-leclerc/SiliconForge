@@ -119,11 +119,13 @@ describe("The agent terminal in the window", () => {
     const shell = terminal().clients.find((client) => client.id === "shell");
     select.value = "shell";
     select.dispatchEvent(new Event("change"));
-    expect(shell.guard.mode).toBe("none");
+    // The system keeps the shell in the project (#173) where it can: Linux with Landlock, macOS; never Windows.
+    expect(["confined", "none"]).toContain(shell.guard.mode);
+    if (/Win/.test(navigator.platform)) expect(shell.guard.mode).toBe("none");
     expect(line.hidden).toBe(false);
     expect(line.textContent).toBe(`Shell: ${shell.guard.message}`);
-    expect(line.classList.contains("warning")).toBe(true);
-    for (const client of terminal().clients) expect(["ask", "none"]).toContain(client.guard.mode);
+    expect(line.classList.contains("warning")).toBe(shell.guard.mode === "none");
+    for (const client of terminal().clients) expect(["ask", "none", "confined"]).toContain(client.guard.mode);
   });
 
   it("keeps saying what guards the session that runs while another client is chosen", async () => {

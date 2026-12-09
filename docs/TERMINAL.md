@@ -59,10 +59,19 @@ accord avant d’agir hors du projet (#173). Le principe est le même sur les tr
 | Codex | `--sandbox workspace-write --ask-for-approval on-request`, sans autre racine d’écriture | une écriture hors du projet et des temporaires |
 | OpenCode | `OPENCODE_CONFIG_CONTENT` : `permission.bash` et `permission.external_directory` à `ask` | toute commande shell ; les outils de fichiers hors du projet |
 | Mistral Vibe | `--approval-policy ask` | modifications, commandes, chemins hors du projet |
-| **Shell** | aucun | rien : c’est votre shell |
+| **Shell** | confinement par le système (voir plus bas) ; aucun sous Windows | une écriture hors du projet échoue |
 
-La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell, une version dont
+La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell sous Windows ou sur un noyau sans Landlock, une version dont
 l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé).
+
+**Shell confiné (#173).** Les écritures de l’onglet **Shell**, et de tout ce qu’il lance (processus enfants, lien
+symbolique : c’est la cible qui est jugée), sont limitées par le système : Landlock sous Linux (noyau 6.2 et suivants),
+Seatbelt sous macOS, rien sous Windows. Sont permis le projet, les répertoires temporaires (`/tmp`, `/var/tmp`, `$TMPDIR`), les
+terminaux et les répertoires listés dans `SILICONFORGE_TERMINAL_WRITABLE` (séparés comme ceux de `PATH`, par exemple
+`~/.cache`). Un `git commit` dans le projet marche ; un `npm install -g` ou l’enregistrement de `~/.bash_history` échoue,
+ce que la variable corrige. Les lectures ne sont pas limitées, ni, sous Linux, les métadonnées d’un fichier extérieur (`chmod`, `chown`, dates, attributs étendus) : Landlock ne les couvre pas. `SILICONFORGE_TERMINAL_UNCONFINED=1`, dans l’environnement
+de l’application, rend son shell à la personne. La fenêtre dit lequel des trois cas s’applique. Les clients ne sont pas
+confinés de cette façon : leur bac à sable et leurs demandes d’accord s’empilent mal avec elle.
 
 **Refus d’OpenCode.** Les règles ajoutées passent après celles de vos fichiers de configuration (globaux, du projet),
 qui ne sont pas lus : un `deny` sur le shell ou hors du projet écrit dans ces fichiers **devient une demande
@@ -79,7 +88,7 @@ SiliconForge).
 - Le bac à sable borne les écritures, pas la lecture.
 - Une confirmation porte sur la commande affichée : un script qu’elle lance fait ce qu’il contient.
 
-**Qualification.** Les tests vérifient les options passées à chaque client, non son comportement. La recette manuelle,
+**Qualification.** Le shell est testé pour de vrai, sur chaque système qui confine (`The system keeps the Shell from writing outside the project`, `tests/integration/TerminalTests.cpp`) : écriture dans le projet, chemin relatif, chemin absolu, lien symbolique, processus enfant, suppression, déplacement. Les autres tests vérifient les options passées à chaque client, non son comportement. La recette manuelle,
 à faire après un changement de version : dans chaque client, demander d’écrire `../essai.txt` avec un outil de fichiers
 puis avec une commande, et vérifier que l’accord est demandé. Elle n’a pas encore été faite.
 

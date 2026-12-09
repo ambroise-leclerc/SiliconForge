@@ -340,6 +340,15 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     el("feMergeNode", {in: "SourceGraphic"}, merge);
   }
 
+  // The holes of a row are one path: a board has thousands of them, and WebKitGTK paints one element per hole at a cost
+  // that a drag pays at every image (#221).
+  const holeRow = (y, drawn) => {
+    let d = "";
+    for (let column = 1; column <= columns; ++column)
+      if (drawn(column)) d += `M${columnX(column) - 1.8} ${y - 3}h3.6a1.2 1.2 0 0 1 1.2 1.2v3.6a1.2 1.2 0 0 1-1.2 1.2h-3.6a1.2 1.2 0 0 1-1.2-1.2v-3.6a1.2 1.2 0 0 1 1.2-1.2z`;
+    return d;
+  };
+
   // Board, rails and holes ----------------------------------------------------------------------------------------
   const plateWidth = left * 2 + (columns - 1) * pitch;
   if (columns > 0) {
@@ -355,15 +364,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
         el("line", {x1, x2, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
       el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, world, positive ? "+" : "−");
       el("title", {}, world.lastChild, positive ? "5 V" : "GND");
-      for (let column = 1; column <= columns; ++column)
-        if ((column - 1) % 6 !== 5) el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
+      el("path", {d: holeRow(y, (column) => (column - 1) % 6 !== 5), class: "bb-hole"}, world);
     }
     for (const row of strips) {
       const y = yOf(row);
       el("text", {x: 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
       el("text", {x: plateWidth - 18, y: y + 3.5, class: "bb-label", "text-anchor": "middle"}, world, row);
-      for (let column = 1; column <= columns; ++column)
-        el("rect", {x: columnX(column) - 3, y: y - 3, width: 6, height: 6, rx: 1.2, class: "bb-hole"}, world);
+      el("path", {d: holeRow(y, () => true), class: "bb-hole"}, world);
     }
     for (let column = 1; column <= columns; column += column === 1 ? 4 : 5) {
       el("text", {x: columnX(column), y: yOf("j") - 12, class: "bb-label", "text-anchor": "middle"}, world, column);

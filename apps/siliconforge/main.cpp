@@ -3,6 +3,7 @@
 #include "Simulation.hpp"
 #include "Capabilities.hpp"
 #include "BenchCommand.hpp"
+#include "Confinement.hpp"
 #include "OpenWindow.hpp"
 #include "SessionHost.hpp"
 #include "WebBridge.hpp"
@@ -585,6 +586,9 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
 }  // namespace
 
 int main(int argc, char** argv) {
+    // `siliconforge --confine-exec <project> -- <program>...`: how the Shell of the terminal is confined on Linux (#173).
+    if (argc >= 2 && std::string_view{argv[1]} == app::confinement::helperOption)
+        return app::confinement::run(std::vector<std::string>(argv + 2, argv + argc));
     // `siliconforge bench ...`: the bench without a window (ADR 0010, #80), before anything of the interface starts.
     if (argc >= 2 && std::string_view{argv[1]} == "bench")
         return app::benchcommand::main(argc - 2, argv + 2);

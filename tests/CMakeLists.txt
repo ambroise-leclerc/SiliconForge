@@ -154,8 +154,9 @@ if(SILICONFORGE_BUILD_APP)
     set_tests_properties(McuCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
     add_executable(siliconforge_bridge_tests integration/WebBridgeTests.cpp integration/BenchWindowTests.cpp integration/TerminalTests.cpp integration/ProjectTests.cpp
         integration/McpTests.cpp integration/SessionTests.cpp support/Main.cpp)
+    add_dependencies(siliconforge_bridge_tests siliconforge)
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
-    target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
+    target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_APP="$<TARGET_FILE:siliconforge>" SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
     webfront_bdd_discover_tests(siliconforge_bridge_tests PROPERTIES TIMEOUT 15 LABELS fast)
 
     # The project directory of the bench (it works on the scenarios and runs of the working directory).

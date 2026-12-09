@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Confinement.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <webfront/PtyPage.hpp>
@@ -190,6 +192,17 @@ inline bool askInOpenCode(nlohmann::ordered_json& config) {
         permission[action] = std::move(asked);
     }
     return true;
+}
+
+/// The guard of the Shell, which no client protects: the system confines its writes to the project (Confinement.hpp) where it
+/// can, and the person is told where it cannot, or when they turned it off.
+[[nodiscard]] inline Guard shellGuard(const confinement::Support& support, bool declined) {
+    if (declined)
+        return {"none", "This shell is yours, and confinement is turned off (SILICONFORGE_TERMINAL_UNCONFINED): nothing keeps it inside the project."};
+    if (!support.available)
+        return {"none", "Nothing keeps this shell inside the project: " + support.reason + "."};
+    return {"confined", "The system keeps this shell and what it starts from writing, creating, deleting or moving files outside the project, the temporary directories and "
+                        "the directories of SILICONFORGE_TERMINAL_WRITABLE. Reading is not limited, and neither are permissions or dates (chmod, touch) on Linux."};
 }
 
 /// Adds to `launch` the settings of `id` under which it asks before leaving the project, and says what they give. The
@@ -639,13 +652,15 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             const auto probed = helps.find(id);
             const auto help   = probed != helps.end() ? probed->second.get() : std::string{};
             auto       launch = server ? launchWith(id, *server, help) : Launch{};
-            const auto guard  = guardWith(id, help, environment, launch);
+            const auto guard  = id == "shell" ? shellGuard(confinement::support(), confinement::declined(environment)) : guardWith(id, help, environment, launch);
             list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)},
                             {"guard", {{"mode", guard.mode}, {"message", guard.message}}}});
             if (!available)
                 return;
             std::vector<std::string> argv{std::move(argv0)};
             argv.insert(argv.end(), launch.arguments.begin(), launch.arguments.end());
+            if (guard.mode == "confined")
+                argv = confinement::command(std::move(argv), directory, confinement::selfProgram(), environment);
             auto variables = environment;
             for (auto& [name, value] : launch.environment)
                 variables[name] = std::move(value);

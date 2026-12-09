@@ -50,7 +50,7 @@ describe("Circuit editor, board of the microcontroller", () => {
     expect(made.chipBoard.mount).toBe("standalone");
     await until(() => document.querySelector("#breadboard .mega-chip-name"), "the board drawn");
     expect(document.querySelector("#breadboard .mega-chip-name").textContent).toBe("ATMEGA2560");
-    expect(document.querySelectorAll("#breadboard .bb-hole").length).toBeGreaterThan(100);
+    expect(document.querySelectorAll("#breadboard .bb-hole").length).toBeGreaterThan(5);  // One path a row of holes (#221)
     // The quartz is drawn from the parts soldered on the board, as the circuit serves them.
     expect(made.chipBoard.components.find((part) => part.type === "crystal").properties.frequency).toBe(16000000);
     expect(document.querySelector("#breadboard .mega-crystal text").textContent).toBe("16.000");
