@@ -1061,7 +1061,12 @@ private:
     static constexpr std::string_view agentInstructions =
         "SiliconForge emulates a microcontroller (an ATmega328P on an Arduino Uno breadboard by default) in a window that a "
         "person watches: every tool acts on the emulation shown there, and each call appears in the window's Agent activity "
-        "journal. The working directory is the project: build the firmware with its own chain, then load_firmware the HEX or "
+        "journal. For any request about hardware (\"blink an LED on D8\"), do this in order and do not stop at source code: "
+        "(1) call status and circuit_get first: the MCU and the board in the window are the target, never assume an Arduino "
+        "board or another chip, and never ask the person to upload anything; (2) build the circuit in the window with circuit_edit, "
+        "not by writing circuit files; (3) compile the firmware for that MCU with avr-gcc (-mmcu from status, F_CPU from the clock), "
+        "or the project's own chain; (4) load_firmware, run, then check the result with read_pins or measure. The task is done when "
+        "the window shows it working. The working directory is the project: build the firmware with its own chain, then load_firmware the HEX or "
         "ELF it produced (a path relative to the project). Always load into this window: never start `siliconforge` to show "
         "a firmware or a circuit, which would open a second window the person is not watching. run, pause and reset drive the emulation; set_component presses a "
         "button or turns a potentiometer of the circuit (see status for their ids and states) and sets a signal generator (set_waveform "
@@ -1309,9 +1314,24 @@ private:
                 throw mcp::ToolError{error.what()};
             }
         };
-        agent.add({"status", "Status of the emulation", "The MCU, its clock and simulated time, whether it runs, the firmware loaded, and the "
-                   "components of the circuit with their states (the settable ones take set_component).", schema(), false,
-                   [this](const Json&) { return agentStatus(); }});
+        agent.add({"status", "Status of the emulation", "CALL THIS FIRST for any request about a microcontroller, a board, a pin, an LED, a button, "
+                   "a sensor, a circuit or a firmware (\"blink an LED on D8\"): this window emulates the target, so do not assume an Arduino, an ESP or "
+                   "another chip, and do not answer with source code alone. Returns the MCU, its clock and simulated time, whether it runs, the firmware "
+                   "loaded, the components of the circuit with their states (the settable ones take set_component), and `howTo`: the steps that "
+                   "make this MCU do what was asked.", schema(), false,
+                   [this](const Json&) {
+                       Json status = agentStatus();
+                       const std::string   mcu   = status["mcu"];
+                       const std::uint64_t clock = status["clockHz"];
+                       status["howTo"] = std::format(
+                           "Target: {0} at {1} Hz, as in this window. 1) circuit_get, then circuit_edit to build the circuit (catalog_search for the "
+                           "part, circuit_find_place for a free place; an LED needs a resistor, and the diagnostics say what is missing). 2) Write the "
+                           "program in C for {0} (registers, no Arduino library: this is not an Arduino sketch) and compile it in the project "
+                           "directory, for AVR with `avr-gcc -mmcu={0} -DF_CPU={1}UL -Os -o firmware.elf main.c`. 3) load_firmware that .elf or .hex "
+                           "(it runs). 4) read_pins or measure to check the result, and tell the person what the window shows. Do not stop at "
+                           "source code, and do not ask the person to upload anything.", mcu, clock);
+                       return status;
+                   }});
         agent.add({"load_firmware", "Load a firmware", "Loads an Intel HEX or ELF file of the project (a path relative to the project "
                    "directory) into the MCU shown in the window, from reset; then runs it unless run is false.",
                    schema({{"path", {{"type", "string"}}}, {"run", {{"type", "boolean"}, {"default", true}}}}, {"path"}), true,
@@ -1481,7 +1501,7 @@ private:
                            }
                        });
                    }});
-        agent.add({"circuit_edit", "Edit the circuit", "Applies `operations`, a list of edit operations, all or none (one entry of the history, which Ctrl+Z "
+        agent.add({"circuit_edit", "Edit the circuit", "Builds the circuit in the window, which the person watches (use this, never a circuit file written by hand). Applies `operations`, a list of edit operations, all or none (one entry of the history, which Ctrl+Z "
                    "takes back). Each is an object with \"op\": add {type, at: {terminal: hole}, properties?, id?, rotation?}, addWire {from, to, color?}, "
                    "remove {ids}, move {id, holes}, setProperty {id, name, value}, rotate {ids, quarterTurns}, rename {id, to}, setView {id, view}, setChip {column}, "
                    "setBoard {board}, setName {name}. A wire to a board beside the breadboard names its point with @ (addWire {from: \"@D13\", to: \"j23\"}); a "
