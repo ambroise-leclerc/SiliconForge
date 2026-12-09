@@ -65,7 +65,7 @@ La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien
 l’aide ne nomme pas ces options, un `OPENCODE_CONFIG_CONTENT` personnel qui n’est pas du JSON (il est alors laissé tel quel, sans les outils de la fenêtre ; sinon il est complété, et ce qu’il refuse reste refusé).
 
 **Shell confiné (#173).** Les écritures de l’onglet **Shell**, et de tout ce qu’il lance (processus enfants, lien
-symbolique : c’est la cible qui est jugée), sont limitées par le système : Landlock sous Linux (noyau 5.13 et suivants),
+symbolique : c’est la cible qui est jugée), sont limitées par le système : Landlock sous Linux (noyau 6.2 et suivants),
 Seatbelt sous macOS, rien sous Windows. Sont permis le projet, les répertoires temporaires (`/tmp`, `/var/tmp`, `$TMPDIR`), les
 terminaux et les répertoires listés dans `SILICONFORGE_TERMINAL_WRITABLE` (séparés comme ceux de `PATH`, par exemple
 `~/.cache`). Un `git commit` dans le projet marche ; un `npm install -g` ou l’enregistrement de `~/.bash_history` échoue,

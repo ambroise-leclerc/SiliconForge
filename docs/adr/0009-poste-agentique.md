@@ -41,7 +41,7 @@ Les raisons d’écarter le confinement par le système valaient pour les client
 configuration à enregistrer). Elles ne valent pas pour l’onglet **Shell**, que rien ne protégeait et dont le critère de
 #173 demandait un test. Décision : le shell est lancé confiné par le système, là où il sait le faire :
 
-- **Linux** : Landlock (noyau 5.13 et suivants). `siliconforge --confine-exec <projet> -- <programme>` limite ses propres
+- **Linux** : Landlock (noyau 6.2 et suivants). `siliconforge --confine-exec <projet> -- <programme>` limite ses propres
   écritures puis devient le programme ; il ne le lance jamais sans la limite.
 - **macOS** : Seatbelt (`sandbox-exec`) avec un profil qui refuse toute écriture hors des répertoires permis.
 - **Windows** : rien ; la fenêtre le dit.

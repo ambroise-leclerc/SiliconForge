@@ -25,7 +25,7 @@ extern char** environ;
 
 /// Confinement of the writes of the Shell of the terminal to the project (#173). The clients ask the person before they
 /// leave the project (Terminal.hpp, guardWith); the shell is the person's own and nothing asked anything there, so
-/// the system keeps it inside: Landlock on Linux (5.13 and later), Seatbelt on macOS, nothing on Windows, which the
+/// the system keeps it inside: Landlock on Linux (6.2 and later), Seatbelt on macOS, nothing on Windows, which the
 /// window says. Reads and execution are not limited; writes are allowed in the project, the temporary directories,
 /// the terminal devices and the directories of `SILICONFORGE_TERMINAL_WRITABLE` (a PATH-style list). The limit holds for
 /// every process the shell starts, and a symbolic link is judged by what it leads to.
@@ -136,8 +136,9 @@ inline constexpr unsigned long long landlockRights = LANDLOCK_ACCESS_FS_WRITE_FI
 /// Whether this system confines the writes of a process and its descendants.
 [[nodiscard]] inline Support support() {
 #if defined(__linux__)
-    if (detail::landlockVersion() < 1)
-        return {false, "this kernel has no Landlock (Linux 5.13 or later, with Landlock among its security modules)"};
+    // Before the ABI 3 (Linux 6.2) truncate(2) escapes the limit: a file outside could be emptied.
+    if (detail::landlockVersion() < 3)
+        return {false, "this kernel has no Landlock of version 3 (Linux 6.2 or later, with Landlock among its security modules), which alone limits truncation"};
     return {true, {}};
 #elif defined(__APPLE__)
     std::error_code error;
