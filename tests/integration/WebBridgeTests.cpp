@@ -864,6 +864,29 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
     });
 }};
 
+const Scenario aSessionOfTheServiceBoundsItsCircuit{"A session of the service keeps its edited circuit within what it can read back", {"app", "bridge", "saas"}, [] {
+    given("a bridge with the capabilities of --saas and an empty breadboard", [&] {
+        Workspace       directory;
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        // A wire whose colour alone is 140 KiB: it fits in one operation, two of them make a circuit beyond the limit.
+        const auto wire = [](std::string_view from, std::string_view to) {
+            return nlohmann::json{{"op", "addWire"}, {"from", from}, {"to", to}, {"color", std::string(140 * 1024, 'x')}}.dump();
+        };
+        web.circuitEdit(wire("a1", "a5"));
+        const auto before = web.circuit();
+        when("an edit would take the circuit beyond 256 KiB", [&] {
+            const auto error = rejection([&] { web.circuitEdit(wire("a2", "a6")); });
+            then("it is refused with the limit in the message, and the circuit stays", [&] {
+                checkEqual(error.code(), "siliconforge.overLimit");
+                check(std::string_view{error.what()}.contains("more than the 256 KiB"));
+                checkEqual(nlohmann::json::parse(web.circuit()).at("description"), nlohmann::json::parse(before).at("description"));
+            });
+        });
+    });
+}};
+
 const Scenario aSessionOfTheServiceRefusesWhatGoesBeyond{"A session of the service refuses what goes beyond its limits with a message that names them", {"app", "bridge", "saas"}, [] {
     given("a bridge with the capabilities of --saas, started as fast as possible", [&] {
         Workspace       directory;

@@ -159,7 +159,8 @@ sudo systemctl start siliconforge
 
 Avec `DynamicUser`, systemd range les données dans `/var/lib/private/siliconforge`, et `/var/lib/siliconforge` y
 mène par un lien. La place occupée se lit avec `sudo du -sh /var/lib/private/siliconforge/sessions` : chaque session a
-au plus 16 Mio et 256 fichiers, et `--max-stored-sessions` borne leur nombre.
+au plus 16 Mio et 256 fichiers de projet (l’éditeur et le banc), auxquels s’ajoute son état : firmware, microcontrôleur,
+`session.json` et dix brouillons de circuit au plus, moins de 8 Mio. `--max-stored-sessions` borne leur nombre.
 
 ## Dépannage
 

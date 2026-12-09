@@ -80,7 +80,7 @@ capacités. La persistance de la décision 6 lui servira aussi (rouvrir le derni
 | `sf.chip`, `sf.mcus`, `sf.selectMcu`, `sf.circuit`, `sf.circuits`, `sf.selectCircuit`, `sf.component.set`, `sf.component.move`, `sf.screen`, `sf.examples`, `sf.loadExample`, `sf.signals`, `sf.run`, `sf.pause`, `sf.step`, `sf.reset`, `sf.serialSend`, `sf.setPin`, `sf.setVoltage`, `sf.addBreakpoint`, `sf.clearBreakpoints`, `sf.agent.state` | conservées (`sf.agent.state` répond `enabled: false`) |
 | `sf.setSpeed` | limitée : au plus `maxSpeed` (temps réel par défaut) ; « aussi vite que possible » (0) est refusé |
 | `sf.loadFirmware` | limitée : au plus 1 Mio de HEX ou d'ELF |
-| `sf.loadMcu`, `sf.loadCircuit` | limitées : contenu téléversé seulement, au plus 256 Kio de JSON |
+| `sf.loadMcu`, `sf.loadCircuit` | limitées : contenu téléversé seulement, au plus 256 Kio de JSON ; les modifications de l'éditeur ne font pas dépasser cette taille au circuit, et chacun des historiques d'annulation et de rétablissement en garde au plus 4 Mio |
 | `sf.files.*` | limitées au répertoire de la session, avec les contrôles de chemin existants (pas de chemin absolu, de `..`, de `.git`, de lien qui sort), et un quota (16 Mio, 256 fichiers) |
 | `sf.bench.list`, `sf.bench.open`, `sf.bench.run` | limitées au `scenarios/` et aux preuves de la session ; un essai à la fois par session, durée simulée plafonnée (60 s) |
 | `sf.terminal.*`, `sf.agent.drive`, route `/mcp/` | retirées |
