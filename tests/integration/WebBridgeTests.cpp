@@ -1479,6 +1479,10 @@ const Scenario theSummarySaysWhatAnEditDid{"circuit_edit says in words what it a
     const auto status = data(tool(bridge, "status"));
     checkEqual(status.at("circuitRevision"), set.at("revision"));
     checkEqual(status.at("diagnostics"), set.at("diagnostics").size());
+    // Clients that ignore the instructions of the server (Mistral Vibe) learn the steps from status (#223).
+    const auto howTo = status.at("howTo").get<std::string>();
+    check(howTo.find(status.at("mcu").get<std::string>()) != std::string::npos);
+    check(howTo.find("load_firmware") != std::string::npos);
     const auto removed = edit(Json::array({Json{{"op", "remove"}, {"ids", Json::array({"wire-1", "wire-2"})}}}));
     checkEqual(removed.at("summary"), "Removed 2 wires");
     check(removed.at("touched").empty());

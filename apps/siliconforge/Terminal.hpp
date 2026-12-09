@@ -105,12 +105,13 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
 
 /// Whether a client is told of the server when it starts, so that the person can be told when it does not join it.
 [[nodiscard]] inline bool reportsJoining(std::string_view id) {
-    return id == "claude" || id == "codex" || id == "opencode";
+    return id == "claude" || id == "codex" || id == "opencode" || id == "vibe";
 }
 
 /// Every session gets `SILICONFORGE_MCP_URL`, `SILICONFORGE_MCP_TOKEN` and `SILICONFORGE_PROJECT`; the clients that take a server when they start
 /// get it in their own terms, the token through the environment (readable by its owner only, where the arguments of a
-/// process are readable by every user of the machine). Mistral Vibe reads its servers from its configuration file only.
+/// process are readable by every user of the machine). Mistral Vibe reads `VIBE_MCP_SERVERS` as JSON (its environment layer), which spares
+/// its configuration file; without the server it does not know the window exists and writes Arduino sketches (#223).
 /// `help` is the `--help` text of the installed client: its private server option is passed when it names it.
 [[nodiscard]] inline Launch launchWith(std::string_view id, const AgentServer& server, std::string_view help = {}) {
     Launch launch;
@@ -130,6 +131,15 @@ inline constexpr std::string_view clientHeader = "X-SiliconForge-Client";
     else if (id == "opencode")
         launch.environment["OPENCODE_CONFIG_CONTENT"] = R"({"mcp":{"siliconforge":{"type":"remote","url":)" + quoted +
                                                         R"(,"headers":{"Authorization":"Bearer {env:SILICONFORGE_MCP_TOKEN}","X-SiliconForge-Client":"opencode"}}}})";
+    else if (id == "vibe") {
+        // Vibe shows the model the `prompt` of a server as the description of its tools, and not the instructions of the server.
+        nlohmann::json entry{{"name", "siliconforge"}, {"transport", "streamable-http"}, {"url", server.url}, {"api_key_env", "SILICONFORGE_MCP_TOKEN"},
+                             {"api_key_format", "Bearer {token}"}, {"headers", {{std::string{clientHeader}, "vibe"}}},
+                             {"prompt", "These tools drive the emulated microcontroller of the window the person is watching. For ANY request about a microcontroller, "
+                                        "pin, LED, button, circuit or firmware (\"blink an LED on D8\"), use them, starting with status (it returns howTo): "
+                                        "never answer with an Arduino sketch, and never ask the person to upload anything."}};
+        launch.environment["VIBE_MCP_SERVERS"] = nlohmann::json::array({entry}).dump();
+    }
     return launch;
 }
 
@@ -280,6 +290,33 @@ inline Guard guardWith(std::string_view id, std::string_view help, const std::ma
         return ask("Mistral Vibe asks before it edits a file, runs a command or reaches outside the project.");
     }
     return none("This shell is yours: nothing asks before it writes outside the project.");
+}
+
+/// Mistral Vibe has no sandbox of its own and its approvals are the person's to give, which a tired person gives: the
+/// system also keeps it from writing outside the project (Confinement.hpp), as for the Shell (#223). It keeps its
+/// sessions and logs in `VIBE_HOME` (`~/.vibe`), which is added to the directories it may write to. Where the system
+/// cannot confine, or the person turned confinement off, `guard` is returned as it is.
+[[nodiscard]] inline Guard confineVibe(Guard guard, const confinement::Support& support, bool declined, const std::map<std::string, std::string>& environment,
+                                       Launch& launch) {
+    if (declined || !support.available)
+        return guard;
+    const auto variable = [&](const char* name) {
+        const auto found = environment.find(name);
+        return found != environment.end() ? found->second : std::string{};
+    };
+    auto home = variable("VIBE_HOME");
+    if (home.empty() && !variable("HOME").empty())
+        home = variable("HOME") + "/.vibe";
+    auto writable = variable(std::string{confinement::extraWritableVariable}.c_str());
+    if (!home.empty())
+        writable += (writable.empty() ? "" : ":") + home;
+    if (!writable.empty())
+        launch.environment[std::string{confinement::extraWritableVariable}] = writable;
+    guard.mode    = "confined";
+    guard.message = "The system keeps Mistral Vibe from writing, creating, deleting or moving files outside the project, the temporary directories, its own directory (" +
+                    (home.empty() ? std::string{"VIBE_HOME"} : home) + ") and those of SILICONFORGE_TERMINAL_WRITABLE, whatever you approve; it also asks before it edits a file or runs a command. "
+                    "Reading is not limited.";
+    return guard;
 }
 
 /// The root of the Git repository `project` is inside of, when it is not that root itself: an agent that looks around
@@ -652,7 +689,9 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             const auto probed = helps.find(id);
             const auto help   = probed != helps.end() ? probed->second.get() : std::string{};
             auto       launch = server ? launchWith(id, *server, help) : Launch{};
-            const auto guard  = id == "shell" ? shellGuard(confinement::support(), confinement::declined(environment)) : guardWith(id, help, environment, launch);
+            auto guard = id == "shell" ? shellGuard(confinement::support(), confinement::declined(environment)) : guardWith(id, help, environment, launch);
+            if (id == "vibe")
+                guard = confineVibe(std::move(guard), confinement::support(), confinement::declined(environment), environment, launch);
             list.push_back({{"id", id}, {"title", title}, {"available", available}, {"reportsJoining", server.has_value() && reportsJoining(id)},
                             {"guard", {{"mode", guard.mode}, {"message", guard.message}}}});
             if (!available)

@@ -22,7 +22,7 @@ l’[ADR 0011](adr/0011-agent-mcp.md).
 
 | Outil | Arguments | Effet |
 | --- | --- | --- |
-| `status` | | MCU, horloge, temps simulé, marche ou pause, firmware, composants et leurs états (`settable` : modifiable par `set_component`), la révision du circuit (`circuitRevision`) et le nombre de diagnostics (`diagnostics`) |
+| `status` | | MCU, horloge, temps simulé, marche ou pause, firmware, composants et leurs états (`settable` : modifiable par `set_component`), la révision du circuit (`circuitRevision`), le nombre de diagnostics (`diagnostics`) et, pour `status` seul, `howTo` : les étapes pour la puce de la fenêtre (circuit, programme, compilation, chargement, vérification). Mistral Vibe ne transmet pas les instructions du serveur au modèle, et son modèle gratuit (Mistral Medium 3.5) n’en tire pas parti : sa description (« à appeler en premier ») et `howTo` portent le même guidage |
 | `load_firmware` | `path`, `run` (vrai par défaut) | Charge un fichier Intel HEX ou ELF du projet (chemin relatif), depuis le reset, puis le lance |
 | `run`, `pause`, `reset` | | Comme les boutons de la fenêtre ; `reset` relance la capture et la sortie série |
 | `set_component` | `component`, `state`, `value` | `{"component": "button-d2", "state": "pressed", "value": 1}` maintient le bouton, `0` le relâche ; un potentiomètre va de 0 à 1 ; un choix prend aussi son mot (`{"component": "pad", "state": "key", "value": "5"}`, `""` pour aucun) |
@@ -79,7 +79,7 @@ leur lancement, sans rien écrire dans leur configuration :
 | Claude Code | `--mcp-config` (en-tête `Bearer ${SILICONFORGE_MCP_TOKEN}`, développé par le client) | 2.1.329 : « Successfully connected » |
 | Codex | `-c mcp_servers.siliconforge.url=…`, `-c mcp_servers.siliconforge.bearer_token_env_var=…` | 0.170.0 : serveur listé, actif, jeton porteur |
 | OpenCode | `OPENCODE_CONFIG_CONTENT` (en-tête `Bearer {env:SILICONFORGE_MCP_TOKEN}`) | 1.18.14 : `opencode mcp list` « connected » |
-| Mistral Vibe | rien au lancement : il ne lit ses serveurs que dans `config.toml` | 3.1.2 : configuration ci-dessous conforme au schéma de `vibe config schema` ; connexion non vérifiée |
+| Mistral Vibe | `VIBE_MCP_SERVERS` (JSON ; jeton par `api_key_env`, en-tête `X-SiliconForge-Client`, `prompt` : conseil d’usage que Vibe montre au modèle) | 3.2.2 : `POST /mcp/` reçu avec le jeton et l’en-tête, 20 outils vus ; « faites clignoter une LED sur D8 » : avec GLM 5.3 les outils sont utilisés, avec Mistral Medium 3.5 le modèle écrit un croquis Arduino sans les appeler (#223) |
 
 ### Clients à service partagé
 
@@ -110,11 +110,11 @@ Pour reproduire le cas d’OpenCode : `opencode service start` depuis un termina
 
 ### Client qui n’a pas rejoint la fenêtre
 
-Claude Code, Codex et OpenCode reçoivent à leur lancement un en-tête `X-SiliconForge-Client` avec le serveur MCP. Si le
+Claude Code, Codex, OpenCode et Mistral Vibe reçoivent à leur lancement un en-tête `X-SiliconForge-Client` avec le serveur MCP. Si le
 client ouvert dans l’onglet **Terminal** ne s’est pas connecté au serveur (`initialize`) après 20 s, un message le dit au-dessus du
 terminal ; il disparaît dès que le client se connecte. Le client peut aussi attendre une réponse de la personne
-(confiance dans le dossier, connexion, mise à jour). Mistral Vibe, configuré à la main, n’est pas surveillé. L’en-tête
-a été reçu le 2026-12-03 de Claude Code 2.1.335, Codex 0.172.0 et OpenCode 2.4.3.
+(confiance dans le dossier, connexion, mise à jour). L’en-tête a été reçu le 2026-12-03 de Claude Code 2.1.335, Codex 0.172.0 et
+OpenCode 2.4.3, et de Mistral Vibe 3.2.2 le 2026-12-09.
 
 ### Une seule fenêtre
 
@@ -125,7 +125,7 @@ de ne pas lancer `siliconforge`. En garde-fou, `siliconforge` lancé depuis le t
 (un jeton choisi par `SILICONFORGE_MCP_TOKEN` n’est repris que si `SILICONFORGE_MCP_URL` n’est pas défini). `bench`, `--headless` et `--no-browser` ne sont pas concernés. Ce garde-fou ne suffit pas
 seul : un client qui n’a pas les variables y échappe, d’où le serveur privé ci-dessus.
 
-Pour Mistral Vibe, fixer le jeton (`export SILICONFORGE_MCP_TOKEN=…`) et le port (`--port 9002`) de la fenêtre,
+Mistral Vibe lancé hors de la fenêtre (ou si `VIBE_MCP_SERVERS` ne convient pas) : fixer le jeton (`export SILICONFORGE_MCP_TOKEN=…`) et le port (`--port 9002`) de la fenêtre,
 puis ajouter à `~/.vibe/config.toml` :
 
 ```toml

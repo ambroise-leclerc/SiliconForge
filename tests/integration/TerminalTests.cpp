@@ -193,9 +193,17 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
         });
         when("Mistral Vibe starts", [&] {
             const auto vibe = terminal::launchWith("vibe", server);
-            then("it gets the variables only: its servers come from its configuration file", [&] {
+            then("it is given the server through VIBE_MCP_SERVERS, the token staying in the environment", [&] {
                 check(vibe.arguments.empty());
-                checkEqual(vibe.environment.size(), 3);
+                checkEqual(vibe.environment.size(), 4);
+                const auto servers = nlohmann::json::parse(vibe.environment.at("VIBE_MCP_SERVERS"));
+                checkEqual(servers.size(), 1);
+                checkEqual(servers[0].at("url"), server.url);
+                checkEqual(servers[0].at("transport"), "streamable-http");
+                checkEqual(servers[0].at("api_key_env"), "SILICONFORGE_MCP_TOKEN");
+                checkEqual(servers[0].at("headers").at(std::string{terminal::clientHeader}), "vibe");
+                check(vibe.environment.at("VIBE_MCP_SERVERS").find(server.token) == std::string::npos);
+                check(servers[0].at("prompt").get<std::string>().find("status") != std::string::npos);
             });
         });
     });
@@ -564,6 +572,21 @@ const Scenario theShellIsConfinedToTheProject{"The system keeps the Shell from w
     checkEqual(runConfined(project.path, "cat '" + elsewhere + "/existing' > /dev/null"), 0);
     // Turned off by the person, the same write goes through: the guard says so.
     checkEqual(runConfined(project.path, "echo free > '" + elsewhere + "/free.txt'", true), 0);
+    {
+        // Mistral Vibe is confined too, with its own directory added (#223).
+        const confinement::Support yes{true, ""};
+        terminal::Launch           launch;
+        const auto                 guard = terminal::confineVibe({"ask", "asks"}, yes, false, {{"HOME", "/home/someone"}, {"SILICONFORGE_TERMINAL_WRITABLE", "/cache"}}, launch);
+        checkEqual(guard.mode, "confined");
+        checkEqual(launch.environment.at("SILICONFORGE_TERMINAL_WRITABLE"), "/cache:/home/someone/.vibe");
+        terminal::Launch other;
+        checkEqual(terminal::confineVibe({"ask", "asks"}, yes, false, {{"VIBE_HOME", "/v"}, {"HOME", "/h"}}, other).mode, "confined");
+        checkEqual(other.environment.at("SILICONFORGE_TERMINAL_WRITABLE"), "/v");
+        terminal::Launch unchanged;
+        checkEqual(terminal::confineVibe({"ask", "asks"}, yes, true, {}, unchanged).mode, "ask");
+        checkEqual(terminal::confineVibe({"ask", "asks"}, {false, "no Landlock"}, false, {}, unchanged).mode, "ask");
+        check(unchanged.environment.empty());
+    }
     checkEqual(terminal::shellGuard(support, true).mode, "none");
     checkEqual(terminal::shellGuard(support, false).mode, "confined");
 #endif

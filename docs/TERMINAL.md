@@ -58,7 +58,7 @@ accord avant d’agir hors du projet (#173). Le principe est le même sur les tr
 | Claude Code | `--permission-mode manual` (`default` sur les versions qui ne le connaissent pas) et `--settings` qui active son bac à sable | toute modification de fichier ; une commande qui sort du bac à sable. Sans bac à sable (Windows, dépendances absentes sous Linux), les commandes |
 | Codex | `--sandbox workspace-write --ask-for-approval on-request`, sans autre racine d’écriture | une écriture hors du projet et des temporaires |
 | OpenCode | `OPENCODE_CONFIG_CONTENT` : `permission.bash` et `permission.external_directory` à `ask` | toute commande shell ; les outils de fichiers hors du projet |
-| Mistral Vibe | `--approval-policy ask` | modifications, commandes, chemins hors du projet |
+| Mistral Vibe | `--approval-policy ask`, **et** le confinement du système comme le Shell, avec `~/.vibe` (`VIBE_HOME`) en plus | modifications, commandes, chemins hors du projet ; une écriture hors du projet échoue même si vous l’approuvez (#223) |
 | **Shell** | confinement par le système (voir plus bas) ; aucun sous Windows | une écriture hors du projet échoue |
 
 La fenêtre dit pour le client choisi ce qui s’applique, et avertit quand rien ne le fait : le shell sous Windows ou sur un noyau sans Landlock, une version dont
@@ -70,8 +70,8 @@ Seatbelt sous macOS, rien sous Windows. Sont permis le projet, les répertoires 
 terminaux et les répertoires listés dans `SILICONFORGE_TERMINAL_WRITABLE` (séparés comme ceux de `PATH`, par exemple
 `~/.cache`). Un `git commit` dans le projet marche ; un `npm install -g` ou l’enregistrement de `~/.bash_history` échoue,
 ce que la variable corrige. Les lectures ne sont pas limitées, ni, sous Linux, les métadonnées d’un fichier extérieur (`chmod`, `chown`, dates, attributs étendus) : Landlock ne les couvre pas. `SILICONFORGE_TERMINAL_UNCONFINED=1`, dans l’environnement
-de l’application, rend son shell à la personne. La fenêtre dit lequel des trois cas s’applique. Les clients ne sont pas
-confinés de cette façon : leur bac à sable et leurs demandes d’accord s’empilent mal avec elle.
+de l’application, rend son shell à la personne. La fenêtre dit lequel des trois cas s’applique. Mistral Vibe, qui n’a pas de bac à sable, est confiné de la même façon, sauf si
+`SILICONFORGE_TERMINAL_UNCONFINED` est défini ; les autres clients ne le sont pas : leur bac à sable et leurs demandes d’accord s’empilent mal avec elle.
 
 **Refus d’OpenCode.** Les règles ajoutées passent après celles de vos fichiers de configuration (globaux, du projet),
 qui ne sont pas lus : un `deny` sur le shell ou hors du projet écrit dans ces fichiers **devient une demande
