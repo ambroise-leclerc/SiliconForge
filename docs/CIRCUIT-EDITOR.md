@@ -669,7 +669,7 @@ entourent. Contrastes, noms et tailles relevés sous Chromium (qui n’est pas u
 | 2.3.3 Mouvement | `prefers-reduced-motion` : fondus de 90 ms au plus | Corrigé pour le retrait et les diagnostics |
 | `forced-colors` | Sélection, choix actif, drapeaux, voyants, choix segmentés, interrupteurs et niveaux des broches avaient leur état dans la seule couleur | Corrigé (#200). La CI rejoue la spec dans WebView2 sous un thème à contraste élevé de Windows (`UI-ForcedColors`). WebKit (macOS, Linux) ne force pas les couleurs |
 | 1.4.3 Texte en SVG | Repères de la plaque à 3 : 1, `+5 V`, `+` des sondes, sérigraphie de la Mega en thème clair, relais et DS18B20 sous 4,5 : 1 | Corrigé (#200), vérifié par `UI-Accessibility` sur huit circuits et le brochage, dans les deux thèmes. Le fond est celui des formes peintes sous le milieu du texte ; le texte dessiné sur `canvas` (oscilloscope) n’est pas mesuré |
-| Lecteur d’écran | Non essayé (Orca, VoiceOver, NVDA) | [#200](https://github.com/ambroise-leclerc/SiliconForge/issues/200) |
+| Lecteur d’écran | Non essayé (Orca, VoiceOver, NVDA) ; la consigne et la grille sont écrites (« Essai avec un lecteur d’écran ») | [#223](https://github.com/ambroise-leclerc/SiliconForge/issues/223) |
 
 ## Performance
 
@@ -784,6 +784,40 @@ Consigne unique : « faites clignoter une LED sur D13 ». Trois personnes qui d�
 | 3 | 34 s (Claude Code, Sonnet 5.5) | non consignées | erreur de compilation du bac à sable | agent de l’onglet Terminal | [#229](https://github.com/ambroise-leclerc/SiliconForge/issues/229) |
 
 Temps médian : 57 s, sous la minute visée. Les trois essais ont réussi. La personne a demandé la LED à un agent de l’onglet **Terminal** (Claude Code ou OpenCode) plutôt que de poser les composants à la main ; la colonne « chemin » ne distingue donc pas la carte de départ, la palette ni le dock. Reste à faire avec des personnes qui montent à la main, et avec un lecteur d’écran (#223).
+
+### Essai avec un lecteur d’écran : consigne et grille (#223)
+
+Aucun essai n’a eu lieu : `UI-Accessibility` vérifie les noms accessibles, la région `aria-live` et l’ordre du focus, il ne les écoute pas. Cette section est la consigne ; la grille est vide.
+
+**Matériel.** Orca (Linux, `orca` dans une session GNOME), VoiceOver (macOS) ou NVDA (Windows), au moins un des trois. Une personne qui utilise déjà un lecteur d’écran, de préférence ; sinon la personne qui fait l’essai dit si elle l’a déjà utilisé. Fenêtre native, sans agent ni souris : tout se fait au clavier et à l’écoute.
+
+**Consigne unique** : « Sans regarder l’écran, partez d’une plaque nue avec un ATmega328P et faites clignoter une LED sur D13. » Chronométrer jusqu’à ce que la personne dise entendre ou lire que la LED clignote (l’horloge simulée avance, la broche D13 change de niveau). Arrêter à 10 minutes. Ne pas aider : noter le moment, et dire seulement « continuez » ; si la personne est bloquée plus de 60 s, l’indiquer comme blocage et donner l’indice minimal.
+
+**Étapes à observer**, avec ce que la documentation promet d’entendre. Dans chaque case de la grille, noter ce qui a **réellement** été annoncé, mot pour mot, et l’écart avec la colonne de gauche.
+
+| Étape | Ce qui doit être annoncé |
+| --- | --- |
+| 1. Plaque nue (**New**, puce ATmega328P) | Le nom de la commande, puis l’état vide ; le focus arrive sur la plaque ou l’état vide, pas sur la page |
+| 2. Ouvrir le catalogue (`A` ou `Ctrl+K`) | Une boîte de recherche nommée ; `Échap` la ferme et rend le focus |
+| 3. Chercher « led », choisir la LED, la poser (`1` à `9` arme le composant, sinon le catalogue) | « LED led-1 placed on … » dans la région `aria-live` ; un refus est dit avec son trou (« Hole e6 is taken by r-d13. Drop on a free hole. ») |
+| 4. Poser la résistance de 220 Ω et la câbler à D13, puis la LED à la masse (outil Wire, `W`) | Chaque fil annoncé ; le nom de chaque composant lit son type, son id et ses trous (« Resistor r-d13, 220 Ω, from h19 to h24 ») |
+| 5. Lire les diagnostics | Une LED sans résistance est signalée avec sa correction ; l’icône n’est pas la seule information |
+| 6. Charger le firmware et lancer (`Espace`) | L’état passe à « running » de façon audible ; le temps simulé avance |
+| 7. Vérifier que la LED clignote | La personne trouve par elle-même où lire l’état de D13 (onglet **Pins** ou brochage) |
+
+**Grille.**
+
+| Étape | Annonce entendue | Écart avec l’attendu | Blocage (s) | Issue ouverte |
+| --- | --- | --- | --- | --- |
+| 1 | | | | |
+| 2 | | | | |
+| 3 | | | | |
+| 4 | | | | |
+| 5 | | | | |
+| 6 | | | | |
+| 7 | | | | |
+
+Consigner aussi : lecteur et version, système, noms des composants jugés incompréhensibles, éléments atteints sans être annoncés, éléments annoncés mais inutiles (bruit), temps total. **Une issue par écart**, avec l’étape et ce qui a été entendu. Le critère de #223 est rempli quand la grille est remplie et que chaque écart est corrigé ou suivi par une issue.
 
 ## Composants à protocole (#133)
 
