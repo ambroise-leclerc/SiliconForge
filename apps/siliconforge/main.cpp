@@ -407,6 +407,9 @@ webfront::WebFrontConfig webConfig(const Options& options) {
         config.contentPolicy.bridgeAllowedOrigins = options.origins;
         if (const auto local = localhostOrigin(options))
             config.contentPolicy.bridgeAllowedOrigins.push_back(*local);
+        // UI-SessionsShared opens a second page of a session in a frame. A distribution build refuses a framed page.
+        if (driveByJasmine())
+            config.contentPolicy.framedBridgePaths = {"/s/"};
     }
     return config;
 }

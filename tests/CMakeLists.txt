@@ -326,11 +326,14 @@ if(SILICONFORGE_BUILD_APP)
         # in two sessions come back with their pinouts (#102).
         file(REMOVE_RECURSE ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-data
              ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-restore-data
-             ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-targets-data)
+             ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-targets-data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-shared-data)
         webfront_add_jasmine_test(NAME UI-Saas TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/saas.spec.js ARGS --port 0 --saas --data ${CMAKE_CURRENT_BINARY_DIR}/ui-saas-data)
         webfront_add_jasmine_test(NAME UI-Sessions TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/sessions.spec.js ARGS --port 0 --saas --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-data)
+        webfront_add_jasmine_test(NAME UI-SessionsShared TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/sessions-shared.spec.js
+            ARGS --port 0 --saas --max-sessions 2 --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-shared-data)
         webfront_add_jasmine_test(NAME UI-SessionsFull TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/sessions-full.spec.js
             ARGS --port 0 --saas --max-sessions 1 --grace 1 --data ${CMAKE_CURRENT_BINARY_DIR}/ui-sessions-full-data)
