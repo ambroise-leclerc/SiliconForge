@@ -744,6 +744,25 @@ autres specs sont enregistrées mais n’ont pas été passées.
 Hors de ces critères, la recette demande des **essais avec trois personnes** : ils n’ont pas eu lieu, le tableau ci-dessous
 est vide.
 
+### Bilan de l’épique (#116)
+
+Chaque point de la proposition de #116 et la story qui le livre.
+
+| Point | Livré par | État |
+| --- | --- | --- |
+| 1. Tout se manipule, annuler et rétablir, clavier | #119, #120, #127 | Tenu |
+| 2. Câblage direct | #121 | Tenu |
+| 3. Inspecteur de propriétés | #122 | Tenu |
+| 4. Catalogue à deux vitesses (dock, palette, recherche) | #123, #124, #125 | Tenu |
+| 5. Catalogue riche, modèle électrique transitoire et non linéaire | #131, #132, #133, #136, #137 | Tenu |
+| 6. Partir de zéro, enregistrer, exporter, recharger | #126 | Tenu |
+| 7. Interface soignée, circuit vivant, diagnostic en direct | #128, #135 | Tenu ; le premier montage en une minute n’est mesuré que par la spec de parcours (8 gestes), pas par des personnes |
+| 8. L’agent édite aussi (MCP) | #134 | Tenu |
+| 9. Plusieurs supports, cartes microcontrôleur | #129, #130 | Tenu ; les cartes filles et les formats Uno, Nano, Pico sont reportés (ADR 0013) |
+| Objectif de 60 images par seconde sur 200 composants | #135, #221 | Tenu sous WKWebView ; 17 à 19 ms sous WebKitGTK avec GPU, limite acceptée à 20 ms (« Performance ») |
+
+Ce qui demande des personnes n’est pas fait et est suivi par [#223](https://github.com/ambroise-leclerc/SiliconForge/issues/223) : les essais d’utilisabilité de la grille ci-dessous et l’essai avec un lecteur d’écran.
+
 ### Éléments flottants
 
 Aucun élément flottant ne recouvre la sélection ni un autre : `UI-CircuitEditorLayout` le vérifie à 720, 1280 et 1920 px
