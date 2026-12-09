@@ -72,6 +72,11 @@ struct SavedMcu {
 struct SavedCircuit {
     nlohmann::json description;  ///< Null for a bare board.
     std::string    name;
+    // Where it comes from (#126), without which a session opened again would take its unsaved changes for saved ones.
+    std::string origin{};        ///< Empty: not saved (a state written before #233).
+    std::string file{};          ///< The file of the project it was read from or saved to, empty when none.
+    std::string version{};       ///< The version of that file then.
+    bool        unsaved{false};  ///< It differs from what it comes from.
 };
 
 /// The last firmware loaded, as it was sent: Intel HEX text or an ELF image.
@@ -234,6 +239,19 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
         if (!entry.is_object() || !entry.contains("description") || !(entry.at("description").is_object() || entry.at("description").is_null()))
             return "no description";
         state.circuit = SavedCircuit{entry.at("description"), entry.value("name", std::string{})};
+        if (const auto origin = entry.find("origin"); origin != entry.end()) {
+            constexpr std::array<std::string_view, 5> origins{"builtin", "file", "loaded", "new", "draft"};
+            // A provenance that cannot be read leaves the circuit unsaved: a draft too many rather than one lost.
+            const auto member = [&](std::string_view key) {
+                const auto found = entry.find(key);
+                return found != entry.end() && found->is_string() ? found->get<std::string>() : std::string{};
+            };
+            const auto unsaved = entry.find("unsaved");
+            state.circuit->origin  = origin->is_string() && oneOf(origins, origin->get<std::string>()) ? origin->get<std::string>() : "loaded";
+            state.circuit->file    = member("file");
+            state.circuit->version = member("version");
+            state.circuit->unsaved = unsaved == entry.end() || !unsaved->is_boolean() || unsaved->get<bool>();
+        }
         return {};
     });
     detail::member(file, "firmware", "firmware", restored, [&](const nlohmann::json& entry) -> std::string {
@@ -326,7 +344,8 @@ public:
             }
         }
         if (state.circuit)
-            file["circuit"] = {{"name", state.circuit->name}, {"description", state.circuit->description}};
+            file["circuit"] = {{"name", state.circuit->name},       {"description", state.circuit->description}, {"origin", state.circuit->origin},
+                               {"file", state.circuit->file},       {"version", state.circuit->version},         {"unsaved", state.circuit->unsaved}};
         std::string firmwareName;
         if (state.firmware) {
             if (state.firmware->bytes.empty())

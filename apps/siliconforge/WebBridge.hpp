@@ -224,6 +224,22 @@ public:
         resumedFrom = std::move(origin);
     }
 
+    /// Gives the circuit of a saved state the provenance it had: what it was saved to, and whether it had changes since,
+    /// which choosing another circuit then keeps as a draft. Nothing when the state did not keep it.
+    void restoreDocument(const session::SavedCircuit& saved) {
+        if (saved.origin.empty())
+            return;
+        simulation.access([&](Mcu&) {
+            nlohmann::json clean = saved.unsaved ? nlohmann::json(nullptr) : description;
+            // An embedded circuit is compared with itself, so that undoing its changes gives it back.
+            if (saved.unsaved && saved.origin == "builtin")
+                if (const auto names = circuit::builtinNames(); std::ranges::find(names, circuitName) != names.end())
+                    clean = circuit::builtinDescription(circuitName);
+            document = Document{saved.origin, saved.file, saved.version, std::move(clean)};
+            modified = description.is_object() && description != document.clean;
+        });
+    }
+
     /// Saves the state of the session in `directory` from now on: at once, then within a second of each change, and
     /// when the bridge is destroyed. `created` is the date of the session, kept in each save.
     void persist(std::filesystem::path directory, std::string created) {
@@ -256,7 +272,7 @@ public:
                 state.mcu = session::SavedMcu{mcuId, {}};
             else if (!mcuText.empty())
                 state.mcu = session::SavedMcu{std::nullopt, mcuText};
-            state.circuit = session::SavedCircuit{description, circuitName};
+            state.circuit = session::SavedCircuit{description, circuitName, document.origin, document.file, document.version, modified};
             state.speed   = simulation.speedFactor();
             state.running = simulation.isRunning();
             if (circuit) {

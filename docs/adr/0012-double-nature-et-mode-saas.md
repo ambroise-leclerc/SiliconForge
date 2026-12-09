@@ -206,7 +206,8 @@ Le répertoire d'une session contient :
 - L'écriture suit les changements, regroupés sur une seconde, puis a lieu à l'arrêt de la session. Elle est atomique
   (fichier temporaire puis renommage).
 - Au retour sur l'URL, une session encore en mémoire est retrouvée telle quelle, émulation comprise. Sinon elle est
-  rechargée depuis son répertoire et le microcontrôleur repart d'un **reset**, firmware chargé. Un `session.json`
+  rechargée depuis son répertoire et le microcontrôleur repart d'un **reset**, firmware chargé. Le circuit revient avec
+  sa provenance et le fait qu'il a des modifications non enregistrées, mais sans son historique d'annulation. Un `session.json`
   illisible ou d'une version inconnue n'empêche pas l'ouverture : la session part de ce qui a pu être relu et la page
   le signale.
 - `session.json` porte un numéro de format (2 ; le format 1 de #93 ne gardait que la date). Ce qui est relu des

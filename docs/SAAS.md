@@ -139,7 +139,8 @@ sudo systemctl restart siliconforge
 ```
 
 Le redémarrage enregistre les sessions, puis le nouveau service les rouvre depuis leur répertoire, le microcontrôleur
-repartant d’un reset. Un `session.json` d’une version que le service ne connaît pas n’empêche pas l’ouverture : la
+repartant d’un reset. Le circuit revient avec ses modifications, enregistrées ou non, mais sans son historique
+d’annulation. Un `session.json` d’une version que le service ne connaît pas n’empêche pas l’ouverture : la
 session part de ce qui a pu être relu, et la page dit ce qui manque. Après une modification de `deploy/`, réinstallez
 les fichiers concernés, puis `sudo systemctl daemon-reload` pour l’unité.
 

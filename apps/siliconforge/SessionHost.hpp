@@ -352,13 +352,17 @@ private:
                 circuitName = saved.circuit->name;
             }
         }
-        const auto runs = saved.running.value_or(!firmwareName.empty());
+        // Whether the circuit plugged in is the saved one, and not the one of a new session.
+        const bool resumed = saved.circuit && !saved.circuit->description.is_null() && board == saved.circuit->description;
+        const auto runs    = saved.running.value_or(!firmwareName.empty());
         live.simulation = std::make_unique<Simulation>(std::move(device));
         live.simulation->setSpeed(saved.speed.value_or(start.speed));
         live.bridge = std::make_unique<WebBridge<Space>>(*live.space, *live.simulation, firmwareName,
                                                          catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
                                                          circuitName, std::string{}, directory, start.capabilities);
         live.bridge->keepSources(std::move(mcuText), std::move(firmwareBytes));
+        if (resumed)
+            live.bridge->restoreDocument(*saved.circuit);
         live.bridge->restore(saved.components, saved.page, std::move(warnings), restored.saved ? "disk" : "new");
         if (runs)
             live.simulation->run();  // Before the first save, which records the run state; a bare chip may run too.

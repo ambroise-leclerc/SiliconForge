@@ -1055,6 +1055,38 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
     check(said.at("warnings").at(0).get<std::string>().contains("no-such-part.position"));
 }};
 
+const Scenario aSessionOpenedAgainKeepsUnsavedChanges{"A session opened again keeps the unsaved changes of its circuit as a draft", {"app", "bridge", "saas"}, [] {
+    given("a session whose circuit was edited and never saved, then opened again from its directory", [&] {
+        Workspace directory;
+        {
+            app::Simulation simulation{mcu::create("atmega328p")};
+            TestApp         web;
+            app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+            web.circuitEdit(R"({"op": "addWire", "from": "a1", "to": "a5"})");
+            bridge.persist(directory.path, "2026-12-09T10:00:00Z");
+        }
+        const auto saved = app::session::read(directory.path);
+        require(saved.state.circuit.has_value());
+        then("its state says where the circuit comes from, and that it has unsaved changes", [&] {
+            checkEqual(saved.state.circuit->origin, "loaded");
+            check(saved.state.circuit->unsaved);
+        });
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", saved.state.circuit->description, saved.state.circuit->name,
+                              "127.0.0.1", directory.path, app::Capabilities::saas()};
+        bridge.restoreDocument(*saved.state.circuit);
+        when("the person chooses another circuit", [&] {
+            web.selectCircuit("arduino-demo");
+            then("the one left is kept as a draft", [&] {
+                const auto drafts = directory.path / ".session" / "drafts";
+                require(std::filesystem::is_directory(drafts));
+                checkEqual(std::distance(std::filesystem::directory_iterator{drafts}, std::filesystem::directory_iterator{}), 1);
+            });
+        });
+    });
+}};
+
 // Starting from nothing, saving, drafts (#126) ------------------------------------------------------------------------
 
 namespace {
