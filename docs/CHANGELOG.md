@@ -27,6 +27,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- SiliconForge passe à WebFront 1.5.0 (#240, `docs/WEBFRONT-1.5.md`).
 - La racine du service (`siliconforge --saas`) redirige par `303` vers une nouvelle session, et SiliconForge passe à WebFront 1.4.0 : après la mise à jour, rechargez les pages restées ouvertes (#231, `docs/WEBFRONT-1.4.md`).
 - Le ruban WS2812B suit sa fiche (zéro de 0,20 à 0,41 µs, un de 0,64 à 1,00 µs, verrou à 80 µs, 36 mA par LED au blanc) et le SG90 parcourt 60° en 0,12 s (#133).
 - Le DS18B20 compte dans `errors` les créneaux plus rapides que sa fiche, ne laisse écrire que la résolution dans sa configuration et reprend TH, TL et celle-ci à la mise sous tension (#133, `docs/CIRCUITS.md`).
