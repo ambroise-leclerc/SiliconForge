@@ -60,16 +60,15 @@ describe("The sessions of the service", () => {
       expect(paths).not.toContain(location.pathname);
     });
 
-    // The root page leaves before it connects, so that the harness never instruments a page about to be replaced (#152).
-    it("gives the root page the script that makes it leave before it loads anything else", async () => {
-      const page = await (await fetch("/")).text();
-      expect(page.indexOf('<script src="/lobby/gate.js">')).toBeGreaterThan(-1);
-      expect(page.indexOf('<script src="/lobby/gate.js">')).toBeLessThan(page.indexOf("WebFront.js"));
-      const gate = await fetch("/lobby/gate.js");
-      expect(gate.status).toBe(200);
-      expect(gate.headers.get("Content-Type")).toContain("text/javascript");
-      expect(await gate.text()).toContain("window.stop();");
-      expect((await fetch("/lobby/other.js")).status).toBe(404);
+    // `/` is a redirect of the server (303, ADR 0012): no page of the lobby is ever read there.
+    it("redirects the root of the service to a new session", async () => {
+      const response = await fetch("/");
+      expect(response.status).toBe(200);
+      expect(response.redirected).toBe(true);
+      expect(new URL(response.url).pathname).toMatch(sessionPath);
+      expect(new URL(response.url).pathname).not.toBe(location.pathname);
+      const manual = await fetch("/", {redirect: "manual"});
+      expect(manual.type).toBe("opaqueredirect");
     });
 
     it("answers an unknown identifier with a page that offers a new session", async () => {

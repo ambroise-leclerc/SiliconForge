@@ -2,7 +2,6 @@
 // the directories of the opened ones and their purge. The pages of /s/<id>/ are tested by tests/ui/sessions.spec.js.
 
 #include "../../apps/siliconforge/SessionStore.hpp"
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 

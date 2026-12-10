@@ -746,7 +746,7 @@
   function applyMode(next) {
     mode = next;
     document.body.dataset.session = next.mode;
-    // The root page of the service is outside any session: it asks for one, which the server makes and redirects to.
+    // A page of the service outside any session asks for one, which the server makes and redirects to.
     if (next.mode === "lobby") {
       location.replace(next.session);
       return;
@@ -925,9 +925,9 @@
     applyMode(JSON.parse(await call("sf.mode")));
     return mode;
   });
-  // A page of the service outside any session (mode "lobby": /index.html, the root `/` having left before connecting, see
-  // /lobby/gate.js) only asks for a session and leaves for it: what the modules start once the link is up (the lists of the
-  // bench, of the agent, of the terminal...) is not started there (#152). `sessionReady` never settles in the lobby.
+  // A page of the service outside any session (mode "lobby": /index.html, `/` being a redirect) only asks for a session
+  // and leaves for it: what the modules start once the link is up (the lists of the bench, of the agent, of the
+  // terminal...) is not started there (#152). `sessionReady` never settles in the lobby.
   const sessionReady = modeReady.then((session) => (session.mode === "lobby" ? new Promise(() => {}) : undefined));
   bench = window.SiliconForgeBench($("bench"), {call, ready: sessionReady});
   side = sideTabs();

@@ -80,7 +80,7 @@ capacités. La persistance de la décision 6 lui servira aussi (rouvrir le derni
 | `sf.chip`, `sf.mcus`, `sf.selectMcu`, `sf.circuit`, `sf.circuits`, `sf.selectCircuit`, `sf.component.set`, `sf.component.move`, `sf.screen`, `sf.examples`, `sf.loadExample`, `sf.signals`, `sf.run`, `sf.pause`, `sf.step`, `sf.reset`, `sf.serialSend`, `sf.setPin`, `sf.setVoltage`, `sf.addBreakpoint`, `sf.clearBreakpoints`, `sf.agent.state` | conservées (`sf.agent.state` répond `enabled: false`) |
 | `sf.setSpeed` | limitée : au plus `maxSpeed` (temps réel par défaut) ; « aussi vite que possible » (0) est refusé |
 | `sf.loadFirmware` | limitée : au plus 1 Mio de HEX ou d'ELF |
-| `sf.loadMcu`, `sf.loadCircuit` | limitées : contenu téléversé seulement, au plus 256 Kio de JSON |
+| `sf.loadMcu`, `sf.loadCircuit` | limitées : contenu téléversé seulement, au plus 256 Kio de JSON ; les modifications de l'éditeur ne font pas dépasser cette taille au circuit, et chacun des historiques d'annulation et de rétablissement en garde au plus 4 Mio |
 | `sf.files.*` | limitées au répertoire de la session, avec les contrôles de chemin existants (pas de chemin absolu, de `..`, de `.git`, de lien qui sort), et un quota (16 Mio, 256 fichiers) |
 | `sf.bench.list`, `sf.bench.open`, `sf.bench.run` | limitées au `scenarios/` et aux preuves de la session ; un essai à la fois par session, durée simulée plafonnée (60 s) |
 | `sf.terminal.*`, `sf.agent.drive`, route `/mcp/` | retirées |
@@ -94,12 +94,10 @@ Les limites sont des options de l'exécutable, avec des valeurs par défaut prud
 - **Identifiant** : 128 bits tirés du générateur du système (`getentropy`, `BCryptGenRandom`), écrits en base32
   minuscule sans remplissage (26 caractères). La base32 survit à une recopie à la main et aux outils qui changent la
   casse. `std::random_device` n'est pas retenu : la norme ne le garantit pas cryptographique.
-- **Création** : `GET /new/` tire un identifiant, le range parmi les sessions **en attente**, en mémoire seulement, et
-  répond `303` vers `/s/<id>/`. La page `/` y mène d'elle-même : WebFront 1.3.0 refuse une route sur `/`, qui sert
-  `index.html`, dont le premier script, `/lobby/gate.js` (servi par le seul mode service), arrête la lecture de la page
-  et part pour `/new/` avant qu'elle se connecte (#152). Les autres pages hors de toute session (`/index.html`) y
-  trouvent `sf.mode()` à `"lobby"` et font de même ([WebFront #740](https://github.com/ambroise-leclerc/WebFront/issues/740)
-  demande une route sur `/`, et [WebFront #741](https://github.com/ambroise-leclerc/WebFront/issues/741) le statut `303`). Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
+- **Création** : `GET /` (et `GET /new/`, que les pages du service proposent en lien) tire un identifiant, le range
+  parmi les sessions **en attente**, en mémoire seulement, et répond `303` vers `/s/<id>/` (`app.addRootRoute` et
+  `http::redirectReply`, WebFront 1.4.0). La page hors de toute session (`/index.html`) trouve `sf.mode()` à `"lobby"`
+  et part pour `/new/`. Rien n'est écrit sur le disque : le répertoire de la session (un `session.json` avec
   sa date) n'est créé qu'à la connexion du premier WebSocket, qui démarre aussi l'émulation. Un robot qui suit le lien
   ne coûte qu'une entrée en mémoire.
 - **Création bornée** : `GET /` étant public et sans authentification, chaque étape a sa limite, pour qu'une boucle de
@@ -208,7 +206,8 @@ Le répertoire d'une session contient :
 - L'écriture suit les changements, regroupés sur une seconde, puis a lieu à l'arrêt de la session. Elle est atomique
   (fichier temporaire puis renommage).
 - Au retour sur l'URL, une session encore en mémoire est retrouvée telle quelle, émulation comprise. Sinon elle est
-  rechargée depuis son répertoire et le microcontrôleur repart d'un **reset**, firmware chargé. Un `session.json`
+  rechargée depuis son répertoire et le microcontrôleur repart d'un **reset**, firmware chargé. Le circuit revient avec
+  sa provenance et le fait qu'il a des modifications non enregistrées, mais sans son historique d'annulation. Un `session.json`
   illisible ou d'une version inconnue n'empêche pas l'ouverture : la session part de ce qui a pu être relu et la page
   le signale.
 - `session.json` porte un numéro de format (2 ; le format 1 de #93 ne gardait que la date). Ce qui est relu des

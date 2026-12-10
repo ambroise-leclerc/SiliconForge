@@ -139,7 +139,8 @@ sudo systemctl restart siliconforge
 ```
 
 Le redémarrage enregistre les sessions, puis le nouveau service les rouvre depuis leur répertoire, le microcontrôleur
-repartant d’un reset. Un `session.json` d’une version que le service ne connaît pas n’empêche pas l’ouverture : la
+repartant d’un reset. Le circuit revient avec ses modifications, enregistrées ou non, mais sans son historique
+d’annulation. Un `session.json` d’une version que le service ne connaît pas n’empêche pas l’ouverture : la
 session part de ce qui a pu être relu, et la page dit ce qui manque. Après une modification de `deploy/`, réinstallez
 les fichiers concernés, puis `sudo systemctl daemon-reload` pour l’unité.
 
@@ -159,7 +160,8 @@ sudo systemctl start siliconforge
 
 Avec `DynamicUser`, systemd range les données dans `/var/lib/private/siliconforge`, et `/var/lib/siliconforge` y
 mène par un lien. La place occupée se lit avec `sudo du -sh /var/lib/private/siliconforge/sessions` : chaque session a
-au plus 16 Mio et 256 fichiers, et `--max-stored-sessions` borne leur nombre.
+au plus 16 Mio et 256 fichiers de projet (l’éditeur et le banc), auxquels s’ajoute son état : firmware, microcontrôleur,
+`session.json` et dix brouillons de circuit au plus, moins de 8 Mio. `--max-stored-sessions` borne leur nombre.
 
 ## Dépannage
 

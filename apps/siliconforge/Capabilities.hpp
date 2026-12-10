@@ -20,10 +20,13 @@ struct Capabilities {
     bool terminal{true};
     /// The MCP server of the agent (`/mcp/`, `sf.agent.drive`, ADR 0011), served on a loopback address only.
     bool agent{true};
-    /// Largest JSON description the page may send (`sf.loadMcu`, `sf.loadCircuit`), in bytes; 0 for no limit.
+    /// Largest JSON description the page may send (`sf.loadMcu`, `sf.loadCircuit`), in bytes, and largest circuit its edits
+    /// may make, written compactly (a session saves it and reads it back under the same limit); 0 for no limit.
     std::size_t jsonLimit{0};
     /// Largest firmware the page may send (`sf.loadFirmware`), in bytes; 0 for no limit.
     std::size_t firmwareLimit{0};
+    /// Bytes of the circuits each of the undo and redo histories keeps, the oldest forgotten beyond; 0 for the depth alone.
+    std::size_t historyBytes{0};
     /// Fastest emulation `sf.setSpeed` accepts, as a factor of real time; 0 for no limit, "as fast as possible" included.
     double maxSpeed{0};
     /// Longest scenario `sf.bench.run` accepts, in simulated seconds; 0 for the limit of the bench itself (one hour).
@@ -46,6 +49,7 @@ struct Capabilities {
                 .agent          = false,
                 .jsonLimit      = 256 * 1024,
                 .firmwareLimit  = 1024 * 1024,
+                .historyBytes   = 4 * 1024 * 1024,
                 .maxSpeed       = 1.0,
                 .benchSeconds   = 60,
                 .benchEvents    = 1'000'000,
@@ -62,6 +66,7 @@ struct Capabilities {
                 {"agent", agent},
                 {"jsonLimit", limit(jsonLimit)},
                 {"firmwareLimit", limit(firmwareLimit)},
+                {"historyBytes", limit(historyBytes)},
                 {"maxSpeed", limit(maxSpeed)},
                 {"benchSeconds", limit(benchSeconds)},
                 {"benchEvents", limit(benchEvents)},

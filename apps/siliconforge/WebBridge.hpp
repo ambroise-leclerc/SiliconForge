@@ -224,6 +224,22 @@ public:
         resumedFrom = std::move(origin);
     }
 
+    /// Gives the circuit of a saved state the provenance it had: what it was saved to, and whether it had changes since,
+    /// which choosing another circuit then keeps as a draft. Nothing when the state did not keep it.
+    void restoreDocument(const session::SavedCircuit& saved) {
+        if (saved.origin.empty())
+            return;
+        simulation.access([&](Mcu&) {
+            nlohmann::json clean = saved.unsaved ? nlohmann::json(nullptr) : description;
+            // An embedded circuit is compared with itself, so that undoing its changes gives it back.
+            if (saved.unsaved && saved.origin == "builtin")
+                if (const auto names = circuit::builtinNames(); std::ranges::find(names, circuitName) != names.end())
+                    clean = circuit::builtinDescription(circuitName);
+            document = Document{saved.origin, saved.file, saved.version, std::move(clean)};
+            modified = description.is_object() && description != document.clean;
+        });
+    }
+
     /// Saves the state of the session in `directory` from now on: at once, then within a second of each change, and
     /// when the bridge is destroyed. `created` is the date of the session, kept in each save.
     void persist(std::filesystem::path directory, std::string created) {
@@ -256,7 +272,7 @@ public:
                 state.mcu = session::SavedMcu{mcuId, {}};
             else if (!mcuText.empty())
                 state.mcu = session::SavedMcu{std::nullopt, mcuText};
-            state.circuit = session::SavedCircuit{description, circuitName};
+            state.circuit = session::SavedCircuit{description, circuitName, document.origin, document.file, document.version, modified};
             state.speed   = simulation.speedFactor();
             state.running = simulation.isRunning();
             if (circuit) {
@@ -315,6 +331,7 @@ private:
     struct HistoryEntry {
         nlohmann::json description;
         Renames        renamed;
+        std::size_t    bytes{0};  ///< Of the description, counted when the history has a limit in bytes.
     };
     /// Where the circuit in use comes from (#126): what tells its unsaved changes, and where it is saved.
     struct Document {
@@ -490,6 +507,7 @@ private:
         const auto fail = [](const DescriptionError& error) -> webfront::BridgeError {
             return {std::string{error_code::invalidCircuit}, error.path + ": " + error.message};
         };
+        checkCircuitSize(next);
         // Unsaved changes are kept as a draft before anything is replaced: a draft that cannot be written refuses the
         // replacement, and one whose replacement is refused is removed.
         const auto [kept, keptDocument, keptUnsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
@@ -677,6 +695,7 @@ private:
         // its first save names (#126). Undoing that edit gives the embedded circuit back.
         if (document.origin == "builtin" && description == document.clean && edited->circuit.at("name") == base.at("name"))
             edited->circuit["name"] = base.value("name", std::string{}) + " (edited)";
+        checkCircuitSize(edited->circuit);
         auto       previous = description;
         const bool joins    = amending && *amending == circuitRevision && !undoStack.empty();
         replug(mcu, std::move(edited->circuit), edited->renamed);
@@ -695,13 +714,32 @@ private:
             std::erase_if(back, [](const auto& pair) { return pair.first == pair.second; });
             undoStack.back().renamed = std::move(back);
         } else {
-            undoStack.push_back({std::move(previous), inverse(edited->renamed)});
-            if (undoStack.size() > historyDepth)
-                undoStack.pop_front();
+            keep(undoStack, {std::move(previous), inverse(edited->renamed)});
         }
         redoStack.clear();
         changed();
         return std::move(edited->created);
+    }
+
+    /// The circuit a session saves is read back under the limit of what a page may send: one beyond it is refused here,
+    /// when it is made, rather than lost when the session is opened again.
+    void checkCircuitSize(const nlohmann::json& circuitDescription) const {
+        if (capabilities.jsonLimit != 0 && circuitDescription.is_object())
+            checkSize("circuit", circuitDescription.dump().size(), capabilities.jsonLimit);
+    }
+
+    /// Adds `entry` to a history, which keeps its last historyDepth circuits, and no more bytes of them than the session may.
+    void keep(std::deque<HistoryEntry>& history, HistoryEntry entry) const {
+        if (capabilities.historyBytes != 0)
+            entry.bytes = entry.description.is_object() ? entry.description.dump().size() : 0;
+        history.push_back(std::move(entry));
+        std::size_t bytes{0};
+        for (const auto& kept : history)
+            bytes += kept.bytes;
+        while (history.size() > historyDepth || (capabilities.historyBytes != 0 && history.size() > 1 && bytes > capabilities.historyBytes)) {
+            bytes -= history.front().bytes;
+            history.pop_front();
+        }
     }
 
     /// A new circuit from `parsed` ({mcu, columns, name}, each optional): the MCU starts again from a reset and keeps its firmware
@@ -755,9 +793,7 @@ private:
         modified = description.is_object() && description != document.clean;
         auto back = inverse(from.back().renamed);
         from.pop_back();
-        to.push_back({std::move(previous), std::move(back)});
-        if (to.size() > historyDepth)
-            to.pop_front();
+        keep(to, {std::move(previous), std::move(back)});
         changed();
     }
 
@@ -808,7 +844,9 @@ private:
         const auto     name  = kept.value("name", std::string{"Untitled circuit"});
         nlohmann::json draft = {{"siliconforge", "circuit-draft"}, {"date", std::format("{:%FT%TZ}", floor<seconds>(now))}, {"name", name},
                                 {"origin", from.origin}, {"file", from.file}, {"version", from.version}, {"closed", atClose}, {"circuit", kept}};
-        if (!session::writeFile(folder / (id + ".json"), draft.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n"))
+        // Compact in a session of the service, where indentation would multiply what ten drafts take on the disk.
+        if (!session::writeFile(folder / (id + ".json"),
+                                draft.dump(capabilities.confined ? -1 : 2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n"))
             return std::nullopt;
         const auto drafts = listDrafts();
         for (std::size_t i = maxDrafts; i < drafts.size(); ++i)

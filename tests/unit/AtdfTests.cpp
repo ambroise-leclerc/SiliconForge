@@ -2,7 +2,6 @@
 // a signal, two packages. Each case edits the document the way the ATDF variants it covers do.
 #include <Atdf.hpp>
 
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 

@@ -3,7 +3,6 @@
 
 #include "../../apps/siliconforge/Bench.hpp"
 #include "../../apps/siliconforge/Seed.hpp"
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 

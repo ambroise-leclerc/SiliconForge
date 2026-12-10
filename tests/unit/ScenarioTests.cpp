@@ -5,7 +5,6 @@
 #include "../support/AvrAssembler.hpp"
 #include "scenario/Sha256.hpp"
 #include "scenario/VcdClock.hpp"
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 #include <siliconforge/scenario/Scenario.hpp>

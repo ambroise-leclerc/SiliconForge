@@ -7,7 +7,6 @@
 #include <siliconforge/testing/Bench.hpp>
 
 #include "../support/AvrAssembler.hpp"
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 

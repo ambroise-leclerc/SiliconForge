@@ -1,7 +1,6 @@
 // Edit operations of a circuit (circuit::apply, ADR 0013): each operation, its refusals with their JSON Pointer, the
 // all-or-none batch, and the identifiers of the wires.
 
-#include "../support/JsonChecks.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 #include <siliconforge/circuit/Circuit.hpp>
