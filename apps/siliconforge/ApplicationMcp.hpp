@@ -206,12 +206,15 @@ template <typename App, typename Scheduler>
                         failure = "The window is closing";
                         return;
                     }
+                    struct Leave {
+                        Gate& gate;
+                        ~Leave() { gate.leave(); }  // Whatever the tool throws: the closing window waits for it.
+                    } const leave{*gate};
                     try {
                         value = tool->wait(arguments, [token] { return token.stop_requested(); });
                     } catch (const std::exception& error) {
                         failure = error.what();
                     }
-                    gate->leave();
                 }));
                 // Back on the server context: the switch of the person cannot move between its reading and the change.
                 co_return perform(*journal, call, arguments, [&] {

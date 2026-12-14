@@ -1706,8 +1706,9 @@ private:
                    },
                    true});
         agent.add({"bench_open", "Open a run", "The report of a run kept in .siliconforge/runs (its name).",
-                   schema({{"run", {{"type", "string"}}}}, {"run"}), false,
-                   [this](const Json& arguments) {
+                   schema({{"run", {{"type", "string"}}}}, {"run"}), false, {},
+                   // It waits: the evidence is read with its whole trace, which must not hold the server.
+                   [this](const Json& arguments, const std::function<bool()>&) {
                        auto result = bench::open(mcp::text(arguments, "run"), benchSpace());
                        if (!result)
                            throw mcp::ToolError{result.error().message};
