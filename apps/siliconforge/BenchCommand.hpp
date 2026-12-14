@@ -207,8 +207,7 @@ inline std::optional<int> runInWindow(const Options& options, const Window& targ
     if (content.contains("evidenceOmitted")) {
         auto       held   = scenario::readEvidence(target.project / directory);
         const auto report = held ? nlohmann::json::parse(held->report, nullptr, false) : nlohmann::json{};
-        if (!held || !report.is_object() || report.value("verdict", nlohmann::json{}) != content.at("verdict") ||
-            report.value("measurements", nlohmann::json::array()) != content.at("measurements")) {
+        if (!held || !report.is_object() || scenario::reportDigest(report) != content.value("reportDigest", std::string{})) {
             std::println(stderr, "The evidence of this run is no longer in {}", (target.project / directory).string());
             return usageError;
         }

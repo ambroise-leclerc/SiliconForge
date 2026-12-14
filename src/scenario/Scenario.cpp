@@ -1580,6 +1580,11 @@ Json toJson(const Report& report, std::string_view traceFile) {
     return out;
 }
 
+std::string reportDigest(const nlohmann::json& report) {
+    const auto text = report.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    return detail::sha256(std::span{reinterpret_cast<const unsigned char*>(text.data()), text.size()});
+}
+
 std::filesystem::path defaultEvidenceDirectory(const std::filesystem::path& file) {
     return std::filesystem::path{".siliconforge"} / "runs" / file.stem();
 }

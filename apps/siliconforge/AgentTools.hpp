@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nlohmann/json.hpp>
+#include <siliconforge/scenario/Scenario.hpp>
 
 #include <webfront/BridgeError.hpp>
 
@@ -67,6 +68,7 @@ inline void boundEvidence(nlohmann::json& answer, std::size_t limit) {
     };
     if (!answer.contains("report") || !answer.contains("trace") || size(answer["report"]) + size(answer["trace"]) <= limit)
         return;
+    answer["reportDigest"] = scenario::reportDigest(answer["report"]);
     answer.erase("report");
     answer.erase("trace");
     answer["evidenceOmitted"] = std::format("Too long for a result: report.json and trace.vcd are in .siliconforge/runs/{}",

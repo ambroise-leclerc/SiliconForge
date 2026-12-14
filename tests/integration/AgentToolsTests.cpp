@@ -52,5 +52,6 @@ const Scenario aLongEvidenceIsLeftInTheFilesOfTheRun{"A result of bench_run too 
     check(!omitted.contains("report"));
     check(!omitted.contains("trace"));
     checkEqual(omitted.at("verdict"), "pass");
+    checkEqual(omitted.at("reportDigest"), siliconforge::scenario::reportDigest(json::parse(answer.at("report").dump(2))));
     check(omitted.at("evidenceOmitted").get<std::string>().ends_with(".siliconforge/runs/pwm"));
 }};

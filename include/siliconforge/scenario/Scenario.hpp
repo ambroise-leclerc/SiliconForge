@@ -196,6 +196,10 @@ private:
 /// Runs a scenario prepared by the caller, or gives the Incompatible report of the problem that prevented it.
 [[nodiscard]] Report run(std::expected<std::unique_ptr<Scenario>, Problem> prepared);
 
+/// The SHA-256 of a report as JSON, whatever its spacing: it names a run among the runs of a scenario, the report naming
+/// the digests of its inputs and of its trace.
+[[nodiscard]] std::string reportDigest(const nlohmann::json& report);
+
 /// Where a run of `file` keeps its evidence unless told otherwise: `.siliconforge/runs/<file name>` in the working
 /// directory. The command line and the window share it, so each finds the other's runs.
 [[nodiscard]] std::filesystem::path defaultEvidenceDirectory(const std::filesystem::path& file);
