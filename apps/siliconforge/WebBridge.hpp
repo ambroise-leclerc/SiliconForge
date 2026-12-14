@@ -180,7 +180,8 @@ public:
 
     ~WebBridge() {
         if (applicationMcpService)
-            applicationMcpService->close();  // No further call of a tool starts.
+            applicationMcpService->close();  // No further call of a tool starts, those in flight are asked to stop.
+        applicationMcpGate->close();         // Their work on the workers ends before anything it uses does.
         pusher.request_stop();
         if (pusher.joinable())
             pusher.join();
@@ -1177,7 +1178,7 @@ private:
                 applicationMcpService = applicationmcp::serve(app, agent.all(), agentWorkers.get_scheduler(),
                                                               {.port = mcpPort, .token = token, .instructions = std::string{agentInstructions},
                                                                .writesAllowed = agentDrives.load()},
-                                                              [this](const mcp::Activity& event) { pushAgent(event); });
+                                                              applicationMcpGate, [this](const mcp::Activity& event) { pushAgent(event); });
             }
         }
     }
@@ -2339,6 +2340,7 @@ private:
     std::optional<terminal::AgentServer> agentServer;  // Set when the MCP server is served (loopback only).
     std::atomic<bool>                  agentDrives{true};  // False: the person keeps the controls (sf.agent.drive).
     std::optional<webfront::http::RouteTable::Registration> agentRoute;
+    std::shared_ptr<applicationmcp::Gate>                   applicationMcpGate{std::make_shared<applicationmcp::Gate>()};
     std::unique_ptr<webfront::mcp::Service>                 applicationMcpService;  // Served with `agentServer`.
     std::function<void(const mcp::Activity&)>               agentObserver;          // Protected by clientsMutex.
     unsigned                 chipRevision{0};

@@ -283,3 +283,19 @@ const Scenario theApplicationMcpSharesTheTokenOfTheClients{"A token the MCP of t
     for (const auto& refused : {std::string(31, 'x'), std::string(1025, 'x'), std::string(31, 'x') + " ", std::string(32, 'x') + "\xc3\xa9"})
         check(!app::applicationmcp::usableToken(refused));
 }};
+
+const Scenario theWindowClosesWhileAMeasureWaits{"The window closes while a measure waits for the emulation", {"app", "bridge", "mcp"}, [] {
+    const auto firmware = blink();
+    Directory  directory;
+    std::filesystem::create_directories(directory.path / "firmware");
+    std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex");
+    std::optional<Window> window{std::in_place, directory.path};
+    window->simulation.setSpeed(0.1);  // Ten simulated seconds last a hundred: only the closing ends the measure in time.
+    auto measuring = window->connect();
+    data(call(measuring, "load_firmware", {{"path", "firmware/blink.hex"}}));
+    std::jthread measure{[&] { (void)measuring.request("tools/call", {{"name", "measure"}, {"arguments", {{"pin", "D13"}, {"quantity", "frequency"}, {"window", 10}}}}}); }};
+    std::this_thread::sleep_for(std::chrono::milliseconds{300});
+    const auto before = std::chrono::steady_clock::now();
+    window.reset();
+    check(std::chrono::steady_clock::now() - before < std::chrono::seconds{10});
+}};

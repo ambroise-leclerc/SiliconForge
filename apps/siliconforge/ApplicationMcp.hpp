@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <deque>
 #include <format>
@@ -43,11 +44,46 @@ inline constexpr std::size_t resultLimit = std::size_t{32} << 20;
     return token.size() >= 32 && token.size() <= 1024 && std::ranges::all_of(token, [](unsigned char c) { return c >= 0x21 && c <= 0x7e; });
 }
 
+/// What lets the window close while calls are in flight: once closed, no tool starts and nothing of the window is
+/// touched, and close() returns when the work running on the workers has ended.
+class Gate {
+public:
+    /// Whether work may start on a worker; leave() ends it.
+    [[nodiscard]] bool enter() {
+        std::scoped_lock lock{mutex};
+        if (closed)
+            return false;
+        ++running;
+        return true;
+    }
+    void leave() {
+        std::scoped_lock lock{mutex};
+        if (--running == 0)
+            ended.notify_all();
+    }
+    [[nodiscard]] bool isClosed() {
+        std::scoped_lock lock{mutex};
+        return closed;
+    }
+    /// Close the service first: it asks the running calls to stop.
+    void close() {
+        std::unique_lock lock{mutex};
+        closed = true;
+        ended.wait(lock, [this] { return running == 0; });
+    }
+
+private:
+    std::mutex              mutex;
+    std::condition_variable ended;
+    unsigned                running{0};
+    bool                    closed{false};
+};
+
 /// The journal of the agent: one entry per call, pushed when WebFront reports the call (Options::onCall). The report
 /// does not hold the result, so the tool leaves its entry here until then.
 class Journal {
 public:
-    explicit Journal(std::function<void(const mcp::Activity&)> push) : sink(std::move(push)) {}
+    Journal(std::shared_ptr<Gate> window, std::function<void(const mcp::Activity&)> push) : gate(std::move(window)), sink(std::move(push)) {}
 
     void ran(std::size_t session, mcp::Activity activity) {
         std::scoped_lock lock{mutex};
@@ -81,10 +117,12 @@ public:
             activity->ok      = false;
             activity->summary = std::format("The call ran, but the client was answered {}", report.code);
         }
-        sink(*activity);
+        if (!gate->isClosed())
+            sink(*activity);
     }
 
 private:
+    std::shared_ptr<Gate>                                                      gate;
     std::function<void(const mcp::Activity&)>                                  sink;
     std::mutex                                                                 mutex;
     std::map<std::pair<std::size_t, std::string>, std::deque<mcp::Activity>> pending;
@@ -107,14 +145,15 @@ webfront::mcp::JsonResult perform(Journal& journal, const webfront::mcp::Call& c
 }
 
 /// Declares `tools` on the MCP of `app` and serves it. The tools that wait run on `workers`; `push` is told of each call
-/// on the server context. Call it before `app` serves, once; what the tools capture must live until the service closes.
+/// on the server context. Call it before `app` serves, once. What the tools and `push` capture must live until the
+/// service is closed and `gate` is.
 template <typename App, typename Scheduler>
 [[nodiscard]] std::unique_ptr<webfront::mcp::Service> serve(App& app, std::vector<mcp::Tool> tools, Scheduler workers, Settings settings,
-                                                            std::function<void(const mcp::Activity&)> push) {
+                                                            std::shared_ptr<Gate> gate, std::function<void(const mcp::Activity&)> push) {
     using webfront::mcp::Call;
     using webfront::mcp::JsonResult;
     namespace ex = webfront::networking::ex;
-    auto journal = std::make_shared<Journal>(std::move(push));
+    auto journal = std::make_shared<Journal>(gate, std::move(push));
     for (auto& declared : tools) {
         const auto tool = std::make_shared<const mcp::Tool>(std::move(declared));
         const webfront::mcp::expose exposed{.model               = true,
@@ -137,22 +176,29 @@ template <typename App, typename Scheduler>
         }
         app.mcpTool(
             tool->name,
-            [tool, journal, workers](Call call, std::string text) -> webfront::ResultTask<JsonResult> {
+            [tool, journal, workers, gate](Call call, std::string text) -> webfront::ResultTask<JsonResult> {
                 const auto arguments = nlohmann::json::parse(text);
                 const auto token     = co_await ex::read_env(ex::get_stop_token);
                 std::optional<nlohmann::json> value;
                 std::string                   failure;
                 co_await ex::starts_on(workers, ex::just() | ex::then([&] {
+                    if (!gate->enter()) {
+                        failure = "The window is closing";
+                        return;
+                    }
                     try {
                         value = tool->wait(arguments, [token] { return token.stop_requested(); });
                     } catch (const std::exception& error) {
                         failure = error.what();
                     }
+                    gate->leave();
                 }));
                 // Back on the server context: the switch of the person cannot move between its reading and the change.
                 co_return perform(*journal, call, arguments, [&] {
                     if (!value)
                         throw mcp::ToolError{failure};
+                    if (gate->isClosed())
+                        throw mcp::ToolError{"The window is closing"};
                     return tool->finish ? tool->finish(arguments, std::move(*value), call.writesAllowed()) : std::move(*value);
                 });
             },
