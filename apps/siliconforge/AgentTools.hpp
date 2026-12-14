@@ -41,8 +41,9 @@ struct Tool {
     bool onBench{false};
 };
 
-/// The longest trace a result of bench_run carries.
-inline constexpr std::size_t traceInResultLimit = 8 * 1024 * 1024;
+/// The longest evidence, report and trace together, that a result of bench_run carries: the MCP bounds a result, its
+/// structured content and its text (applicationmcp::resultLimit), and escaping makes them longer than this.
+inline constexpr std::size_t evidenceInResultLimit = 8 * 1024 * 1024;
 
 /// What the journal says of a call refused because the person keeps the controls.
 inline constexpr std::string_view controlsKept = "The person keeps the controls of the window: the tools that change the emulation are off "
@@ -56,6 +57,21 @@ struct Activity {
     std::string    summary;  ///< The result or the error, shortened.
     nlohmann::json result;   ///< What the tool returned (null on an error).
 };
+
+/// Takes the report and the trace out of a result of bench_run longer than `limit`, and says where they are: the run
+/// keeps them in its evidence. A serial output makes a report as long as the trace.
+inline void boundEvidence(nlohmann::json& answer, std::size_t limit) {
+    const auto size = [](const nlohmann::json& value) {
+        return value.is_string() ? value.get_ref<const std::string&>().size()
+                                 : value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace).size();
+    };
+    if (!answer.contains("report") || !answer.contains("trace") || size(answer["report"]) + size(answer["trace"]) <= limit)
+        return;
+    answer.erase("report");
+    answer.erase("trace");
+    answer["evidenceOmitted"] = std::format("Too long for a result: report.json and trace.vcd are in .siliconforge/runs/{}",
+                                            answer.value("run", std::string{}));
+}
 
 /// A result or an error as the journal shows it: at most 300 bytes, not cut in the middle of a UTF-8 sequence.
 [[nodiscard]] inline std::string shorten(std::string text) {

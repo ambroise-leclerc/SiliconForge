@@ -200,22 +200,29 @@ inline std::optional<int> runInWindow(const Options& options, const Window& targ
     }
     const auto& content   = result.at("structuredContent");
     const auto directory = scenario::defaultEvidenceDirectory(*options.scenario);
-    const auto text = content.at("report").dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
-    // The window already kept these files in its project. Copy them only if this command has a different cwd.
+    // The window keeps the evidence in its project; a result too long to carry it says so, and it is read from there, if
+    // no other run of the scenario replaced it since.
+    std::string                text;
+    std::optional<std::string> trace;
+    if (content.contains("evidenceOmitted")) {
+        auto       held   = scenario::readEvidence(target.project / directory);
+        const auto report = held ? nlohmann::json::parse(held->report, nullptr, false) : nlohmann::json{};
+        if (!held || !report.is_object() || report.value("verdict", nlohmann::json{}) != content.at("verdict") ||
+            report.value("measurements", nlohmann::json::array()) != content.at("measurements")) {
+            std::println(stderr, "The evidence of this run is no longer in {}", (target.project / directory).string());
+            return usageError;
+        }
+        text  = std::move(held->report);
+        trace = std::move(held->trace);
+    } else {
+        text = content.at("report").dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
+        if (const auto& vcd = content.at("trace"); vcd.is_string())
+            trace = vcd.get<std::string>();
+    }
+    // Copy the files only if this command has a different cwd.
     std::error_code error;
     if (!std::filesystem::equivalent(std::filesystem::current_path(), target.project, error) || error) {
-        const auto&                trace = content.at("trace");
-        std::optional<std::string> vcd   = trace.is_string() ? std::optional<std::string>{trace.get<std::string>()} : std::nullopt;
-        if (content.contains("traceOmitted")) {
-            // Too long for the answer: read from what the window kept, if no other run replaced it since.
-            auto held = scenario::readEvidence(target.project / directory);
-            if (!held || nlohmann::json::parse(held->report, nullptr, false) != content.at("report")) {
-                std::println(stderr, "The trace of this run is no longer in {}", (target.project / directory).string());
-                return usageError;
-            }
-            vcd = std::move(held->trace);
-        }
-        const auto kept = scenario::keepEvidence(scenario::Evidence{text, std::move(vcd)}, directory);
+        const auto kept = scenario::keepEvidence(scenario::Evidence{text, std::move(trace)}, directory);
         if (!kept) {
             std::println(stderr, "{}", kept.error());
             return usageError;

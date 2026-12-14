@@ -41,3 +41,16 @@ const Scenario serialChunksPreserveUtf8CharactersAt{"Serial chunks preserve UTF-
     checkEqual(output.substr(first, mcp::serialChunkSize(output, first, 65536)), "\xe2\x82\xac!");
     checkEqual(mcp::serialChunkSize("abc", 0, 2), 2);
 }};
+
+const Scenario aLongEvidenceIsLeftInTheFilesOfTheRun{"A result of bench_run too long for the MCP leaves the report and the trace in the files of the run", {"app", "mcp"}, [] {
+    const json answer{{"run", "pwm"}, {"verdict", "pass"}, {"report", {{"serial", std::string(100, 'x')}}}, {"trace", std::string(100, 'y')}};
+    auto kept = answer;
+    mcp::boundEvidence(kept, 1000);
+    checkEqual(kept, answer);
+    auto omitted = answer;
+    mcp::boundEvidence(omitted, 150);
+    check(!omitted.contains("report"));
+    check(!omitted.contains("trace"));
+    checkEqual(omitted.at("verdict"), "pass");
+    check(omitted.at("evidenceOmitted").get<std::string>().ends_with(".siliconforge/runs/pwm"));
+}};

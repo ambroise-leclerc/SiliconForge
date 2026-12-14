@@ -1670,15 +1670,8 @@ private:
                                           {"problem", report.value("problem", Json(nullptr))},
                                           {"identicalToPrevious", result->value("identical", false)}};
                        answer["report"] = report;
-                       if (mcp::flag(arguments, "evidence", false)) {
-                           auto& trace = result->at("trace");
-                           // A result is bounded (applicationmcp::resultLimit): a long trace is read from the evidence kept.
-                           if (trace.is_string() && trace.template get_ref<const std::string&>().size() > mcp::traceInResultLimit) {
-                               answer["trace"]        = nullptr;
-                               answer["traceOmitted"] = "Too long for a result: it is trace.vcd in " + result->at("directory").template get<std::string>();
-                           } else
-                               answer["trace"] = std::move(trace);
-                       }
+                       if (mcp::flag(arguments, "evidence", false))
+                           answer["trace"] = std::move(result->at("trace"));
                        return answer;
                    },
                    [this](const Json& arguments, Json answer, bool writesAllowed) {
@@ -1693,7 +1686,8 @@ private:
                        if (!mcp::flag(arguments, "evidence", false)) {
                            answer.erase("report");
                            answer.erase("trace");
-                       }
+                       } else
+                           mcp::boundEvidence(answer, mcp::evidenceInResultLimit);
                        return answer;
                    },
                    true});
