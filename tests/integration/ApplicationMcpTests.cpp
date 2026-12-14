@@ -293,7 +293,7 @@ const Scenario theWindowClosesWhileAMeasureWaits{"The window closes while a meas
     window->simulation.setSpeed(0.1);  // Ten simulated seconds last a hundred: only the closing ends the measure in time.
     auto measuring = window->connect();
     data(call(measuring, "load_firmware", {{"path", "firmware/blink.hex"}}));
-    std::jthread measure{[&] { (void)measuring.request("tools/call", {{"name", "measure"}, {"arguments", {{"pin", "D13"}, {"quantity", "frequency"}, {"window", 10}}}}}); }};
+    std::jthread measure{[&] { (void)measuring.request("tools/call", {{"name", "measure"}, {"arguments", {{"pin", "D13"}, {"quantity", "frequency"}, {"window", 10}}}}); }};
     std::this_thread::sleep_for(std::chrono::milliseconds{300});
     const auto before = std::chrono::steady_clock::now();
     window.reset();
