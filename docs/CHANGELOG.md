@@ -10,11 +10,13 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 ## Unreleased
 
 ### Breaking
+- Le serveur MCP de la fenêtre est celui de WebFront : adresse `http://127.0.0.1:<port>/mcp` sur un port à lui, révision `2025-11-25` seulement avec une session (`Mcp-Session-Id`), corps d’une requête limité à 60 000 octets. Une configuration écrite à la main qui visait `…/mcp/` est à adapter (#246).
+- `SILICONFORGE_MCP_TOKEN` doit compter 32 à 1024 caractères ASCII visibles, sans espace : un jeton plus court, accepté jusqu’ici dès 16, est refusé au démarrage (#246).
 - Le clavier matriciel a un seul état `key` (la touche tenue, réglable par son caractère) à la place de `key0`…`keyHash` : les scénarios et les appels d’agent qui les nommaient sont à adapter (#132).
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
-- Le MCP de l’application de WebFront sert les mêmes outils que le serveur MCP de la fenêtre, sur un port à lui (`--mcp-port`) ; les clients y passeront avec #246. Il n’est pas servi avec un `SILICONFORGE_MCP_TOKEN` de moins de 32 caractères (#245).
+- `--mcp-port` choisit le port du serveur MCP de la fenêtre (#245, #246).
 - Captures de chaque histoire de l’éditeur dans les thèmes clair et sombre, refaites par `tools/editor-captures.sh` dans `docs/images/editor/` (#154, `docs/CIRCUIT-EDITOR.md`).
 - Recette de l’éditeur de circuit : guide d’utilisation illustré, liste des raccourcis (`?`), audit d’accessibilité (#135, `docs/CIRCUIT-EDITOR.md`).
 - Glisser une carte depuis la palette vers l’endroit où la poser (#190, `docs/CIRCUIT-EDITOR.md`).

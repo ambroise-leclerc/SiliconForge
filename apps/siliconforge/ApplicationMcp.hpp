@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Mcp.hpp"
+#include "AgentTools.hpp"
 
 #include <webfront/WebFront.hpp>
 #include <webfront/mcp/Application.hpp>
@@ -24,15 +24,18 @@
 #include <utility>
 #include <vector>
 
-/// The tools of the window on the MCP of the application (`webfront::mcp::serve`, WebFront's ADR-030, #240), served
-/// beside the server of Mcp.hpp until the clients move to it (#246). The names, the schemas and the results are the same.
+/// The tools of the window on the MCP of the application (`webfront::mcp::serve`, WebFront's ADR-030, #240): Streamable
+/// HTTP on a loopback port of its own, the revision 2025-11-25 of the protocol, a bearer token.
 namespace siliconforge::app::applicationmcp {
 
 struct Settings {
-    std::uint16_t port{0};  ///< 0: a free port. A port given is never replaced.
-    std::string   token;    ///< What the clients present, the one of the server of Mcp.hpp: WebFront must accept it (usableToken).
-    std::string   instructions;
-    bool          writesAllowed{true};
+    std::uint16_t              port{0};  ///< 0: a free port. A port given is never replaced.
+    std::optional<std::string> token;    ///< What the clients present (usableToken); a drawn one without it.
+    std::string                instructions;
+    bool                       writesAllowed{true};
+    /// A header by which a client names itself; `joined` is told its value when the client opens a session.
+    std::string                             clientHeader;
+    std::function<void(const std::string&)> joined;
 };
 
 /// What a call may take before it is answered that it timed out: a measure waits up to a minute for the emulation, a
@@ -142,7 +145,9 @@ webfront::mcp::JsonResult perform(Journal& journal, const webfront::mcp::Call& c
         return result;
     } catch (const std::exception& error) {
         journal.ran(call.session, {.tool = call.tool, .arguments = arguments, .ok = false, .summary = mcp::shorten(error.what()), .result = nullptr});
-        throw webfront::BridgeError{"siliconforge.tool", error.what()};
+        if (dynamic_cast<const webfront::BridgeError*>(&error))
+            throw;  // Its code goes to the client with its message.
+        throw mcp::ToolError{error.what()};
     }
 }
 
@@ -229,6 +234,15 @@ template <typename App, typename Scheduler>
             },
             exposed, std::move(schema));
     }
+    std::function<void(const webfront::mcp::SessionReport&)> onSession;
+    if (settings.joined)
+        onSession = [joined = std::move(settings.joined), header = settings.clientHeader](const webfront::mcp::SessionReport& session) {
+            if (const auto found = session.headers.find(header); found != session.headers.end())
+                joined(found->second);
+        };
+    std::vector<std::string> sessionHeaders;
+    if (!settings.clientHeader.empty())
+        sessionHeaders.push_back(std::move(settings.clientHeader));
     return webfront::mcp::serve(app, {.name            = "siliconforge",
                                       .version         = "1",
                                       .instructions    = std::move(settings.instructions),
@@ -238,6 +252,8 @@ template <typename App, typename Scheduler>
                                       .callTimeout     = callTimeout,
                                       .writesAllowed   = settings.writesAllowed,
                                       .resultLimit     = resultLimit,
+                                      .onSession       = std::move(onSession),
+                                      .sessionHeaders  = std::move(sessionHeaders),
                                       .token           = std::move(settings.token)});
 }
 

@@ -359,7 +359,7 @@ private:
         live.simulation->setSpeed(saved.speed.value_or(start.speed));
         live.bridge = std::make_unique<WebBridge<Space>>(*live.space, *live.simulation, firmwareName,
                                                          catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
-                                                         circuitName, std::string{}, directory, start.capabilities);
+                                                         circuitName, directory, start.capabilities);
         live.bridge->keepSources(std::move(mcuText), std::move(firmwareBytes));
         if (resumed)
             live.bridge->restoreDocument(*saved.circuit);

@@ -1,5 +1,5 @@
-// The tools of the window on the MCP of the application (#245): a real application serves them on its own port and token,
-// beside the server of Mcp.hpp, and a client over HTTP gets the same tools and the same results from both.
+// The MCP of the agent (ADR 0011, #240): a real application serves the tools of the window on the MCP of WebFront, on its
+// own port and token, to a client over HTTP.
 
 #include "../../apps/siliconforge/McpClient.hpp"
 #include "../../apps/siliconforge/WebBridge.hpp"
@@ -17,6 +17,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <random>
@@ -67,7 +68,7 @@ const bool drawnToken = [] {
 struct Window {
     explicit Window(const std::filesystem::path& project)
         : simulation{mcu::create("atmega328p")},
-          bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", project},
+          bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", project},
           server{[this] { web.run(); }} {
         bridge.observeAgent([this](const app::mcp::Activity& entry) {
             std::scoped_lock lock{mutex};
@@ -107,18 +108,12 @@ struct Window {
     std::jthread                   server;
 };
 
-/// The result of tools/call on the MCP of the application.
+/// The result of tools/call.
 Json call(app::mcpclient::Session& session, const std::string& name, Json arguments = Json::object()) {
     auto result = session.request("tools/call", {{"name", name}, {"arguments", std::move(arguments)}});
     if (!result)
         fail(result.error());
     return std::move(*result);
-}
-/// The same on the server of Mcp.hpp.
-Json old(Window& window, const std::string& name, Json arguments = Json::object()) {
-    return window.bridge.agentTools()
-        .handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", name}, {"arguments", std::move(arguments)}}}})
-        ->at("result");
 }
 Json data(const Json& result) {
     if (result.at("isError").get<bool>())
@@ -135,63 +130,44 @@ std::filesystem::path blink() {
 
 }  // namespace
 
-const Scenario bothServersListTheSameTools{"The MCP of the application lists the tools of the window, with the same schemas", {"app", "bridge", "mcp"}, [] {
+const Scenario theMcpListsTheToolsOfTheWindow{"The MCP lists the tools of the window with their schemas, and says which only read", {"app", "bridge", "mcp"}, [] {
     Directory directory;
     Window    window{directory.path};
     auto      session = window.connect();
     const auto listed = session.request("tools/list");
     require(listed.has_value());
-    const auto before = window.bridge.agentTools().handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}})->at("result").at("tools");
-    const auto& after = listed->at("tools");
-    requireEqual(after.size(), before.size());
-    for (std::size_t index = 0; index < before.size(); ++index) {
-        const auto name = before[index].at("name").get<std::string>();
-        checkEqual(after[index].at("name"), name);
-        checkEqual(after[index].at("description"), before[index].at("description"));
-        checkEqual(after[index].at("inputSchema"), before[index].at("inputSchema"));
-        // bench_run reads, and loads when it may: it is not announced as read-only.
-        checkEqual(after[index].at("annotations").at("readOnlyHint").get<bool>(),
-                   name != "bench_run" && before[index].at("annotations").at("readOnlyHint").get<bool>());
+    const auto& tools = listed->at("tools");
+    const auto& made  = window.bridge.agentTools();
+    requireEqual(tools.size(), made.size());
+    std::vector<std::string> reading;
+    for (std::size_t index = 0; index < made.size(); ++index) {
+        checkEqual(tools[index].at("name"), made[index].name);
+        checkEqual(tools[index].at("description"), made[index].description);
+        checkEqual(tools[index].at("inputSchema"), made[index].inputSchema);
+        if (tools[index].at("annotations").at("readOnlyHint").get<bool>())
+            reading.push_back(made[index].name);
     }
+    // bench_run reads, and loads when it may: it is not announced as read-only.
+    checkEqual(reading, std::vector<std::string>{"status", "serial_read", "read_pins", "measure", "circuit_get", "catalog_search",
+                                                 "circuit_find_place", "bench_list", "bench_open"});
 }};
 
-const Scenario bothServersGiveTheSameResults{"A client gets the same results and the same errors from both servers", {"app", "bridge", "mcp"}, [] {
+const Scenario aFirmwareLoadedByTheToolRuns{"load_firmware shows the firmware it loaded, and errors are results the agent reads", {"app", "bridge", "mcp"}, [] {
     const auto firmware = blink();
     Directory  directory;
     std::filesystem::create_directories(directory.path / "firmware");
     std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex");
     Window window{directory.path};
     auto   session = window.connect();
-    const auto same = [&](const std::string& name, const Json& arguments = Json::object()) {
-        const auto before = old(window, name, arguments);
-        const auto after  = call(session, name, arguments);
-        checkEqual(after.at("isError"), before.at("isError"));
-        checkEqual(after.at("content"), before.at("content"));
-        checkEqual(after.value("structuredContent", Json{}), before.value("structuredContent", Json{}));
-    };
-    // What load_firmware of the server of Mcp.hpp shows (sf.loadFirmware does the same, WebBridgeTests.cpp).
-    const auto loaded = [&](const std::function<Json()>& load) {
-        data(load());
-        data(old(window, "reset"));
-        window.simulation.access([](Mcu& mcu) { mcu.run(100000); });
-        return std::pair{data(old(window, "status")).at("firmware"), data(old(window, "read_pins"))};
-    };
-    const Json arguments{{"path", "firmware/blink.hex"}, {"run", false}};
-    const auto before = loaded([&] { return old(window, "load_firmware", arguments); });
-    const auto after  = loaded([&] { return call(session, "load_firmware", arguments); });
-    checkEqual(after.first, "blink.hex");
-    checkEqual(after.first, before.first);
-    checkEqual(after.second, before.second);
-    for (const auto* name : {"status", "read_pins", "serial_read", "circuit_get", "bench_list", "catalog_search"})
-        same(name);
-    same("catalog_search", {{"query", "led"}});
-    same("circuit_find_place", {{"type", "led"}});
-    same("measure", {{"pin", "D13"}, {"quantity", "dutyCycle"}});
-    same("measure", {{"pin", "D99"}, {"quantity", "dutyCycle"}});
-    same("load_firmware", {{"path", "../outside.hex"}});
-    same("set_component", {{"component", "nothing"}, {"state", "pressed"}, {"value", 1}});
-    same("bench_open", {{"run", "nothing"}});
-    same("circuit_edit", {{"operations", Json::array()}});
+    const auto loaded = data(call(session, "load_firmware", {{"path", "firmware/blink.hex"}, {"run", false}}));
+    checkEqual(loaded.at("firmware"), "blink.hex");
+    checkEqual(loaded.at("running"), false);
+    const auto outside = call(session, "load_firmware", {{"path", "../outside.hex"}});
+    checkEqual(outside.at("isError"), true);
+    check(outside.at("content")[0].at("text").get<std::string>().size() > 0);
+    // The code of a refusal of the window goes with its message.
+    const auto unknown = call(session, "set_component", {{"component", "nothing"}, {"state", "pressed"}, {"value", 1}});
+    checkEqual(unknown.at("_meta").at("webfront/error").at("code"), "siliconforge.unknownComponent");
     checkEqual(data(call(session, "set_voltage", {{"pin", "A0"}, {"volts", 2.5}})).at("volts"), 2.5);
 }};
 
@@ -206,11 +182,16 @@ const Scenario theApplicationMcpRefusesTheChangesWhileThePersonKeeps{
     checkEqual(refused.at("isError"), true);
     checkEqual(refused.at("_meta").at("webfront/error").at("code"), "webfront.denied");
     checkEqual(call(session, "read_pins").at("isError"), false);
+    for (const auto& tool : window.bridge.agentTools())
+        if (tool.changesEmulation)
+            checkEqual(call(session, tool.name).at("_meta").at("webfront/error").at("code"), "webfront.denied");
     window.bridge.letAgentDrive(true);
     checkEqual(call(session, "reset").at("isError"), false);
     checkEqual(call(session, "set_voltage", {{"pin", "D99"}, {"volts", 1}}).at("isError"), true);
-    const auto journal = window.entries(4);
-    requireEqual(journal.size(), 4);
+    const auto writing = static_cast<std::size_t>(std::ranges::count_if(window.bridge.agentTools(), &app::mcp::Tool::changesEmulation));
+    auto       journal = window.entries(4 + writing);
+    requireEqual(journal.size(), 4 + writing);
+    journal.erase(journal.begin() + 2, journal.begin() + 2 + static_cast<std::ptrdiff_t>(writing));
     checkEqual(journal[0].tool, "reset");
     check(!journal[0].ok);
     check(journal[0].summary.contains("keeps the controls"));
@@ -291,11 +272,29 @@ const Scenario theApplicationMcpRefusesAnotherToken{"The MCP of the application 
     checkEqual(answer->status, 401);
 }};
 
-const Scenario theApplicationMcpSharesTheTokenOfTheClients{"A token the MCP of the application would refuse is not replaced: it is not served", {"app", "mcp"}, [] {
-    check(app::applicationmcp::usableToken(app::mcp::newToken()));
+const Scenario aTokenOfTheClientsIsAtLeast32VisibleCharacters{"A token of the clients is 32 to 1024 visible characters", {"app", "mcp"}, [] {
+    check(app::applicationmcp::usableToken(std::string(32, 'x')));
     check(app::applicationmcp::usableToken(std::string(1024, 'x')));
     for (const auto& refused : {std::string(31, 'x'), std::string(1025, 'x'), std::string(31, 'x') + " ", std::string(32, 'x') + "\xc3\xa9"})
         check(!app::applicationmcp::usableToken(refused));
+}};
+
+const Scenario aClientThatNamesItselfHasJoined{"A client that names itself and opens a session with the token has joined the window", {"app", "bridge", "mcp", "terminal"}, [] {
+    Directory directory;
+    Window    window{directory.path};
+    require(window.bridge.applicationMcp() != nullptr);
+    const auto environment = window.bridge.applicationMcp()->clientEnvironment();
+    const auto url         = app::localhttp::parse(environment.at("WEBFRONT_MCP_URL"));
+    require(url.has_value());
+    for (const auto* client : {"opencode", "someone else"}) {
+        const auto session = app::mcpclient::Session::open(*url, environment.at("WEBFRONT_MCP_TOKEN"),
+                                                           std::format("X-SiliconForge-Client: {}\r\n", client));
+        require(session.has_value());
+    }
+    auto unnamed = window.connect();
+    for (int tries = 0; tries < 100 && window.bridge.joinedClients().empty(); ++tries)
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    checkEqual(window.bridge.joinedClients(), std::map<std::string, unsigned>{{"opencode", 1}});
 }};
 
 const Scenario theWindowClosesWhileAMeasureWaits{"The window closes while a measure waits for the emulation", {"app", "bridge", "mcp"}, [] {

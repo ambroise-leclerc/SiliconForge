@@ -33,8 +33,8 @@ public:
             (void)localhttp::post(url, token, {}, headers(), "DELETE");
     }
 
-    /// Opens a session, or says why the server did not.
-    [[nodiscard]] static std::expected<Session, std::string> open(localhttp::Url url, std::string token) {
+    /// Opens a session, or says why the server did not. `named` are further header lines of initialize, each ended by CR LF.
+    [[nodiscard]] static std::expected<Session, std::string> open(localhttp::Url url, std::string token, std::string_view named = {}) {
         const nlohmann::json initialize{{"jsonrpc", "2.0"},
                                         {"id", 1},
                                         {"method", "initialize"},
@@ -42,7 +42,7 @@ public:
                                          {{"protocolVersion", protocolVersion},
                                           {"capabilities", nlohmann::json::object()},
                                           {"clientInfo", {{"name", "siliconforge"}, {"version", "1"}}}}}};
-        const auto answer = localhttp::post(url, token, initialize.dump());
+        const auto answer = localhttp::post(url, token, initialize.dump(), named);
         if (!answer)
             return std::unexpected(answer.error());
         auto id = answer->header("Mcp-Session-Id");

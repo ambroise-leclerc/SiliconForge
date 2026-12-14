@@ -1,6 +1,6 @@
 // The agent acts on the window through MCP (ADR 0011, #76). The shell of the terminal stands for the client: it is
-// started with SILICONFORGE_MCP_URL and SILICONFORGE_MCP_TOKEN, as every client is, and calls the tools with curl, as a
-// client does over the Streamable HTTP transport. What the person sees is checked: the board, the journal of the calls
+// started with SILICONFORGE_MCP_URL and SILICONFORGE_MCP_TOKEN, as every client is, and calls the tools with curl
+// (mcp-call.sh), as a client does over the Streamable HTTP transport. What the person sees is checked: the board, the journal of the calls
 // and its count on the Bench tab, the run in the Bench panel, and the switch that keeps the controls.
 // The test runs in a project directory made by tests/CMakeLists.txt (scenarios/pwm-setpoint.json, the circuit and
 // firmware/prebuilt/pwm_setpoint.hex). The cases share the session: run them in the order written.
@@ -31,12 +31,11 @@ describe("The agent in the window", () => {
     throw new Error(`timeout waiting for ${what}\n${screen()}`);
   };
   const type = (text) => sf().terminal.terminal.input(text, true);
+  const call = (name, args) => `sh mcp-call.sh ${name} '${JSON.stringify(args)}'`;
   /** A call of a tool from the shell, as a client makes it. Resolves with the entry the journal shows for it. */
   const tool = async (name, args = {}) => {
     const before = agent().entries.length;
-    const body = JSON.stringify({jsonrpc: "2.0", id: 1, method: "tools/call", params: {name, arguments: args}});
-    type(`curl -s -X POST "$SILICONFORGE_MCP_URL" -H "Authorization: Bearer $SILICONFORGE_MCP_TOKEN" `
-      + `-H 'Content-Type: application/json' -d '${body}' > /dev/null\r`);
+    type(`${call(name, args)}\r`);
     await until(() => agent().entries.length > before, `the call of ${name} in the journal`);
     return agent().entries.at(-1);
   };
@@ -61,7 +60,7 @@ describe("The agent in the window", () => {
     expect(agent().enabled).toBe(true);
     expect(tab("agent").hidden).toBe(false);
     type("printf 'server-%s\\n' \"${SILICONFORGE_MCP_URL#http://}\"\r");
-    await until(() => /server-(127\.0\.0\.1|\[::1\]):\d+\/mcp\//.test(screen()), "the URL of the server in the session");
+    await until(() => /server-127\.0\.0\.1:\d+\/mcp/.test(screen()), "the URL of the server in the session");
   });
 
   it("loads the firmware the agent names, and the window runs it", async () => {
@@ -94,11 +93,8 @@ describe("The agent in the window", () => {
 
   it("refuses a measure whose capture restarted while it waited", async () => {
     const before = agent().entries.length;
-    const body = (name, args) => JSON.stringify({jsonrpc: "2.0", id: 1, method: "tools/call", params: {name, arguments: args}});
-    const post = (name, args) => `curl -s -X POST "$SILICONFORGE_MCP_URL" -H "Authorization: Bearer $SILICONFORGE_MCP_TOKEN" `
-      + `-H 'Content-Type: application/json' -d '${body(name, args)}' > /dev/null`;
     // A measure over two simulated seconds, and a reset half a second after it started.
-    type(`(${post("measure", {pin: "D6", quantity: "dutyCycle", window: 2})} &) ; sleep 0.5 ; ${post("reset", {})}\r`);
+    type(`(${call("measure", {pin: "D6", quantity: "dutyCycle", window: 2})} &) ; sleep 0.5 ; ${call("reset", {})}\r`);
     await until(() => agent().entries.length >= before + 2 && agent().entries.slice(before).some((entry) => entry.tool === "measure"), "the measure and the reset");
     const measure = agent().entries.slice(before).find((entry) => entry.tool === "measure");
     expect(measure.ok).toBe(false);

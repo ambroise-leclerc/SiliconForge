@@ -123,7 +123,7 @@ foreach(target IN ITEMS "attiny424-tca;ATtiny424" "atmega2560-far;ATmega2560")
 endforeach()
 
 # Started in the terminal of a window that no longer answers: the run is kept here, as without a window.
-set(window "SILICONFORGE_MCP_URL=http://127.0.0.1:1/mcp/" "SILICONFORGE_MCP_TOKEN=0123456789abcdef" "SILICONFORGE_PROJECT=${SOURCE}")
+set(window "SILICONFORGE_MCP_URL=http://127.0.0.1:1/mcp" "SILICONFORGE_MCP_TOKEN=0123456789abcdef0123456789abcdef" "SILICONFORGE_PROJECT=${SOURCE}")
 file(REMOVE_RECURSE "${WORK}/.siliconforge/runs/pwm-setpoint")
 run(0 run "${example}")
 expect_contains("${stderr}" "The window does not answer" "a run whose window is gone")

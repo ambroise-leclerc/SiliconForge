@@ -153,7 +153,7 @@ if(SILICONFORGE_BUILD_APP)
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/McuCommandLine -P ${CMAKE_CURRENT_SOURCE_DIR}/McuCliTests.cmake)
     set_tests_properties(McuCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
     add_executable(siliconforge_bridge_tests integration/WebBridgeTests.cpp integration/BenchWindowTests.cpp integration/TerminalTests.cpp integration/ProjectTests.cpp
-        integration/McpTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp support/Main.cpp)
+        integration/AgentToolsTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp support/Main.cpp)
     add_dependencies(siliconforge_bridge_tests siliconforge)
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
     target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_APP="$<TARGET_FILE:siliconforge>" SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
@@ -423,6 +423,7 @@ if(SILICONFORGE_BUILD_APP)
         # The agent acting on the window through MCP (#76), in a project of its own: its runs must not meet those of UI-Bench.
         set(_ui_agent_project ${CMAKE_CURRENT_BINARY_DIR}/ui-agent-project)
         siliconforge_ui_bench_project(${_ui_agent_project})
+        configure_file(ui/mcp-call.sh ${_ui_agent_project}/mcp-call.sh COPYONLY)
         webfront_add_jasmine_test(NAME UI-Agent TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/agent.spec.js ARGS --port 0)
         set_tests_properties(UI-Agent PROPERTIES WORKING_DIRECTORY ${_ui_agent_project} LABELS ui

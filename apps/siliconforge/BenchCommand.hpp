@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LocalHttp.hpp"
+#include "McpClient.hpp"
 
 #include <nlohmann/json.hpp>
 #include <siliconforge/scenario/Scenario.hpp>
@@ -182,21 +182,18 @@ inline std::optional<Window> window(const Options& options) {
 
 /// Hands the run to the window. Returns nothing when the window could not take it: the scenario then runs here.
 inline std::optional<int> runInWindow(const Options& options, const Window& target) {
-    const nlohmann::json call{{"jsonrpc", "2.0"},
-                              {"id", 1},
-                              {"method", "tools/call"},
-                              {"params", {{"name", "bench_run"}, {"arguments", {{"scenario", target.scenario}, {"load", true}, {"evidence", true}}}}}};
-    const auto answer = localhttp::post(target.url, target.token, call.dump());
-    if (!answer || answer->status != 200) {
-        std::println(stderr, "The window does not answer ({}): the scenario runs here.", answer ? std::format("HTTP {}", answer->status) : answer.error());
+    auto session = mcpclient::Session::open(target.url, target.token);
+    if (!session) {
+        std::println(stderr, "The window does not answer ({}): the scenario runs here.", session.error());
         return std::nullopt;
     }
-    const auto parsed = nlohmann::json::parse(answer->body, nullptr, false);
-    if (parsed.is_discarded() || !parsed.contains("result")) {
-        std::println(stderr, "The window gave no result: the scenario runs here.");
+    const auto answered = session->request(
+        "tools/call", {{"name", "bench_run"}, {"arguments", {{"scenario", target.scenario}, {"load", true}, {"evidence", true}}}});
+    if (!answered) {
+        std::println(stderr, "The window gave no result ({}): the scenario runs here.", answered.error());
         return std::nullopt;
     }
-    const auto& result = parsed.at("result");
+    const auto& result = *answered;
     if (result.value("isError", false)) {
         std::println(stderr, "The window refused the run: {}", result.at("content").at(0).value("text", std::string{}));
         return usageError;

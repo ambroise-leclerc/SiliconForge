@@ -826,7 +826,7 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
         Workspace       directory;
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
-        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path, app::Capabilities::saas()};
         then("no sf.terminal.* function and no sf.agent.drive is registered, so the page gets \"unknown function\"", [&] {
             check(std::ranges::none_of(web.registered, [](const std::string& name) { return name.starts_with("sf.terminal."); }));
             check(!registered(web, "sf.agent.drive"));
@@ -869,7 +869,7 @@ const Scenario aSessionOfTheServiceBoundsItsCircuit{"A session of the service ke
         Workspace       directory;
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
-        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path, app::Capabilities::saas()};
         // A wire whose colour alone is 140 KiB: it fits in one operation, two of them make a circuit beyond the limit.
         const auto wire = [](std::string_view from, std::string_view to) {
             return nlohmann::json{{"op", "addWire"}, {"from", from}, {"to", to}, {"color", std::string(140 * 1024, 'x')}}.dump();
@@ -893,7 +893,7 @@ const Scenario aSessionOfTheServiceRefusesWhatGoesBeyond{"A session of the servi
         app::Simulation simulation{mcu::create("atmega328p")};
         simulation.setSpeed(0);
         TestApp        web;
-        app::WebBridge bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        app::WebBridge bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path, app::Capabilities::saas()};
         then("the session starts in real time", [&] { checkEqual(simulation.speedFactor(), 1.0); });
         when("the page asks for more speed than real time", [&] {
             const auto refused = rejection([&] { web.setSpeed(0); });
@@ -937,7 +937,7 @@ const Scenario theEditorOfASessionStaysInItsDirectory{"The editor of a session s
         std::ofstream{outside.path / "secret.txt"} << "secret\n";
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
-        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path, app::Capabilities::saas()};
         then("its sources are read from the directory of the session, not from the current directory", [&] {
             checkEqual(nlohmann::json::parse(web.filesRead("main.c")).at("content"), "int main() {}\n");
             const auto listed = nlohmann::json::parse(web.filesList());
@@ -966,7 +966,7 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
     {
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
-        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path, app::Capabilities::saas()};
         std::ofstream{directory.path / "firmware.hex", std::ios::binary} << "a file of the project\n";
         bridge.persist(directory.path, "2026-11-29T10:00:00Z");
         // The state is not a file of the project: the editor neither lists nor reads it, and a file of the project with
@@ -1039,7 +1039,7 @@ const Scenario aSessionOfTheServiceSavesItsState{"A session of the service saves
     app::Simulation simulation{std::move(device)};
     TestApp         web;
     app::WebBridge  bridge{web, simulation, saved.state.firmware->name, "atmega328p", saved.state.circuit->description,
-                          saved.state.circuit->name, "127.0.0.1", directory.path, app::Capabilities::saas()};
+                          saved.state.circuit->name, directory.path, app::Capabilities::saas()};
     bridge.restore(saved.state.components, saved.state.page, {"one warning"}, "disk");
     checkEqual(bridge.savedState().components.at("pot-a0").at("position").get<double>(), 0.25);
     const auto first = nlohmann::json::parse(web.sessionRestore());
@@ -1061,7 +1061,7 @@ const Scenario aSessionOpenedAgainKeepsUnsavedChanges{"A session opened again ke
         {
             app::Simulation simulation{mcu::create("atmega328p")};
             TestApp         web;
-            app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path, app::Capabilities::saas()};
+            app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path, app::Capabilities::saas()};
             web.circuitEdit(R"({"op": "addWire", "from": "a1", "to": "a5"})");
             bridge.persist(directory.path, "2026-12-09T10:00:00Z");
         }
@@ -1074,7 +1074,7 @@ const Scenario aSessionOpenedAgainKeepsUnsavedChanges{"A session opened again ke
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
         app::WebBridge  bridge{web, simulation, "", "atmega328p", saved.state.circuit->description, saved.state.circuit->name,
-                              "127.0.0.1", directory.path, app::Capabilities::saas()};
+                              directory.path, app::Capabilities::saas()};
         bridge.restoreDocument(*saved.state.circuit);
         when("the person chooses another circuit", [&] {
             web.selectCircuit("arduino-demo");
@@ -1107,7 +1107,7 @@ const Scenario aNewCircuitIsStartedSavedAndOpenedAgain{"A new circuit is started
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", directory.path};
     auto            frames = std::make_shared<Frames>();
     web.started(TestUI{frames});
     given("a new circuit of 30 columns", [&] {
@@ -1184,7 +1184,7 @@ const Scenario aCircuitReplacedWithUnsavedChangesIsKeptAsADraft{"A circuit repla
     given("the demonstration circuit, embedded in the binary, edited", [&] {
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
-        app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", directory.path};
         auto            frames = std::make_shared<Frames>();
         web.started(TestUI{frames});
         checkEqual(nextState(*frames).at("circuitOrigin"), "builtin");
@@ -1226,13 +1226,13 @@ const Scenario aCircuitReplacedWithUnsavedChangesIsKeptAsADraft{"A circuit repla
         {
             app::Simulation simulation{mcu::create("atmega328p")};
             TestApp         web;
-            app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+            app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", directory.path};
             (void)web.circuitEdit(R"({"op":"setName","name":"Closed with changes"})");
         }
         for (const bool announced : {true, false}) {
             app::Simulation simulation{mcu::create("atmega328p")};
             TestApp         web;
-            app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+            app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", directory.path};
             auto            frames = std::make_shared<Frames>();
             web.started(TestUI{frames});
             const auto notice = nextState(*frames).at("draft");
@@ -1249,7 +1249,7 @@ const Scenario theStartersAreThoseOfTheChip{"The starters offered are those whos
     Workspace       directory;
     app::Simulation simulation{mcu::create("attiny424")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "attiny424", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "attiny424", nullptr, {}, directory.path};
     checkEqual(web.call("sf.circuit.starters"), "[]");
     checkEqual(rejection([&] { web.call("sf.circuit.start", {"blink"}); }).code(), "siliconforge.invalidEdit");
 }};
@@ -1259,7 +1259,7 @@ const Scenario aSessionOfTheServiceSavesNoCircuitFile{"A session of the service 
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path,
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", directory.path,
                           app::Capabilities::saas()};
     check(!registered(web, "sf.circuit.save"));
     check(!registered(web, "sf.circuit.open"));
@@ -1277,7 +1277,7 @@ const Scenario aDraftThatCannotBeWrittenRefusesTheReplacement{"A circuit whose d
     std::ofstream{directory.path / ".siliconforge"} << "not a folder";
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", directory.path};
     (void)web.circuitEdit(R"({"op":"setName","name":"Mine"})");
     checkEqual(rejection([&] { web.call("sf.circuit.create", {"{}"}); }).code(), "siliconforge.writeFailed");
     checkEqual(nlohmann::json::parse(web.circuit()).at("name"), "Mine");
@@ -1288,10 +1288,20 @@ const Scenario aDraftThatCannotBeWrittenRefusesTheReplacement{"A circuit whose d
 namespace {
 using Json = nlohmann::json;
 
-/// One call of a tool of the agent, as an MCP client makes it: the result of tools/call.
+/// One call of a tool of the agent, without the MCP around it (ApplicationMcpTests.cpp): the tool run with what the
+/// switch of the person lets it change, as the result of tools/call would hold it.
 Json tool(app::WebBridge<TestApp>& bridge, std::string name, Json arguments = Json::object()) {
-    const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", {{"name", std::move(name)}, {"arguments", std::move(arguments)}}}};
-    return bridge.agentTools().handle(request)->at("result");
+    const auto& tools = bridge.agentTools();
+    const auto  found = std::ranges::find(tools, name, &app::mcp::Tool::name);
+    require(found != tools.end());
+    try {
+        auto value = found->wait ? found->wait(arguments, [] { return false; }) : found->call(arguments);
+        if (found->finish)
+            value = found->finish(arguments, std::move(value), bridge.agentMayDrive());
+        return {{"isError", false}, {"structuredContent", std::move(value)}};
+    } catch (const std::exception& error) {
+        return {{"isError", true}, {"content", Json::array({{{"type", "text"}, {"text", error.what()}}})}};
+    }
 }
 /// What a tool returned, as data; fails with the message of a refusal.
 Json data(const Json& result) {
@@ -1312,7 +1322,7 @@ const Scenario anAgentBuildsACircuitWithTheToolsAlone{"An agent builds a circuit
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
 
     given("an empty circuit made by circuit_new", [&] {
         data(tool(bridge, "circuit_new", {{"name", "Blink by the agent"}, {"board", 30}}));
@@ -1387,7 +1397,7 @@ const Scenario anAgentSetsAKeyByItsCharacter{"set_component holds a key of a key
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("keypad-lock"), "keypad-lock", "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("keypad-lock"), "keypad-lock", directory.path};
     data(tool(bridge, "set_component", {{"component", "pad"}, {"state", "key"}, {"value", "#"}}));
     const auto before = data(tool(bridge, "status")).dump();
     check(refusalOf(tool(bridge, "set_component", {{"component", "pad"}, {"state", "key"}, {"value", "Z"}})).size() > 0);
@@ -1403,7 +1413,7 @@ const Scenario aRefusedEditNamesTheOperationAndChangesNothing{"An edit of four o
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
     data(tool(bridge, "circuit_new", {{"name", "Refusals"}}));
     const auto before = data(tool(bridge, "circuit_get"));
     const auto result = tool(bridge, "circuit_edit", {{"operations", Json::array({
@@ -1424,7 +1434,7 @@ const Scenario theDiagnosticsComeBackWithTheirCorrection{"circuit_edit of a LED 
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
     data(tool(bridge, "circuit_new", {{"name", "Bare LED"}}));
     const auto seen = data(tool(bridge, "circuit_get"));
     // The leg of D13 of this chip on this board: the net labels name it.
@@ -1465,7 +1475,7 @@ const Scenario aPlaceIsFoundNearAPointOfTheBoard{"circuit_find_place finds a pla
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega2560")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega2560", circuit::builtinDescription("atmega2560-demo"), "atmega2560-demo", "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega2560", circuit::builtinDescription("atmega2560-demo"), "atmega2560-demo", directory.path};
     check(!tool(bridge, "circuit_find_place", {{"type", "led"}, {"near", "@LED-L"}}).is_null());  // A point with no place on the board
     for (const auto* where : {"D13", "@D13"}) {
         const auto note    = info(where);
@@ -1478,7 +1488,7 @@ const Scenario everyPlaceOfferedOnACrowdedBoardIsAccepted{"On a board loaded to 
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
     data(tool(bridge, "circuit_new", {{"name", "Crowded"}, {"board", 30}}));
     // The 60 strips of the board: a wire to a rail on 48 of them. Free: columns 3 to 12 of the top half, long enough for a
     // resistor, and columns 20 and 21 of the bottom one. A hole the chip or the rail refuses leaves its strip as it is.
@@ -1521,7 +1531,7 @@ const Scenario theSummarySaysWhatAnEditDid{"circuit_edit says in words what it a
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
     data(tool(bridge, "circuit_new", {{"name", "Words"}}));
     const auto edit = [&](Json operations) { return data(tool(bridge, "circuit_edit", {{"operations", std::move(operations)}})); };
     edit(Json::array({Json{{"op", "add"}, {"type", "resistor"}, {"at", {{"a", "h2"}, {"b", "h6"}}}}, Json{{"op", "addWire"}, {"from", "j2"}, {"to", "T-2"}},
@@ -1568,11 +1578,11 @@ const Scenario theExampleOfTheDescriptionIsAccepted{"The example circuit_edit gi
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
-    const auto listed = bridge.agentTools().handle({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}})->at("result").at("tools");
-    const auto found  = std::ranges::find_if(listed, [](const Json& entry) { return entry.at("name") == "circuit_edit"; });
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
+    const auto& listed = bridge.agentTools();
+    const auto  found  = std::ranges::find(listed, "circuit_edit", &app::mcp::Tool::name);
     require(found != listed.end());
-    const auto text  = found->at("description").get<std::string>();
+    const auto text  = found->description;
     const auto from  = text.find("[{"), to = text.find("}]", from);
     require(from != std::string::npos);
     require(to != std::string::npos);
@@ -1582,22 +1592,12 @@ const Scenario theExampleOfTheDescriptionIsAccepted{"The example circuit_edit gi
     checkEqual(data(tool(bridge, "circuit_edit", {{"operations", operations}})).at("summary"), "Added resistor-1, led-1 and 2 wires");
 }};
 
-const Scenario theAgentToolsRespectTheSwitchAndTheProject{"circuit_edit is refused when the person took the controls back, and circuit_save stays in the project", {"app", "bridge", "mcp"}, [] {
+const Scenario circuitSaveStaysInTheProject{"circuit_save stays in the project, and replaces the file it saved", {"app", "bridge", "mcp"}, [] {
     Workspace       directory;
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
-    data(tool(bridge, "circuit_new", {{"name", "Switch"}}));
-    const auto before = data(tool(bridge, "circuit_get"));
-    bridge.letAgentDrive(false);
-    for (const auto* name : {"circuit_edit", "circuit_undo", "circuit_redo", "circuit_new", "circuit_save"}) {
-        const auto text = refusalOf(tool(bridge, name, std::string_view{name} == "circuit_edit" ? Json{{"operations", Json::array({Json{{"op", "setName"}, {"name", "x"}}})}}
-                                                          : std::string_view{name} == "circuit_save" ? Json{{"path", "circuits/x.json"}} : Json::object()));
-        check(text.contains("controls"));
-    }
-    checkEqual(data(tool(bridge, "circuit_get")), before);  // Unchanged
-    check(data(tool(bridge, "circuit_find_place", {{"type", "led"}})).contains("places"));  // The reads still answer
-    bridge.letAgentDrive(true);
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
+    data(tool(bridge, "circuit_new", {{"name", "Saved"}}));
     checkEqual(data(tool(bridge, "circuit_save", {{"path", "circuits/mine.json"}})).at("path"), "circuits/mine.json");
     check(std::filesystem::exists(directory.path / "circuits" / "mine.json"));
     check(refusalOf(tool(bridge, "circuit_save", {{"path", "../outside.json"}})).size() > 0);
@@ -1622,7 +1622,7 @@ const Scenario aFirmwareLoadedByTheToolAndByThePageIsTheSame{"load_firmware and 
     const auto loaded = [&](const std::function<void(app::WebBridge<TestApp>&, TestApp&)>& load) {
         app::Simulation simulation{mcu::create("atmega328p")};
         TestApp         web;
-        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
         load(bridge, web);
         simulation.pause();
         data(tool(bridge, "reset"));
@@ -1647,7 +1647,7 @@ const Scenario benchRunLoadsOnlyWhenThePersonLetsTheAgentDrive{"bench_run answer
     std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex", std::filesystem::copy_options::overwrite_existing);
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
-    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
     data(tool(bridge, "circuit_new", {{"name", "Bench"}}));
     data(tool(bridge, "circuit_save", {{"path", "circuits/bench.json"}}));
     std::ofstream{directory.path / "scenarios" / "blink.json"} << R"({

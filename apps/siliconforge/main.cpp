@@ -113,7 +113,7 @@ Options:
   --address <ip>      Address to listen on (default 127.0.0.1; 0.0.0.0 to serve other machines)
   --port <port>       HTTP port (default: $WEBFRONT_PORT if set, else 9002, or a free port if 9002 is taken;
                       a port given here or by WEBFRONT_PORT is never replaced; 0 for any free port)
-  --mcp-port <port>   Port of the MCP of the application, on 127.0.0.1 (default: a free port; a port given here is
+  --mcp-port <port>   Port of the MCP server of the agent, on 127.0.0.1 (default: a free port; a port given here is
                       never replaced)
   --browser           Show the interface in the system browser instead of a window
   --no-browser        Serve the interface without opening a window or a browser
@@ -584,7 +584,7 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
           const std::filesystem::path& workspace) {
     app::WebBridge<App> bridge{web, simulation, firmwareName,
                                options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
-                               std::move(circuit.description), std::move(circuit.name), options.address, workspace, capabilities(options),
+                               std::move(circuit.description), std::move(circuit.name), workspace, capabilities(options),
                                options.mcpPort};
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
     if (options.firmware)
@@ -592,8 +592,6 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
     if (const auto agent = bridge.agentUrl())
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
-    if (const auto* mcp = bridge.applicationMcp())
-        std::println("MCP of the application (#240, same token, the clients do not use it yet): {}", mcp->url());
     std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
     if (options.display == Display::None)
         runUntilStopped(web);
