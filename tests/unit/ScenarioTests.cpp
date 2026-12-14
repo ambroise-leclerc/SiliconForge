@@ -1040,3 +1040,24 @@ const Scenario aCancelledRunStopsInTheStep{"A cancelled run stops in the step un
     require(only.has_value());
     checkEqual((*only)->run().verdict, scenario::Verdict::Fail);
 }};
+
+const Scenario aRunLongerThanASliceIs{"A run longer than a slice is the same when it may be cancelled, and stops on the way when it is", {"scenario"}, [] {
+    auto document     = example();
+    document["steps"] = Json::parse(R"([{"wait": "500ms"}])");  // Eight million cycles: several slices.
+    const auto run    = [&](std::function<bool()> cancelled) {
+        auto loaded = scenario::Scenario::prepare(document.dump(), scenarioDir, "test.json",
+                                                  {.root = {}, .maxSeconds = {}, .maxEvents = {}, .cancelled = std::move(cancelled)});
+        require(loaded.has_value());
+        return (*loaded)->run();
+    };
+    const auto whole  = run({});
+    const auto sliced = run([] { return false; });
+    checkEqual(scenario::toJson(sliced), scenario::toJson(whole));
+    checkEqual(sliced.trace, whole.trace);
+    int        asked   = 0;
+    const auto stopped = run([&] { return ++asked > 3; });  // Once the run is well under way.
+    checkEqual(stopped.verdict, scenario::Verdict::Fail);
+    check(stopped.duration > 0);
+    check(stopped.duration < whole.duration);
+    checkEqual(stopped.steps.front().detail, "The run was cancelled");
+}};
