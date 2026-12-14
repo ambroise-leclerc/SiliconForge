@@ -40,6 +40,7 @@
 #include <mutex>
 #include <variant>
 #include <optional>
+#include <print>
 #include <set>
 #include <string>
 #include <thread>
@@ -1166,7 +1167,13 @@ private:
             }, webfront::http::RouteOptions{.secretPath = false, .harden = {}, .postBodyLimit = 1u << 20}));
             // Beside it, the MCP of the application (#240), with the same tools and the same token: the clients move to it
             // in #246.
+            // Not with a token the person chose that WebFront refuses: a drawn one would reach none of the clients.
             if constexpr (requires { app.mcpCatalog(); }) {
+                if (!applicationmcp::usableToken(token)) {
+                    std::println(stderr, "siliconforge: SILICONFORGE_MCP_TOKEN is not 32 to 1024 visible ASCII characters without spaces: "
+                                         "the MCP of the application is not served (#246 will require such a token)");
+                    return;
+                }
                 applicationMcpService = applicationmcp::serve(app, agent.all(), agentWorkers.get_scheduler(),
                                                               {.port = mcpPort, .token = token, .instructions = std::string{agentInstructions},
                                                                .writesAllowed = agentDrives.load()},

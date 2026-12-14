@@ -276,3 +276,10 @@ const Scenario theApplicationMcpRefusesAnotherToken{"The MCP of the application 
     require(answer.has_value());
     checkEqual(answer->status, 401);
 }};
+
+const Scenario theApplicationMcpSharesTheTokenOfTheClients{"A token the MCP of the application would refuse is not replaced: it is not served", {"app", "mcp"}, [] {
+    check(app::applicationmcp::usableToken(app::mcp::newToken()));
+    check(app::applicationmcp::usableToken(std::string(1024, 'x')));
+    for (const auto& refused : {std::string(31, 'x'), std::string(1025, 'x'), std::string(31, 'x') + " ", std::string(32, 'x') + "\xc3\xa9"})
+        check(!app::applicationmcp::usableToken(refused));
+}};

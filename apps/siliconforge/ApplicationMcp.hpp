@@ -17,6 +17,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -26,7 +27,7 @@ namespace siliconforge::app::applicationmcp {
 
 struct Settings {
     std::uint16_t port{0};  ///< 0: a free port. A port given is never replaced.
-    std::string   token;    ///< What the clients present; one too short for WebFront is replaced by a drawn one.
+    std::string   token;    ///< What the clients present, the one of the server of Mcp.hpp: WebFront must accept it (usableToken).
     std::string   instructions;
     bool          writesAllowed{true};
 };
@@ -36,6 +37,11 @@ struct Settings {
 inline constexpr std::chrono::milliseconds callTimeout = std::chrono::minutes{10};
 /// The evidence of a run holds its report and its whole trace.
 inline constexpr std::size_t resultLimit = std::size_t{32} << 20;
+
+/// Whether WebFront takes `token` (Options::token): 32 to 1024 visible ASCII characters, without spaces.
+[[nodiscard]] inline bool usableToken(std::string_view token) {
+    return token.size() >= 32 && token.size() <= 1024 && std::ranges::all_of(token, [](unsigned char c) { return c >= 0x21 && c <= 0x7e; });
+}
 
 /// The journal of the agent: one entry per call, pushed when WebFront reports the call (Options::onCall). The report
 /// does not hold the result, so the tool leaves its entry here until then.
@@ -152,9 +158,6 @@ template <typename App, typename Scheduler>
             },
             exposed, std::move(schema));
     }
-    std::optional<std::string> token;
-    if (settings.token.size() >= 32 && std::ranges::all_of(settings.token, [](unsigned char c) { return c >= 0x21 && c <= 0x7e; }))
-        token = std::move(settings.token);
     return webfront::mcp::serve(app, {.name            = "siliconforge",
                                       .version         = "1",
                                       .instructions    = std::move(settings.instructions),
@@ -164,7 +167,7 @@ template <typename App, typename Scheduler>
                                       .callTimeout     = callTimeout,
                                       .writesAllowed   = settings.writesAllowed,
                                       .resultLimit     = resultLimit,
-                                      .token           = std::move(token)});
+                                      .token           = std::move(settings.token)});
 }
 
 }  // namespace siliconforge::app::applicationmcp

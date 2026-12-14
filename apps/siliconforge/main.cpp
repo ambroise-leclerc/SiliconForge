@@ -593,7 +593,7 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     if (const auto agent = bridge.agentUrl())
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
     if (const auto* mcp = bridge.applicationMcp())
-        std::println("MCP of the application (#240, the clients do not use it yet): {}", mcp->url());
+        std::println("MCP of the application (#240, same token, the clients do not use it yet): {}", mcp->url());
     std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
     if (options.display == Display::None)
         runUntilStopped(web);
