@@ -62,24 +62,38 @@ Exemple de dialogue, « ajoute un bouton sur D2 et une LED sur D9 » :
 
 ## Le serveur
 
-- Adresse : `http://<adresse d’écoute>:<port>/mcp/`, affichée au démarrage. Le serveur n’existe que si l’interface
-  écoute sur une adresse de bouclage (`127.x.y.z` ou `::1`).
-- Transport : Streamable HTTP de MCP, révisions 2025-06-18, 2025-03-26 et 2024-11-05. Les requêtes sont en POST et
-  les réponses en `application/json`, sans flux d’événements ; une notification reçoit `202 Accepted`.
-- Authentification : `Authorization: Bearer <jeton>`. Sans le bon jeton, la réponse est 401. Une origine qui n’est pas
-  une adresse de bouclage reçoit 403, et GET reçoit 405.
-- Jeton : 128 bits tirés au hasard à chaque lancement. Pour un jeton fixe, définir `SILICONFORGE_MCP_TOKEN` (16
-  caractères au moins) avant de lancer la fenêtre.
+Depuis la migration de [#240](https://github.com/ambroise-leclerc/SiliconForge/issues/240), le serveur est le MCP de
+l’application de WebFront (`webfront::mcp::serve`, [WebFront 1.5](WEBFRONT-1.5.md)) ; SiliconForge n’y déclare que ses
+outils.
+
+- Adresse : `http://127.0.0.1:<port>/mcp`, sur un port à lui, affichée au démarrage. `--mcp-port <port>` le fixe ; sans
+  l’option, un port libre est pris. Le serveur n’existe que si l’interface écoute sur une adresse de bouclage.
+- Transport : Streamable HTTP de MCP, **révision 2025-11-25 seulement**. `initialize` ouvre une session
+  (`Mcp-Session-Id`, 16 au plus), que le client ferme par `DELETE`. Une requête est limitée à 60 000 octets.
+- Authentification : `Authorization: Bearer <jeton>`. Sans le bon jeton, la réponse est 401. Une requête qui porte un
+  en-tête `Origin` est refusée.
+- Jeton : 256 bits tirés au hasard à chaque lancement. Pour un jeton fixe, définir `SILICONFORGE_MCP_TOKEN` (32 à 1024
+  caractères ASCII visibles, sans espace) avant de lancer la fenêtre ; un jeton plus court est refusé au démarrage.
+- Un appel dure 10 minutes au plus.
 
 Chaque session du terminal reçoit `SILICONFORGE_MCP_URL` et `SILICONFORGE_MCP_TOKEN`. Les clients sont configurés à
 leur lancement, sans rien écrire dans leur configuration :
 
-| Client | Configuration passée | Vérifié (2026-11-19, Linux) |
+| Client | Configuration passée | Vérifié (2026-12-14, macOS arm64) |
 | --- | --- | --- |
-| Claude Code | `--mcp-config` (en-tête `Bearer ${SILICONFORGE_MCP_TOKEN}`, développé par le client) | 2.1.329 : « Successfully connected » |
-| Codex | `-c mcp_servers.siliconforge.url=…`, `-c mcp_servers.siliconforge.bearer_token_env_var=…` | 0.170.0 : serveur listé, actif, jeton porteur |
-| OpenCode | `OPENCODE_CONFIG_CONTENT` (en-tête `Bearer {env:SILICONFORGE_MCP_TOKEN}`) | 1.18.14 : `opencode mcp list` « connected » |
-| Mistral Vibe | `VIBE_MCP_SERVERS` (JSON ; jeton par `api_key_env`, en-tête `X-SiliconForge-Client`, `prompt` : conseil d’usage que Vibe montre au modèle) | 3.2.2 : `POST /mcp/` reçu avec le jeton et l’en-tête, 20 outils vus ; « faites clignoter une LED sur D8 » : avec GLM 5.3 les outils sont utilisés, avec Mistral Medium 3.5 le modèle écrit un croquis Arduino sans les appeler (#223) |
+| Claude Code | `--mcp-config` (en-tête `Bearer ${SILICONFORGE_MCP_TOKEN}`, développé par le client) | 2.1.346 : les trois appels réussissent |
+| Codex | `-c mcp_servers.siliconforge.url=…`, `-c mcp_servers.siliconforge.bearer_token_env_var=…` | codex-cli 0.177.4 : les trois appels réussissent |
+| OpenCode | `OPENCODE_CONFIG_CONTENT` (en-tête `Bearer {env:SILICONFORGE_MCP_TOKEN}`) | 2.4.3 : les trois appels réussissent |
+| Mistral Vibe | `VIBE_MCP_SERVERS` (JSON ; jeton par `api_key_env`, en-tête `X-SiliconForge-Client`, `prompt` : conseil d’usage que Vibe montre au modèle) | 3.2.0 : `initialize` (2025-11-25), 23 outils listés, session fermée ; **appels d’outils non vérifiés**, le service du modèle ayant répondu 429 |
+
+La recette ([#247](https://github.com/ambroise-leclerc/SiliconForge/issues/247)) : une fenêtre sans affichage
+(`--no-browser`) sur un projet temporaire, et chaque client lancé sans interface avec la configuration ci-dessus, pour
+appeler `status`, `load_firmware` puis `bench_run` avec `load`. Avec **Let the agent drive** décoché, `load_firmware` est
+refusé (« The application does not allow writes now ») et `bench_run` rend son verdict sans rien charger (`notLoaded`).
+Linux et Windows n’ont pas été essayés avec les vrais clients.
+
+Sur Mistral Vibe 3.2.2 (2026-11-19, ancien serveur), « faites clignoter une LED sur D8 » utilisait les outils avec GLM
+5.3 ; avec Mistral Medium 3.5 le modèle écrivait un croquis Arduino sans les appeler (#223).
 
 ### Clients à service partagé
 
@@ -125,14 +139,18 @@ de ne pas lancer `siliconforge`. En garde-fou, `siliconforge` lancé depuis le t
 (un jeton choisi par `SILICONFORGE_MCP_TOKEN` n’est repris que si `SILICONFORGE_MCP_URL` n’est pas défini). `bench`, `--headless` et `--no-browser` ne sont pas concernés. Ce garde-fou ne suffit pas
 seul : un client qui n’a pas les variables y échappe, d’où le serveur privé ci-dessus.
 
-Mistral Vibe lancé hors de la fenêtre (ou si `VIBE_MCP_SERVERS` ne convient pas) : fixer le jeton (`export SILICONFORGE_MCP_TOKEN=…`) et le port (`--port 9002`) de la fenêtre,
-puis ajouter à `~/.vibe/config.toml` :
+### Client lancé hors de la fenêtre
+
+Un client lancé ailleurs (ou Mistral Vibe si `VIBE_MCP_SERVERS` ne convient pas) a besoin d’un jeton et d’un port fixes :
+`export SILICONFORGE_MCP_TOKEN=…` (32 caractères au moins, par exemple `openssl rand -hex 32`), puis
+`siliconforge --mcp-port 9002`. Le jeton permet d’appeler tous les outils : le garder hors du projet et des arguments.
+Pour Mistral Vibe, ajouter à `~/.vibe/config.toml` :
 
 ```toml
 [[mcp_servers]]
 name = "siliconforge"
 transport = "streamable-http"
-url = "http://127.0.0.1:9002/mcp/"
+url = "http://127.0.0.1:9002/mcp"
 auth = { type = "static", api_key_env = "SILICONFORGE_MCP_TOKEN", api_key_format = "Bearer {token}" }
 ```
 
@@ -141,10 +159,10 @@ pose la question à la première utilisation d’un outil `siliconforge`.
 
 ## Qualification
 
-- `ctest -R siliconforge_bridge_tests` (cas `[mcp]`) : cycle de vie MCP et négociation de version, liste des outils,
-  résultats et erreurs, erreurs JSON-RPC, notifications et lots, interrupteur, journal, route HTTP (jeton, Origin,
-  méthode), configuration de chaque client.
+- `ctest -R siliconforge_bridge_tests` (cas `[mcp]`) : liste des outils et de leurs schémas, résultats et erreurs,
+  interrupteur, journal, annulation, fermeture de la fenêtre pendant un appel, jeton, client qui a rejoint la fenêtre,
+  configuration de chaque client. Le protocole et le transport sont ceux de WebFront, testés par WebFront.
 - `ctest -R UI-Agent` (fenêtre native, Linux) : le shell du terminal, dans le rôle du client, appelle les outils avec
-  `curl`. Le test vérifie le firmware chargé et lancé, la LED D13 allumée par le bouton, la mesure de 75 %, la pastille
+  `curl` (`tests/ui/mcp-call.sh`). Le test vérifie le firmware chargé et lancé, la LED D13 allumée par le bouton, la mesure de 75 %, la pastille
   de l’onglet, l’interrupteur qui refuse un `reset` et laisse lire, l’essai ouvert dans le panneau Bench et le refus
   d’un mauvais jeton.

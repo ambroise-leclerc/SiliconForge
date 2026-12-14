@@ -1,6 +1,6 @@
 # ADR 0011 — Laisser l’agent agir sur la fenêtre par MCP
 
-- Statut : proposée
+- Statut : proposée, amendée le 2026-12-14 (voir l’[amendement](#amendement-du-2026-12-14--le-serveur-est-celui-de-webfront))
 - Date : 2026-11-19
 
 ## Contexte
@@ -52,3 +52,18 @@ fenêtre. Le serveur HTTP dans l’application réutilise son port, son fil de t
 Les outils et la page partagent une émulation : la personne et l’agent peuvent agir en même temps, comme deux
 personnes devant le même banc. L’interrupteur règle ce partage. Le serveur ne sert pas encore de ressources ni de
 notifications, et ne pousse rien vers le client : l’agent relit l’état avec `status` et `read_pins`.
+
+## Amendement du 2026-12-14 : le serveur est celui de WebFront
+
+WebFront 1.5.1 sert lui-même le MCP d’une application (`webfront::mcp::serve`, ADR-030 de WebFront). SiliconForge
+l’adopte ([#240](https://github.com/ambroise-leclerc/SiliconForge/issues/240)) et retire son serveur. Les décisions 2, 3
+et 4 ne changent pas : mêmes outils, même journal, même interrupteur.
+
+- La décision 1 est remplacée : le serveur est sur un port à lui, à `http://127.0.0.1:<port>/mcp`, en révision
+  `2025-11-25` avec des sessions. SiliconForge n’écrit plus ni transport ni protocole.
+- La décision 5 est complétée : Mistral Vibe reçoit aussi le serveur à son lancement, par `VIBE_MCP_SERVERS` (#223). Un
+  client qui ouvre une session en se nommant (`X-SiliconForge-Client`) est compté comme ayant rejoint la fenêtre (#169).
+- Sécurité : toute requête portant un en-tête `Origin` est refusée ; le jeton tiré compte 256 bits, et un jeton choisi
+  32 caractères au moins.
+- Écarts acceptés : requête limitée à 60 000 octets, texte du refus fixé par WebFront, outils sans titre. Ils sont
+  détaillés dans [WEBFRONT-1.5.md](../WEBFRONT-1.5.md).
