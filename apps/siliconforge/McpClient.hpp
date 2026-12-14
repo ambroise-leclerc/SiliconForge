@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <expected>
 #include <format>
 #include <string>
@@ -16,6 +17,10 @@
 namespace siliconforge::app::mcpclient {
 
 inline constexpr std::string_view protocolVersion = "2025-11-25";
+
+/// How long the answer to a request is waited for: longer than the window gives a call (applicationmcp::callTimeout), so
+/// that a long scenario is answered by the window and not given up here.
+inline constexpr std::chrono::seconds answerTimeout = std::chrono::minutes{11};
 
 class Session {
 public:
@@ -47,13 +52,15 @@ public:
         const auto ready = localhttp::post(session.url, session.token, R"({"jsonrpc":"2.0","method":"notifications/initialized"})", session.headers());
         if (!ready)
             return std::unexpected(ready.error());
+        if (ready->status != 200 && ready->status != 202)
+            return std::unexpected(std::format("HTTP {} to notifications/initialized", ready->status));
         return session;
     }
 
     /// The `result` of a request, or why there is none.
     [[nodiscard]] std::expected<nlohmann::json, std::string> request(std::string_view method, const nlohmann::json& params = nlohmann::json::object()) {
         const nlohmann::json message{{"jsonrpc", "2.0"}, {"id", ++last}, {"method", method}, {"params", params}};
-        const auto           answer = localhttp::post(url, token, message.dump(), headers());
+        const auto           answer = localhttp::post(url, token, message.dump(), headers(), "POST", answerTimeout);
         if (!answer)
             return std::unexpected(answer.error());
         auto parsed = nlohmann::json::parse(answer->body, nullptr, false);

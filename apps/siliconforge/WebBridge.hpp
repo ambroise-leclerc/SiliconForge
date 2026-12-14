@@ -1175,7 +1175,8 @@ private:
                                          "the MCP of the application is not served (#246 will require such a token)");
                     return;
                 }
-                applicationMcpService = applicationmcp::serve(app, agent.all(), agentWorkers.get_scheduler(),
+                agentWorkers          = std::make_unique<exec::static_thread_pool>(2);
+                applicationMcpService = applicationmcp::serve(app, agent.all(), agentWorkers->get_scheduler(),
                                                               {.port = mcpPort, .token = token, .instructions = std::string{agentInstructions},
                                                                .writesAllowed = agentDrives.load()},
                                                               applicationMcpGate, [this](const mcp::Activity& event) { pushAgent(event); });
@@ -2335,7 +2336,7 @@ private:
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
     // The tools that wait (measure, bench_run), off the server context, where the MCP of the application calls its tools.
-    exec::static_thread_pool           agentWorkers{2};
+    std::unique_ptr<exec::static_thread_pool> agentWorkers;  // Made when the MCP of the application is served.
     std::optional<webfront::http::RouteTable::Registration> renderers;
     std::optional<webfront::http::RouteTable::Registration> boardRenderers;  ///< boards/<id>/render.js (#129)
     mcp::Server                        agent{std::string{agentInstructions}};

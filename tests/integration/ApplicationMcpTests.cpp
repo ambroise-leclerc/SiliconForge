@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <condition_variable>
 #include <filesystem>
 #include <format>
@@ -50,6 +51,19 @@ webfront::WebFrontConfig loopback() {
 }
 
 /// The window of a workstation without a page: its application serving, and the bridge with its two MCP servers.
+static_assert(app::mcpclient::answerTimeout > app::applicationmcp::callTimeout);
+
+/// The windows of these tests draw their token: one the developer's environment chose is for their own windows.
+const bool drawnToken = [] {
+    for (const auto* name : {"SILICONFORGE_MCP_TOKEN", "SILICONFORGE_MCP_URL"})
+#if defined(_WIN32)
+        _putenv_s(name, "");
+#else
+        unsetenv(name);
+#endif
+    return true;
+}();
+
 struct Window {
     explicit Window(const std::filesystem::path& project)
         : simulation{mcu::create("atmega328p")},

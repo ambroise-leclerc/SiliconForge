@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -92,9 +93,11 @@ struct Answer {
 
 /// POSTs `body` as application/json with `Authorization: Bearer <token>`, and returns the status and the body of the
 /// answer, or why it could not be had (the window is gone, the port refuses...).
-/// `extra` are further header lines, each ended by CR LF, and `method` is POST unless another is given.
+/// `extra` are further header lines, each ended by CR LF, `method` is POST unless another is given, and `receive` is how
+/// long the answer may stay silent.
 [[nodiscard]] inline std::expected<Answer, std::string> post(const Url& url, std::string_view token, std::string_view body,
-                                                             std::string_view extra = {}, std::string_view method = "POST") {
+                                                             std::string_view extra = {}, std::string_view method = "POST",
+                                                             std::chrono::seconds receive = std::chrono::seconds{60}) {
 #if defined(_WIN32)
     using Socket = SOCKET;
     constexpr Socket invalid = INVALID_SOCKET;
@@ -150,13 +153,15 @@ struct Answer {
 #if defined(_WIN32)
             nonblocking = 0;
             ioctlsocket(socket, FIONBIO, &nonblocking);
-            const DWORD timeout = 60000;
-            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+            const DWORD timeout  = 60000;
+            const DWORD patience = static_cast<DWORD>(receive.count() * 1000);
+            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&patience), sizeof(patience));
             setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
 #else
             fcntl(socket, F_SETFL, flags);
             const timeval timeout{60, 0};
-            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+            const timeval patience{static_cast<decltype(timeout.tv_sec)>(receive.count()), 0};
+            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
             setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 #ifdef SO_NOSIGPIPE
             const int noSigpipe = 1;
