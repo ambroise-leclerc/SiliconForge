@@ -1678,7 +1678,8 @@ private:
                                           {"problem", report.value("problem", Json(nullptr))},
                                           {"identicalToPrevious", result->value("identical", false)}};
                        answer["report"] = report;
-                       answer["trace"]  = result->at("trace");
+                       if (mcp::flag(arguments, "evidence", false))
+                           answer["trace"] = std::move(result->at("trace"));
                        return answer;
                    },
                    [this](const Json& arguments, Json answer, bool writesAllowed) {

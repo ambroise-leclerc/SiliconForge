@@ -24,7 +24,7 @@ inline constexpr std::chrono::seconds answerTimeout = std::chrono::minutes{11};
 
 class Session {
 public:
-    Session(Session&& other) noexcept : url(std::move(other.url)), token(std::move(other.token)), id(std::exchange(other.id, {})) {}
+    Session(Session&& other) noexcept : url(std::move(other.url)), token(std::move(other.token)), id(std::exchange(other.id, {})), last(other.last) {}
     Session& operator=(Session&&)      = delete;
     Session(const Session&)            = delete;
     Session& operator=(const Session&) = delete;

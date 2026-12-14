@@ -219,6 +219,8 @@ template <typename App, typename Scheduler>
                         throw mcp::ToolError{failure};
                     if (gate->isClosed())
                         throw mcp::ToolError{"The window is closing"};
+                    if (token.stop_requested())  // Given up since the work ended: nothing more is changed.
+                        throw mcp::ToolError{"The call was abandoned"};
                     return tool->finish ? tool->finish(arguments, std::move(*value), call.writesAllowed()) : std::move(*value);
                 });
             },
