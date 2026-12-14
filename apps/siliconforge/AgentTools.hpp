@@ -41,6 +41,9 @@ struct Tool {
     bool onBench{false};
 };
 
+/// The longest trace a result of bench_run carries.
+inline constexpr std::size_t traceInResultLimit = 8 * 1024 * 1024;
+
 /// What the journal says of a call refused because the person keeps the controls.
 inline constexpr std::string_view controlsKept = "The person keeps the controls of the window: the tools that change the emulation are off "
                                                  "(\"Let the agent drive\" in the window). Read-only tools still answer.";

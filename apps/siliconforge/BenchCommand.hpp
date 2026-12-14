@@ -204,8 +204,18 @@ inline std::optional<int> runInWindow(const Options& options, const Window& targ
     // The window already kept these files in its project. Copy them only if this command has a different cwd.
     std::error_code error;
     if (!std::filesystem::equivalent(std::filesystem::current_path(), target.project, error) || error) {
-        const auto& trace = content.at("trace");
-        const auto kept = scenario::keepEvidence(scenario::Evidence{text, trace.is_string() ? std::optional<std::string>{trace.get<std::string>()} : std::nullopt}, directory);
+        const auto&                trace = content.at("trace");
+        std::optional<std::string> vcd   = trace.is_string() ? std::optional<std::string>{trace.get<std::string>()} : std::nullopt;
+        if (content.contains("traceOmitted")) {
+            // Too long for the answer: read from what the window kept, if no other run replaced it since.
+            auto held = scenario::readEvidence(target.project / directory);
+            if (!held || nlohmann::json::parse(held->report, nullptr, false) != content.at("report")) {
+                std::println(stderr, "The trace of this run is no longer in {}", (target.project / directory).string());
+                return usageError;
+            }
+            vcd = std::move(held->trace);
+        }
+        const auto kept = scenario::keepEvidence(scenario::Evidence{text, std::move(vcd)}, directory);
         if (!kept) {
             std::println(stderr, "{}", kept.error());
             return usageError;
