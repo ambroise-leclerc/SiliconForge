@@ -143,14 +143,14 @@ seul : un client qui n’a pas les variables y échappe, d’où le serveur priv
 
 Un client lancé ailleurs (ou Mistral Vibe si `VIBE_MCP_SERVERS` ne convient pas) a besoin d’un jeton et d’un port fixes :
 `export SILICONFORGE_MCP_TOKEN=…` (32 caractères au moins, par exemple `openssl rand -hex 32`), puis
-`siliconforge --mcp-port 9002`. Le jeton permet d’appeler tous les outils : le garder hors du projet et des arguments.
+`siliconforge --mcp-port 9003`. Le jeton permet d’appeler tous les outils : le garder hors du projet et des arguments.
 Pour Mistral Vibe, ajouter à `~/.vibe/config.toml` :
 
 ```toml
 [[mcp_servers]]
 name = "siliconforge"
 transport = "streamable-http"
-url = "http://127.0.0.1:9002/mcp"
+url = "http://127.0.0.1:9003/mcp"
 auth = { type = "static", api_key_env = "SILICONFORGE_MCP_TOKEN", api_key_format = "Bearer {token}" }
 ```
 
