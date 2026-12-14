@@ -1016,3 +1016,20 @@ const Scenario theScenarioOfTheAttiny424PassesOnItsBreakout{"The scenario of the
         then("it passes as it does without the board", [&] { checkEqual(report.verdict, scenario::Verdict::Pass); });
     });
 }};
+
+const Scenario aCancelledRunStopsInTheStep{"A cancelled run stops in the step under way, and a run never cancelled is the same as one that cannot be", {"scenario"}, [] {
+    const std::filesystem::path directory = scenarioDir;
+    const auto run = [&](std::function<bool()> cancelled) {
+        std::ifstream stream{directory / "pwm-setpoint.json", std::ios::binary};
+        const std::string text{std::istreambuf_iterator<char>{stream}, {}};
+        auto loaded = scenario::Scenario::prepare(text, directory, "pwm-setpoint.json", {.root = {}, .maxSeconds = {}, .maxEvents = {}, .cancelled = std::move(cancelled)});
+        require(loaded.has_value());
+        return (*loaded)->run();
+    };
+    const auto whole     = run({});
+    const auto sliced    = run([] { return false; });
+    const auto cancelled = run([] { return true; });
+    checkEqual(scenario::toJson(sliced), scenario::toJson(whole));
+    checkEqual(cancelled.verdict, scenario::Verdict::Fail);
+    checkEqual(cancelled.steps.front().detail, "The run was cancelled");
+}};

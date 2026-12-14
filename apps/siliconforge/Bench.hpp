@@ -138,6 +138,9 @@ struct Refusal {
     const auto report = !stream.is_open() || stream.bad() ? scenario::run(std::unexpected(scenario::Problem{scenario::Problem::Cause::Unreadable, {}, {},
                                                                                          "Cannot read the scenario " + path.string(), {}}))
                                         : scenario::run(scenario::Scenario::prepare(text, root / scenarioDirectory, path.generic_string(), workspace.bounds));
+    // A cancelled run is not a result: the evidence of the run before stays.
+    if (workspace.bounds.cancelled && workspace.bounds.cancelled())
+        return std::unexpected(Refusal{"siliconforge.cancelled", "The run was cancelled: its evidence was not kept"});
     std::unique_lock<std::mutex> published;
     if (workspace.quota.limited()) {
         if (workspace.publication)

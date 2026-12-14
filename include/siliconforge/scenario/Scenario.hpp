@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -158,6 +159,9 @@ struct Bounds {
     /// When set, pin changes, serial bytes and states of watched components a run may record at most: the run keeps them all in memory for its
     /// measurements and its trace. Beyond, the run is stopped and the step under way fails.
     std::optional<std::size_t> maxEvents;
+    /// When set, asked every few tens of milliseconds of simulated time: once true, the run is stopped and the step
+    /// under way fails.
+    std::function<bool()> cancelled{};
 };
 
 /// A scenario checked against the bench: circuit, MCU and firmware loaded, every reference resolved, every request

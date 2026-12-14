@@ -1657,14 +1657,16 @@ private:
                    "keeps the controls.",
                    schema({{"scenario", {{"type", "string"}}}, {"load", {{"type", "boolean"}, {"default", false}}},
                            {"evidence", {{"type", "boolean"}, {"default", false}}}}, {"scenario"}), false, {},
-                   [this](const Json& arguments, const std::function<bool()>&) {
+                   [this](const Json& arguments, const std::function<bool()>& stopped) {
                        namespace ex    = webfront::networking::ex;
                        const auto file = mcp::text(arguments, "scenario");
                        // Checked before the scenario runs: a wrong type must not leave half of the call done.
                        (void)mcp::flag(arguments, "load", false);
                        (void)mcp::flag(arguments, "evidence", false);
                        // On the worker of the Bench panel: two runs of a scenario never write its evidence at once.
-                       auto done   = ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then([&] { return bench::run(file, benchSpace()); })));
+                       auto space  = benchSpace();
+                       space.bounds.cancelled = stopped;  // The client gave up, or the window closes.
+                       auto done   = ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then([&] { return bench::run(file, space); })));
                        auto result = std::get<0>(std::move(done).value());
                        if (!result)
                            throw mcp::ToolError{result.error().message};

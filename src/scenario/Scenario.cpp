@@ -1141,10 +1141,20 @@ Report Scenario::run() {
         const auto symbol = device.symbolAt(device.programCounter());
         return std::format("The MCU stopped ({}) at PC {:#06x}{}{}", stopName(reason), device.programCounter(), symbol.empty() ? "" : " in ", symbol);
     };
+    // A run that may be cancelled advances in slices: the same instructions, with a question between two of them.
+    constexpr Cycles slice     = Cycles{1} << 20;
+    const auto       budget    = [&](Cycles target) {
+        const auto left = target - device.cycles();
+        return s.bounds.cancelled ? std::min(left, slice) : left;
+    };
+    const auto       cancelled = [&] { return s.bounds.cancelled && s.bounds.cancelled(); };
+    const std::string cancellation{"The run was cancelled"};
     // Runs until `target`; why the MCU stopped before, if it did.
     const auto advanceTo = [&](Cycles target) -> std::optional<std::string> {
         while (device.cycles() < target) {
-            const auto result = device.run(target - device.cycles());
+            if (cancelled())
+                return cancellation;
+            const auto result = device.run(budget(target));
             if (s.saturated)
                 return s.saturation();
             if (result.reason != StopReason::BudgetReached)
@@ -1275,7 +1285,11 @@ Report Scenario::run() {
                     }
                     s.satisfiedAt = satisfied;
                     while (!s.satisfiedAt && device.cycles() < deadline) {
-                        const auto result = device.run(deadline - device.cycles());
+                        if (cancelled()) {
+                            failure = cancellation;
+                            break;
+                        }
+                        const auto result = device.run(budget(deadline));
                         if (s.saturated) {
                             failure = s.saturation();
                             break;
