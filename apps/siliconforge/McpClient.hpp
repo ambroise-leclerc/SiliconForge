@@ -62,6 +62,14 @@ public:
         return std::move(parsed["result"]);
     }
 
+    /// The identifier of the next request(), for notifications/cancelled.
+    [[nodiscard]] int nextRequest() const { return last + 1; }
+
+    /// A notification: nothing is answered.
+    void notify(std::string_view method, const nlohmann::json& params) {
+        (void)localhttp::post(url, token, nlohmann::json{{"jsonrpc", "2.0"}, {"method", method}, {"params", params}}.dump(), headers());
+    }
+
 private:
     Session(localhttp::Url where, std::string secret, std::string session) : url(std::move(where)), token(std::move(secret)), id(std::move(session)) {}
 

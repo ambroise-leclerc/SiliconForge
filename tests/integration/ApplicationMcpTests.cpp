@@ -299,3 +299,34 @@ const Scenario theWindowClosesWhileAMeasureWaits{"The window closes while a meas
     window.reset();
     check(std::chrono::steady_clock::now() - before < std::chrono::seconds{10});
 }};
+
+const Scenario aCancelledCallKeepsTheJournalRight{"A cancelled call leaves one entry in the journal, and the next calls their own", {"app", "bridge", "mcp"}, [] {
+    const auto firmware = blink();
+    Directory  directory;
+    std::filesystem::create_directories(directory.path / "firmware");
+    std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex");
+    Window window{directory.path};
+    window.simulation.setSpeed(0.1);
+    auto agent = window.connect();
+    auto other = window.connect();
+    data(call(other, "load_firmware", {{"path", "firmware/blink.hex"}}));
+    const Json measure{{"pin", "D13"}, {"quantity", "frequency"}, {"window", 10}};
+    // The cancellation comes from another connection of the same session while the call is awaited.
+    const auto          request = agent.nextRequest();
+    std::optional<Json> cancelled;
+    std::jthread        waiting{[&] { cancelled = call(agent, "measure", measure); }};
+    std::this_thread::sleep_for(std::chrono::milliseconds{300});
+    agent.notify("notifications/cancelled", {{"requestId", request}});
+    waiting.join();
+    require(cancelled.has_value());
+    checkEqual(cancelled->at("_meta").at("webfront/error").at("code"), "webfront.cancelled");
+    (void)window.entries(2);
+    checkEqual(call(agent, "measure", {{"pin", "D99"}, {"quantity", "frequency"}}).at("isError"), true);
+    const auto journal = window.entries(3);
+    requireEqual(journal.size(), 3);
+    checkEqual(journal[1].tool, "measure");
+    checkEqual(journal[1].arguments, measure);
+    check(!journal[1].ok);
+    checkEqual(journal[2].arguments, Json{{"pin", "D99"}, {"quantity", "frequency"}});
+    check(journal[2].summary.contains("has no pin"));
+}};
