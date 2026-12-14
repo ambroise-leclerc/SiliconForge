@@ -1605,3 +1605,85 @@ const Scenario theAgentToolsRespectTheSwitchAndTheProject{"circuit_edit is refus
     // Saved again, the file is replaced.
     checkEqual(data(tool(bridge, "circuit_save", {{"path", "circuits/mine.json"}})).at("path"), "circuits/mine.json");
 }};
+
+// The recipes of #240: what the two ways of loading a firmware and the optional load of bench_run do today, so that the
+// migration of the MCP server keeps it.
+const Scenario aFirmwareLoadedByTheToolAndByThePageIsTheSame{"load_firmware and sf.loadFirmware load the same firmware alike", {"app", "bridge", "mcp"}, [] {
+    const std::filesystem::path firmware = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex";
+    if (!std::filesystem::exists(firmware))
+        skip(firmware.string(), " is missing: build the firmware (see firmware/README.md)");
+    Workspace directory;
+    std::filesystem::create_directories(directory.path / "firmware");
+    std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex", std::filesystem::copy_options::overwrite_existing);
+    std::ifstream                   input{firmware, std::ios::binary};
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>{input}, {}};
+
+    // The same chip run for the same cycles shows the same pins, whichever way its firmware came in.
+    const auto loaded = [&](const std::function<void(app::WebBridge<TestApp>&, TestApp&)>& load) {
+        app::Simulation simulation{mcu::create("atmega328p")};
+        TestApp         web;
+        app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+        load(bridge, web);
+        simulation.pause();
+        data(tool(bridge, "reset"));
+        simulation.access([](Mcu& mcu) { mcu.run(100000); });
+        return std::pair{data(tool(bridge, "status")).at("firmware"), data(tool(bridge, "read_pins"))};
+    };
+    const auto byTool = loaded([](auto& bridge, auto&) { data(tool(bridge, "load_firmware", {{"path", "firmware/blink.hex"}, {"run", false}})); });
+    const auto byPage = loaded([&](auto&, auto& web) { web.loadFirmware("blink.hex", bytes); });
+    checkEqual(byTool.first, "blink.hex");
+    checkEqual(byPage.first, byTool.first);
+    checkEqual(byPage.second, byTool.second);
+}};
+
+const Scenario benchRunLoadsOnlyWhenThePersonLetsTheAgentDrive{"bench_run answers its verdict with the controls kept, and loads only when it may", {"app", "bridge", "mcp"}, [] {
+    const std::filesystem::path firmware = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex";
+    if (!std::filesystem::exists(firmware))
+        skip(firmware.string(), " is missing: build the firmware (see firmware/README.md)");
+    Workspace directory;
+    std::filesystem::create_directories(directory.path / "firmware");
+    std::filesystem::create_directories(directory.path / "scenarios");
+    std::filesystem::create_directories(directory.path / "circuits");
+    std::filesystem::copy_file(firmware, directory.path / "firmware" / "blink.hex", std::filesystem::copy_options::overwrite_existing);
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, "127.0.0.1", directory.path};
+    data(tool(bridge, "circuit_new", {{"name", "Bench"}}));
+    data(tool(bridge, "circuit_save", {{"path", "circuits/bench.json"}}));
+    std::ofstream{directory.path / "scenarios" / "blink.json"} << R"({
+  "formatVersion": 1, "name": "D13 goes high", "circuit": "../circuits/bench.json", "firmware": "../firmware/blink.hex",
+  "steps": [{"label": "D13 goes high", "waitFor": {"pin": "D13", "state": "high"}, "timeout": "2s"}]
+})";
+    data(tool(bridge, "circuit_new", {{"name", "Mine"}}));
+    const auto shown = [&] { return std::pair{data(tool(bridge, "circuit_get")), data(tool(bridge, "status")).at("firmware")}; };
+    const auto mine  = shown();
+    const auto run   = [&](bool load) { return data(tool(bridge, "bench_run", {{"scenario", "blink.json"}, {"load", load}})); };
+
+    given("a window that holds another circuit than the one of the scenario", [&] {
+        then("without load, the verdict comes and the window is unchanged, whoever holds the controls", [&] {
+            for (const bool drive : {true, false}) {
+                bridge.letAgentDrive(drive);
+                const auto result = run(false);
+                checkEqual(result.at("verdict"), "pass");
+                check(!result.contains("loaded"));
+                check(!result.contains("notLoaded"));
+                checkEqual(shown(), mine);
+            }
+        });
+        then("with load and the controls kept, the verdict comes with the reason, and the window is unchanged", [&] {
+            bridge.letAgentDrive(false);
+            const auto result = run(true);
+            checkEqual(result.at("verdict"), "pass");
+            check(result.at("notLoaded").template get<std::string>().size() > 0);
+            check(!result.contains("loaded"));
+            checkEqual(shown(), mine);
+        });
+        then("with load and the agent driving, the circuit and the firmware of the scenario are in the window", [&] {
+            bridge.letAgentDrive(true);
+            const auto result = run(true);
+            checkEqual(result.at("loaded").at("firmware"), "firmware/blink.hex");
+            checkEqual(data(tool(bridge, "circuit_get")).at("name"), "Bench");
+            checkEqual(data(tool(bridge, "status")).at("firmware"), "blink.hex");
+        });
+    });
+}};

@@ -48,8 +48,8 @@ if(PROJECT_IS_TOP_LEVEL OR SILICONFORGE_BUILD_TESTS)
     add_subdirectory(tools)
 endif()
 
-# WebFront 1.4.0 (docs/WEBFRONT-1.4.md). The tests use its BDD framework (WebFront::Bdd), which needs nothing else of WebFront (tests/CMakeLists.txt).
-set(SILICONFORGE_WEBFRONT_TAG b1a5aed9e456434822e89f34dfc764f8d149a57f)
+# WebFront 1.5.0 (docs/WEBFRONT-1.5.md). The tests use its BDD framework (WebFront::Bdd), which needs nothing else of WebFront (tests/CMakeLists.txt).
+set(SILICONFORGE_WEBFRONT_TAG 26922f4a635fef565acfae7c11cf63d425de9a32)
 
 if(SILICONFORGE_BUILD_APP)
     # The application opens a native window (WebKitGTK, WebView2 or WKWebView) when WebFront finds the platform's
@@ -59,7 +59,7 @@ if(SILICONFORGE_BUILD_APP)
     # Override with -DCPM_WebFront_SOURCE=/path/to/WebFront to work on a local checkout.
     CPMAddPackage(
         NAME WebFront
-        GITHUB_REPOSITORY ambroise-leclerc/WebFront
+        GITHUB_REPOSITORY BareNative/WebFront
         GIT_TAG ${SILICONFORGE_WEBFRONT_TAG})
     add_subdirectory(apps/siliconforge)
 elseif(PROJECT_IS_TOP_LEVEL OR SILICONFORGE_BUILD_TESTS)
