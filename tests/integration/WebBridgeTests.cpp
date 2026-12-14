@@ -1580,7 +1580,7 @@ const Scenario theExampleOfTheDescriptionIsAccepted{"The example circuit_edit gi
     TestApp         web;
     app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory.path};
     const auto& listed = bridge.agentTools();
-    const auto  found  = std::ranges::find(listed, "circuit_edit", &app::mcp::Tool::name);
+    const auto  found  = std::ranges::find(listed, std::string_view{"circuit_edit"}, &app::mcp::Tool::name);
     require(found != listed.end());
     const auto text  = found->description;
     const auto from  = text.find("[{"), to = text.find("}]", from);
