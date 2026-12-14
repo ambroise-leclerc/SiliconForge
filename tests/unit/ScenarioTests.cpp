@@ -1032,4 +1032,5 @@ const Scenario aCancelledRunStopsInTheStep{"A cancelled run stops in the step un
     checkEqual(scenario::toJson(sliced), scenario::toJson(whole));
     checkEqual(cancelled.verdict, scenario::Verdict::Fail);
     checkEqual(cancelled.steps.front().detail, "The run was cancelled");
+    check(cancelled.trace.empty());
 }};

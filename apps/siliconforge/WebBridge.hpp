@@ -1175,8 +1175,12 @@ private:
                                          "the MCP of the application is not served (#246 will require such a token)");
                     return;
                 }
+                namespace ex          = webfront::networking::ex;
+                benchThread           = std::get<0>(ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then([] {
+                                            return std::this_thread::get_id();
+                                        }))).value());
                 agentWorkers          = std::make_unique<exec::static_thread_pool>(2);
-                applicationMcpService = applicationmcp::serve(app, agent.all(), agentWorkers->get_scheduler(),
+                applicationMcpService = applicationmcp::serve(app, agent.all(), agentWorkers->get_scheduler(), benchWorker.get_scheduler(),
                                                               {.port = mcpPort, .token = token, .instructions = std::string{agentInstructions},
                                                                .writesAllowed = agentDrives.load()},
                                                               applicationMcpGate, [this](const mcp::Activity& event) { pushAgent(event); });
@@ -1667,8 +1671,11 @@ private:
                        // On the worker of the Bench panel: two runs of a scenario never write its evidence at once.
                        auto space  = benchSpace();
                        space.bounds.cancelled = stopped;  // The client gave up, or the window closes.
-                       auto done   = ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then([&] { return bench::run(file, space); })));
-                       auto result = std::get<0>(std::move(done).value());
+                       const auto perform = [&] { return bench::run(file, space); };
+                       // The MCP of the application is already on that worker: waiting for it from there would never end.
+                       auto result = std::this_thread::get_id() == benchThread
+                                         ? perform()
+                                         : std::get<0>(ex::sync_wait(ex::starts_on(benchWorker.get_scheduler(), ex::just() | ex::then(perform))).value());
                        if (!result)
                            throw mcp::ToolError{result.error().message};
                        const auto& report = result->at("report");
@@ -1696,7 +1703,8 @@ private:
                            answer.erase("trace");
                        }
                        return answer;
-                   }});
+                   },
+                   true});
         agent.add({"bench_open", "Open a run", "The report of a run kept in .siliconforge/runs (its name).",
                    schema({{"run", {{"type", "string"}}}}, {"run"}), false,
                    [this](const Json& arguments) {
@@ -2336,6 +2344,7 @@ private:
     std::optional<nlohmann::json>      draftNotice;  // The last draft kept, which the page offers to restore; simulation lock.
     instruments::SignalRecorder        recorder;
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
+    std::thread::id                    benchThread;     // Its thread, once the MCP of the application is served.
     // The tools that wait (measure, bench_run), off the server context, where the MCP of the application calls its tools.
     std::unique_ptr<exec::static_thread_pool> agentWorkers;  // Made when the MCP of the application is served.
     std::optional<webfront::http::RouteTable::Registration> renderers;

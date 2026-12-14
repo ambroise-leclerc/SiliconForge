@@ -1433,7 +1433,8 @@ Report Scenario::run() {
     report.duration = device.cycles();
     for (const auto& port : device.serialPorts())
         report.serial.push_back(port.output());
-    report.trace = vcd(device, initial, s.history, report.duration);
+    if (!(s.bounds.cancelled && s.bounds.cancelled()))  // Nobody reads it, and a long history takes time to sort.
+        report.trace = vcd(device, initial, s.history, report.duration);
     return report;
 }
 

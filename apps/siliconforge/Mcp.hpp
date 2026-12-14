@@ -48,6 +48,8 @@ struct Tool {
     /// The change a tool that only reads may also be asked to make, after `wait` or `call`, when `writesAllowed` says so
     /// (the load of bench_run). Such a tool stays callable while the person keeps the controls.
     std::function<nlohmann::json(const nlohmann::json& arguments, nlohmann::json result, bool writesAllowed)> finish{};
+    /// `wait` runs scenarios: on the worker of the bench, one at a time, and a run queued there holds no other tool.
+    bool onBench{false};
 };
 
 /// The refusal of a tool that changes the emulation while the person keeps the controls.

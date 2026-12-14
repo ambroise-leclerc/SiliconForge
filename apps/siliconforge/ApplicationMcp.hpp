@@ -148,10 +148,10 @@ webfront::mcp::JsonResult perform(Journal& journal, const webfront::mcp::Call& c
 
 /// `app.shutdown()` while a tool may still be waiting on a worker. WebFront then finds its server context without work and
 /// a task still suspended, and says so: it keeps the join, to be asked again once the work, which its stop request ends,
-/// is back (WebFront, docs/ASYNC_EXECUTION.md). An application that does not come back within a minute is reported.
+/// is back (WebFront, docs/ASYNC_EXECUTION.md). An application that does not come back within callTimeout is reported.
 template <typename App>
 void shutdown(App& app) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes{1};
+    const auto deadline = std::chrono::steady_clock::now() + applicationmcp::callTimeout;  // A scenario the page runs cannot be stopped.
     for (;;) {
         try {
             app.shutdown();
@@ -164,12 +164,12 @@ void shutdown(App& app) {
     }
 }
 
-/// Declares `tools` on the MCP of `app` and serves it. The tools that wait run on `workers`; `push` is told of each call
+/// Declares `tools` on the MCP of `app` and serves it. The tools that wait run on `workers`, those of the bench on `bench`; `push` is told of each call
 /// on the server context. Call it before `app` serves, once. What the tools and `push` capture must live until the
 /// service is closed and `gate` is.
 template <typename App, typename Scheduler>
-[[nodiscard]] std::unique_ptr<webfront::mcp::Service> serve(App& app, std::vector<mcp::Tool> tools, Scheduler workers, Settings settings,
-                                                            std::shared_ptr<Gate> gate, std::function<void(const mcp::Activity&)> push) {
+[[nodiscard]] std::unique_ptr<webfront::mcp::Service> serve(App& app, std::vector<mcp::Tool> tools, Scheduler workers, Scheduler bench,
+                                                            Settings settings, std::shared_ptr<Gate> gate, std::function<void(const mcp::Activity&)> push) {
     using webfront::mcp::Call;
     using webfront::mcp::JsonResult;
     namespace ex = webfront::networking::ex;
@@ -196,12 +196,12 @@ template <typename App, typename Scheduler>
         }
         app.mcpTool(
             tool->name,
-            [tool, journal, workers, gate](Call call, std::string text) -> webfront::ResultTask<JsonResult> {
+            [tool, journal, worker = tool->onBench ? bench : workers, gate](Call call, std::string text) -> webfront::ResultTask<JsonResult> {
                 const auto arguments = nlohmann::json::parse(text);
                 const auto token     = co_await ex::read_env(ex::get_stop_token);
                 std::optional<nlohmann::json> value;
                 std::string                   failure;
-                co_await ex::starts_on(workers, ex::just() | ex::then([&] {
+                co_await ex::starts_on(worker, ex::just() | ex::then([&] {
                     if (!gate->enter()) {
                         failure = "The window is closing";
                         return;
