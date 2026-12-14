@@ -41,8 +41,18 @@ struct Tool {
     nlohmann::json inputSchema;
     /// The tool changes the emulation shown in the window: refused while the person keeps the controls.
     bool           changesEmulation{false};
-    std::function<nlohmann::json(const nlohmann::json& arguments)> call;
+    std::function<nlohmann::json(const nlohmann::json& arguments)> call{};
+    /// In place of `call`, for a tool that waits (for the emulation, a scenario): it may block its thread for seconds, and
+    /// gives up when `stopped` says so.
+    std::function<nlohmann::json(const nlohmann::json& arguments, const std::function<bool()>& stopped)> wait{};
+    /// The change a tool that only reads may also be asked to make, after `wait` or `call`, when `writesAllowed` says so
+    /// (the load of bench_run). Such a tool stays callable while the person keeps the controls.
+    std::function<nlohmann::json(const nlohmann::json& arguments, nlohmann::json result, bool writesAllowed)> finish{};
 };
+
+/// The refusal of a tool that changes the emulation while the person keeps the controls.
+inline constexpr std::string_view controlsKept = "The person keeps the controls of the window: the tools that change the emulation are off "
+                                                 "(\"Let the agent drive\" in the window). Read-only tools still answer.";
 
 /// One call of a tool, as the window's journal shows it.
 struct Activity {
@@ -52,6 +62,31 @@ struct Activity {
     std::string    summary;  ///< The result or the error, shortened.
     nlohmann::json result;   ///< What the tool returned (null on an error).
 };
+
+/// A result or an error as the journal shows it: at most 300 bytes, not cut in the middle of a UTF-8 sequence.
+[[nodiscard]] inline std::string shorten(std::string text) {
+    constexpr std::size_t limit = 300;
+    if (text.size() > limit) {
+        text.resize(limit);
+        while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80)
+            text.pop_back();
+        text += "…";
+    }
+    return text;
+}
+
+/// The entry of the journal for a tool that answered `value`.
+[[nodiscard]] inline Activity answered(std::string tool, nlohmann::json arguments, const nlohmann::json& value) {
+    auto summary = shorten(value.is_string() ? value.get<std::string>()
+                                             : value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+    return {.tool = std::move(tool), .arguments = std::move(arguments), .ok = true, .summary = std::move(summary), .result = value};
+}
+
+/// The text of a result, as the model reads it. It may hold bytes that are not UTF-8 (the serial output of a firmware):
+/// they are replaced.
+[[nodiscard]] inline std::string resultText(const nlohmann::json& value) {
+    return value.is_string() ? value.get<std::string>() : value.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+}
 
 /// JSON-RPC error codes.
 namespace rpc {
@@ -107,6 +142,12 @@ public:
     std::function<bool()> allowsChanges = [] { return true; };
     /// Called after each tools/call, from the thread of the call.
     std::function<void(const Activity&)> onActivity;
+
+    /// The tools, in the order they were added: what the MCP of the application declares too (ApplicationMcp.hpp).
+    [[nodiscard]] std::vector<Tool> all() {
+        std::scoped_lock lock{mutex};
+        return tools;
+    }
 
     /// Answers one JSON-RPC message, or a batch of them: a request gets its response, a notification nothing.
     [[nodiscard]] std::optional<nlohmann::json> handle(const nlohmann::json& message) {
@@ -236,40 +277,26 @@ private:
     }
 
     nlohmann::json call(const Tool& tool, const nlohmann::json& arguments) {
-        Activity activity{.tool = tool.name, .arguments = arguments, .ok = true, .summary = {}, .result = nullptr};
+        Activity       activity;
         nlohmann::json result;
         try {
             if (tool.changesEmulation && !allowsChanges())
-                throw ToolError{"The person keeps the controls of the window: the tools that change the emulation are off "
-                                "(\"Let the agent drive\" in the window). Read-only tools still answer."};
-            auto value      = tool.call(arguments);
-            activity.result = value;
-            activity.summary = shorten(value.is_string() ? value.get<std::string>() : dump(value));
-            // The text of a result may hold bytes that are not UTF-8 (the serial output of a firmware): they are replaced.
-            const auto text = value.is_string() ? value.get<std::string>() : value.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
-            result = {{"content", nlohmann::json::array({{{"type", "text"}, {"text", text}}})},
-                      {"isError", false}};
+                throw ToolError{std::string{controlsKept}};
+            auto value = tool.wait ? tool.wait(arguments, [] { return false; }) : tool.call(arguments);
+            if (tool.finish)
+                value = tool.finish(arguments, std::move(value), allowsChanges());
+            activity = answered(tool.name, arguments, value);
+            result   = {{"content", nlohmann::json::array({{{"type", "text"}, {"text", resultText(value)}}})},
+                        {"isError", false}};
             if (value.is_object())
                 result["structuredContent"] = value;
         } catch (const std::exception& error) {  // A ToolError, or a failure of the emulation the agent should know of.
-            activity.ok      = false;
-            activity.summary = shorten(error.what());
-            result = {{"content", nlohmann::json::array({{{"type", "text"}, {"text", error.what()}}})}, {"isError", true}};
+            activity = {.tool = tool.name, .arguments = arguments, .ok = false, .summary = shorten(error.what()), .result = nullptr};
+            result   = {{"content", nlohmann::json::array({{{"type", "text"}, {"text", error.what()}}})}, {"isError", true}};
         }
         if (onActivity)
             onActivity(activity);
         return result;
-    }
-
-    static std::string shorten(std::string text) {
-        constexpr std::size_t limit = 300;
-        if (text.size() > limit) {
-            text.resize(limit);
-            while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80)
-                text.pop_back();  // Not in the middle of a UTF-8 sequence.
-            text += "…";
-        }
-        return text;
     }
 
     std::string       instructions;

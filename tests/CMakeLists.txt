@@ -153,7 +153,7 @@ if(SILICONFORGE_BUILD_APP)
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/McuCommandLine -P ${CMAKE_CURRENT_SOURCE_DIR}/McuCliTests.cmake)
     set_tests_properties(McuCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
     add_executable(siliconforge_bridge_tests integration/WebBridgeTests.cpp integration/BenchWindowTests.cpp integration/TerminalTests.cpp integration/ProjectTests.cpp
-        integration/McpTests.cpp integration/SessionTests.cpp support/Main.cpp)
+        integration/McpTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp support/Main.cpp)
     add_dependencies(siliconforge_bridge_tests siliconforge)
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
     target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_APP="$<TARGET_FILE:siliconforge>" SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")

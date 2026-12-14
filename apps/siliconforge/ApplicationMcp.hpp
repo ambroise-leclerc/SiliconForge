@@ -1,0 +1,170 @@
+#pragma once
+
+#include "Mcp.hpp"
+
+#include <webfront/WebFront.hpp>
+#include <webfront/mcp/Application.hpp>
+
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <format>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+/// The tools of the window on the MCP of the application (`webfront::mcp::serve`, WebFront's ADR-030, #240), served
+/// beside the server of Mcp.hpp until the clients move to it (#246). The names, the schemas and the results are the same.
+namespace siliconforge::app::applicationmcp {
+
+struct Settings {
+    std::uint16_t port{0};  ///< 0: a free port. A port given is never replaced.
+    std::string   token;    ///< What the clients present; one too short for WebFront is replaced by a drawn one.
+    std::string   instructions;
+    bool          writesAllowed{true};
+};
+
+/// What a call may take before it is answered that it timed out: a measure waits up to a minute for the emulation, a
+/// scenario runs as long as it is written to.
+inline constexpr std::chrono::milliseconds callTimeout = std::chrono::minutes{10};
+/// The evidence of a run holds its report and its whole trace.
+inline constexpr std::size_t resultLimit = std::size_t{32} << 20;
+
+/// The journal of the agent: one entry per call, pushed when WebFront reports the call (Options::onCall). The report
+/// does not hold the result, so the tool leaves its entry here until then.
+class Journal {
+public:
+    explicit Journal(std::function<void(const mcp::Activity&)> push) : sink(std::move(push)) {}
+
+    void ran(std::size_t session, mcp::Activity activity) {
+        std::scoped_lock lock{mutex};
+        pending[{session, activity.tool}].push_back(std::move(activity));
+    }
+
+    void reported(const webfront::mcp::CallReport& report) {
+        std::optional<mcp::Activity> activity;
+        {
+            std::scoped_lock lock{mutex};
+            if (const auto found = pending.find({report.session, report.tool}); found != pending.end()) {
+                activity = std::move(found->second.front());
+                found->second.pop_front();
+                if (found->second.empty())
+                    pending.erase(found);
+            }
+        }
+        if (!activity) {
+            if (report.succeeded)
+                return;
+            // The call never reached the tool: the person keeps the controls, or WebFront refused or ended it.
+            auto arguments = nlohmann::json::parse(report.arguments, nullptr, false);
+            activity       = mcp::Activity{.tool = report.tool,
+                                           .arguments = arguments.is_object() ? std::move(arguments) : nlohmann::json::object(),
+                                           .ok = false,
+                                           .summary = report.code == webfront::bridge_code::denied
+                                                          ? std::string{mcp::controlsKept}
+                                                          : std::format("The call was not run ({})", report.code),
+                                           .result = nullptr};
+        } else if (activity->ok && !report.succeeded) {  // It ran, but the client was answered an error.
+            activity->ok      = false;
+            activity->summary = std::format("The call ran, but the client was answered {}", report.code);
+        }
+        sink(*activity);
+    }
+
+private:
+    std::function<void(const mcp::Activity&)>                                  sink;
+    std::mutex                                                                 mutex;
+    std::map<std::pair<std::size_t, std::string>, std::deque<mcp::Activity>> pending;
+};
+
+/// Runs `operation` for one call and gives its result, or its error, to the client and to the journal.
+template <typename Operation>
+webfront::mcp::JsonResult perform(Journal& journal, const webfront::mcp::Call& call, const nlohmann::json& arguments, Operation&& operation) {
+    try {
+        const nlohmann::json value = operation();
+        webfront::mcp::JsonResult result{
+            .structured = value.is_object() ? value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) : std::string{},
+            .text       = mcp::resultText(value)};
+        journal.ran(call.session, mcp::answered(call.tool, arguments, value));
+        return result;
+    } catch (const std::exception& error) {
+        journal.ran(call.session, {.tool = call.tool, .arguments = arguments, .ok = false, .summary = mcp::shorten(error.what()), .result = nullptr});
+        throw webfront::BridgeError{"siliconforge.tool", error.what()};
+    }
+}
+
+/// Declares `tools` on the MCP of `app` and serves it. The tools that wait run on `workers`; `push` is told of each call
+/// on the server context. Call it before `app` serves, once; what the tools capture must live until the service closes.
+template <typename App, typename Scheduler>
+[[nodiscard]] std::unique_ptr<webfront::mcp::Service> serve(App& app, std::vector<mcp::Tool> tools, Scheduler workers, Settings settings,
+                                                            std::function<void(const mcp::Activity&)> push) {
+    using webfront::mcp::Call;
+    using webfront::mcp::JsonResult;
+    namespace ex = webfront::networking::ex;
+    auto journal = std::make_shared<Journal>(std::move(push));
+    for (auto& declared : tools) {
+        const auto tool = std::make_shared<const mcp::Tool>(std::move(declared));
+        const webfront::mcp::expose exposed{.model               = true,
+                                            .readOnly            = !tool->changesEmulation && !tool->finish,
+                                            .description         = tool->description,
+                                            .writesConditionally = static_cast<bool>(tool->finish)};
+        webfront::mcp::JsonSchema schema{.input = tool->inputSchema.dump()};
+        if (!tool->wait) {
+            app.mcpTool(
+                tool->name,
+                [tool, journal](const Call& call, const std::string& text) {
+                    const auto arguments = nlohmann::json::parse(text);
+                    return perform(*journal, call, arguments, [&] {
+                        auto value = tool->call(arguments);
+                        return tool->finish ? tool->finish(arguments, std::move(value), call.writesAllowed()) : value;
+                    });
+                },
+                exposed, std::move(schema));
+            continue;
+        }
+        app.mcpTool(
+            tool->name,
+            [tool, journal, workers](Call call, std::string text) -> webfront::ResultTask<JsonResult> {
+                const auto arguments = nlohmann::json::parse(text);
+                const auto token     = co_await ex::read_env(ex::get_stop_token);
+                std::optional<nlohmann::json> value;
+                std::string                   failure;
+                co_await ex::starts_on(workers, ex::just() | ex::then([&] {
+                    try {
+                        value = tool->wait(arguments, [token] { return token.stop_requested(); });
+                    } catch (const std::exception& error) {
+                        failure = error.what();
+                    }
+                }));
+                // Back on the server context: the switch of the person cannot move between its reading and the change.
+                co_return perform(*journal, call, arguments, [&] {
+                    if (!value)
+                        throw mcp::ToolError{failure};
+                    return tool->finish ? tool->finish(arguments, std::move(*value), call.writesAllowed()) : std::move(*value);
+                });
+            },
+            exposed, std::move(schema));
+    }
+    std::optional<std::string> token;
+    if (settings.token.size() >= 32 && std::ranges::all_of(settings.token, [](unsigned char c) { return c >= 0x21 && c <= 0x7e; }))
+        token = std::move(settings.token);
+    return webfront::mcp::serve(app, {.name            = "siliconforge",
+                                      .version         = "1",
+                                      .instructions    = std::move(settings.instructions),
+                                      .port            = settings.port,
+                                      .onCall          = [journal](const webfront::mcp::CallReport& report) { journal->reported(report); },
+                                      .reportArguments = true,
+                                      .callTimeout     = callTimeout,
+                                      .writesAllowed   = settings.writesAllowed,
+                                      .resultLimit     = resultLimit,
+                                      .token           = std::move(token)});
+}
+
+}  // namespace siliconforge::app::applicationmcp

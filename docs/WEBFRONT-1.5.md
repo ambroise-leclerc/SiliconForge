@@ -33,6 +33,14 @@ Trois écarts restent. Ils sont acceptés, SiliconForge n'ayant pas encore d'uti
 - seule la révision 2025-11-25 du protocole est servie (2025-06-18, 2025-03-26 et 2024-11-05 aujourd'hui) ;
 - le MCP écoute sur son propre port, et non plus sur `/mcp/` du serveur de la page.
 
+Les recettes en ont montré d'autres, qui viennent de WebFront et n'ont pas de réglage :
+
+- une requête est limitée à 60 000 octets (1 Mio aujourd'hui) : seule l'onde de `set_waveform` s'en approche, et ses
+  4096 échantillons y tiennent s'ils sont écrits avec une douzaine de caractères chacun ;
+- le refus d'un outil qui modifie, quand la personne garde la main, dit « The application does not allow writes now »
+  (le journal de la fenêtre garde son texte) ;
+- les outils n'ont plus de titre, et `bench_run`, qui charge quand il le peut, n'est plus annoncé en lecture seule.
+
 La migration suit trois étapes : déclarer les outils à côté de l'ancien serveur
 ([#245](https://github.com/ambroise-leclerc/SiliconForge/issues/245)), faire passer les clients sur le nouveau et retirer
 `Mcp.hpp` ([#246](https://github.com/ambroise-leclerc/SiliconForge/issues/246)), puis la recette des clients réels et la
