@@ -1184,6 +1184,8 @@ Report Scenario::run() {
             failure                   = std::format("Scheduled at {} cycles, but the steps before it ended at {} cycles", begin, timeline);
         } else
             failure = advanceTo(begin);
+        if (!failure && cancelled())  // A step that takes no time does not get past a cancellation either.
+            failure = cancellation;
         if (!failure) {
             switch (step.kind) {
                 case Step::Kind::Wait:

@@ -328,9 +328,16 @@ const Scenario aCancelledCallKeepsTheJournalRight{"A cancelled call leaves one e
     // The cancellation comes from another connection of the same session while the call is awaited.
     const auto          request = agent.nextRequest();
     std::optional<Json> cancelled;
-    std::jthread        waiting{[&] { cancelled = call(agent, "measure", measure); }};
-    std::this_thread::sleep_for(std::chrono::milliseconds{300});
-    agent.notify("notifications/cancelled", {{"requestId", request}});
+    std::atomic_bool    answered{false};
+    std::jthread        waiting{[&] {
+        cancelled = call(agent, "measure", measure);
+        answered  = true;
+    }};
+    // A cancellation of a request not received yet is ignored: said again until the call is answered.
+    for (int tries = 0; tries < 100 && !answered; ++tries) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{100});
+        agent.notify("notifications/cancelled", {{"requestId", request}});
+    }
     waiting.join();
     require(cancelled.has_value());
     checkEqual(cancelled->at("_meta").at("webfront/error").at("code"), "webfront.cancelled");

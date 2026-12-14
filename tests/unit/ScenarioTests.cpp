@@ -1033,4 +1033,10 @@ const Scenario aCancelledRunStopsInTheStep{"A cancelled run stops in the step un
     checkEqual(cancelled.verdict, scenario::Verdict::Fail);
     checkEqual(cancelled.steps.front().detail, "The run was cancelled");
     check(cancelled.trace.empty());
+    auto immediate     = example();
+    immediate["steps"] = Json::parse(R"([{"set": {"probe": "A0", "volts": 1}}])");
+    auto only          = scenario::Scenario::prepare(immediate.dump(), scenarioDir, "test.json",
+                                                     {.root = {}, .maxSeconds = {}, .maxEvents = {}, .cancelled = [] { return true; }});
+    require(only.has_value());
+    checkEqual((*only)->run().verdict, scenario::Verdict::Fail);
 }};
