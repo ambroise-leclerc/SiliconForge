@@ -64,7 +64,7 @@ struct Window {
     ~Window() {
         web.stop();
         server.join();
-        web.shutdown();
+        app::applicationmcp::shutdown(web);
     }
 
     app::mcpclient::Session connect() {

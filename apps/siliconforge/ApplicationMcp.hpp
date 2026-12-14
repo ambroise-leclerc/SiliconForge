@@ -5,6 +5,8 @@
 #include <webfront/WebFront.hpp>
 #include <webfront/mcp/Application.hpp>
 
+#include <thread>
+#include <stdexcept>
 #include <nlohmann/json.hpp>
 
 #include <chrono>
@@ -141,6 +143,24 @@ webfront::mcp::JsonResult perform(Journal& journal, const webfront::mcp::Call& c
     } catch (const std::exception& error) {
         journal.ran(call.session, {.tool = call.tool, .arguments = arguments, .ok = false, .summary = mcp::shorten(error.what()), .result = nullptr});
         throw webfront::BridgeError{"siliconforge.tool", error.what()};
+    }
+}
+
+/// `app.shutdown()` while a tool may still be waiting on a worker. WebFront then finds its server context without work and
+/// a task still suspended, and says so: it keeps the join, to be asked again once the work, which its stop request ends,
+/// is back (WebFront, docs/ASYNC_EXECUTION.md). An application that does not come back within a minute is reported.
+template <typename App>
+void shutdown(App& app) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes{1};
+    for (;;) {
+        try {
+            app.shutdown();
+            return;
+        } catch (const std::logic_error&) {
+            if (std::chrono::steady_clock::now() > deadline)
+                throw;
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
     }
 }
 

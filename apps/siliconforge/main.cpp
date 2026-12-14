@@ -599,7 +599,7 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
         runUntilStopped(web);
     else
         web.show("index.html");
-    web.shutdown();  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
+    app::applicationmcp::shutdown(web);  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
     return tests.exitCode();
 }
 
