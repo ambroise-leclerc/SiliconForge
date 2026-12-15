@@ -26,6 +26,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Fixed
+- Lancée depuis le terminal d’un éditeur Snap (VS Code, VSCodium), la fenêtre répare l’environnement hérité que WebKit ne supporte pas : elle est construite avant le thread de la simulation, comme WebFront l’exige (#254).
 - Une session du service reprise depuis le disque garde les modifications non enregistrées de son circuit : en choisir un autre les met en brouillon (#233).
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 

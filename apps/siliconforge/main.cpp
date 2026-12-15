@@ -715,22 +715,23 @@ int main(int argc, char** argv) {
     if (!workspace)
         return 1;
     try {
-        app::Simulation simulation{std::move(device)};
-        simulation.setSpeed(options->speed);
+        // The native window comes first: the simulation starts its thread when it is built, and WebFront repairs the
+        // environment inherited from a Snap terminal only while the process has a single thread.
+        std::optional<WindowApp> window;
         if constexpr (webfront::embeddedFrontendAvailable) {
             if (options->display == Display::Window) {
-                std::optional<WindowApp> window;
                 try {
                     window.emplace(webConfig(*options));
                 } catch (const std::exception& error) {
                     // Typically no graphical session (no DISPLAY or WAYLAND_DISPLAY): fall back to the browser.
                     std::println(stderr, "siliconforge: no native window ({}), using the system browser", error.what());
                 }
-                if (window) {
-                    return serve(*window, simulation, *options, firmwareName, std::move(*selected), *workspace);
-                }
             }
         }
+        app::Simulation simulation{std::move(device)};
+        simulation.setSpeed(options->speed);
+        if (window)
+            return serve(*window, simulation, *options, firmwareName, std::move(*selected), *workspace);
         ServedApp web{webConfig(*options)};
         return serve(web, simulation, *options, firmwareName, std::move(*selected), *workspace);
     } catch (const std::exception& error) {
