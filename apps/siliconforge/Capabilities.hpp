@@ -18,7 +18,7 @@ struct Capabilities {
     std::string mode{"workstation"};
     /// The agent terminal (`sf.terminal.*`, ADR 0009). WebFront still refuses it unless the page is allowed PTYs.
     bool terminal{true};
-    /// The MCP server of the agent (`/mcp/`, `sf.agent.drive`, ADR 0011), served on a loopback address only.
+    /// The MCP server of the agent (`sf.agent.drive`, ADR 0011), served on a loopback address only.
     bool agent{true};
     /// Largest JSON description the page may send (`sf.loadMcu`, `sf.loadCircuit`), in bytes, and largest circuit its edits
     /// may make, written compactly (a session saves it and reads it back under the same limit); 0 for no limit.

@@ -60,9 +60,9 @@ inline constexpr Client clients[] = {
     {"vibe", "Mistral Vibe", "vibe"},
 };
 
-/// The MCP server of the window (Mcp.hpp, ADR 0011), as the clients are told of it when they start.
+/// The MCP of the window (ApplicationMcp.hpp, ADR 0011), as the clients are told of it when they start.
 struct AgentServer {
-    std::string url;    ///< http://127.0.0.1:<port>/mcp/
+    std::string url;    ///< http://127.0.0.1:<port>/mcp
     std::string token;  ///< Presented as `Authorization: Bearer <token>`.
     std::string project;  ///< The project directory of the window: `siliconforge bench run` hands it the runs of its scenarios.
 };

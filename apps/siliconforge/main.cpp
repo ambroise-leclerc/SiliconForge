@@ -64,6 +64,7 @@ struct Options {
     double                       speed{1.0};   ///< 0 = as fast as possible.
     std::string                  address{"127.0.0.1"};
     std::string                  port;  ///< Empty: WEBFRONT_PORT if set, else 9002 with a free port as fallback (WebFront 1.2).
+    std::uint16_t                mcpPort{0};  ///< Of the MCP of the application; 0: a free port.
     std::optional<std::filesystem::path> ui;  ///< Served in front of the embedded interface (development).
     bool                         saas{false};  ///< Served to the public (ADR 0012): no window, no terminal, no agent, limits.
     std::optional<std::filesystem::path> workspace;  ///< The working directory of the editor, the bench and the terminal.
@@ -112,6 +113,8 @@ Options:
   --address <ip>      Address to listen on (default 127.0.0.1; 0.0.0.0 to serve other machines)
   --port <port>       HTTP port (default: $WEBFRONT_PORT if set, else 9002, or a free port if 9002 is taken;
                       a port given here or by WEBFRONT_PORT is never replaced; 0 for any free port)
+  --mcp-port <port>   Port of the MCP server of the agent, on 127.0.0.1 (default: a free port; a port given here is
+                      never replaced)
   --browser           Show the interface in the system browser instead of a window
   --no-browser        Serve the interface without opening a window or a browser
   --ui <directory>    Serve the interface files of this directory in front of those embedded in the executable
@@ -181,6 +184,17 @@ std::optional<Options> parseOptions(const std::vector<std::string>& arguments) {
             options.newWindow = true;
         } else if (argument == "--headless") {
             options.headless = true;
+        } else if (argument == "--mcp-port") {
+            const auto    text = value();
+            std::uint16_t port{};
+            if (!text)
+                return std::nullopt;
+            const auto [end, error] = std::from_chars(text->data(), text->data() + text->size(), port);
+            if (error != std::errc{} || end != text->data() + text->size()) {
+                std::println(stderr, "--mcp-port takes a port, from 0 to 65535");
+                return std::nullopt;
+            }
+            options.mcpPort = port;
         } else if (argument == "--browser") {
             options.display = Display::Browser;
         } else if (argument == "--no-browser") {
@@ -570,7 +584,8 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
           const std::filesystem::path& workspace) {
     app::WebBridge<App> bridge{web, simulation, firmwareName,
                                options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
-                               std::move(circuit.description), std::move(circuit.name), options.address, workspace, capabilities(options)};
+                               std::move(circuit.description), std::move(circuit.name), workspace, capabilities(options),
+                               options.mcpPort};
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
     if (options.firmware)
         simulation.run();
@@ -582,7 +597,7 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
         runUntilStopped(web);
     else
         web.show("index.html");
-    web.shutdown();  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
+    app::applicationmcp::shutdown(web);  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
     return tests.exitCode();
 }
 

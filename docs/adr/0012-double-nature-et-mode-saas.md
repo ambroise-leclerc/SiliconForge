@@ -14,7 +14,7 @@ identifiée par une URL `/s/<id>/`, retrouvée plus tard et partageable.
 Plusieurs fonctions supposent que l'application tourne pour son propriétaire, sur sa machine :
 
 - le terminal d'agent (`sf.terminal.*`, pseudoterminal, [ADR 0009](0009-poste-agentique.md)) ;
-- le serveur MCP (`/mcp/`, [ADR 0011](0011-agent-mcp.md)) ;
+- le serveur MCP ([ADR 0011](0011-agent-mcp.md)) ;
 - l'éditeur (`sf.files.*`) et le banc (`sf.bench.*`, [ADR 0010](0010-banc-programmable.md)), qui travaillent dans
   `std::filesystem::current_path()` et son `scenarios/` ;
 - les chemins de la ligne de commande (`--circuit <fichier>`, `--mcu-file`, le firmware).
@@ -83,7 +83,7 @@ capacités. La persistance de la décision 6 lui servira aussi (rouvrir le derni
 | `sf.loadMcu`, `sf.loadCircuit` | limitées : contenu téléversé seulement, au plus 256 Kio de JSON ; les modifications de l'éditeur ne font pas dépasser cette taille au circuit, et chacun des historiques d'annulation et de rétablissement en garde au plus 4 Mio |
 | `sf.files.*` | limitées au répertoire de la session, avec les contrôles de chemin existants (pas de chemin absolu, de `..`, de `.git`, de lien qui sort), et un quota (16 Mio, 256 fichiers) |
 | `sf.bench.list`, `sf.bench.open`, `sf.bench.run` | limitées au `scenarios/` et aux preuves de la session ; un essai à la fois par session, durée simulée plafonnée (60 s) |
-| `sf.terminal.*`, `sf.agent.drive`, route `/mcp/` | retirées |
+| `sf.terminal.*`, `sf.agent.drive`, serveur MCP | retirées |
 | `--circuit <fichier>`, `--mcu-file`, firmware en argument | lus au démarrage par l'administrateur, comme valeurs initiales des nouvelles sessions ; jamais un chemin venu du navigateur |
 
 Les limites sont des options de l'exécutable, avec des valeurs par défaut prudentes. Un dépassement est refusé par une

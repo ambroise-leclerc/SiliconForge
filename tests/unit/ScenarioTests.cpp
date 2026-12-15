@@ -1016,3 +1016,48 @@ const Scenario theScenarioOfTheAttiny424PassesOnItsBreakout{"The scenario of the
         then("it passes as it does without the board", [&] { checkEqual(report.verdict, scenario::Verdict::Pass); });
     });
 }};
+
+const Scenario aCancelledRunStopsInTheStep{"A cancelled run stops in the step under way, and a run never cancelled is the same as one that cannot be", {"scenario"}, [] {
+    const std::filesystem::path directory = scenarioDir;
+    const auto run = [&](std::function<bool()> cancelled) {
+        std::ifstream stream{directory / "pwm-setpoint.json", std::ios::binary};
+        const std::string text{std::istreambuf_iterator<char>{stream}, {}};
+        auto loaded = scenario::Scenario::prepare(text, directory, "pwm-setpoint.json", {.root = {}, .maxSeconds = {}, .maxEvents = {}, .cancelled = std::move(cancelled)});
+        require(loaded.has_value());
+        return (*loaded)->run();
+    };
+    const auto whole     = run({});
+    const auto sliced    = run([] { return false; });
+    const auto cancelled = run([] { return true; });
+    checkEqual(scenario::toJson(sliced), scenario::toJson(whole));
+    checkEqual(cancelled.verdict, scenario::Verdict::Fail);
+    checkEqual(cancelled.steps.front().detail, "The run was cancelled");
+    check(cancelled.trace.empty());
+    auto immediate     = example();
+    immediate["steps"] = Json::parse(R"([{"set": {"probe": "A0", "volts": 1}}])");
+    auto only          = scenario::Scenario::prepare(immediate.dump(), scenarioDir, "test.json",
+                                                     {.root = {}, .maxSeconds = {}, .maxEvents = {}, .cancelled = [] { return true; }});
+    require(only.has_value());
+    checkEqual((*only)->run().verdict, scenario::Verdict::Fail);
+}};
+
+const Scenario aRunLongerThanASliceIs{"A run longer than a slice is the same when it may be cancelled, and stops on the way when it is", {"scenario"}, [] {
+    auto document     = example();
+    document["steps"] = Json::parse(R"([{"wait": "500ms"}])");  // Eight million cycles: several slices.
+    const auto run    = [&](std::function<bool()> cancelled) {
+        auto loaded = scenario::Scenario::prepare(document.dump(), scenarioDir, "test.json",
+                                                  {.root = {}, .maxSeconds = {}, .maxEvents = {}, .cancelled = std::move(cancelled)});
+        require(loaded.has_value());
+        return (*loaded)->run();
+    };
+    const auto whole  = run({});
+    const auto sliced = run([] { return false; });
+    checkEqual(scenario::toJson(sliced), scenario::toJson(whole));
+    checkEqual(sliced.trace, whole.trace);
+    int        asked   = 0;
+    const auto stopped = run([&] { return ++asked > 3; });  // Once the run is well under way.
+    checkEqual(stopped.verdict, scenario::Verdict::Fail);
+    check(stopped.duration > 0);
+    check(stopped.duration < whole.duration);
+    checkEqual(stopped.steps.front().detail, "The run was cancelled");
+}};

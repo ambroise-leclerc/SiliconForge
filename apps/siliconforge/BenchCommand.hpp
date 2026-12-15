@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LocalHttp.hpp"
+#include "McpClient.hpp"
 
 #include <nlohmann/json.hpp>
 #include <siliconforge/scenario/Scenario.hpp>
@@ -182,33 +182,46 @@ inline std::optional<Window> window(const Options& options) {
 
 /// Hands the run to the window. Returns nothing when the window could not take it: the scenario then runs here.
 inline std::optional<int> runInWindow(const Options& options, const Window& target) {
-    const nlohmann::json call{{"jsonrpc", "2.0"},
-                              {"id", 1},
-                              {"method", "tools/call"},
-                              {"params", {{"name", "bench_run"}, {"arguments", {{"scenario", target.scenario}, {"load", true}, {"evidence", true}}}}}};
-    const auto answer = localhttp::post(target.url, target.token, call.dump());
-    if (!answer || answer->status != 200) {
-        std::println(stderr, "The window does not answer ({}): the scenario runs here.", answer ? std::format("HTTP {}", answer->status) : answer.error());
+    auto session = mcpclient::Session::open(target.url, target.token);
+    if (!session) {
+        std::println(stderr, "The window does not answer ({}): the scenario runs here.", session.error());
         return std::nullopt;
     }
-    const auto parsed = nlohmann::json::parse(answer->body, nullptr, false);
-    if (parsed.is_discarded() || !parsed.contains("result")) {
-        std::println(stderr, "The window gave no result: the scenario runs here.");
+    const auto answered = session->request(
+        "tools/call", {{"name", "bench_run"}, {"arguments", {{"scenario", target.scenario}, {"load", true}, {"evidence", true}}}});
+    if (!answered) {
+        std::println(stderr, "The window gave no result ({}): the scenario runs here.", answered.error());
         return std::nullopt;
     }
-    const auto& result = parsed.at("result");
+    const auto& result = *answered;
     if (result.value("isError", false)) {
         std::println(stderr, "The window refused the run: {}", result.at("content").at(0).value("text", std::string{}));
         return usageError;
     }
     const auto& content   = result.at("structuredContent");
     const auto directory = scenario::defaultEvidenceDirectory(*options.scenario);
-    const auto text = content.at("report").dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
-    // The window already kept these files in its project. Copy them only if this command has a different cwd.
+    // The window keeps the evidence in its project; a result too long to carry it says so, and it is read from there, if
+    // no other run of the scenario replaced it since.
+    std::string                text;
+    std::optional<std::string> trace;
+    if (content.contains("evidenceOmitted")) {
+        auto       held   = scenario::readEvidence(target.project / directory);
+        const auto report = held ? nlohmann::json::parse(held->report, nullptr, false) : nlohmann::json{};
+        if (!held || !report.is_object() || scenario::reportDigest(report) != content.value("reportDigest", std::string{})) {
+            std::println(stderr, "The evidence of this run is no longer in {}", (target.project / directory).string());
+            return usageError;
+        }
+        text  = std::move(held->report);
+        trace = std::move(held->trace);
+    } else {
+        text = content.at("report").dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
+        if (const auto& vcd = content.at("trace"); vcd.is_string())
+            trace = vcd.get<std::string>();
+    }
+    // Copy the files only if this command has a different cwd.
     std::error_code error;
     if (!std::filesystem::equivalent(std::filesystem::current_path(), target.project, error) || error) {
-        const auto& trace = content.at("trace");
-        const auto kept = scenario::keepEvidence(scenario::Evidence{text, trace.is_string() ? std::optional<std::string>{trace.get<std::string>()} : std::nullopt}, directory);
+        const auto kept = scenario::keepEvidence(scenario::Evidence{text, std::move(trace)}, directory);
         if (!kept) {
             std::println(stderr, "{}", kept.error());
             return usageError;

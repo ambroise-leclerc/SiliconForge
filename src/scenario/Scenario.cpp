@@ -1141,10 +1141,20 @@ Report Scenario::run() {
         const auto symbol = device.symbolAt(device.programCounter());
         return std::format("The MCU stopped ({}) at PC {:#06x}{}{}", stopName(reason), device.programCounter(), symbol.empty() ? "" : " in ", symbol);
     };
+    // A run that may be cancelled advances in slices: the same instructions, with a question between two of them.
+    constexpr Cycles slice     = Cycles{1} << 20;
+    const auto       budget    = [&](Cycles target) {
+        const auto left = target - device.cycles();
+        return s.bounds.cancelled ? std::min(left, slice) : left;
+    };
+    const auto       cancelled = [&] { return s.bounds.cancelled && s.bounds.cancelled(); };
+    const std::string cancellation{"The run was cancelled"};
     // Runs until `target`; why the MCU stopped before, if it did.
     const auto advanceTo = [&](Cycles target) -> std::optional<std::string> {
         while (device.cycles() < target) {
-            const auto result = device.run(target - device.cycles());
+            if (cancelled())
+                return cancellation;
+            const auto result = device.run(budget(target));
             if (s.saturated)
                 return s.saturation();
             if (result.reason != StopReason::BudgetReached)
@@ -1174,6 +1184,8 @@ Report Scenario::run() {
             failure                   = std::format("Scheduled at {} cycles, but the steps before it ended at {} cycles", begin, timeline);
         } else
             failure = advanceTo(begin);
+        if (!failure && cancelled())  // A step that takes no time does not get past a cancellation either.
+            failure = cancellation;
         if (!failure) {
             switch (step.kind) {
                 case Step::Kind::Wait:
@@ -1275,7 +1287,11 @@ Report Scenario::run() {
                     }
                     s.satisfiedAt = satisfied;
                     while (!s.satisfiedAt && device.cycles() < deadline) {
-                        const auto result = device.run(deadline - device.cycles());
+                        if (cancelled()) {
+                            failure = cancellation;
+                            break;
+                        }
+                        const auto result = device.run(budget(deadline));
                         if (s.saturated) {
                             failure = s.saturation();
                             break;
@@ -1419,7 +1435,8 @@ Report Scenario::run() {
     report.duration = device.cycles();
     for (const auto& port : device.serialPorts())
         report.serial.push_back(port.output());
-    report.trace = vcd(device, initial, s.history, report.duration);
+    if (!(s.bounds.cancelled && s.bounds.cancelled()))  // Nobody reads it, and a long history takes time to sort.
+        report.trace = vcd(device, initial, s.history, report.duration);
     return report;
 }
 
@@ -1561,6 +1578,11 @@ Json toJson(const Report& report, std::string_view traceFile) {
             {   "sha256",                      hash(report.trace)}
         };
     return out;
+}
+
+std::string reportDigest(const nlohmann::json& report) {
+    const auto text = report.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    return detail::sha256(std::span{reinterpret_cast<const unsigned char*>(text.data()), text.size()});
 }
 
 std::filesystem::path defaultEvidenceDirectory(const std::filesystem::path& file) {

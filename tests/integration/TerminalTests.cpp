@@ -4,7 +4,6 @@
 
 #include "../../apps/siliconforge/OpenWindow.hpp"
 #include "../../apps/siliconforge/Confinement.hpp"
-#include "../../apps/siliconforge/Mcp.hpp"
 #include "../../apps/siliconforge/Terminal.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -127,7 +126,7 @@ const Scenario aClientDoesNotInheritTheSession{"A client does not inherit the se
         // Their settings stay.
         {"OPENCODE_CONFIG", "/home/user/opencode.json"}, {"MISTRAL_API_KEY", "key"}, {"VIBE_HOME", "/home/user/.vibe"}, {"CODEX_HOME", "/home/user/.codex"},
         // Started from the terminal of another window: its server and its project are not those of this one.
-        {"SILICONFORGE_MCP_URL", "http://127.0.0.1:1/mcp/"}, {"SILICONFORGE_PROJECT", "/other"},
+        {"SILICONFORGE_MCP_URL", "http://127.0.0.1:1/mcp"}, {"SILICONFORGE_PROJECT", "/other"},
     };
     const auto client = terminal::clientEnvironment(inherited);
     checkEqual(client, std::map<std::string, std::string>{{"PATH", "/usr/bin"}, {"HOME", "/home/user"}, {"LANG", "fr_FR.UTF-8"},
@@ -149,7 +148,7 @@ const Scenario aClientDoesNotInheritTheSession{"A client does not inherit the se
 const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server of the window in its own terms, the token by the environment",
                                         {"app", "terminal", "mcp"}, [] {
     given("the server of the window", [&] {
-        const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
+        const terminal::AgentServer server{"http://127.0.0.1:9002/mcp", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
         then("every session gets the URL, the token and the project as variables, and no argument holds the token", [&] {
             for (const auto& client : terminal::clients) {
                 const auto launch = terminal::launchWith(client.id, server);
@@ -175,7 +174,7 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
         when("Codex starts", [&] {
             const auto codex = terminal::launchWith("codex", server);
             then("it gets the URL and the variable of the token as overrides of its configuration", [&] {
-                checkEqual(codex.arguments, std::vector<std::string>{"-c", R"(mcp_servers.siliconforge.url="http://127.0.0.1:9002/mcp/")", "-c",
+                checkEqual(codex.arguments, std::vector<std::string>{"-c", R"(mcp_servers.siliconforge.url="http://127.0.0.1:9002/mcp")", "-c",
                                                                        R"(mcp_servers.siliconforge.bearer_token_env_var="SILICONFORGE_MCP_TOKEN")", "-c",
                                                                        R"(mcp_servers.siliconforge.http_headers={"X-SiliconForge-Client"="codex"})"});
             });
@@ -211,7 +210,7 @@ const Scenario eachClientIsToldOfTheMcp{"Each client is told of the MCP server o
 const Scenario aClientKeepsToAPrivateServer{"A client that can share a server with other terminals is kept to a private one, when its version can",
                                             {"app", "terminal", "mcp"}, [] {
     given("the server of the window", [&] {
-        const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
+        const terminal::AgentServer server{"http://127.0.0.1:9002/mcp", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
         then("OpenCode 2, whose help names --standalone, gets it", [&] {
             // From `opencode --help`, OpenCode 2.4.3.
             const auto opencode = terminal::launchWith("opencode", server, "FLAGS\n  --standalone            Run with a private server instead of the background service\n");
@@ -315,7 +314,7 @@ const Scenario aServiceStartedElsewhereIsNotJoined{"The option read in the help 
                                "  *) echo 'service of another terminal' ;;\n"
                                "esac\n",
                                "");
-    const terminal::AgentServer window{"http://127.0.0.1:9002/mcp/", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
+    const terminal::AgentServer window{"http://127.0.0.1:9002/mcp", "0123456789abcdef0123456789abcdef", "/home/someone/project"};
     const auto environment = terminal::currentEnvironment();
     const auto launch      = terminal::launchWith("opencode", window, terminal::helpText(client, environment));
     const auto run         = [&](const std::vector<std::string>& arguments) {
@@ -343,30 +342,19 @@ const Scenario aSecondWindowIsNotOpened{"From the terminal of a window that answ
         return true;
     };
     const auto no = [](std::string_view, std::string_view) { return false; };
-    checkEqual(openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", "0123456789abcdef", yes).value_or(""), "http://127.0.0.1:9002/mcp/");
-    checkEqual(asked, "http://127.0.0.1:9002/mcp/ 0123456789abcdef");
-    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", "0123456789abcdef", no));  // Closed since.
+    checkEqual(openwindow::ofTerminal("http://127.0.0.1:9002/mcp", "0123456789abcdef", yes).value_or(""), "http://127.0.0.1:9002/mcp");
+    checkEqual(asked, "http://127.0.0.1:9002/mcp 0123456789abcdef");
+    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp", "0123456789abcdef", no));  // Closed since.
     check(!openwindow::ofTerminal(nullptr, "0123456789abcdef", yes));
-    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp/", nullptr, yes));            // A token chosen for later.
+    check(!openwindow::ofTerminal("http://127.0.0.1:9002/mcp", nullptr, yes));            // A token chosen for later.
     check(!openwindow::ofTerminal("", "", yes));
     check(!openwindow::answers("not a url", "0123456789abcdef"));
-    // The token goes to this machine only, and a window is known by the result of its ping.
+    // The token goes to this machine only.
     for (const auto host : {"localhost", "127.0.0.1", "127.12.0.3", "::1"})
         check(openwindow::isLoopbackHost(host));
     for (const auto host : {"example.org", "127.example.org", "192.168.1.2", "0.0.0.0", "", "127.", "127.1", "127.999.999.999", "127.1.1.1.1",
                             "127.0.0.1.", "127.0..1"})
         check(!openwindow::isLoopbackHost(host));
-    check(openwindow::isPong(R"({"jsonrpc":"2.0","id":1,"result":{}})"));
-    check(!openwindow::isPong(R"({"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Unknown method"}})"));
-    check(!openwindow::isPong("<html>another server</html>"));
-}};
-
-const Scenario onlyAnInitializationSaysAClientJoined{"Only an initialization says a client joined", {"app", "terminal", "mcp"}, [] {
-    check(mcp::isInitialize(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})"));
-    for (const auto body : {R"({"jsonrpc":"2.0","method":"initialize"})", R"({"jsonrpc":"2.0","method":"notifications/initialized"})",
-                            R"({"jsonrpc":"2.0","id":1,"method":"server/discover"})", R"({"id":1,"method":"initialize"})",
-                            R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":[]})", "not JSON"})
-        check(!mcp::isInitialize(body));
 }};
 
 const Scenario eachClientIsStartedAskingBeforeItLeavesTheProject{"Each client is started with the settings under which it asks before leaving the project", {"app", "terminal"}, [] {
@@ -438,7 +426,7 @@ const Scenario theSandboxOfClaudeCodeIsTried{"Whether the sandbox of Claude Code
 #endif
 
 const Scenario openCodeKeepsItsConfigurationAndGetsTheRules{"OpenCode gets the permission rules beside the configuration it is given", {"app", "terminal"}, [] {
-    const terminal::AgentServer server{"http://127.0.0.1:9002/mcp/", "token", ""};
+    const terminal::AgentServer server{"http://127.0.0.1:9002/mcp", "token", ""};
     auto                        launch = terminal::launchWith("opencode", server);
     checkEqual(terminal::guardWith("opencode", "--help", {}, launch).mode, "ask");
     const auto config = nlohmann::json::parse(launch.environment.at("OPENCODE_CONFIG_CONTENT"));

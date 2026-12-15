@@ -1,5 +1,8 @@
 #pragma once
 
+#include <chrono>
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <expected>
@@ -69,11 +72,32 @@ struct Url {
 struct Answer {
     int         status{0};
     std::string body;
+    std::string headers{};  ///< The status line and the headers, as received.
+
+    /// The value of a header, empty when it is absent; the case of its name does not matter.
+    [[nodiscard]] std::string header(std::string_view name) const {
+        const auto lower = [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); };
+        for (std::size_t line = headers.find("\r\n"); line != std::string::npos; line = headers.find("\r\n", line + 2)) {
+            const std::string_view rest = std::string_view{headers}.substr(line + 2, headers.find("\r\n", line + 2) - line - 2);
+            if (rest.size() <= name.size() || rest[name.size()] != ':' ||
+                !std::ranges::equal(rest.substr(0, name.size()), name, [&](char a, char b) { return lower(a) == lower(b); }))
+                continue;
+            auto value = rest.substr(name.size() + 1);
+            while (value.starts_with(' '))
+                value.remove_prefix(1);
+            return std::string{value};
+        }
+        return {};
+    }
 };
 
 /// POSTs `body` as application/json with `Authorization: Bearer <token>`, and returns the status and the body of the
 /// answer, or why it could not be had (the window is gone, the port refuses...).
-[[nodiscard]] inline std::expected<Answer, std::string> post(const Url& url, std::string_view token, std::string_view body) {
+/// `extra` are further header lines, each ended by CR LF, `method` is POST unless another is given, and `receive` is how
+/// long the answer may stay silent.
+[[nodiscard]] inline std::expected<Answer, std::string> post(const Url& url, std::string_view token, std::string_view body,
+                                                             std::string_view extra = {}, std::string_view method = "POST",
+                                                             std::chrono::seconds receive = std::chrono::seconds{60}) {
 #if defined(_WIN32)
     using Socket = SOCKET;
     constexpr Socket invalid = INVALID_SOCKET;
@@ -129,13 +153,15 @@ struct Answer {
 #if defined(_WIN32)
             nonblocking = 0;
             ioctlsocket(socket, FIONBIO, &nonblocking);
-            const DWORD timeout = 60000;
-            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+            const DWORD timeout  = 60000;
+            const DWORD patience = static_cast<DWORD>(receive.count() * 1000);
+            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&patience), sizeof(patience));
             setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
 #else
             fcntl(socket, F_SETFL, flags);
             const timeval timeout{60, 0};
-            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+            const timeval patience{static_cast<decltype(timeout.tv_sec)>(receive.count()), 0};
+            setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
             setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 #ifdef SO_NOSIGPIPE
             const int noSigpipe = 1;
@@ -152,9 +178,10 @@ struct Answer {
         return std::unexpected("Nothing answers at " + url.host + ":" + url.port);
 
     const auto host    = url.host.find(':') != std::string::npos ? "[" + url.host + "]" : url.host;
-    std::string request = "POST " + url.path + " HTTP/1.1\r\nHost: " + host + ":" + url.port +
+    std::string request = std::string{method} + " " + url.path + " HTTP/1.1\r\nHost: " + host + ":" + url.port +
                           "\r\nContent-Type: application/json\r\nAccept: application/json\r\nAuthorization: Bearer " + std::string{token} +
-                          "\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + std::string{body};
+                          "\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n" + std::string{extra} +
+                          "\r\n" + std::string{body};
     for (std::size_t sent = 0; sent < request.size();) {
 #ifdef MSG_NOSIGNAL
         constexpr int sendFlags = MSG_NOSIGNAL;
@@ -188,7 +215,8 @@ struct Answer {
         return std::unexpected(std::string{"The window gave an answer that is not HTTP"});
     Answer result;
     result.status = std::atoi(answer.substr(9, 3).c_str());
-    result.body   = answer.substr(separator + 4);
+    result.body    = answer.substr(separator + 4);
+    result.headers = answer.substr(0, separator + 2);
     return result;
 }
 

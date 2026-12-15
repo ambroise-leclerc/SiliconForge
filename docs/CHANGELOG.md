@@ -10,10 +10,13 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 ## Unreleased
 
 ### Breaking
+- Le serveur MCP de la fenêtre est celui de WebFront : adresse `http://127.0.0.1:<port>/mcp` sur un port à lui, révision `2025-11-25` seulement avec une session (`Mcp-Session-Id`), corps d’une requête limité à 60 000 octets. Une configuration écrite à la main qui visait `…/mcp/` est à adapter (#246).
+- `SILICONFORGE_MCP_TOKEN` doit compter 32 à 1024 caractères ASCII visibles, sans espace : un jeton plus court, accepté jusqu’ici dès 16, est refusé au démarrage (#246).
 - Le clavier matriciel a un seul état `key` (la touche tenue, réglable par son caractère) à la place de `key0`…`keyHash` : les scénarios et les appels d’agent qui les nommaient sont à adapter (#132).
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- `--mcp-port` choisit le port du serveur MCP de la fenêtre (#245, #246).
 - Captures de chaque histoire de l’éditeur dans les thèmes clair et sombre, refaites par `tools/editor-captures.sh` dans `docs/images/editor/` (#154, `docs/CIRCUIT-EDITOR.md`).
 - Recette de l’éditeur de circuit : guide d’utilisation illustré, liste des raccourcis (`?`), audit d’accessibilité (#135, `docs/CIRCUIT-EDITOR.md`).
 - Glisser une carte depuis la palette vers l’endroit où la poser (#190, `docs/CIRCUIT-EDITOR.md`).
@@ -27,7 +30,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
-- SiliconForge passe à WebFront 1.5.0 (#240, `docs/WEBFRONT-1.5.md`).
+- SiliconForge passe à WebFront 1.5.1, dont le MCP de l’application doit remplacer le serveur MCP de SiliconForge (#240, #244, `docs/WEBFRONT-1.5.md`).
 - La racine du service (`siliconforge --saas`) redirige par `303` vers une nouvelle session, et SiliconForge passe à WebFront 1.4.0 : après la mise à jour, rechargez les pages restées ouvertes (#231, `docs/WEBFRONT-1.4.md`).
 - Le ruban WS2812B suit sa fiche (zéro de 0,20 à 0,41 µs, un de 0,64 à 1,00 µs, verrou à 80 µs, 36 mA par LED au blanc) et le SG90 parcourt 60° en 0,12 s (#133).
 - Le DS18B20 compte dans `errors` les créneaux plus rapides que sa fiche, ne laisse écrire que la résolution dans sa configuration et reprend TH, TL et celle-ci à la mise sous tension (#133, `docs/CIRCUITS.md`).
