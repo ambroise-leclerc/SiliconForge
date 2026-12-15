@@ -90,7 +90,7 @@ La recette ([#247](https://github.com/ambroise-leclerc/SiliconForge/issues/247))
 (`--no-browser`) sur un projet temporaire, et chaque client lancé sans interface avec la configuration ci-dessus, pour
 appeler `status`, `load_firmware` puis `bench_run` avec `load`. Avec **Let the agent drive** décoché, `load_firmware` est
 refusé (« The application does not allow writes now ») et `bench_run` rend son verdict sans rien charger (`notLoaded`).
-Linux et Windows n’ont pas été essayés avec les vrais clients.
+Sous Linux (x86-64, 2026-12-15), même méthode : Claude Code 2.1.347, codex-cli 0.177.4 et OpenCode 1.18.14 (modèle gratuit) appellent `status`, `load_firmware` et `bench_list` avec succès ; `bench_run` avec `load` rend `pass` et charge le circuit et le firmware du scénario (appelé en MCP direct). Mistral Vibe 3.2.2 (GLM 5.3) appelle `status` et `load_firmware` ; en mode sans interface il refuse `bench_run` et parfois `bench_list`, faute d’approbation, et Mistral Medium 3.5 n’était pas ouvert au compte d’essai : ces appels restent à voir dans une session interactive. Windows n’a pas été essayé avec les vrais clients.
 
 Sur Mistral Vibe 3.2.2 (2026-11-19, ancien serveur), « faites clignoter une LED sur D8 » utilisait les outils avec GLM
 5.3 ; avec Mistral Medium 3.5 le modèle écrivait un croquis Arduino sans les appeler (#223).
