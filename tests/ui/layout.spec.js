@@ -90,6 +90,10 @@ describe("Separators of the work area", () => {
     key(layout().separators.side, "ArrowLeft", {shiftKey: true});
     await frame();
     expect(box(".side").width).toBeCloseTo(before.side + 64, -1);
+    // Keys repeated while the column is still moving add up: each one starts from the width asked, not from the one reached.
+    for (let i = 0; i < 3; ++i) key(layout().separators.side, "ArrowLeft");
+    await frame();
+    expect(box(".side").width).withContext("three more steps").toBeCloseTo(before.side + 64 + 48, -1);
     layout().separators.side.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
     await frame();
     expect(box(".side").width).toBeCloseTo(before.side, 0);
@@ -135,6 +139,9 @@ describe("Separators of the work area", () => {
     await frame();
     layout().set("side", 520);
     expect(layout().sizes).toEqual({side: 360, sideWide: 520});
+    layout().set("side", 100);
+    expect(layout().sizes.sideWide).withContext("the wide column keeps the 420 px of its track").toBe(420);
+    expect(layout().separators.side.getAttribute("aria-valuemin")).toBe("420");
     document.querySelector(".workspace").classList.remove("wide");
     layout().reset();
     expect(layout().sizes).toEqual({});

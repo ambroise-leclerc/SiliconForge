@@ -20,16 +20,23 @@ window.SiliconForgeLayout = (workspace) => {
   };
   const boardMinimum = 330;  // The 320 px the style sheet keeps for the board, and the gap under it
   /** The most a panel may take in the work area as it is now: a share of it, and for the instruments what the board leaves. */
-  const most = (name) => {
-    const [low, share] = limits[name], space = extent(name);
-    return Math.max(low, Math.round(name === "instruments" ? Math.min(space * share, space - boardMinimum) : space * share));
+  const wideMinimum = 420;  // The minimum of the track of the wide column of the Terminal and the Sources (style.css)
+  /** The room a panel may take in the work area as it is now: a share of it, and for the instruments what the board leaves. */
+  const room = (name) => {
+    const share = limits[name][1], space = extent(name);
+    return name === "instruments" ? Math.min(space * share, space - boardMinimum) : space * share;
   };
-  const clamp = (name, value) => Math.round(Math.max(limits[name][0], Math.min(value, most(name))));
+  const bounded = (value, low, name) => Math.round(Math.max(low, Math.min(value, room(name))));
+  const least = (name) => (name === "side" && wide() ? wideMinimum : limits[name][0]);
+  const most = (name) => Math.max(least(name), Math.round(room(name)));
+  const clamp = (name, value) => bounded(value, least(name), name);
   /** The sizes chosen are kept as chosen, and applied within what the work area allows now: a window made smaller, or
-      opened smaller than the one they were chosen in, never gives a panel the place of the board. */
+      opened smaller than the one they were chosen in, never gives a panel the place of the board. Each column is bounded as
+      itself, whichever tab is shown now. */
   const apply = () => {
-    for (const [saved, name, variable] of [["side", "side", "--side-width"], ["sideWide", "side", "--side-wide"], ["instruments", "instruments", "--instruments-height"]]) {
-      if (Number.isFinite(sizes[saved])) workspace.style.setProperty(variable, `${clamp(name, sizes[saved])}px`);
+    for (const [saved, name, variable, low] of [["side", "side", "--side-width", limits.side[0]], ["sideWide", "side", "--side-wide", wideMinimum],
+                                                ["instruments", "instruments", "--instruments-height", limits.instruments[0]]]) {
+      if (Number.isFinite(sizes[saved])) workspace.style.setProperty(variable, `${bounded(sizes[saved], low, name)}px`);
       else workspace.style.removeProperty(variable);
     }
   };
@@ -38,6 +45,8 @@ window.SiliconForgeLayout = (workspace) => {
     const panel = workspace.querySelector(name === "instruments" ? ".instruments" : ".side").getBoundingClientRect();
     return name === "instruments" ? panel.height : panel.width;
   };
+  /** The size a panel is going to: the one chosen, which a column still moving to it has not reached yet. */
+  const target = (name) => (Number.isFinite(sizes[key(name)]) ? clamp(name, sizes[key(name)]) : current(name));
   const set = (name, value) => {
     sizes[key(name)] = clamp(name, value);
     apply();
@@ -54,7 +63,7 @@ window.SiliconForgeLayout = (workspace) => {
   const separators = {};
   const describe = () => {
     for (const [name, element] of Object.entries(separators)) {
-      element.setAttribute("aria-valuemin", String(limits[name][0]));
+      element.setAttribute("aria-valuemin", String(least(name)));
       element.setAttribute("aria-valuemax", String(most(name)));
       element.setAttribute("aria-valuenow", String(Math.round(current(name))));
     }
@@ -89,7 +98,7 @@ window.SiliconForgeLayout = (workspace) => {
     element.addEventListener("dblclick", () => reset(name));
     element.addEventListener("keydown", (event) => {
       const grow = name === "instruments" ? "ArrowUp" : "ArrowLeft", shrink = name === "instruments" ? "ArrowDown" : "ArrowRight";
-      if (event.key === grow || event.key === shrink) set(name, current(name) + (event.key === grow ? step : -step) * (event.shiftKey ? 4 : 1));
+      if (event.key === grow || event.key === shrink) set(name, target(name) + (event.key === grow ? step : -step) * (event.shiftKey ? 4 : 1));
       else if (event.key === "Home") reset(name);
       else return;
       event.preventDefault();
