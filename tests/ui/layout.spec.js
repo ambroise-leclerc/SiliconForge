@@ -27,6 +27,7 @@ describe("Separators of the work area", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
+  let still = null;
   const key = (element, name, more = {}) => element.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...more}));
   const drag = (element, dx, dy) => {
     const at = element.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2;
@@ -48,10 +49,15 @@ describe("Separators of the work area", () => {
     await webFront.ready;
     await sf().waitFor((state) => state.mcu === "ATmega328P", 20000);
     await until(() => layout() && document.querySelector("#breadboard svg.breadboard"), "the layout", 20000);
+    // The columns move to a new width in 180 ms, which an engine without a display may start late: the sizes are what is
+    // checked here, so the move is taken away and a size is there at the next layout.
+    still = document.createElement("style");
+    still.textContent = ".workspace { transition: none !important; }";
+    document.head.append(still);
     layout().reset();
     await frame();
   }, 40000);
-  afterAll(() => layout().reset());
+  afterAll(() => { layout().reset(); still.remove(); });
 
   it("has two separators a keyboard reaches, which say what they size", () => {
     const {instruments, side} = layout().separators;
