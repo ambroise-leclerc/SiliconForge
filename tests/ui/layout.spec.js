@@ -7,8 +7,19 @@ describe("Separators of the work area", () => {
   const sf = () => window.siliconForge;
   const layout = () => sf().layout;
   const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-  // The columns of the work area take 180 ms to reach a new width (the Terminal tab widens the column): measured after.
-  const frame = () => new Promise((resolve) => setTimeout(resolve, 260));
+  // The columns of the work area take 180 ms to reach a new width (the Terminal tab widens the column), longer in a window
+  // the system slows down: measured once two looks 80 ms apart find the panels where they were.
+  const frame = async () => {
+    const look = () => [box(".side").width, box(".instruments").height, box(".board").width, box(".board").height].map(Math.round).join();
+    const deadline = performance.now() + 5000;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    for (let before = look(); performance.now() < deadline;) {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const now = look();
+      if (now === before) return;
+      before = now;
+    }
+  };
   const until = async (predicate, what, timeoutMs = 10000) => {
     const deadline = performance.now() + timeoutMs;
     while (!(await predicate())) {
@@ -93,9 +104,27 @@ describe("Separators of the work area", () => {
     expect(box(".instruments").height).toBeLessThanOrEqual(work.height * 0.7 + 1);
     expect(box(".side").width).toBeLessThanOrEqual(work.width * 0.62 + 1);
     expect(box(".board").width).toBeGreaterThan(200);
+    expect(box(".board").height).withContext("the board keeps the height the style sheet gives it at least").toBeGreaterThanOrEqual(319);
+    expect(box(".instruments").bottom).withContext("the instruments stay in the work area").toBeLessThanOrEqual(work.bottom + 1);
     layout().set("instruments", 0);
     await frame();
     expect(box(".instruments").height).toBeGreaterThanOrEqual(149);
+    layout().reset();
+  });
+
+  it("applies a size kept from a larger window within what a smaller one allows, and gives it back when there is room again", async () => {
+    layout().reset();
+    layout().set("side", 700);
+    await frame();
+    const chosen = layout().sizes.side, workspace = document.querySelector(".workspace"), width = workspace.style.width;
+    workspace.style.width = "900px";
+    await frame();
+    expect(layout().sizes.side).withContext("what was chosen is kept").toBe(chosen);
+    expect(box(".side").width).withContext("applied within the smaller work area").toBeLessThanOrEqual(900 * 0.62 + 1);
+    expect(box(".board").width).toBeGreaterThan(200);
+    workspace.style.width = width;
+    await frame();
+    expect(box(".side").width).withContext("back with the room").toBeCloseTo(chosen, -1);
     layout().reset();
   });
 

@@ -18,13 +18,18 @@ window.SiliconForgeLayout = (workspace) => {
     const box = workspace.getBoundingClientRect();
     return name === "instruments" ? box.height : box.width;
   };
-  const clamp = (name, value) => {
-    const [low, share] = limits[name];
-    return Math.round(Math.max(low, Math.min(value, extent(name) * share)));
+  const boardMinimum = 330;  // The 320 px the style sheet keeps for the board, and the gap under it
+  /** The most a panel may take in the work area as it is now: a share of it, and for the instruments what the board leaves. */
+  const most = (name) => {
+    const [low, share] = limits[name], space = extent(name);
+    return Math.max(low, Math.round(name === "instruments" ? Math.min(space * share, space - boardMinimum) : space * share));
   };
+  const clamp = (name, value) => Math.round(Math.max(limits[name][0], Math.min(value, most(name))));
+  /** The sizes chosen are kept as chosen, and applied within what the work area allows now: a window made smaller, or
+      opened smaller than the one they were chosen in, never gives a panel the place of the board. */
   const apply = () => {
-    for (const [name, variable] of [["side", "--side-width"], ["sideWide", "--side-wide"], ["instruments", "--instruments-height"]]) {
-      if (Number.isFinite(sizes[name])) workspace.style.setProperty(variable, `${sizes[name]}px`);
+    for (const [saved, name, variable] of [["side", "side", "--side-width"], ["sideWide", "side", "--side-wide"], ["instruments", "instruments", "--instruments-height"]]) {
+      if (Number.isFinite(sizes[saved])) workspace.style.setProperty(variable, `${clamp(name, sizes[saved])}px`);
       else workspace.style.removeProperty(variable);
     }
   };
@@ -49,9 +54,8 @@ window.SiliconForgeLayout = (workspace) => {
   const separators = {};
   const describe = () => {
     for (const [name, element] of Object.entries(separators)) {
-      const [low, share] = limits[name];
-      element.setAttribute("aria-valuemin", String(low));
-      element.setAttribute("aria-valuemax", String(Math.round(extent(name) * share)));
+      element.setAttribute("aria-valuemin", String(limits[name][0]));
+      element.setAttribute("aria-valuemax", String(most(name)));
       element.setAttribute("aria-valuenow", String(Math.round(current(name))));
     }
   };
@@ -98,7 +102,7 @@ window.SiliconForgeLayout = (workspace) => {
   make("side", "Width of the side column", "vertical");
   apply();
   describe();
-  new ResizeObserver(describe).observe(workspace);
+  new ResizeObserver(() => { apply(); describe(); }).observe(workspace);
 
   return {
     /** The sizes the person chose, in pixels: {side?, sideWide?, instruments?}. */
