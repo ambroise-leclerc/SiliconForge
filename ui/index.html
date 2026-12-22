@@ -261,13 +261,13 @@
         <button role="tab" id="editor-toggle" aria-controls="editor" aria-selected="false" tabindex="-1" data-side="editor" title="Read and edit the sources of the project directory, and the changes the agent made">Sources</button>
       </div>
       <div class="side-pane" id="side-bench" role="tabpanel" aria-labelledby="bench-tab">
-      <section class="panel agent" id="agent" aria-label="Agent activity" hidden>
+      <section class="panel agent" id="agent" data-fold="agent" aria-label="Agent activity" hidden>
         <h2 class="panel-header">Agent <span class="muted">calls of the MCP tools</span>
           <label class="check end" title="Off, the agent may read the emulation but not change it: its calls are refused with a message"><input type="checkbox" data-input="drives" checked> Let the agent drive</label></h2>
         <p class="hint" data-readout="empty">No call yet. A client opened in the Terminal tab shows its calls here.</p>
         <ol class="agent-log" data-list="activity" aria-live="polite"></ol>
       </section>
-      <section class="panel bench" id="bench" aria-label="Bench">
+      <section class="panel bench" id="bench" data-fold="bench" aria-label="Bench">
         <h2 class="panel-header">Bench <span class="muted">scenarios and runs</span>
           <button class="small end" data-action="refresh" title="Look again for scenarios and runs in the project directory">Refresh</button></h2>
         <div class="bench-controls">
@@ -301,7 +301,7 @@
         </div>
       </section>
 
-      <section class="panel serial" aria-label="Serial monitor">
+      <section class="panel serial" data-fold="serial" aria-label="Serial monitor">
         <h2 class="panel-header">Serial monitor <span class="muted">USART0</span>
           <button id="serial-clear" class="small end">Clear</button></h2>
         <pre id="serial-output" tabindex="0" role="log" aria-label="Serial output" aria-live="off"></pre>
@@ -317,7 +317,7 @@
         </form>
       </section>
 
-      <section class="panel cpu" aria-label="CPU">
+      <section class="panel cpu" data-fold="cpu" aria-label="CPU">
         <h2 class="panel-header">CPU <span class="muted" id="arch"></span></h2>
         <div class="special" id="special"></div>
         <div class="flags" id="flags"></div>
