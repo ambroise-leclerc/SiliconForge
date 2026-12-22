@@ -57,7 +57,35 @@ describe("Application menu of the native window", () => {
     sf().circuitEditor.shortcuts.close();
     await menu().activate("file.new");
     await until(() => document.querySelector(".sf-card"), "the card of New");
-    document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+    document.querySelector(".sf-card").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+    await until(() => !document.querySelector(".sf-card"), "the card dismissed");
+  });
+
+  it("gives the focus back to the menu of the project when a choice closes it, and when its card is dismissed", async () => {
+    const project = document.getElementById("project-menu"), summary = project.querySelector("summary");
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    project.open = true;
+    const examples = document.getElementById("example-select");
+    examples.focus();
+    examples.dispatchEvent(new Event("change", {bubbles: true}));  // The placeholder: nothing is loaded
+    await until(() => !project.open, "the menu closed by a choice");
+    await settle();
+    expect(document.activeElement).withContext("after a choice in a list").toBe(summary);
+
+    project.open = true;
+    const opener = document.getElementById("circuit-new");
+    opener.focus();
+    opener.click();
+    await until(() => document.querySelector(".sf-card"), "the card of New");
+    expect(project.open).withContext("the menu closes under its card").toBe(false);
+    const card = document.querySelector(".sf-card").getBoundingClientRect(), under = summary.getBoundingClientRect();
+    expect(Math.abs(card.top - under.bottom)).withContext("the card opens under the menu").toBeLessThan(24);
+    await settle();
+    expect(document.querySelector(".sf-card").contains(document.activeElement) || document.activeElement === summary).withContext("the focus is in the card or on the menu").toBe(true);
+    (document.querySelector(".sf-card input") ?? document.querySelector(".sf-card")).dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+    await until(() => !document.querySelector(".sf-card"), "the card dismissed");
+    expect(document.activeElement).withContext("after the card is dismissed").toBe(summary);
+    summary.blur();
   });
 
   it("refuses an entry that does not exist", async () => {

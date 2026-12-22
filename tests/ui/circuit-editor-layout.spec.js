@@ -61,7 +61,7 @@ describe("Circuit editor, layout of the window", () => {
     if (width === 1110) {
       // A media query follows the real window, not the size given to the page: the rules of "max-width: 1200px" are applied by hand.
       const narrow = document.createElement("style");
-      narrow.textContent = ".clock #cycles, .clock #rate, .brand span { display: none; }";
+      narrow.textContent = ".brand span, .appbar .firmware { display: none; } .appbar .circuit-title { max-width: 14ch; }";
       document.head.append(narrow);
       expect(box(".appbar").height).withContext(`${label}: the top bar keeps to one line`).toBeLessThan(60);
       narrow.remove();

@@ -136,7 +136,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     card.remove();
     card = null;
     document.removeEventListener("pointerdown", outside, true);
-    if (anchor?.isConnected && document.activeElement === document.body) anchor.focus();
+    // Back to where the card was asked from, or to the menu of the project when that button is no longer in the page.
+    if (anchor?.isConnected && document.activeElement === document.body) (anchor.getClientRects().length ? anchor : document.querySelector("#project-menu > summary") ?? anchor).focus();
   };
   const outside = (event) => { if (card && !card.contains(event.target) && event.target !== card.anchor) closeCard(); };
   /** A floating card under `anchor`, not modal: Escape or a click elsewhere closes it. */
@@ -149,7 +150,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     card.anchor = anchor;
     build(card);
     document.body.append(card);
-    const box = anchor.getBoundingClientRect();
+    // A button of the menu of the project is not in the page while its menu is closed: the card opens under the menu.
+    const box = (anchor.getClientRects().length ? anchor : document.querySelector("#project-menu > summary") ?? anchor).getBoundingClientRect();
     // Never over the tabs of the side column (Bench, Terminal, Sources): the card stops before its left edge when it would reach it.
     const tabs = document.querySelector(".side-tabs")?.getBoundingClientRect();
     const top = box.bottom + 6, covers = tabs && top < tabs.bottom && top + card.offsetHeight > tabs.top;

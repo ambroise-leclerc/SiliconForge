@@ -99,6 +99,15 @@ describe("Circuit editor, journey", () => {
     expect(document.activeElement).toBe(element);
   };
 
+  /** Opens the menu of the project, where the circuit, the firmware and the microcontroller are chosen: reached by Tab,
+      and opened by Enter or Space on its summary, which the engine does itself for a real key. */
+  const openProject = (keyboard) => {
+    const menu = $("project-menu");
+    if (keyboard) tabTo(menu.querySelector("summary"));
+    ++gestures;
+    menu.open = true;
+  };
+
   /** Resets and lets two and a half simulated seconds run: the LED lights and goes out, and `pin` has half-periods of 0.5 s. */
   const blinks = async (pin, led) => {
     await sf().pause();
@@ -161,6 +170,7 @@ describe("Circuit editor, journey", () => {
     await until(() => sf().state.circuitOrigin === "builtin", "another circuit");
     const list = $("circuit-select");
     await until(() => [...list.options].some((option) => option.value === `file:circuits/${file}.json`), "the file in the list");
+    openProject(keyboard);
     if (keyboard) tabTo(list);
     ++gestures;
     list.value = `file:circuits/${file}.json`;
@@ -182,6 +192,7 @@ describe("Circuit editor, journey", () => {
 
   const newBoard = async (name, mcu, keyboard) => {
     const opener = $("circuit-new");
+    openProject(keyboard);
     if (keyboard) { tabTo(opener); press("Enter"); } else click(opener);
     await until(() => editor().files.card?.querySelector("input[name=name]"), "the New card");
     const card = editor().files.card;
@@ -350,6 +361,7 @@ describe("Circuit editor, journey", () => {
     await until(async () => (await part("resistor")).properties.resistance === 470, "470");
     press("Escape");
     const load = $("firmware-file").closest("label");
+    openProject(true);
     tabTo(load);
     const chooser = spyOn($("firmware-file"), "click");
     press("Enter");
