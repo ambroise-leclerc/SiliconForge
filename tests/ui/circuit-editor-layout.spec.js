@@ -67,7 +67,7 @@ describe("Circuit editor, layout of the window", () => {
       narrow.remove();
     }
     // The charter: one line says what the next click does. A second one takes its height from the plate.
-    expect(box("#breadboard .ce-help").height).withContext(`${label}: the help keeps to one line`).toBeLessThan(24);
+    expect(box(".statusbar .ce-help").height).withContext(`${label}: the help keeps to one line`).toBeLessThan(24);
     const key = `${width}x${height}`;
     if (!heights.has(key)) heights.set(key, board.height);
     expect(board.height).withContext(`${label}: the height of the board is the one of the other contents`).toBeCloseTo(heights.get(key), 0);
