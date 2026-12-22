@@ -404,13 +404,20 @@
         const container = $(name);
         container.querySelectorAll(":scope > svg").forEach((svg) => svg.remove());  // Not the icons of the editor
         container.querySelector(".hint").textContent = "Loading chip description…";
+        container.querySelector(".hint").hidden = false;
       }
       Promise.all([api.chip(), api.circuit()]).then(([chip, plugged]) => {
         if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
         circuit = plugged;
-        $("breadboard").querySelector(".hint").textContent = !chip ? `No package description for ${s.mcu}: see the Pins tab.`
-          : plugged ? `${plugged.description || plugged.name} Click a chip pin to drive it.`
+        // What the circuit is goes beside the tabs, on demand: a line above the plate went under the tools of the editor.
+        const about = !chip ? "" : plugged ? `${plugged.description || plugged.name} Click a chip pin to drive it.`
           : "A bare board: no circuit is plugged for this microcontroller. Click a chip pin to drive it.";
+        const hint = $("breadboard").querySelector(".hint");
+        hint.textContent = chip ? about : `No package description for ${s.mcu}: see the Pins tab.`;
+        hint.hidden = Boolean(chip);
+        $("circuit-about").textContent = about;
+        $("circuit-info").hidden = !about;
+        $("circuit-info").open = false;
         $("pinout").querySelector(".hint").textContent = chip
           ? "Click a port to drive it: released → high → low → released." : `No package description for ${s.mcu}: see the Pins tab.`;
         breadboardView = null;
@@ -640,6 +647,9 @@
       try { localStorage.setItem("siliconforge.theme", next); } catch { /* Storage may be unavailable */ }
     });
     document.addEventListener("dragover", (event) => { event.preventDefault(); });
+    // The note of the circuit closes on a click elsewhere and on Escape, as a menu does.
+    document.addEventListener("pointerdown", (event) => { const info = $("circuit-info"); if (info.open && !info.contains(event.target)) info.open = false; });
+    $("circuit-info").addEventListener("keydown", (event) => { if (event.key === "Escape" && event.currentTarget.open) { event.currentTarget.open = false; event.currentTarget.querySelector("summary").focus(); event.stopPropagation(); } });
     // A dropped JSON file is a circuit when it has a board, an MCU description otherwise; anything else is a firmware.
     document.addEventListener("drop", async (event) => {
       event.preventDefault();

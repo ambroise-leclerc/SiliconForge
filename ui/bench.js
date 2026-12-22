@@ -142,7 +142,9 @@ window.SiliconForgeBench = (root, host) => {
     if (select) runSelect.value = select;
     $("[data-action=run]").disabled = scenarios.length === 0;
     $("[data-action=open]").disabled = runs.length === 0;
-    $("[data-readout=empty]").hidden = scenarios.length > 0 || runs.length > 0;
+    const empty = scenarios.length === 0 && runs.length === 0;
+    $("[data-readout=empty]").hidden = !empty;
+    for (const row of root.querySelectorAll(".bench-controls")) row.hidden = empty;  // Two empty lists say nothing more
   }
   api.refresh = refresh;
 
