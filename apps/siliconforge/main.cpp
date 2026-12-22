@@ -594,9 +594,10 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     if (options.firmware)
         simulation.run();
     // In its window the application is not a page to open: the address is told where the interface is served to be opened
-    // (a browser, another machine), or when the person chose the port or the address.
+    // (a browser, another machine), or when the person chose the port (--port, WEBFRONT_PORT) or the address.
     const bool inWindow = std::same_as<App, WindowApp> && options.display == Display::Window;
-    if (!inWindow || !options.port.empty() || options.address != "127.0.0.1")
+    const char* const environmentPort = std::getenv("WEBFRONT_PORT");  // WebFront reads it when --port gives none
+    if (!inWindow || !options.port.empty() || (environmentPort && *environmentPort) || options.address != "127.0.0.1")
         std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
     if (const auto agent = bridge.agentUrl())
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
