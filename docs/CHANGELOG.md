@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- La fenêtre native a une barre de menus (File, View, Simulation, Help) à la suite des menus Application et Edit du système : nouveau circuit, exemples, enregistrement, vues, thème, exécution et vitesse, raccourcis. Dans un navigateur, la page garde ses boutons (`ui/menu.js`).
 - `--mcp-port` choisit le port du serveur MCP de la fenêtre (#245, #246).
 - Captures de chaque histoire de l’éditeur dans les thèmes clair et sombre, refaites par `tools/editor-captures.sh` dans `docs/images/editor/` (#154, `docs/CIRCUIT-EDITOR.md`).
 - Recette de l’éditeur de circuit : guide d’utilisation illustré, liste des raccourcis (`?`), audit d’accessibilité (#135, `docs/CIRCUIT-EDITOR.md`).

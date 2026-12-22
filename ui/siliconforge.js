@@ -26,6 +26,7 @@
   let circuitFiles = null;  // New, save, export, drafts and the starters of an empty board (ui/circuit-files.js)
   let side = null;
   let agent = null;
+  let menu = null;  // The application menu of the native window (ui/menu.js)
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
   const forced = new Map();  // Pin name -> level forced from this page (0, 1)
   let session = null;  // What the session of the service gave back (sf.session.restore): {origin, warnings, page}
@@ -161,6 +162,8 @@
       get shortcuts() { return shortcuts; },
     },
     get instruments() { return instruments; },
+    /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
+    get menu() { return menu; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
     get devices() { return devices; },
     /** The bench: `list()`, `run(scenarioFile)`, `open(runName)`, the shown `result`; see ui/bench.js. */
@@ -982,7 +985,9 @@
         option.title = example.description;
         return option;
       }));
-    }).catch(showFirmwareError);
+      return examples;
+    }).catch((error) => { showFirmwareError(error); return []; })
+      .then((examples) => { menu = window.SiliconForgeMenu({examples, openShortcuts: () => shortcuts?.open()}); });
     api.mcus().then((names) => {
       const placeholder = new Option("Choose MCU…", ""); placeholder.disabled = true; placeholder.selected = true;
       $("mcu-select").replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));
