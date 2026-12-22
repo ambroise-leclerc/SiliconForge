@@ -625,9 +625,10 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 @media (max-width: 720px) {
   /* A drawer in a room of its own under the board: the board of a narrow window is too short to give a part of itself away.
      The dock, the zoom and the messages stay above it. */
-  #breadboard.ce-inspecting { --drawer: min(300px, 45vh); padding-bottom: calc(var(--drawer) + 8px); }
+  #breadboard.ce-inspecting { --drawer: min(300px, 45vh); padding-bottom: calc(var(--drawer) + 68px); }  /* The drawer, then the band of the dock */
   .ce-inspector, .ce-inspector.ins-left { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: var(--drawer); max-height: none; }
-  #breadboard .ce-dock, #breadboard .ce-zoom { bottom: calc(var(--drawer, -8px) + 16px); }
+  #breadboard .ce-dock { bottom: calc(var(--drawer, -8px) + 10px); }
+  #breadboard .ce-zoom { bottom: calc(var(--drawer, -8px) + 20px); }
   #breadboard .ce-toast:not(.ce-toast-at) { bottom: calc(var(--drawer, -8px) + 84px); }
 }
 @media (pointer: coarse) {
