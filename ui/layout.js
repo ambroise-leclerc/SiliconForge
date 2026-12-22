@@ -33,11 +33,13 @@ window.SiliconForgeLayout = (workspace) => {
   /** The sizes chosen are kept as chosen, and applied within what the work area allows now: a window made smaller, or
       opened smaller than the one they were chosen in, never gives a panel the place of the board. Each column is bounded as
       itself, whichever tab is shown now. */
+  const given = new Set();  // The variables this module set on the work area
   const apply = () => {
     for (const [saved, name, variable, low] of [["side", "side", "--side-width", limits.side[0]], ["sideWide", "side", "--side-wide", wideMinimum],
                                                 ["instruments", "instruments", "--instruments-height", limits.instruments[0]]]) {
-      if (Number.isFinite(sizes[saved])) workspace.style.setProperty(variable, `${bounded(sizes[saved], low, name)}px`);
-      else workspace.style.removeProperty(variable);
+      // Only a size given here is taken back: the variable may hold a size of someone else's (a spec, a style of the page).
+      if (Number.isFinite(sizes[saved])) { workspace.style.setProperty(variable, `${bounded(sizes[saved], low, name)}px`); given.add(variable); }
+      else if (given.delete(variable)) workspace.style.removeProperty(variable);
     }
   };
   const save = () => { try { localStorage.setItem(storage, JSON.stringify(sizes)); } catch { /* Storage may be unavailable */ } };
@@ -112,6 +114,11 @@ window.SiliconForgeLayout = (workspace) => {
   apply();
   describe();
   new ResizeObserver(() => { apply(); describe(); }).observe(workspace);
+  // What a separator says of its panel follows the panel: a column takes 180 ms to reach its width, and the Terminal tab
+  // changes both the column and its limits without the work area changing size.
+  const panels = new ResizeObserver(describe);
+  for (const selector of [".side", ".instruments"]) panels.observe(workspace.querySelector(selector));
+  new MutationObserver(describe).observe(workspace, {attributes: true, attributeFilter: ["class"]});
 
   return {
     /** The sizes the person chose, in pixels: {side?, sideWide?, instruments?}. */

@@ -141,7 +141,9 @@ describe("Separators of the work area", () => {
     expect(layout().sizes).toEqual({side: 360, sideWide: 520});
     layout().set("side", 100);
     expect(layout().sizes.sideWide).withContext("the wide column keeps the 420 px of its track").toBe(420);
-    expect(layout().separators.side.getAttribute("aria-valuemin")).toBe("420");
+    await until(() => layout().separators.side.getAttribute("aria-valuemin") === "420", "the limit of the wide column");
+    await frame();
+    expect(Number(layout().separators.side.getAttribute("aria-valuenow"))).withContext("the width said is the one reached").toBeCloseTo(box(".side").width, 0);
     document.querySelector(".workspace").classList.remove("wide");
     layout().reset();
     expect(layout().sizes).toEqual({});
