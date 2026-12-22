@@ -146,9 +146,11 @@ select {
 .transport { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }  /* The speed goes under in 320 px (WCAG 1.4.10) */
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 12px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .clock #time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.clock #cycles, .clock #rate { font-variant-numeric: tabular-nums; }
-/* On a narrow window the bar keeps to one line: the cycles, the rate and the name of the product give way. */
-@media (max-width: 1200px) { .clock #cycles, .clock #rate, .brand span { display: none; } }
+/* The status bar, under the work area: what the emulation counts, out of the way of the controls. */
+.statusbar { display: flex; justify-content: flex-end; gap: 16px; padding: 3px 16px 4px; min-height: 22px; font: 11.5px var(--mono); color: var(--muted); background: var(--panel); border-top: 1px solid var(--panel-edge); white-space: nowrap; }
+.statusbar span { font-variant-numeric: tabular-nums; }
+/* On a narrow window the bar keeps to one line: the names of the product and of the firmware give way. */
+@media (max-width: 1200px) { .brand span, .appbar .firmware { display: none; } .appbar .circuit-title { max-width: 14ch; } }
 .status {
   font-weight: 600; font-size: 12.5px; padding: 3px 10px; border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--muted);
@@ -158,8 +160,24 @@ select {
 .status[data-state="running"] { color: color-mix(in srgb, var(--ok) 80%, var(--text)); background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .status[data-state="stopped"] { color: var(--error); background: color-mix(in srgb, var(--error) 16%, transparent); }
 
-.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 16px; }
-.toolbar select { max-width: 11em; }
+/* What is wrong with the project, under the bar: no height while there is nothing to say. */
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 16px 0; }
+.toolbar .error { padding: 2px 0 4px; }
+/* The project (circuit, firmware, microcontroller) is a menu of the bar: the native window has the same entries in its
+   menu bar, and a page in a browser has this one only. */
+.project-menu { position: relative; }
+.project-menu > summary { list-style: none; padding-right: 26px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238d99a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; }
+.project-menu > summary::-webkit-details-marker { display: none; }
+.project-menu[open] > summary { border-color: var(--info); }
+/* Not drawn while the menu is closed: an engine that only hides the content of a closed <details> would still lay it out. */
+.project-menu:not([open]) > .project-popover, .circuit-info:not([open]) > .popover { display: none; }
+.project-popover {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: 304px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 12px; padding: 12px;
+  border: 1px solid var(--panel-edge); border-radius: var(--edit-radius); background: var(--panel); box-shadow: var(--edit-shadow);
+}
+.project-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.project-group h3 { flex: 1 1 100%; margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.project-group select { flex: 1 1 100%; max-width: none; }
 .separator { width: 1px; align-self: stretch; background: var(--panel-edge); margin: 2px 2px; }
 .error { color: var(--error); font-size: 12.5px; max-width: 34em; overflow-wrap: anywhere; }
 .banner {
@@ -200,7 +218,7 @@ select {
   grid-template-areas: "board side" "instruments side";
   transition: grid-template-columns .18s ease-out;
   gap: 10px;
-  padding: 2px 16px 14px;
+  padding: 8px 16px 10px;
 }
 @media (max-width: 1000px) {
   body { display: block; }

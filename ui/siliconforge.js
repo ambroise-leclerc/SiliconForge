@@ -650,9 +650,23 @@
       try { localStorage.setItem("siliconforge.theme", next); } catch { /* Storage may be unavailable */ }
     });
     document.addEventListener("dragover", (event) => { event.preventDefault(); });
-    // The note of the circuit closes on a click elsewhere and on Escape, as a menu does.
-    document.addEventListener("pointerdown", (event) => { const info = $("circuit-info"); if (info.open && !info.contains(event.target)) info.open = false; });
-    $("circuit-info").addEventListener("keydown", (event) => { if (event.key === "Escape" && event.currentTarget.open) { event.currentTarget.open = false; event.currentTarget.querySelector("summary").focus(); event.stopPropagation(); } });
+    // The note of the circuit and the menu of the project close on a click elsewhere and on Escape, as a menu does.
+    const popovers = [...document.querySelectorAll("details[data-popover]")];
+    document.addEventListener("pointerdown", (event) => { for (const popover of popovers) if (popover.open && !popover.contains(event.target)) popover.open = false; });
+    for (const popover of popovers) {
+      popover.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || !popover.open) return;
+        popover.open = false;
+        popover.querySelector("summary").focus();
+        event.stopPropagation();
+      });
+    }
+    // A choice in the menu of the project closes it. A button closes it before it acts, so that its card opens under the
+    // menu and not under a button that is about to go; a file chooser needs its label in the page until it has opened.
+    const project = $("project-menu");
+    project.addEventListener("click", (event) => { if (event.target.closest(".project-popover button")) project.open = false; }, true);
+    project.addEventListener("click", (event) => { if (event.target.closest(".project-popover label.button")) setTimeout(() => { project.open = false; }); });
+    project.addEventListener("change", (event) => { if (event.target.matches("select")) project.open = false; });
     // A dropped JSON file is a circuit when it has a board, an MCU description otherwise; anything else is a firmware.
     document.addEventListener("drop", async (event) => {
       event.preventDefault();

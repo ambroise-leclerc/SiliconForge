@@ -59,6 +59,42 @@
       </svg>
       <span>SiliconForge</span>
     </div>
+    <details class="project-menu" id="project-menu" data-popover>
+      <summary class="button" title="The circuit, the firmware and the microcontroller">Project</summary>
+      <nav class="project-popover" aria-label="Project">
+        <div class="project-group">
+          <h3>Circuit</h3>
+          <select id="circuit-select" aria-label="Circuit" title="A built-in circuit, one of the project or a draft"></select>
+          <button id="circuit-new" type="button" title="New circuit" aria-haspopup="dialog">New</button>
+          <button id="circuit-save" type="button" title="Save (Ctrl+S)">Save</button>
+          <button id="circuit-save-as" type="button" title="Save under another name (Ctrl+Shift+S)">Save as…</button>
+          <button id="circuit-export" type="button" title="Download the circuit as JSON">Export</button>
+          <label class="button" title="Load a JSON circuit description">Load circuit…
+            <input type="file" id="circuit-file" accept=".json,application/json" hidden>
+          </label>
+        </div>
+        <div class="project-group">
+          <h3>Firmware</h3>
+          <select id="example-select" aria-label="Example" title="A ready-made firmware with its circuit"></select>
+          <label class="button" title="Load an Intel HEX or ELF firmware">Load firmware…
+            <input type="file" id="firmware-file" accept=".hex,.ihx,.elf" hidden>
+          </label>
+        </div>
+        <div class="project-group">
+          <h3>Microcontroller</h3>
+          <select id="mcu-select" aria-label="Microcontroller"></select>
+          <label class="button" title="Load a JSON MCU description (clears the firmware)">Load MCU…
+            <input type="file" id="mcu-file" accept=".json,application/json" hidden>
+          </label>
+        </div>
+      </nav>
+    </details>
+    <span class="circuit-document">
+      <span id="circuit-dirty" class="circuit-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes" hidden>●</span>
+      <button id="circuit-title" type="button" class="circuit-title" title="Rename the circuit"></button>
+      <input id="circuit-title-input" class="circuit-title-input" type="text" aria-label="Circuit name" maxlength="200" hidden>
+      <span id="circuit-saved" class="muted" role="status"></span>
+    </span>
     <div class="target">
       <span class="chip" id="chip" title="Microcontroller and clock">—</span>
       <span class="firmware" id="firmware" title="Firmware">no firmware</span>
@@ -81,8 +117,6 @@
     </div>
     <div class="clock" aria-label="Simulated time">
       <span id="time">0.000000 s</span>
-      <span id="cycles" class="muted">0 cycles</span>
-      <span id="rate" class="muted"></span>
     </div>
     <div class="status" id="status" data-state="paused">connecting…</div>
     <button id="theme" class="icon" title="Light / dark theme" aria-label="Light / dark theme">
@@ -90,36 +124,11 @@
     </button>
   </header>
 
-  <nav class="toolbar" aria-label="Project">
-    <label class="field">Example
-      <select id="example-select" aria-label="Example" title="A ready-made firmware with its circuit"></select>
-    </label>
-    <span class="separator" aria-hidden="true"></span>
-    <label class="button" title="Load an Intel HEX or ELF firmware">Load firmware…
-      <input type="file" id="firmware-file" accept=".hex,.ihx,.elf" hidden>
-    </label>
-    <button id="circuit-new" type="button" title="New circuit" aria-haspopup="dialog">New</button>
-    <label class="field">Circuit <select id="circuit-select" aria-label="Circuit"></select></label>
-    <span class="circuit-document">
-      <span id="circuit-dirty" class="circuit-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes" hidden>●</span>
-      <button id="circuit-title" type="button" class="circuit-title" title="Rename the circuit"></button>
-      <input id="circuit-title-input" class="circuit-title-input" type="text" aria-label="Circuit name" maxlength="200" hidden>
-      <span id="circuit-saved" class="muted" role="status"></span>
-    </span>
-    <button id="circuit-save" type="button" title="Save (Ctrl+S)">Save</button>
-    <button id="circuit-save-as" type="button" title="Save under another name (Ctrl+Shift+S)">Save as…</button>
-    <button id="circuit-export" type="button" title="Download the circuit as JSON">Export</button>
-    <label class="button" title="Load a JSON circuit description">Load circuit…
-      <input type="file" id="circuit-file" accept=".json,application/json" hidden>
-    </label>
-    <label class="field">MCU <select id="mcu-select" aria-label="Microcontroller"></select></label>
-    <label class="button" title="Load a JSON MCU description (clears the firmware)">Load MCU…
-      <input type="file" id="mcu-file" accept=".json,application/json" hidden>
-    </label>
+  <div class="toolbar">
     <span id="mcu-error" class="error" role="alert" hidden></span>
     <span id="firmware-error" class="error" role="alert" hidden></span>
     <span id="circuit-error" class="error" role="alert" hidden></span>
-  </nav>
+  </div>
   <div id="session-share" class="session-share" hidden>
     <label class="field" for="session-url">Session link</label>
     <input id="session-url" type="text" readonly aria-label="Link of this session" spellcheck="false">
@@ -150,7 +159,7 @@
           <button role="tab" id="tab-pins" aria-controls="view-pins" aria-selected="false" data-view="pins">Pins</button>
         </span>
         <span class="circuit-name muted" id="circuit-name" hidden></span>
-        <details class="channels circuit-info" id="circuit-info" hidden>
+        <details class="channels circuit-info" id="circuit-info" data-popover hidden>
           <summary class="button small" aria-label="About this circuit" title="About this circuit"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.2v4M8 4.9v.1"/></svg></summary>
           <div class="popover" id="circuit-about"></div>
         </details>
@@ -381,5 +390,9 @@
       </section>
     </aside>
   </main>
+  <footer class="statusbar" aria-label="Emulation">
+    <span id="cycles">0 cycles</span>
+    <span id="rate"></span>
+  </footer>
 </body>
 </html>
