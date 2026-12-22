@@ -282,7 +282,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/menu.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         # The separators of the work area (ui/layout.js): drag, arrows, limits, and the sizes kept.
         webfront_add_jasmine_test(NAME UI-Layout TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
-            SPECS ui/layout.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+            SPECS ui/layout.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         # The sections of the Bench tab fold to their header; --workspace: a directory with no scenario and no run.
         webfront_add_jasmine_test(NAME UI-Sections TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/sections.spec.js ARGS --port 0 --workspace ${CMAKE_CURRENT_BINARY_DIR} ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)

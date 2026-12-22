@@ -114,6 +114,9 @@ window.SiliconForgeLayout = (workspace) => {
   apply();
   describe();
   new ResizeObserver(() => { apply(); describe(); }).observe(workspace);
+  // An observer is called when the window draws, which a window that is hidden or behind others does not: the event of
+  // the window does not wait for it.
+  window.addEventListener("resize", () => { apply(); describe(); });
   // What a separator says of its panel follows the panel: a column takes 180 ms to reach its width, and the Terminal tab
   // changes both the column and its limits without the work area changing size.
   const panels = new ResizeObserver(describe);

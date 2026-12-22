@@ -2,6 +2,8 @@
 // drag or the arrows size a panel, within limits that leave the board its place; a double click or Home gives back the
 // size of the style sheet; the sizes are kept, apart for the wide column of the Terminal and the Sources.
 jasmine.getEnv().configure({random: false});
+// A window behind others has its timers slowed to one a second: the waits of a case then outlast the default 5 s.
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;
 
 describe("Separators of the work area", () => {
   const sf = () => window.siliconForge;
@@ -127,13 +129,15 @@ describe("Separators of the work area", () => {
     layout().set("side", 700);
     await frame();
     const chosen = layout().sizes.side, workspace = document.querySelector(".workspace"), width = workspace.style.width;
+    // The size of the work area follows the one of the window, whose event is what a window that does not draw still gets.
+    const resized = async () => { window.dispatchEvent(new Event("resize")); await frame(); };
     workspace.style.width = "900px";
-    await frame();
+    await resized();
     expect(layout().sizes.side).withContext("what was chosen is kept").toBe(chosen);
     expect(box(".side").width).withContext("applied within the smaller work area").toBeLessThanOrEqual(900 * 0.62 + 1);
     expect(box(".board").width).toBeGreaterThan(200);
     workspace.style.width = width;
-    await frame();
+    await resized();
     expect(box(".side").width).withContext("back with the room").toBeCloseTo(chosen, -1);
     layout().reset();
   });
