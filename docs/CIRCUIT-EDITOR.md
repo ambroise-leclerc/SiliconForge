@@ -51,11 +51,12 @@ Réutiliser les variables de `ui/style.css` (`--bg`, `--panel`, `--panel-raised`
 | `--edit-select` | `var(--info)` | `var(--info)` | Contour de sélection, poignées, lasso |
 | `--edit-valid` | `var(--ok)` | `var(--ok)` | Trous où le composant peut se poser |
 | `--edit-invalid` | `var(--error)` | `var(--error)` | Trous refusés, fantôme refusé |
-| `--edit-surface` | `rgb(22 27 34 / .86)` | `rgb(255 255 255 / .9)` | Fond des éléments flottants |
+| `--edit-surface` | `rgb(22 27 34 / .96)` | `rgb(255 255 255 / .96)` | Fond des éléments flottants : presque opaque, pour que le texte d’un inspecteur ne se lise pas sur les trous de la plaque |
 | `--edit-shadow` | `0 8px 24px rgb(0 0 0 / .45)` | `0 8px 24px rgb(28 36 48 / .16)` | Ombre des éléments flottants |
 | `--edit-radius` | `10px` | `10px` | Rayon des éléments flottants (6 px pour leurs boutons) |
 
 - Éléments flottants : fond `--edit-surface`, `backdrop-filter: blur(12px)` (avec un fond opaque `--panel` en repli), bordure 1 px `--panel-edge`, ombre `--edit-shadow`.
+- **Couleur** : l’accent (`--accent`) est réservé à l’action principale (Run, Save). Un état actif (bascule, appareil affiché, outil) prend `--info`, un onglet choisi une surface relevée (`--tab-selected`), un avertissement `--warn`.
 - **Polices** : uniquement `var(--sans)` et `var(--mono)`. Aucune police nommée, aucune police web (#67 : une pile de polices coûte 0,9 s au démarrage).
 - **Icônes** : SVG en ligne, 16 px, trait de 1,5 px, `currentColor`. Aucune bibliothèque d’icônes, aucune émoticône.
 - **Aucune dépendance nouvelle**, aucune ressource chargée depuis le réseau : tout est embarqué par CMake.

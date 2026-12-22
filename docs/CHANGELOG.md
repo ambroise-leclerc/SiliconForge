@@ -31,6 +31,9 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- L’ambre ne marque plus que l’action principale : un onglet choisi est une surface relevée, un état actif (Live, appareil affiché) est bleu, un avertissement a sa couleur ; un bouton désactivé se voit (`docs/CIRCUIT-EDITOR.md`).
+- La description du circuit s’ouvre par le bouton d’information à côté des onglets Breadboard, Pinout et Pins, au lieu d’une ligne qui passait sous les outils ; ces onglets sont calés à gauche.
+- L’inspecteur et les bulles de l’éditeur sont presque opaques ; un panneau Bench sans scénario ni exécution ne montre plus ses deux listes vides.
 - SiliconForge passe à WebFront 1.5.1, dont le MCP de l’application doit remplacer le serveur MCP de SiliconForge (#240, #244, `docs/WEBFRONT-1.5.md`).
 - La racine du service (`siliconforge --saas`) redirige par `303` vers une nouvelle session, et SiliconForge passe à WebFront 1.4.0 : après la mise à jour, rechargez les pages restées ouvertes (#231, `docs/WEBFRONT-1.4.md`).
 - Le ruban WS2812B suit sa fiche (zéro de 0,20 à 0,41 µs, un de 0,64 à 1,00 µs, verrou à 80 µs, 36 mA par LED au blanc) et le SG90 parcourt 60° en 0,12 s (#133).

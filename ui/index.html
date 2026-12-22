@@ -148,7 +148,11 @@
           <button role="tab" id="tab-pinout" aria-controls="pinout" aria-selected="false" data-view="pinout">Pinout</button>
           <button role="tab" id="tab-pins" aria-controls="view-pins" aria-selected="false" data-view="pins">Pins</button>
         </span>
-        <span class="circuit-name muted" id="circuit-name"></span>
+        <span class="circuit-name muted" id="circuit-name" hidden></span>
+        <details class="channels circuit-info" id="circuit-info" hidden>
+          <summary class="button small" aria-label="About this circuit" title="About this circuit"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.2v4M8 4.9v.1"/></svg></summary>
+          <div class="popover" id="circuit-about"></div>
+        </details>
         <span class="leds">
           <span class="led" id="led-l"><span class="lamp"></span>L <small>D13</small></span>
           <span class="led tx" id="led-tx"><span class="lamp"></span>TX</span>
@@ -250,7 +254,7 @@
       <section class="panel agent" id="agent" aria-label="Agent activity" hidden>
         <h2 class="panel-header">Agent <span class="muted">calls of the MCP tools</span>
           <label class="check end" title="Off, the agent may read the emulation but not change it: its calls are refused with a message"><input type="checkbox" data-input="drives" checked> Let the agent drive</label></h2>
-        <p class="hint" data-readout="empty">No call yet. A client opened in the Terminal tab gets the <code>siliconforge</code> tools: each of its calls shows here.</p>
+        <p class="hint" data-readout="empty">No call yet. A client opened in the Terminal tab shows its calls here.</p>
         <ol class="agent-log" data-list="activity" aria-live="polite"></ol>
       </section>
       <section class="panel bench" id="bench" aria-label="Bench">
