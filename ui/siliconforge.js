@@ -258,7 +258,8 @@
       status.textContent = "paused";
       status.dataset.state = "paused";
     }
-    $("run").textContent = s.running ? "Pause" : "Run";
+    $("run-label").textContent = s.running ? "Pause" : "Run";
+    $("run").dataset.state = s.running ? "running" : "paused";
     $("chip").textContent = `${s.mcu} · ${s.clockHz / 1e6} MHz`;
     syncMcuSelection(s);
     $("firmware").textContent = s.firmware || "no firmware";
@@ -725,9 +726,17 @@
     project.addEventListener("click", (event) => { if (event.target.closest(".project-popover button")) closeProject(); }, true);
     project.addEventListener("click", (event) => { if (event.target.closest(".project-popover label.button")) setTimeout(closeProject); });
     project.addEventListener("change", (event) => { if (event.target.matches("select")) closeProject(); });
+    // A file dragged over the window is announced: a veil says what a drop loads, while the file is over the window.
+    const veil = $("drop-veil");
+    let dragged = 0;  // dragenter and dragleave come for every element the pointer crosses
+    const carriesFiles = (event) => [...event.dataTransfer?.types ?? []].includes("Files");
+    document.addEventListener("dragenter", (event) => { if (carriesFiles(event)) { ++dragged; veil.hidden = false; } });
+    document.addEventListener("dragleave", (event) => { if (carriesFiles(event) && --dragged <= 0) { dragged = 0; veil.hidden = true; } });
     // A dropped JSON file is a circuit when it has a board, an MCU description otherwise; anything else is a firmware.
     document.addEventListener("drop", async (event) => {
       event.preventDefault();
+      dragged = 0;
+      veil.hidden = true;
       const file = event.dataTransfer.files[0];
       if (!file) return;
       if (!file.name.toLowerCase().endsWith(".json")) return loadFirmwareFile(file);

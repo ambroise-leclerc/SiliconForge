@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Un fichier glissé au-dessus de la fenêtre est annoncé par un voile qui dit ce qu’un dépôt charge (firmware, circuit, description de MCU) ; Run, Step et Reset ont une icône, et la marque « running » bat tant que l’émulation tourne.
 - Deux séparateurs dans la zone de travail : la hauteur des instruments et la largeur de la colonne latérale se règlent à la souris ou aux flèches, un double clic rend la taille par défaut, et les tailles sont gardées (`ui/layout.js`).
 - La fenêtre native a une barre de menus (File, View, Simulation, Help) à la suite des menus Application et Edit du système : nouveau circuit, exemples, enregistrement, vues, thème, exécution et vitesse, raccourcis. Dans un navigateur, la page garde ses boutons (`ui/menu.js`).
 - `--mcp-port` choisit le port du serveur MCP de la fenêtre (#245, #246).
@@ -33,6 +34,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- Dans sa fenêtre, `siliconforge` n’affiche plus l’adresse `http://…` au démarrage : elle s’affiche avec `--browser`, `--no-browser`, `--port` ou `--address`, quand l’interface est faite pour être ouverte ailleurs. L’aide présente le navigateur comme une option.
 - Les sections de l’onglet Bench (Agent, Bench, Serial monitor, CPU) se replient sur leur en-tête ; une section sans rien à montrer se replie d’elle-même et dit pourquoi, le CPU est replié au départ avec PC et SREG dans son en-tête, et le moniteur série prend la hauteur rendue.
 - Le dock et le zoom de l’éditeur ont une bande à eux sous la plaque, qu’ils ne recouvrent plus ; l’aide contextuelle se lit dans la barre d’état (`docs/CIRCUIT-EDITOR.md`).
 - Une seule barre en haut de la fenêtre : le circuit, le firmware et le microcontrôleur se choisissent dans le menu **Project**, le nom du circuit est à côté, et le nombre de cycles et la cadence réelle passent dans une barre d’état sous la zone de travail.
