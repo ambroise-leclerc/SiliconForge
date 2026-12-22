@@ -1808,7 +1808,9 @@ window.SiliconForgeCircuitEditor = (api) => {
       board = next;
       drawn(revision);
       gesture = null;
-      for (const element of [toolbar, tools, pill, live, help, zoomControls]) board.container.append(element);
+      for (const element of [toolbar, tools, pill, live, zoomControls]) board.container.append(element);
+      // What the next click does is said in the status bar of the window; under the plate where a page has none.
+      (document.querySelector(".statusbar [data-slot=help]") ?? board.container).append(help);
       camera.bind(board, board.circuit?.id ?? "bare");
       attachWiring();  // Before the gestures: a press on a free hole may become a wire
       board.svg.addEventListener("pointerdown", onPointerDown, true);

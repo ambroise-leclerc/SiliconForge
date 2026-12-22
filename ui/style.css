@@ -147,8 +147,12 @@ select {
 .clock { margin-left: auto; display: flex; align-items: baseline; gap: 12px; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .clock #time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* The status bar, under the work area: what the emulation counts, out of the way of the controls. */
-.statusbar { display: flex; justify-content: flex-end; gap: 16px; padding: 3px 16px 4px; min-height: 22px; font: 11.5px var(--mono); color: var(--muted); background: var(--panel); border-top: 1px solid var(--panel-edge); white-space: nowrap; }
+.statusbar { display: flex; align-items: baseline; justify-content: flex-end; gap: 16px; padding: 3px 16px 4px; min-height: 22px; font: 11.5px var(--mono); color: var(--muted); background: var(--panel); border-top: 1px solid var(--panel-edge); white-space: nowrap; }
 .statusbar span { font-variant-numeric: tabular-nums; }
+.status-help { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 12px var(--sans); }
+.status-help .ce-help { margin: 0; min-height: 0; display: inline; }
+/* The help of the editor speaks of the plate: silent while another view is shown. */
+body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 /* On a narrow window the bar keeps to one line: the names of the product and of the firmware give way. */
 @media (max-width: 1200px) { .brand span, .appbar .firmware { display: none; } .appbar .circuit-title { max-width: 14ch; } }
 .status {
@@ -476,6 +480,8 @@ select {
 .ce-flash { animation: ce-flash 400ms ease-out; }
 @keyframes ce-flash { 0%, 60% { filter: url(#ce-outline); } 100% { filter: none; } }
 #breadboard { position: relative; }
+/* A band under the plate for the dock and the zoom: fitted, the circuit is whole above them, and they cover no rail. */
+#breadboard:has(> .ce-dock) { padding-bottom: 60px; }
 .ce-floating {
   position: absolute; z-index: 2; background: var(--panel); background: var(--edit-surface); color: var(--text);
   border: 1px solid var(--panel-edge); border-radius: var(--edit-radius); box-shadow: var(--edit-shadow);
@@ -848,7 +854,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 
 /* The dock of the common parts (ui/catalog.js, #124): a floating bar at the bottom centre of the breadboard. */
 .ce-dock {
-  left: 50%; bottom: 12px; transform: translateX(-50%); height: 56px; display: flex; align-items: center; gap: 6px; padding: 0 6px;
+  left: 50%; bottom: 2px; transform: translateX(-50%); height: 56px; display: flex; align-items: center; gap: 6px; padding: 0 6px;
   max-width: calc(100% - 24px); overflow-x: auto; transition: opacity 220ms cubic-bezier(.2, .8, .2, 1);
 }
 .ce-dock.ce-dock-hidden { opacity: 0; pointer-events: none; }
@@ -946,7 +952,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 
 /* The camera of the breadboard (ui/camera.js, #127): the zoom controls bottom right, the Hand tool, the labels that
    appear and fade with the scale, and what keeps its size on the screen whatever the scale. */
-.ce-zoom { right: 8px; bottom: 8px; display: flex; align-items: center; gap: 2px; padding: 3px; font: 12px var(--sans); }
+.ce-zoom { right: 8px; bottom: 12px; display: flex; align-items: center; gap: 2px; padding: 3px; font: 12px var(--sans); }
 .ce-zoom-button {
   min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text);
   font: inherit; cursor: pointer;

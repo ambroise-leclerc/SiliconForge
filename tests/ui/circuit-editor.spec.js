@@ -240,7 +240,7 @@ describe("Circuit editor", () => {
     await changes(() => editor().undo());
     editor().select(":chip");
     expect(await changes(() => key("Delete"))).toBe(false);
-    expect(document.querySelector("#breadboard .ce-help").textContent).toContain("cannot be deleted");
+    expect(document.querySelector(".statusbar .ce-help").textContent).toContain("cannot be deleted");
     key("Escape");
   });
 

@@ -79,7 +79,7 @@ describe("Circuit editor wiring", () => {
     // With the Wire tool, chosen by its button: a click on each end. The tool stays armed.
     document.querySelector('#breadboard .ce-tools [data-tool="wire"]').click();
     expect(editor().tool).toBe("wire");
-    expect(document.querySelector("#breadboard .ce-help").textContent).toBe("Click a hole to start a wire · Esc to cancel");
+    expect(document.querySelector(".statusbar .ce-help").textContent).toBe("Click a hole to start a wire · Esc to cancel");
     clickHole("j28");
     moveTo("T-28");
     await frame();
