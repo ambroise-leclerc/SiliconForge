@@ -664,9 +664,14 @@
     // A choice in the menu of the project closes it. A button closes it before it acts, so that its card opens under the
     // menu and not under a button that is about to go; a file chooser needs its label in the page until it has opened.
     const project = $("project-menu");
-    project.addEventListener("click", (event) => { if (event.target.closest(".project-popover button")) project.open = false; }, true);
-    project.addEventListener("click", (event) => { if (event.target.closest(".project-popover label.button")) setTimeout(() => { project.open = false; }); });
-    project.addEventListener("change", (event) => { if (event.target.matches("select")) project.open = false; });
+    // The focus does not stay on a control that is gone: it goes back to the menu, unless the choice took it elsewhere (a card).
+    const closeProject = () => {
+      project.open = false;
+      setTimeout(() => { if (document.activeElement === document.body || project.contains(document.activeElement)) project.querySelector("summary").focus(); });
+    };
+    project.addEventListener("click", (event) => { if (event.target.closest(".project-popover button")) closeProject(); }, true);
+    project.addEventListener("click", (event) => { if (event.target.closest(".project-popover label.button")) setTimeout(closeProject); });
+    project.addEventListener("change", (event) => { if (event.target.matches("select")) closeProject(); });
     // A dropped JSON file is a circuit when it has a board, an MCU description otherwise; anything else is a firmware.
     document.addEventListener("drop", async (event) => {
       event.preventDefault();

@@ -136,7 +136,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     card.remove();
     card = null;
     document.removeEventListener("pointerdown", outside, true);
-    if (anchor?.isConnected && document.activeElement === document.body) anchor.focus();
+    // Back to where the card was asked from, or to the menu of the project when that button is no longer in the page.
+    if (anchor?.isConnected && document.activeElement === document.body) (anchor.getClientRects().length ? anchor : document.querySelector("#project-menu > summary") ?? anchor).focus();
   };
   const outside = (event) => { if (card && !card.contains(event.target) && event.target !== card.anchor) closeCard(); };
   /** A floating card under `anchor`, not modal: Escape or a click elsewhere closes it. */
