@@ -15,8 +15,10 @@ window.SiliconForgeLayout = (workspace) => {
   const key = (name) => (name === "side" && wide() ? "sideWide" : name);
   const property = (name) => ({side: "--side-width", sideWide: "--side-wide", instruments: "--instruments-height"})[key(name)];
   const extent = (name) => {
-    const box = workspace.getBoundingClientRect();
-    return name === "instruments" ? box.height : box.width;
+    // What the panels share: the work area without its padding.
+    const box = workspace.getBoundingClientRect(), style = getComputedStyle(workspace);
+    const padding = (a, b) => (Number.parseFloat(style[a]) || 0) + (Number.parseFloat(style[b]) || 0);
+    return name === "instruments" ? box.height - padding("paddingTop", "paddingBottom") : box.width - padding("paddingLeft", "paddingRight");
   };
   const boardMinimum = 330;  // The 320 px the style sheet keeps for the board, and the gap under it
   /** The most a panel may take in the work area as it is now: a share of it, and for the instruments what the board leaves. */

@@ -113,6 +113,7 @@ describe("Separators of the work area", () => {
     layout().set("side", 5000);
     await frame();
     const work = box(".workspace");
+    expect(box(".instruments").bottom).withContext("inside the padding of the work area").toBeLessThanOrEqual(work.bottom - Number.parseFloat(getComputedStyle(document.querySelector(".workspace")).paddingBottom) + 1);
     expect(box(".instruments").height).toBeLessThanOrEqual(work.height * 0.7 + 1);
     expect(box(".side").width).toBeLessThanOrEqual(work.width * 0.62 + 1);
     expect(box(".board").width).toBeGreaterThan(200);
