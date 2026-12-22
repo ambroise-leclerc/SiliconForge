@@ -248,6 +248,17 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 .side > .side-tabs button { flex: 1; height: 28px; }
 .side-pane { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
 .side-pane[hidden] { display: none; }
+/* The sections of the Bench tab fold to their header: one that has nothing to show yet does it by itself, and says why. */
+.section-toggle { margin: 0 -4px 0 -6px; }
+.section-toggle svg { transition: rotate 90ms ease-out; }
+.panel.collapsed .section-toggle svg { rotate: -90deg; }
+.panel.collapsed { flex: none; min-height: 0; }
+.panel.collapsed > :not(.panel-header) { display: none; }
+.panel.collapsed > .panel-header { margin-bottom: 0; }
+.section-summary { font: 400 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.panel:not(.collapsed) .section-summary, .section-summary:empty { display: none; }
+.panel.collapsed > .panel-header > .muted:not(.section-summary):has(~ .section-summary:not(:empty)) { display: none; }
+@media (prefers-reduced-motion: reduce) { .section-toggle svg { transition: none; } }
 /* The calls the agent makes since the page opened, newest first; a count on the Bench tab while it is not shown. */
 .side-tabs button[data-unseen]::after { content: attr(data-unseen); margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 11px; background: var(--accent-ink, var(--accent)); color: var(--panel); }
 .agent[hidden] { display: none; }

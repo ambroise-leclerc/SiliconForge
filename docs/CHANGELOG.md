@@ -32,6 +32,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- Les sections de l’onglet Bench (Agent, Bench, Serial monitor, CPU) se replient sur leur en-tête ; une section sans rien à montrer se replie d’elle-même et dit pourquoi, le CPU est replié au départ avec PC et SREG dans son en-tête, et le moniteur série prend la hauteur rendue.
 - Le dock et le zoom de l’éditeur ont une bande à eux sous la plaque, qu’ils ne recouvrent plus ; l’aide contextuelle se lit dans la barre d’état (`docs/CIRCUIT-EDITOR.md`).
 - Une seule barre en haut de la fenêtre : le circuit, le firmware et le microcontrôleur se choisissent dans le menu **Project**, le nom du circuit est à côté, et le nombre de cycles et la cadence réelle passent dans une barre d’état sous la zone de travail.
 - L’ambre ne marque plus que l’action principale : un onglet choisi est une surface relevée, un état actif (Live, appareil affiché) est bleu, un avertissement a sa couleur ; un bouton désactivé se voit (`docs/CIRCUIT-EDITOR.md`).

@@ -164,6 +164,8 @@
     get instruments() { return instruments; },
     /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
     get menu() { return menu; },
+    /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
+    get sections() { return sections; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
     get devices() { return devices; },
     /** The bench: `list()`, `run(scenarioFile)`, `open(runName)`, the shown `result`; see ui/bench.js. */
@@ -561,6 +563,7 @@
       .map(([name, value, bits]) => `<span><b>${name}</b>${hex(value, bits / 4)}${name === "PC" && s.symbol ? ` <span class="muted">${s.symbol}</span>` : ""}</span>`)
       .join("");
     const sreg = special.find(([name]) => name === "SREG")?.[1] ?? 0;
+    sections.get("cpu")?.summarize(special.filter(([name]) => name === "PC" || name === "SREG").map(([name, value, bits]) => `${name} ${hex(value, bits / 4)}`).join(" · "));
     $("flags").innerHTML = [..."ITHSVNZC"].map((flag, i) => `<span class="${sreg & (0x80 >> i) ? "on" : ""}">${flag}</span>`).join("");
     const registers = s.registers.filter(([name]) => /^R\d+$/.test(name));
     $("registers").innerHTML = registers
@@ -599,7 +602,53 @@
   }
 
   // Controls ------------------------------------------------------------------------------------------------------
+  // The sections of the Bench tab (Agent, Bench, Serial monitor, CPU): each folds to its header. What the person chose is
+  // kept; until then a section that has nothing to show folds by itself, and its header says why.
+  const sections = new Map();
+  function bindSections() {
+    let chosen = {};
+    try { chosen = JSON.parse(localStorage.getItem("siliconforge.sections") ?? "{}") ?? {}; } catch { /* Storage may be unavailable */ }
+    for (const panel of document.querySelectorAll(".side-pane [data-fold]")) {
+      const name = panel.dataset.fold, header = panel.querySelector(".panel-header");
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "ce-icon section-toggle";
+      toggle.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+      toggle.setAttribute("aria-label", `${panel.getAttribute("aria-label")}: show or fold`);
+      const summary = document.createElement("span");
+      summary.className = "section-summary muted";
+      header.prepend(toggle);
+      const subtitle = header.querySelector(":scope > .muted");
+      if (subtitle) subtitle.after(summary); else header.append(summary);
+      const apply = (collapsed) => { panel.classList.toggle("collapsed", collapsed); toggle.setAttribute("aria-expanded", String(!collapsed)); };
+      toggle.addEventListener("click", () => {
+        chosen[name] = !panel.classList.contains("collapsed");
+        try { localStorage.setItem("siliconforge.sections", JSON.stringify(chosen)); } catch { /* Storage may be unavailable */ }
+        apply(chosen[name]);
+      });
+      sections.set(name, {
+        get collapsed() { return panel.classList.contains("collapsed"); },
+        toggle,
+        /** What the header says while the section is folded. */
+        summarize(text) { if (summary.textContent !== text) summary.textContent = text; },
+        /** Folds or shows the section, unless the person chose. */
+        suggest(collapsed) { if (!(name in chosen)) apply(collapsed); },
+      });
+      apply(chosen[name] ?? name === "cpu");
+    }
+    // Nothing to show yet: the hint of an empty journal or of an empty bench is what tells it.
+    const follow = (name, text) => {
+      const hint = document.querySelector(`.side-pane [data-fold=${name}] > [data-readout=empty]`);
+      const sync = () => { sections.get(name).summarize(hint.hidden ? "" : text); sections.get(name).suggest(!hint.hidden); };
+      new MutationObserver(sync).observe(hint, {attributes: true, attributeFilter: ["hidden"]});
+      sync();
+    };
+    follow("agent", "no call yet");
+    follow("bench", "no scenario, no run");
+  }
+
   function bindControls() {
+    bindSections();
     for (const tab of document.querySelectorAll(".tabs [data-view]")) tab.addEventListener("click", () => selectView(tab.dataset.view));
     let view = "breadboard";
     try { view = localStorage.getItem("siliconforge.view") || view; } catch { /* Storage may be unavailable */ }
