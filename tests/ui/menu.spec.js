@@ -42,10 +42,15 @@ describe("Application menu of the native window", () => {
     await until(() => document.getElementById("speed").value === "1", "the speed back to real time");
 
     if (!sf().state.running) await sf().run();
+    // The Run button says what it does next, by its label and by its icon.
+    const run = document.getElementById("run");
+    const icons = () => ["run", "pause"].map((name) => getComputedStyle(run.querySelector(`.icon-${name}`)).display !== "none");
     await menu().activate("simulation.run");
-    await until(() => !sf().state.running, "the pause");
+    await until(() => !sf().state.running && run.textContent === "Run", "the pause");
+    expect(icons()).withContext("paused: the icon of Run").toEqual([true, false]);
     await menu().activate("simulation.run");
-    await until(() => sf().state.running, "the run");
+    await until(() => sf().state.running && run.textContent === "Pause", "the run");
+    expect(icons()).withContext("running: the icon of Pause").toEqual([false, true]);
     await sf().pause();
     await menu().activate("simulation.reset");
     await until(() => sf().state.cycles < 1000, "the reset");

@@ -77,6 +77,32 @@ describe("Files and errors in the window", () => {
     await until(() => element("firmware-error").hidden, "the error to clear after a good load");
   });
 
+  it("announces a file dragged over the window, and loads the firmware dropped", async () => {
+    const veil = document.getElementById("drop-veil");
+    const data = new DataTransfer();
+    data.items.add(new File([fixtures.hex], "dropped.hex"));
+    const drag = (type, target = document.body) => target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: data}));
+    expect(veil.hidden).toBe(true);
+    drag("dragenter");
+    drag("dragenter", document.querySelector(".appbar"));  // The pointer crosses an element of the page
+    expect(veil.hidden).withContext("over the window").toBe(false);
+    expect(getComputedStyle(veil).pointerEvents).withContext("the page under the veil still gets the drop").toBe("none");
+    drag("dragleave");
+    expect(veil.hidden).withContext("still over the window").toBe(false);
+    drag("dragleave", document.querySelector(".appbar"));
+    expect(veil.hidden).withContext("out of the window").toBe(true);
+    // Text dragged from a page is not a file: nothing is announced.
+    const text = new DataTransfer();
+    text.setData("text/plain", "not a file");
+    document.body.dispatchEvent(new DragEvent("dragenter", {bubbles: true, cancelable: true, dataTransfer: text}));
+    expect(veil.hidden).toBe(true);
+
+    drag("dragenter");
+    drag("drop");
+    expect(veil.hidden).withContext("after the drop").toBe(true);
+    await until(() => sf().state.firmware === "dropped.hex", "the dropped firmware");
+  });
+
   it("rejects firmware with a typed error", async () => {
     const error = await rejection(sf().load("broken.hex", new TextEncoder().encode(":10000000ZZ\n")));
     expect(error.code).toBe("siliconforge.invalidFirmware");

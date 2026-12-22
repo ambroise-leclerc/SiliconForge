@@ -99,8 +99,8 @@ void printUsage() {
     std::println(R"(Usage: siliconforge [options] [firmware.hex|firmware.elf]
        siliconforge bench run|check ...   Bench scenarios without a window: siliconforge bench --help
 
-Runs a firmware on an emulated microcontroller and shows its interface in a window{}. The interface is also served
-on http://<address>:<port>/.
+Runs a firmware on an emulated microcontroller and shows its interface in a window{}. A browser is an option: --browser
+opens the same interface in the system browser, --no-browser only serves it, on http://<address>:<port>/.
 
 Options:
   --mcu <name>        Microcontroller to emulate (default atmega328p)
@@ -593,7 +593,12 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     webfront::services::Window<App> windowService{web};
     if (options.firmware)
         simulation.run();
-    std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
+    // In its window the application is not a page to open: the address is told where the interface is served to be opened
+    // (a browser, another machine), or when the person chose the port (--port, WEBFRONT_PORT) or the address.
+    const bool inWindow = std::same_as<App, WindowApp> && options.display == Display::Window;
+    const char* const environmentPort = std::getenv("WEBFRONT_PORT");  // WebFront reads it when --port gives none
+    if (!inWindow || !options.port.empty() || (environmentPort && *environmentPort) || options.address != "127.0.0.1")
+        std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
     if (const auto agent = bridge.agentUrl())
         std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
     std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
