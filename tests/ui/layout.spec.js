@@ -1,0 +1,113 @@
+// The separators of the work area (ui/layout.js): between the board and the instruments, and before the side column. A
+// drag or the arrows size a panel, within limits that leave the board its place; a double click or Home gives back the
+// size of the style sheet; the sizes are kept, apart for the wide column of the Terminal and the Sources.
+jasmine.getEnv().configure({random: false});
+
+describe("Separators of the work area", () => {
+  const sf = () => window.siliconForge;
+  const layout = () => sf().layout;
+  const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+  // The columns of the work area take 180 ms to reach a new width (the Terminal tab widens the column): measured after.
+  const frame = () => new Promise((resolve) => setTimeout(resolve, 260));
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const key = (element, name, more = {}) => element.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...more}));
+  const drag = (element, dx, dy) => {
+    const at = element.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2;
+    const pointer = (type, clientX, clientY) => element.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX, clientY}));
+    // A synthetic pointer cannot be captured: the capture is refused, the listeners of the separator still follow it.
+    const capture = element.setPointerCapture;
+    element.setPointerCapture = () => {};
+    try {
+      pointer("pointerdown", x, y);
+      pointer("pointermove", x + dx / 2, y + dy / 2);
+      pointer("pointermove", x + dx, y + dy);
+      pointer("pointerup", x + dx, y + dy);
+    } finally {
+      element.setPointerCapture = capture;
+    }
+  };
+
+  beforeAll(async () => {
+    await webFront.ready;
+    await sf().waitFor((state) => state.mcu === "ATmega328P", 20000);
+    await until(() => layout() && document.querySelector("#breadboard svg.breadboard"), "the layout", 20000);
+    layout().reset();
+    await frame();
+  }, 40000);
+  afterAll(() => layout().reset());
+
+  it("has two separators a keyboard reaches, which say what they size", () => {
+    const {instruments, side} = layout().separators;
+    for (const [element, orientation] of [[instruments, "horizontal"], [side, "vertical"]]) {
+      expect(element.getAttribute("role")).toBe("separator");
+      expect(element.getAttribute("aria-orientation")).toBe(orientation);
+      expect(element.tabIndex).toBe(0);
+      expect(Number(element.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+    }
+    expect(layout().sizes).withContext("nothing chosen yet").toEqual({});
+  });
+
+  it("sizes the instruments and the column by a drag, and gives the rest to the board", async () => {
+    const before = {instruments: box(".instruments").height, side: box(".side").width, board: box(".board")};
+    drag(layout().separators.instruments, 0, -60);
+    await frame();
+    expect(box(".instruments").height).withContext("the instruments, 60 px higher").toBeCloseTo(before.instruments + 60, -1);
+    expect(box(".board").height).withContext("the board gave them").toBeCloseTo(before.board.height - 60, -1);
+    drag(layout().separators.side, -80, 0);
+    await frame();
+    expect(box(".side").width).withContext("the column, 80 px wider").toBeCloseTo(before.side + 80, -1);
+    expect(box(".board").width).withContext("the board gave them").toBeCloseTo(before.board.width - 80, -1);
+    expect(JSON.parse(localStorage.getItem("siliconforge.layout"))).toEqual(layout().sizes);
+  });
+
+  it("moves by the arrows, and comes back to the size of the style sheet with Home or a double click", async () => {
+    layout().reset();
+    await frame();
+    const before = {instruments: box(".instruments").height, side: box(".side").width};
+    key(layout().separators.instruments, "ArrowUp");
+    await frame();
+    expect(box(".instruments").height).toBeCloseTo(before.instruments + 16, -1);
+    key(layout().separators.instruments, "Home");
+    await frame();
+    expect(box(".instruments").height).toBeCloseTo(before.instruments, 0);
+    key(layout().separators.side, "ArrowLeft", {shiftKey: true});
+    await frame();
+    expect(box(".side").width).toBeCloseTo(before.side + 64, -1);
+    layout().separators.side.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
+    await frame();
+    expect(box(".side").width).toBeCloseTo(before.side, 0);
+    expect(layout().sizes).toEqual({});
+  });
+
+  it("keeps the board its place: a panel stops at a share of the work area", async () => {
+    layout().set("instruments", 5000);
+    layout().set("side", 5000);
+    await frame();
+    const work = box(".workspace");
+    expect(box(".instruments").height).toBeLessThanOrEqual(work.height * 0.7 + 1);
+    expect(box(".side").width).toBeLessThanOrEqual(work.width * 0.62 + 1);
+    expect(box(".board").width).toBeGreaterThan(200);
+    layout().set("instruments", 0);
+    await frame();
+    expect(box(".instruments").height).toBeGreaterThanOrEqual(149);
+    layout().reset();
+  });
+
+  it("keeps a width of its own for the wide column of the Terminal and the Sources", async () => {
+    layout().reset();
+    layout().set("side", 360);
+    document.querySelector(".workspace").classList.add("wide");
+    await frame();
+    layout().set("side", 520);
+    expect(layout().sizes).toEqual({side: 360, sideWide: 520});
+    document.querySelector(".workspace").classList.remove("wide");
+    layout().reset();
+    expect(layout().sizes).toEqual({});
+  });
+});

@@ -215,10 +215,10 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
   display: grid;
   /* The side column widens for the terminal and the sources (.wide); the board and the instruments narrow. */
   --side-wide: 55%;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  grid-template-columns: minmax(0, 1fr) var(--side-width, minmax(320px, 400px));
   /* The instruments have the height of the logic analyser (340 px, at most half of the area) and scroll beyond; the board
      takes all the rest, never under 320 px. Neither depends on what is shown: a circuit, the starters or another device. */
-  grid-template-rows: minmax(320px, 1fr) minmax(0, min(340px, 50%));
+  grid-template-rows: minmax(320px, 1fr) minmax(0, var(--instruments-height, min(340px, 50%)));
   grid-template-areas: "board side" "instruments side";
   transition: grid-template-columns .18s ease-out;
   gap: 10px;
@@ -243,6 +243,18 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 /* Above the breakpoint only: below it, everything stacks in one column, whatever the tab. */
 @media (min-width: 1001px) { .workspace.wide { grid-template-columns: minmax(0, 1fr) minmax(420px, var(--side-wide)); } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
+/* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
+.splitter { position: relative; z-index: 2; touch-action: none; }
+.splitter::after { content: ""; position: absolute; border-radius: 1px; background: transparent; transition: background-color 90ms ease-out; }
+.splitter:hover::after, .splitter.dragging::after, .splitter:focus-visible::after { background: var(--info); }
+.splitter:focus-visible { outline: none; }
+.splitter-instruments { grid-area: instruments; align-self: start; height: 10px; margin-top: -10px; cursor: row-resize; }
+.splitter-instruments::after { left: 0; right: 0; top: 4px; height: 2px; }
+.splitter-side { grid-area: side; justify-self: start; width: 10px; margin-left: -10px; cursor: col-resize; }
+.splitter-side::after { top: 0; bottom: 0; left: 4px; width: 2px; }
+.workspace:has(.splitter.dragging) { transition: none; user-select: none; -webkit-user-select: none; }
+@media (max-width: 1000px) { .splitter { display: none; } }
+@media (forced-colors: active) { .splitter:hover::after, .splitter.dragging::after, .splitter:focus-visible::after { background: Highlight; } }
 .side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow: auto; }
 .side > .side-tabs { display: flex; align-self: stretch; margin-left: 0; }
 .side > .side-tabs button { flex: 1; height: 28px; }

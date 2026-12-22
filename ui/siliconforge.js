@@ -27,6 +27,7 @@
   let side = null;
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
+  let layout = null;  // The separators of the work area (ui/layout.js)
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
   const forced = new Map();  // Pin name -> level forced from this page (0, 1)
   let session = null;  // What the session of the service gave back (sf.session.restore): {origin, warnings, page}
@@ -164,6 +165,8 @@
     get instruments() { return instruments; },
     /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
     get menu() { return menu; },
+    /** The separators of the work area (ui/layout.js): `sizes`, `separators`, `set(name, pixels)`, `reset(name?)`. */
+    get layout() { return layout; },
     /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
     get sections() { return sections; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -649,6 +652,7 @@
 
   function bindControls() {
     bindSections();
+    layout = window.SiliconForgeLayout(document.querySelector(".workspace"));
     for (const tab of document.querySelectorAll(".tabs [data-view]")) tab.addEventListener("click", () => selectView(tab.dataset.view));
     let view = "breadboard";
     try { view = localStorage.getItem("siliconforge.view") || view; } catch { /* Storage may be unavailable */ }
