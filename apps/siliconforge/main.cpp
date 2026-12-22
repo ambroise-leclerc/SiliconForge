@@ -14,6 +14,7 @@
 #include <siliconforge/mcu/Registry.hpp>
 
 #include <webfront/WebFront.hpp>
+#include <webfront/services/window/WindowService.hpp>
 #include <webfront/testing/Jasmine.hpp>
 
 #include <algorithm>
@@ -587,6 +588,9 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
                                std::move(circuit.description), std::move(circuit.name), workspace, capabilities(options),
                                options.mcpPort};
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
+    // The page of the native window sets its application menu (ui/menu.js) through the window service, which answers the
+    // embedded view only: a page in a browser is refused and keeps its buttons.
+    webfront::services::Window<App> windowService{web};
     if (options.firmware)
         simulation.run();
     std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());

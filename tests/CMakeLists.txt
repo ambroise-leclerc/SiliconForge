@@ -277,6 +277,9 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/circuit-editor-load.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         webfront_add_jasmine_test(NAME UI-CircuitEditorShortcuts TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/circuit-editor-shortcuts.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        # The application menu of the native window (ui/menu.js): installed by the page, chosen through the window itself.
+        webfront_add_jasmine_test(NAME UI-Menu TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/menu.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         webfront_add_jasmine_test(NAME UI-CircuitEditorInspector TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/circuit-editor-inspector.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         # The support of the circuit (#129): the formats of breadboard, the board of the chip, and a change that removes parts.
