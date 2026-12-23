@@ -112,4 +112,41 @@ describe("Bench devices", () => {
     devices().show(["supply"]);
     await until(() => document.querySelector(".bb-channel-mark") === null, "the markers to leave with the analyser");
   });
+
+  it("offers the part of a device the circuit lacks: its button arms it, and the next place of the board takes it", async () => {
+    const editor = () => sf().circuitEditor;
+    const group = document.querySelector("[data-device-group=generator]");
+    const add = group.querySelector("[data-add]");
+    const generators = () => group.querySelector(".plates").children.length;  // One faceplate per generator of the circuit
+    expect(generators()).withContext("the bench demo has no generator").toBe(0);
+    document.querySelector("[data-device=generator]").click();
+    expect(hasDevice("generator")).toBe(true);
+    expect(group.querySelector(".empty").hidden).toBe(false);
+    expect(add.hidden).toBe(false);
+    expect(add.textContent).toBe("Add a generator");
+    expect(group.querySelector(".empty").textContent).not.toContain("docs/");
+    // The devices the circuit has do not offer their part.
+    expect(document.querySelector("[data-device-group=supply] .empty").hidden).toBe(true);
+    // From another tab of the board: the button shows the breadboard, where the part is put down.
+    document.getElementById("tab-pinout").click();
+    add.click();
+    await until(() => editor().armed, "the generator armed");
+    expect(document.getElementById("tab-breadboard").getAttribute("aria-selected")).toBe("true");
+    const svg = document.querySelector("#breadboard svg.breadboard");
+    expect(document.activeElement).toBe(svg);
+    const revision = sf().state.circuitRevision;
+    const press = (key, more = {}) => svg.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...more}));
+    // The keyboard carries the ghost to a free place, then puts it down; the first place that takes it ends the search.
+    for (let tries = 0; tries < 12 && generators() === 0; ++tries) {
+      press("Enter");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (generators() === 0) press("ArrowRight", {shiftKey: true});
+    }
+    await until(() => generators() === 1 && group.querySelector(".empty").hidden, "the faceplate of the generator in place of the offer", 20000);
+    editor().disarm();
+    editor().undo();
+    await until(() => generators() === 0 && sf().state.circuitRevision > revision, "the undo");
+    await until(() => !group.querySelector(".empty").hidden, "the offer back");
+    devices().show(["logic"]);
+  });
 });

@@ -201,6 +201,9 @@ window.SiliconForgeDevices = (root, host) => {
         body.append(plate.element);
       }
       groups[device].querySelector(".empty").hidden = found.length > 0;
+      // The part is offered where the circuit can be edited: a chip without a board description has no editor.
+      const add = groups[device].querySelector("[data-add]");
+      add.title = "Arms the part: click a free place of the breadboard to put it down, Esc to give up";
       const button = bar.querySelector(`[data-device=${device}]`);
       button.dataset.count = String(found.length);
       button.title = found.length ? `${found.length} ${names[device]}${found.length > 1 ? "s" : ""} in this circuit` : `No ${names[device]} in this circuit`;
@@ -245,6 +248,10 @@ window.SiliconForgeDevices = (root, host) => {
     show([...visible, device]);
   }
 
+  root.addEventListener("click", (event) => {
+    const add = event.target.closest("[data-add]");
+    if (add) host.addPart?.(add.dataset.add).catch?.((error) => console.warn(error.message));
+  });
   bar.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
@@ -275,6 +282,8 @@ window.SiliconForgeDevices = (root, host) => {
     /** Called on every state frame: rebuilds the faceplates for a new circuit, then shows the model's values. */
     update() {
       if (host.circuit !== built) rebuild();
+      // The offer of a part follows the board shown now, which may come or go without the circuit changing.
+      for (const add of root.querySelectorAll("[data-add]")) if (add.hidden === Boolean(host.canAdd)) add.hidden = !host.canAdd;
       for (const [id, plate] of plates) {
         const state = host.state?.components?.[id];
         if (state) plate.update(state);
