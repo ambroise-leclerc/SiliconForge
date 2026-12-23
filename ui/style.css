@@ -991,6 +991,9 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   border-radius: var(--edit-radius); background: var(--panel); background: var(--edit-surface); box-shadow: var(--edit-shadow); color: var(--text);
   transition: transform 90ms ease-out, border-color 90ms ease-out;
 }
+.ce-starter-more { pointer-events: auto; align-self: center; min-height: 28px; }
+/* Opaque: the cards lie over the holes and the chip of the bare board, which showed through their text. */
+.ce-starter { background: var(--panel-raised); }
 .ce-starter:hover { transform: translateY(-2px); border-color: var(--edit-select); }
 .ce-starter:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
 .ce-starter-art { grid-row: 1 / span 2; display: block; min-width: 32px; min-height: 32px; pointer-events: none; }

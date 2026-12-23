@@ -61,6 +61,25 @@ describe("Circuit editor, new circuit and files", () => {
 
   it("builds Blink before the eyes, and the LED blinks with no other action; one undo takes it all back", async () => {
     const clicked = performance.now();
+    // The examples are cards too, under the starters: every example of the list, with the parts of its circuit drawn.
+    await until(() => document.querySelectorAll(".ce-starter[data-example]").length > 0, "the cards of the examples");
+    const examples = await sf().examples();
+    const exampleCards = [...document.querySelectorAll(".ce-starter[data-example]")];
+    expect(exampleCards.map((card) => card.dataset.example)).toEqual(examples.slice(0, 3).map((example) => example.id));
+    expect(exampleCards[0].querySelector(".ce-starter-title").textContent).toBe(examples[0].title);
+    await until(() => exampleCards[0].querySelector(".ce-starter-art").shadowRoot?.querySelector("svg"), "the parts of the first example drawn");
+    // They fit over the board without scrolling; the rest of the list is in the palette of the commands.
+    const stripBox = files().startersElement.getBoundingClientRect(), more = document.querySelector(".ce-starter-more");
+    expect(more.getBoundingClientRect().bottom).toBeLessThanOrEqual(stripBox.bottom + 1);
+    expect(more.textContent).toBe(`All ${examples.length} examples…`);
+    more.click();
+    const palette = editor().palette;
+    await until(() => palette.isOpen && palette.element.dataset.mode === "commands", "the palette on the examples");
+    expect(palette.rows).toEqual(examples.map((example) => `file.example.${example.id}`));
+    palette.close();
+    // A card is opaque: the holes and the chip under it do not show through its text.
+    const surface = getComputedStyle(exampleCards[0]).backgroundColor.match(/[\d.]+/g).map(Number);
+    expect(surface.length === 3 || surface[3] === 1).withContext(`background ${surface}`).toBe(true);
     document.querySelector('.ce-starter[data-starter="blink"]').click();
     await until(async () => (await sf().circuit())?.components.length === 2, "the Blink circuit");
     await until(() => (sf().component("led-d13")?.brightness ?? 0) > 0.5, "the LED on", 3000);
