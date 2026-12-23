@@ -628,9 +628,13 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
                     if (limit && size > limit)
                         throw std::runtime_error(std::format("the file has {} bytes, more than the {} allowed", size, limit));
                     std::ifstream input(paths.front(), std::ios::binary);
-                    bytes.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
-                    if (!input && !input.eof())
-                        throw std::runtime_error("the file cannot be read");
+                    if (!input)
+                        throw std::runtime_error("the file cannot be opened");
+                    bytes.resize(static_cast<std::size_t>(size));
+                    input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                    // The whole file, as its size said: a file cut short or grown meanwhile is not what was chosen.
+                    if (static_cast<std::size_t>(input.gcount()) != bytes.size() || input.peek() != std::ifstream::traits_type::eof())
+                        throw std::runtime_error("the file could not be read whole");
                 } catch (const std::exception& error) {
                     problem = error.what();
                     bytes.clear();
