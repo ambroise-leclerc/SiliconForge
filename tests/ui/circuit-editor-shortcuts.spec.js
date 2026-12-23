@@ -201,6 +201,15 @@ describe("Circuit editor, shortcuts", () => {
       press("F", {shiftKey: true});
       await until(() => camera().state.scale > 1.2, "the selection");
     },
+    "View: M": async () => {
+      const focused = () => document.querySelector(".workspace").classList.contains("focus");
+      expect(focused()).toBe(false);
+      press("m");
+      await until(focused, "the focus on the board");
+      expect(getComputedStyle(document.querySelector(".instruments")).display).toBe("none");
+      press("m");
+      await until(() => !focused(), "the panels back");
+    },
     "View: Ctrl+wheel": async () => {
       const box = board().getBoundingClientRect();
       const before = camera().state.scale;

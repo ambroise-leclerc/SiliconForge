@@ -258,6 +258,10 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 /* Above the breakpoint only: below it, everything stacks in one column, whatever the tab. */
 @media (min-width: 1001px) { .workspace.wide { grid-template-columns: minmax(0, 1fr) minmax(420px, var(--side-wide)); } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
+/* Focus on the board (M): the board takes the work area; the instruments and the side column come back as they were. */
+.workspace.focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
+.workspace.focus > :is(.instruments, .side, .splitter) { display: none; }
+#focus-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
 .splitter { position: relative; z-index: 2; touch-action: none; }
 .splitter::after { content: ""; position: absolute; border-radius: 1px; background: transparent; transition: background-color 90ms ease-out; }

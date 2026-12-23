@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Un mode focus donne toute la zone de travail à la plaque : la touche `M`, le bouton à droite des onglets de la carte ou l’entrée « Focus on the Board » du menu View retirent les instruments et la colonne latérale, puis les rendent tels quels.
 - La lecture des curseurs de l’analyseur s’écrit sur la trace, entre A et B (écart et fréquence) ou à côté de A seul ; la ligne de mode d’emploi sous la trace disparaît, ses gestes passent dans l’infobulle de la trace et un bouton « Clear cursors » paraît quand il y a un curseur ([instruments](INSTRUMENTS.md)).
 - Les voies de l’analyseur et de l’oscilloscope ont une puce au-dessus de la trace, au numéro et à la couleur de l’anneau dessiné sur leur patte : un clic replie la voie, pointer une puce, une voie ou un anneau éclaire les deux côtés, et Alt-clic sur une patte de la puce l’ajoute aux voies ou l’en retire ([instruments](INSTRUMENTS.md)).
 - Un fichier glissé au-dessus de la fenêtre est annoncé par un voile qui dit ce qu’un dépôt charge (firmware, circuit, description de MCU) ; Run, Step et Reset ont une icône, et la marque « running » bat tant que l’émulation tourne.

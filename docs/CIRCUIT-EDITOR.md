@@ -601,7 +601,8 @@ la puce ou depuis la catégorie **Boards** de la palette.
 ### Naviguer
 
 `Ctrl` + molette zoome sur le pointeur, la molette déplace la vue, `H` choisit la main, `F` ajuste au montage et `Maj+F`
-à la sélection.
+à la sélection. `M` donne toute la zone de travail à la plaque (les instruments et la colonne latérale quittent la
+fenêtre) et la rend au second appui ; le réglage ne survit pas à la fenêtre.
 
 ### Diagnostics
 

@@ -25,6 +25,7 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
     ["view.bench", click("bench-tab")],
     ["view.terminal", click("terminal-toggle")],
     ["view.sources", click("editor-toggle")],
+    ["view.focus", click("focus-toggle")],
     ["view.theme", click("theme")],
     ["simulation.run", click("run")],
     ["simulation.step", click("step")],
@@ -53,6 +54,7 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
       ...(shown("terminal-toggle") ? [{id: "view.terminal", label: "Terminal"}] : []),
       ...(shown("editor-toggle") ? [{id: "view.sources", label: "Sources"}] : []),
       separator,
+      {id: "view.focus", label: "Focus on the Board", shortcut: "CmdOrCtrl+Shift+M"},
       {id: "view.theme", label: "Light / Dark Theme"},
     ]},
     {label: "Simulation", items: [
