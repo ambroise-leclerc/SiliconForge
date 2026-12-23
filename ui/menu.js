@@ -3,11 +3,12 @@
 // of the system. A page shown in a browser has no such menu: the service refuses it (window.notEmbedded) and the page
 // keeps its buttons. Each entry does what a control of the page does, so the menu adds no behaviour of its own.
 //
-// The entries that would open a file (firmware, circuit, MCU description) are not here yet: a file chooser opens only on a
-// gesture of the person in the page, which a choice in a native menu is not.
+// The entries that open a file (firmware, circuit, MCU description) ask the application for a dialog of the system
+// (sf.chooseFile): a file chooser of the page opens only on a gesture of the person in the page, which a choice in a
+// native menu is not.
 "use strict";
 
-window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
+window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile} = {}) => {
   const $ = (id) => document.getElementById(id);
   const click = (id) => () => $(id)?.click();
   /** Chooses in a list of the page, as the person does. */
@@ -16,6 +17,9 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
   /** id -> what choosing it does. The ids are stable: the specs and the agents choose by id. */
   const actions = new Map([
     ["file.new", click("circuit-new")],
+    ["file.openFirmware", () => openFile?.("firmware")],
+    ["file.openCircuit", () => openFile?.("circuit")],
+    ["file.openMcu", () => openFile?.("mcu")],
     ["file.save", click("circuit-save")],
     ["file.saveAs", click("circuit-save-as")],
     ["file.export", click("circuit-export")],
@@ -40,6 +44,10 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
     {label: "File", items: [
       {id: "file.new", label: "New Circuit…", shortcut: "CmdOrCtrl+N"},
       ...(examples.length ? [{label: "Open Example", items: examples.map((example) => ({id: `file.example.${example.id}`, label: example.title}))}] : []),
+      separator,
+      {id: "file.openFirmware", label: "Open Firmware…", shortcut: "CmdOrCtrl+O"},
+      {id: "file.openCircuit", label: "Open Circuit…"},
+      {id: "file.openMcu", label: "Open MCU Description…"},
       separator,
       {id: "file.save", label: "Save"},
       {id: "file.saveAs", label: "Save As…"},

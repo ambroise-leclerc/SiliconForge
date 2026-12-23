@@ -27,6 +27,9 @@
   let side = null;
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
+  let fileRequests = 0;            // sf.chooseFile: the number of the last request
+  const filesAwaited = new Map();  // Request -> what resolves it with the file chosen
+  const fileLoaders = {};          // Kind -> what loads a File of the kind, as the page does for a file it chose itself
   let wantedTitle = null;  // The title of the window (the document and its state), given once the menu is there
   let layout = null;  // The separators of the work area (ui/layout.js)
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
@@ -208,6 +211,36 @@
     saveSettings: () => saveSettings(),
     /** The calls of the agent's MCP tools: `entries`, `drives`, `setDrives(bool)`; see ui/agent.js. */
     get agent() { return agent; },
+    /**
+     * Opens a file of a kind ("firmware", "circuit", "mcu") as its entry of the File menu does: in the native window, a
+     * dialog of the system, whose file is loaded as one chosen in the page; elsewhere, the file chooser of the page.
+     * Resolves with the name of the file loaded, or null when nothing was chosen.
+     */
+    openFile: async (kind) => {
+      const input = {firmware: "firmware-file", circuit: "circuit-file", mcu: "mcu-file"}[kind];
+      if (!input) throw new Error(`Unknown kind of file: ${kind}`);
+      const request = ++fileRequests;
+      const chosen = new Promise((resolve) => filesAwaited.set(request, resolve));
+      try {
+        await call("sf.chooseFile", kind, request);
+      } catch (error) {
+        filesAwaited.delete(request);
+        if (error.code !== "siliconforge.notInWindow") throw error;
+        $(input).click();  // A browser: its own chooser, which a gesture of the person opens
+        return null;
+      }
+      const {name, bytes, problem} = await chosen;
+      if (!name) return null;
+      if (problem) { (kind === "firmware" ? showFirmwareError : kind === "circuit" ? showCircuitError : showMcuError)(new Error(`Cannot load ${name}: ${problem}`)); return null; }
+      await fileLoaders[kind]?.(new File([bytes], name));
+      return name;
+    },
+    /** Called by the application with the file chosen in a dialog of the system (sf.chooseFile). */
+    onFileChosen(request, name, bytes, problem) {
+      const resolve = filesAwaited.get(request);
+      filesAwaited.delete(request);
+      resolve?.({name, bytes: new Uint8Array(bytes), problem});
+    },
     /** Called by the application for each call of a tool of the agent (JSON text). */
     onAgent(json) {
       agent?.onActivity(JSON.parse(json));
@@ -759,6 +792,7 @@
       try { isCircuit = "board" in JSON.parse(text); } catch { /* Reported by the loader */ }
       if (isCircuit) await loadCircuitFile(file, text); else await loadMcuFile(file);
     });
+    Object.assign(fileLoaders, {firmware: loadFirmwareFile, circuit: (file) => loadCircuitFile(file), mcu: loadMcuFile});
     $("firmware-file").addEventListener("change", async (event) => {
       if (event.target.files[0]) await loadFirmwareFile(event.target.files[0]);
       event.target.value = "";
@@ -1104,7 +1138,7 @@
       return examples;
     }).catch((error) => { showFirmwareError(error); return []; })
       .then((examples) => {
-        menu = window.SiliconForgeMenu({examples, openShortcuts: () => shortcuts?.open()});
+        menu = window.SiliconForgeMenu({examples, openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
         if (wantedTitle !== null) menu.setTitle(wantedTitle);
       });
     api.mcus().then((names) => {
