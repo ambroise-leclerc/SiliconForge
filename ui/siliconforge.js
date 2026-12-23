@@ -1027,6 +1027,15 @@
   devices = window.SiliconForgeDevices($("instruments"), {
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
+    // An empty device offers its part: armed as from the catalog, on the breadboard, where the next click places it.
+    get canAdd() { return Boolean(dock); },
+    addPart: async (type) => {
+      if (!dock) return false;
+      $("tab-breadboard").click();
+      await dock.arm(type);
+      breadboardView?.board.svg.focus({preventScroll: true});
+      return Boolean(circuitEditor?.armed);
+    },
   });
   const modeReady = webFront.ready.then(async () => {
     applyMode(JSON.parse(await call("sf.mode")));
