@@ -219,6 +219,8 @@
     openFile: async (kind) => {
       const input = {firmware: "firmware-file", circuit: "circuit-file", mcu: "mcu-file"}[kind];
       if (!input) throw new Error(`Unknown kind of file: ${kind}`);
+      // Without a native window, the chooser of the page, at once: a browser opens it only within the gesture of the person.
+      if (!menu?.native) { $(input).click(); return null; }
       const request = ++fileRequests;
       const chosen = new Promise((resolve) => filesAwaited.set(request, resolve));
       try {

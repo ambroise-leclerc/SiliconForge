@@ -46,4 +46,21 @@ describe("Opening a file from the File menu", () => {
     expect(sf().state.firmware).toBe("demo.hex");
     await expectAsync(sf().openFile("picture")).toBeRejectedWithError(/Unknown kind of file/);
   }, 40000);
+
+  it("opens the chooser of the page at once where there is no native window", async () => {
+    const real = Object.getOwnPropertyDescriptor(sf().menu, "native");
+    const input = document.getElementById("firmware-file");
+    let clicked = 0;
+    const count = (event) => { ++clicked; event.preventDefault(); };
+    input.addEventListener("click", count);
+    Object.defineProperty(sf().menu, "native", {get: () => false, configurable: true});
+    try {
+      const opening = sf().openFile("firmware");
+      expect(clicked).withContext("within the call, before anything is awaited").toBe(1);
+      expect(await opening).toBeNull();
+    } finally {
+      Object.defineProperty(sf().menu, "native", real);
+      input.removeEventListener("click", count);
+    }
+  });
 });
