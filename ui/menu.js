@@ -92,6 +92,13 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
     get ids() { return [...actions.keys()]; },
     /** Does what the entry does, without the window: what a page in a browser can do. */
     choose,
+    /** Gives the window its title, once its service is there; nothing in a browser, whose tab has the title of the page. */
+    setTitle: async (text) => {
+      if (!(await installed) || !service) return false;
+      try { await service.setTitle(text); return true; } catch { return false; }
+    },
+    /** The title the window bears, or null without a native window. */
+    title: async () => { if (!(await installed) || !service) return null; try { return await service.title(); } catch { return null; } },
     /** Whether the window shows native menus: false until `installed` says so, and in a browser. */
     get native() { return Boolean(service); },
     /**

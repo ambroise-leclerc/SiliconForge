@@ -27,6 +27,7 @@
   let side = null;
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
+  let wantedTitle = null;  // The title of the window (the document and its state), given once the menu is there
   let layout = null;  // The separators of the work area (ui/layout.js)
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
   const forced = new Map();  // Pin name -> level forced from this page (0, 1)
@@ -169,6 +170,12 @@
     get menu() { return menu; },
     /** The native context menu of the window (ui/menu.js): the id chosen, null when dismissed, undefined without one. */
     get nativeMenus() { return Boolean(menu?.native); },
+    /** Gives the native window its title; the menu, which holds the service of the window, may come after the first title. */
+    setWindowTitle: (text) => {
+      wantedTitle = text;
+      menu?.setTitle(text);
+    },
+    get windowTitle() { return wantedTitle; },
     contextMenu: (entries, x, y) => menu?.contextMenu(entries, x, y),
     /** The separators of the work area (ui/layout.js): `sizes`, `separators`, `set(name, pixels)`, `reset(name?)`. */
     get layout() { return layout; },
@@ -1096,7 +1103,10 @@
       }));
       return examples;
     }).catch((error) => { showFirmwareError(error); return []; })
-      .then((examples) => { menu = window.SiliconForgeMenu({examples, openShortcuts: () => shortcuts?.open()}); });
+      .then((examples) => {
+        menu = window.SiliconForgeMenu({examples, openShortcuts: () => shortcuts?.open()});
+        if (wantedTitle !== null) menu.setTitle(wantedTitle);
+      });
     api.mcus().then((names) => {
       const placeholder = new Option("Choose MCU…", ""); placeholder.disabled = true; placeholder.selected = true;
       $("mcu-select").replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));

@@ -59,6 +59,26 @@ describe("Circuit editor, new circuit and files", () => {
     expect(sf().state.canUndo).toBe(false);
   }, 20000);
 
+  it("names the window after the circuit, with a mark while it has unsaved changes", async () => {
+    const expected = () => `${document.title.startsWith("• ") ? "• " : ""}${document.getElementById("circuit-title").textContent} — SiliconForge`;
+    await until(() => document.title === expected() && document.title.endsWith(" — SiliconForge"), () => `the title of the page (${document.title})`);
+    await until(() => sf().menu, "the menu of the window");
+    if (!(await sf().menu.installed)) return;  // A browser: the tab has the title of the page
+    await until(async () => (await sf().menu.title()) === expected(), "the title of the native window");
+    // A new circuit renames the window.
+    $("circuit-new").click();
+    await until(() => files().card?.querySelector("input[name=name]"), "the New card");
+    files().card.requestSubmit();
+    await until(async () => (await sf().circuit())?.name === "Untitled circuit", "the new circuit");
+    await until(async () => document.title.includes("Untitled circuit") && (await sf().menu.title()) === document.title, "the window renamed");
+    // An edit marks it, its undo takes the mark away.
+    const {created} = await editor().edit({op: "add", type: "resistor", at: {a: "a25", b: "a29"}});
+    await until(async () => document.title.startsWith("• ") && (await sf().menu.title()) === document.title, "the mark in the title of the window");
+    expect(created.length).toBe(1);
+    await editor().undo();
+    await until(async () => !document.title.startsWith("• ") && (await sf().menu.title()) === document.title, "the mark gone");
+  });
+
   it("builds Blink before the eyes, and the LED blinks with no other action; one undo takes it all back", async () => {
     const clicked = performance.now();
     document.querySelector('.ce-starter[data-starter="blink"]').click();
