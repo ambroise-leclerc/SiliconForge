@@ -267,6 +267,36 @@ describe("Circuit editor, shortcuts", () => {
       await until(() => editor().files.card?.querySelector("input[name=file]"), "the card of Save as");
       editor().files.card.querySelector("input").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
     },
+    "Help: Ctrl+Shift+P": async () => {
+      const palette = editor().palette;
+      await until(() => sf().menu, "the menu of the window");
+      ctrl("P", {shiftKey: true});
+      await until(() => palette.isOpen && palette.element.dataset.mode === "commands", "the palette on the commands");
+      // Every entry of the menus is a command, under its path; none is a part.
+      expect(palette.rows.slice().sort()).toEqual(sf().menu.ids.slice().sort());
+      expect(palette.commands().find((entry) => entry.command === "view.pinout").name).toBe("View › Pinout");
+      expect(getComputedStyle(palette.element.querySelector(".pal-categories")).display).toBe("none");
+      // A search narrows them, whatever the case and the accents; Enter does what the entry of the menu does.
+      const type = (text) => { palette.field.value = text; palette.field.dispatchEvent(new Event("input", {bubbles: true})); };
+      type("> PINÔUT");
+      expect(palette.rows).toEqual(["view.pinout"]);
+      expect(palette.active).toBe("view.pinout");
+      palette.field.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+      await until(() => !palette.isOpen, "the palette closed");
+      expect(document.getElementById("tab-pinout").getAttribute("aria-selected")).toBe("true");
+      document.getElementById("tab-breadboard").click();
+      await until(() => document.getElementById("tab-breadboard").getAttribute("aria-selected") === "true", "the breadboard back");
+      // Without the mark, the palette is the catalog again: parts, categories and preview.
+      await palette.open();
+      type("> zzz");
+      expect(palette.rows).toEqual([]);
+      type("led");
+      expect(palette.element.dataset.mode).toBeUndefined();
+      expect(palette.rows.length).toBeGreaterThan(0);
+      expect(sf().menu.ids).not.toContain(palette.rows[0]);
+      expect(getComputedStyle(palette.element.querySelector(".pal-categories")).display).not.toBe("none");
+      palette.close();
+    },
     "Help: ?": async () => {
       press("?");
       await until(() => editor().shortcuts.isOpen, "the list");

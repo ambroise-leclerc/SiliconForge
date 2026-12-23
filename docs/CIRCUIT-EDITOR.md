@@ -503,6 +503,13 @@ Trouver n’importe quel composant en trois frappes, ou flâner dans un catalogu
 
 Au-delà de 200 résultats, la liste est construite à mesure qu’on la regarde : les 16 premières lignes à la frappe, les suivantes quand on la fait défiler ou que le clavier y va (les lignes hors de vue ne sont pas non plus peintes, `content-visibility: auto`). L’aperçu suit à l’image d’après, et la recherche normalise le catalogue une fois, juste après l’ouverture. Les budgets à 500 types, mise en page comprise, sont 100 ms à l’ouverture et 16 ms à la frappe (`UI-CircuitEditorPalette`). Les vignettes sont créées à la demande (`IntersectionObserver`) et gardées en cache. L’animation de l’aperçu est faite de seize images par cycle, d’après les états du type : les luminosités à tour de rôle (LED RGB, afficheur 7 segments), les leviers et les touches un par un, les pixels d’un ruban, l’angle d’un servo, le collage d’un relais, sinon `brightness`, `pressed`, `position`, `lit`, `level`, `light`, `temperature`, `voltage` ou `current`.
 
+### Les commandes
+
+Une recherche qui commence par `>` liste les commandes des menus (File, View, Simulation, Help) sous leur chemin,
+« View › Pinout » par exemple, à la place des composants : `Entrée` ou un clic fait ce que fait l’entrée du menu.
+`Ctrl+Maj+P` ouvre la palette directement sur les commandes. La page montrée dans un navigateur, qui n’a pas de barre
+de menus, y trouve ainsi les mêmes commandes. Sans le signe, la palette reste celle du catalogue.
+
 ## La carte du microcontrôleur à côté de la plaque (#130)
 
 *Nouveau circuit* sur l'ATmega2560 propose la **carte Mega 2560** (présélectionnée) et pose une demi-plaque à sa droite :

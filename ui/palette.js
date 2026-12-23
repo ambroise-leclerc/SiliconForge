@@ -39,7 +39,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   const head = $make("div", "pal-head");
   const field = $make("input", "pal-search");
   field.type = "text";
-  field.placeholder = "Search components…";
+  field.placeholder = "Search components… (> for commands)";
   field.setAttribute("role", "combobox");
   field.setAttribute("aria-label", "Search components");
   field.setAttribute("aria-controls", "pal-list");
@@ -238,7 +238,64 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     while (waiting.length && list.clientHeight > 0 && list.scrollHeight <= list.clientHeight) build(firstRows);
   };
   new ResizeObserver(fill).observe(list);
+  // The commands of the menus (ui/menu.js), found as the parts are: a search that starts with ">" lists them, and
+  // choosing one does what its entry of the menu does. The page shown in a browser, which has no menu bar, has them here.
+  const commandMode = () => field.value.trimStart().startsWith(">");
+  const commandList = () => {
+    const found = [];
+    const walk = (items, path) => {
+      for (const item of items ?? []) {
+        if (item.separator) continue;
+        if (item.items) walk(item.items, [...path, item.label]);
+        else if (item.id) found.push({command: item.id, name: [...path, item.label].join(" › ")});
+      }
+    };
+    walk(api.menu?.items, []);
+    return found;
+  };
+  const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const searchCommands = (query) => {
+    const terms = fold(query.trimStart().replace(/^>/, "")).split(/\s+/).filter(Boolean);
+    return commandList().filter((entry) => terms.every((term) => fold(entry.name).includes(term)))
+      .map((entry) => ({...entry, type: null, label: entry.name, properties: {}, marks: []}));
+  };
+  const runCommand = (id) => {
+    close({restore: false});
+    api.menu?.choose(id);
+  };
+  const refreshCommands = () => {
+    waiting = [];
+    lazy?.disconnect();
+    results = searchCommands(field.value);
+    panel.dataset.mode = "commands";
+    list.classList.remove("pal-windowed");
+    list.replaceChildren(...results.map((result, index) => {
+      const row = $make("div", "pal-row pal-command");
+      row.id = `pal-row-${index}`;
+      row.setAttribute("role", "option");
+      row.dataset.command = result.command;
+      row.setAttribute("aria-selected", String(index === active));
+      row.append($make("span", "pal-text", result.name));
+      row.addEventListener("pointermove", () => { if (active !== index) light(index, {scroll: false}); });
+      row.addEventListener("click", () => runCommand(result.command));
+      return row;
+    }));
+    if (!results.length) {
+      const nothing = $make("div", "pal-none");
+      nothing.append($make("p", "", api.menu ? "No command matches." : "The commands are not ready yet."));
+      list.append(nothing);
+      active = -1;
+      field.removeAttribute("aria-activedescendant");
+    } else {
+      active = Math.min(Math.max(active, 0), results.length - 1);
+      light(active, {scroll: false});
+    }
+    showPreview(null);
+    live.textContent = results.length ? `${results.length} command${results.length === 1 ? "" : "s"}` : "No command matches";
+  };
   const refresh = () => {
+    if (commandMode()) { refreshCommands(); return; }
+    delete panel.dataset.mode;
     if (!catalog) return;
     waiting = [];
     const query = field.value;
@@ -320,8 +377,9 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       if (scroll) row.scrollIntoView({block: "nearest"});
     }
     cancelAnimationFrame(previewFrame);
-    if (later) previewFrame = requestAnimationFrame(() => showPreview(results[active] ?? null));
-    else showPreview(results[index] ?? null);
+    const shown = (result) => (result && !result.command ? result : null);  // A command has no part to draw
+    if (later) previewFrame = requestAnimationFrame(() => showPreview(shown(results[active])));
+    else showPreview(shown(results[index]));
   };
 
   // The preview, drawn live ----------------------------------------------------------------------------------------------
@@ -566,14 +624,18 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       if (results.length) light((active + (event.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
     } else if (event.key === "Enter" && results[active]) {
       event.preventDefault();
-      choose(results[active].type, results[active].properties, {several: event.shiftKey});
+      if (results[active].command) runCommand(results[active].command);
+      else choose(results[active].type, results[active].properties, {several: event.shiftKey});
     }
   });
   // The shortcuts: A and Ctrl+K open it from the board, wherever the focus is not a text field.
   document.addEventListener("keydown", (event) => {
     if (opened || !board()?.svg.isConnected || typing(event)) return;
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a";
-    const command = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k";
+    const command = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k";
+    // Ctrl+Shift+P opens it on the commands.
+    const commands = (event.ctrlKey || event.metaKey) && !event.altKey && event.shiftKey && event.key.toLowerCase() === "p";
+    if (commands) { event.preventDefault(); openCommands(); return; }
     if (!plain && !command) return;
     const focus = document.activeElement;
     if (plain && focus && focus !== document.body && !board().container.contains(focus) && focus.matches?.("button, a[href], input, select, textarea, [role=tab], [tabindex]:not([tabindex='-1'])")) return;
@@ -581,8 +643,19 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     open();
   });
 
+  /** Opens the palette on the commands of the menus. */
+  const openCommands = async () => {
+    await open();
+    field.value = "> ";
+    active = 0;
+    refresh();
+  };
+
   return {
     open,
+    openCommands,
+    /** The commands a query finds, as the list shows them: `[{command, name}]`. */
+    commands: (text = ">") => searchCommands(text).map(({command, name}) => ({command, name})),
     close: () => close(),
     get isOpen() { return opened; },
     get element() { return panel; },
@@ -592,8 +665,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     /** Arms a type as a click on its row does. */
     choose: async (type, properties = {}) => { if (!catalog) await loadCatalog(); choose(type, properties); },
     /** The rows of the list now, in order (types). */
-    get rows() { return results.map((result) => result.type); },
-    get active() { return results[active]?.type ?? null; },
+    get rows() { return results.map((result) => result.command ?? result.type); },
+    get active() { return results[active]?.command ?? results[active]?.type ?? null; },
     /** Lets the dock tell the types placed lately, the latest first, for the ties of the ranking. */
     setRecents(types) { recents = [...types]; },
     /** Replaces the catalog (a spec injects one of 500 types). */
