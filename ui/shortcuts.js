@@ -15,7 +15,7 @@ window.SiliconForgeShortcuts = ({typing, board}) => {
     ["Issues", [["F8", "Next issue of the circuit"], ["Shift+F8", "Previous issue"]]],
     ["Simulation", [["Space", "Run or pause"], ["S", "Step one instruction"], ["R", "Reset the microcontroller"]]],
     ["File", [["Ctrl+S", "Save the circuit"], ["Ctrl+Shift+S", "Save the circuit under another name"]]],
-    ["Help", [["?", "This list"]]],
+    ["Help", [["?", "This list"], ["Ctrl+Shift+P", "The commands of the menus, in the catalog (or > in its search)"]]],
   ];
   const $make = (tag, className, text) => {
     const element = document.createElement(tag);

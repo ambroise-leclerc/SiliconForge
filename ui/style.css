@@ -1062,6 +1062,10 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-category.empty { opacity: .45; }
 .pal-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pal-list { overflow-y: auto; position: relative; }
+/* The commands of the menus (a search that starts with ">"): one column, no category and no preview. */
+.pal-panel[data-mode="commands"] .pal-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.pal-panel[data-mode="commands"] :is(.pal-categories, .pal-preview) { display: none; }
+.pal-row.pal-command { min-height: 32px; padding: 0 14px; }
 .pal-heading { position: sticky; top: 0; z-index: 1; padding: 4px 12px; background: var(--panel); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 /* WebKit lays the text of an SVG out again at each change of scale, to hint it for the new size: at each image of a zoom,
    for the hundreds of names of a board. Geometric precision keeps one layout and scales it. */
