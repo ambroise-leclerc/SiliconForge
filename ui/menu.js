@@ -92,6 +92,15 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts} = {}) => {
     get ids() { return [...actions.keys()]; },
     /** Does what the entry does, without the window: what a page in a browser can do. */
     choose,
+    /** Whether the window shows native menus: false until `installed` says so, and in a browser. */
+    get native() { return Boolean(service); },
+    /**
+     * Shows a native context menu at a point of the page and resolves with the id chosen, or null when it is dismissed.
+     * Undefined where there is no native menu (a browser keeps its own).
+     */
+    contextMenu: async (entries, x, y) => (service ? service.contextMenu(entries, x, y) : undefined),
+    /** Chooses in the context menu being shown, as the person does (the specs). */
+    activateContext: async (id) => { if (!service) throw new Error("This page has no native menu"); await service.activate("context", id); },
     /** Chooses the entry in the native menu itself, as the person does: the selection comes back from the window. */
     activate: async (id) => { if (!service) throw new Error("This page has no native menu"); await service.activate("application", id); },
   };

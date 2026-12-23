@@ -604,6 +604,13 @@ la puce ou depuis la catégorie **Boards** de la palette.
 à la sélection. `M` donne toute la zone de travail à la plaque (les instruments et la colonne latérale quittent la
 fenêtre) et la rend au second appui ; le réglage ne survit pas à la fenêtre.
 
+### Menu contextuel
+
+Dans la fenêtre native, un clic droit sur une pièce ouvre le menu de la fenêtre : Duplicate, Rotate a Quarter Turn,
+Copy, Cut, Delete, et pour un fil seul ses couleurs, celle du fil cochée. La pièce pointée devient la sélection si elle
+n’en faisait pas partie ; une sélection de plusieurs pièces est gardée. Le menu ne fait que ce que font les touches. Un
+clic droit sur la plaque nue ne propose rien, et dans un navigateur le menu reste celui du navigateur.
+
 ### Diagnostics
 
 Une pastille signale la pièce en cause et le compteur « N issues » ouvre la liste (`F8`, `Maj+F8`). La bulle dit ce qui

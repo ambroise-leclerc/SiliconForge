@@ -297,4 +297,113 @@ describe("Circuit editor, shortcuts", () => {
       await checks[name]();
     }, 40000);
   }
+
+  // The context menu of the window on a part (a right click): what the keys do to the selection, in the native menu.
+  describe("context menu of a part", () => {
+    const layer = (id) => document.querySelector(`#breadboard [data-id="${id}"]`);
+    const rightClick = (id) => {
+      const box = layer(id).getBoundingClientRect();
+      const event = new MouseEvent("contextmenu", {bubbles: true, cancelable: true, button: 2, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2});
+      layer(id).dispatchEvent(event);
+      return event;
+    };
+    /** Answers the next menu with `choice` instead of showing it, and gives the entries it was asked with. */
+    const answering = (choice) => {
+      const menu = sf().menu, real = menu.contextMenu, asked = [];
+      menu.contextMenu = async (entries, x, y) => { asked.push({entries, x, y}); menu.contextMenu = real; return choice; };
+      return asked;
+    };
+    const labels = (entries) => entries.map((entry) => (entry.separator ? "-" : entry.items ? `${entry.label}>` : entry.label));
+
+    beforeAll(async () => {
+      await until(() => sf().menu, "the menu of the window");
+      await sf().menu.installed;
+    });
+    beforeEach(() => { if (!sf().nativeMenus) pending("no native menu in this window"); rest(); });
+
+    it("selects the part under the pointer and offers what the keys do", async () => {
+      const asked = answering(null);
+      const event = rightClick("r-d13");
+      expect(event.defaultPrevented).toBe(true);
+      await until(() => asked.length === 1, "the menu asked");
+      expect(editor().selection).toEqual(["r-d13"]);
+      expect(labels(asked[0].entries)).toEqual(["Duplicate", "Rotate a Quarter Turn", "-", "Copy", "Cut", "-", "Delete"]);
+      const box = layer("r-d13").getBoundingClientRect();
+      expect(Math.abs(asked[0].x - (box.left + box.width / 2))).toBeLessThan(1.5);  // Where the pointer is, in whole pixels
+      // Dismissed: nothing changed.
+      const before = revision();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(revision()).toBe(before);
+    });
+
+    it("keeps a selection of several parts when one of them is pointed at", async () => {
+      editor().select(["r-d13", "led-d13"]);
+      const asked = answering(null);
+      rightClick("led-d13");
+      await until(() => asked.length === 1, "the menu asked");
+      expect(editor().selection).toEqual(["r-d13", "led-d13"]);
+    });
+
+    it("duplicates and deletes from the menu", async () => {
+      const before = await count();
+      let asked = answering("duplicate");
+      await edited(() => { rightClick("r-d13"); }, "the duplicate");
+      expect(asked.length).toBe(1);
+      expect(await count()).toBe(before + 1);
+      const copy = editor().selection[0];
+      expect(copy).not.toBe("r-d13");
+      asked = answering("delete");
+      await edited(() => { rightClick(copy); }, "the deletion");
+      expect(await count()).toBe(before);
+    });
+
+    it("offers the colours of a wire, the current one checked, and paints it", async () => {
+      // A wire of the circuit, under the id the board gives it (its own, or its rank).
+      const wires = (await circuit()).wires;
+      const wire = {id: wires[0].id ?? "wire-1"};
+      const colourOf = async () => (await circuit()).wires.find((other, index) => (other.id ?? `wire-${index + 1}`) === wire.id).color ?? "red";
+      const colour = await colourOf();
+      const other = colour === "blue" ? "green" : "blue";
+      let asked = answering(`colour.${other}`);
+      await edited(() => { rightClick(wire.id); }, "the wire painted");
+      const entries = asked[0].entries;
+      expect(labels(entries)).toEqual(["Duplicate", "Colour>", "-", "Copy", "Cut", "-", "Delete"]);
+      const colours = entries.find((entry) => entry.items).items;
+      expect(colours.filter((entry) => entry.checked).map((entry) => entry.id)).toEqual([`colour.${colour}`]);
+      expect(await colourOf()).toBe(other);
+      await edited(() => editor().undo(), "the undo");
+    });
+
+    it("shows the menu of the window itself and takes the choice made in it", async () => {
+      // Where a shown menu can be chosen in from the page (macOS and Windows): elsewhere the cases above stand for it.
+      if (!["macos", "windows"].includes(document.documentElement.dataset.platform)) pending("the menu of this toolkit is not chosen in from the page");
+      const before = await count();
+      await edited(async () => {
+        rightClick("r-d13");
+        await until(() => editor().contextMenu !== null, "the menu shown");
+        await new Promise((resolve) => setTimeout(resolve, 300));  // The window opens its menu
+        await sf().menu.activateContext("duplicate");
+      }, "the duplicate chosen in the menu");
+      await until(() => editor().contextMenu === null, "the menu closed");
+      expect(await count()).toBe(before + 1);
+      await edited(() => editor().undo(), "the undo");
+    }, 40000);
+
+    it("leaves the bare board, and an armed part, to what they did before", async () => {
+      const real = sf().menu.contextMenu;
+      const asked = answering("delete");
+      const plate = document.querySelector("#breadboard svg.breadboard");
+      const event = new MouseEvent("contextmenu", {bubbles: true, cancelable: true, button: 2, clientX: plate.getBoundingClientRect().left + 3, clientY: plate.getBoundingClientRect().top + 3});
+      plate.dispatchEvent(event);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(asked.length).toBe(0);
+      expect(event.defaultPrevented).toBe(false);
+      press("3", {code: "Digit3"});
+      await until(() => editor().armed, "the LED armed");
+      rightClick("r-d13");
+      expect(editor().armed).toBeFalsy();  // A right click disarms
+      expect(asked.length).toBe(0);
+      sf().menu.contextMenu = real;
+    });
+  });
 });
