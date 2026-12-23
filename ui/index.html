@@ -223,12 +223,13 @@
         </span>
         <span class="group end">
           <details class="channels">
-            <summary class="button small">Channels</summary>
+            <summary class="button small" title="Pick the pins shown; on the board, Alt-click a leg of the chip to add or remove it">Channels</summary>
             <div class="popover" data-list="channels"></div>
           </details>
           <button class="small" data-action="export" title="Save the capture as a VCD file (GTKWave, PulseView, Surfer)">Export VCD</button>
         </span>
       </h2>
+      <div class="channel-chips" data-list="chips" role="group" aria-label="Channels shown" hidden></div>
       <div class="scope"><canvas aria-label="Captured signals" role="img"></canvas></div>
       <p class="hint">
         <output data-readout="cursors"></output>

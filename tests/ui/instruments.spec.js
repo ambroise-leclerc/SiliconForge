@@ -100,6 +100,107 @@ describe("Instruments", () => {
     expect(document.querySelector("#instruments [data-readout=cursors]").textContent).toMatch(/^Δt \d+(\.\d+)? µs {3}1\/Δt \d+(\.\d+)? kHz$/);
   });
 
+  it("shows each channel as a chip that bears the number and the colour of the ring on its leg", async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const index = (label) => sf().state.pins.findIndex((pin) => pin.label === label);
+    scope().set({mode: "logic", auto: false, channels: [index("D6"), index("D13")].sort((a, b) => a - b), hidden: new Set()});
+    await frame();
+    await sf().waitFor(() => document.querySelectorAll("#breadboard .bb-channel-mark").length === 2, 5000);
+    const chips = () => [...document.querySelectorAll("#instruments [data-list=chips] [data-chip]")];
+    const marks = () => [...document.querySelectorAll("#breadboard .bb-channel-mark")];
+    const ring = (mark) => ({pin: mark.dataset.pin, number: mark.querySelector("text").textContent, colour: mark.querySelector("circle").getAttribute("stroke")});
+    const shown = scope().channels();
+    const label = (name) => sf().state.pins.find((pin) => pin.name === name).label;
+    expect(shown.map((channel) => label(channel.pin)).sort()).toEqual(["D13", "D6"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(shown.map((channel) => `${channel.number} ${label(channel.pin)}`));
+    expect(shown.map((channel) => channel.number)).toEqual([1, 2]);
+    // The ring of each leg is the chip's: same number, same colour.
+    for (const channel of shown) {
+      const mark = marks().find((candidate) => candidate.dataset.pin === channel.pin);
+      expect(ring(mark)).toEqual({pin: channel.pin, number: String(channel.number), colour: channel.colour});
+    }
+    const dot = (chip) => getComputedStyle(chip.querySelector("i")).backgroundColor;
+    const probe = document.createElement("i");
+    document.body.append(probe);
+    const rgb = (colour) => { probe.style.background = colour; return getComputedStyle(probe).backgroundColor; };
+    expect(chips().map(dot)).toEqual(shown.map((channel) => rgb(channel.colour)));
+    probe.remove();
+
+    // A click folds the first lane away: the second channel keeps its number and its colour, on the chip and on the leg.
+    const second = shown[1];
+    chips()[0].focus();
+    chips()[0].click();
+    await frame();
+    await sf().waitFor(() => marks().length === 1, 5000);
+    expect(chips().map((chip) => chip.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    expect(scope().channels()).toEqual([second]);
+    expect(ring(marks()[0])).toEqual({pin: second.pin, number: "2", colour: second.colour});
+    expect(document.activeElement).toBe(chips()[0]);
+    chips()[0].click();
+    await frame();
+    await sf().waitFor(() => marks().length === 2, 5000);
+    expect(chips().map((chip) => chip.getAttribute("aria-pressed"))).toEqual(["true", "true"]);
+  });
+
+  it("lights the leg of the channel pointed at in the instrument, and the chip of the leg pointed at on the board", async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const chips = () => [...document.querySelectorAll("#instruments [data-list=chips] [data-chip]")];
+    const mark = (pin) => document.querySelector(`#breadboard .bb-channel-mark[data-pin="${pin}"]`);
+    const [first, second] = scope().channels();
+    chips()[0].dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
+    await frame();
+    expect(mark(first.pin).classList.contains("lit")).toBe(true);
+    expect(mark(second.pin).classList.contains("lit")).toBe(false);
+    expect(chips()[0].classList.contains("lit")).toBe(true);
+    chips()[0].dispatchEvent(new PointerEvent("pointerout", {bubbles: true, relatedTarget: document.body}));
+    await frame();
+    expect(mark(first.pin).classList.contains("lit")).toBe(false);
+    // The keyboard does the same: the focus of a chip is its pointer.
+    chips()[1].focus();
+    await frame();
+    expect(mark(second.pin).classList.contains("lit")).toBe(true);
+    chips()[1].blur();
+    await frame();
+    expect(mark(second.pin).classList.contains("lit")).toBe(false);
+    // From the board to the instrument.
+    mark(second.pin).dispatchEvent(new PointerEvent("pointerenter"));
+    await frame();
+    expect(scope().hovered).toBe(second.pin);
+    expect(chips().map((chip) => chip.classList.contains("lit"))).toEqual([false, true]);
+    expect(mark(second.pin).classList.contains("lit")).toBe(true);  // The ring pointed at lights up too
+    const pointed = mark(second.pin);
+    mark(second.pin).dispatchEvent(new PointerEvent("pointerleave"));
+    await frame();
+    expect(scope().hovered).toBeNull();
+    expect(mark(second.pin)).toBe(pointed);  // Drawn once: a ring rebuilt under the pointer would lose it
+    expect(pointed.classList.contains("lit")).toBe(false);
+    // The lane under the pointer, on the trace itself.
+    const canvas = document.querySelector("#instruments canvas");
+    const bounds = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent("pointermove", {clientX: bounds.left + 200, clientY: bounds.top + 20, bubbles: true}));
+    await frame();
+    expect(scope().hovered).toBe(first.pin);
+    expect(mark(first.pin).classList.contains("lit")).toBe(true);
+    canvas.dispatchEvent(new PointerEvent("pointerleave"));
+    await frame();
+    expect(mark(first.pin).classList.contains("lit")).toBe(false);
+  });
+
+  it("adds a pin to the channels with Alt-click on its leg, and leaves a plain click to force its level", async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const leg = (label) => document.querySelector(`#breadboard .bb-leg[data-pin="${sf().state.pins.find((pin) => pin.label === label).name}"]`);
+    const labels = () => scope().channels().map((channel) => sf().state.pins.find((pin) => pin.name === channel.pin).label);
+    expect(labels().sort()).toEqual(["D13", "D6"]);
+    leg("D2").dispatchEvent(new MouseEvent("click", {altKey: true, bubbles: true}));
+    await frame();
+    expect(labels().sort()).toEqual(["D13", "D2", "D6"]);
+    expect(scope().view.auto).toBe(false);
+    expect(leg("D2").dataset.forced || "").toBe("");  // The level of the pin was not forced
+    leg("D2").dispatchEvent(new MouseEvent("click", {altKey: true, bubbles: true}));
+    await frame();
+    expect(labels().sort()).toEqual(["D13", "D6"]);
+  });
+
   it("exports the capture as a VCD file with one time unit per clock cycle", () => {
     const d13 = sf().state.pins.findIndex((pin) => pin.label === "D13");
     const text = scope().vcd([d13]);

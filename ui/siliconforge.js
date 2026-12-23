@@ -343,6 +343,8 @@
     setPin: (name, level) => api.setPin(name, level),
     channels: () => (devices?.analyserVisible ? instruments?.channels() : []),
     channelName: () => (instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"),
+    hoverChannel: (pin) => instruments?.hover(pin),
+    toggleChannel: (pin) => { if (devices?.analyserVisible) instruments?.toggleChannel(pin); },
     setComponent: (id, name, value) => api.setComponent(id, name, value).catch((error) => console.warn(error.message)),
     screen: (id) => api.screen(id),
     setView: (id, view) => api.circuitEditor.edit({op: "setView", id, view}),
@@ -1011,6 +1013,7 @@
   try { theme = localStorage.getItem("siliconforge.theme") || theme; } catch { /* Storage may be unavailable */ }
   applyTheme(theme);
   instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
+  instruments.onHover = (pin) => breadboardView?.board.lightChannel(pin);
   devices = window.SiliconForgeDevices($("instruments"), {
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
