@@ -290,6 +290,15 @@ describe("Circuit editor, shortcuts", () => {
       await palette.open();
       type("> zzz");
       expect(palette.rows).toEqual([]);
+      // Tab has no category to pass to among the commands, with or without a result: the focus stays in the search.
+      for (const query of ["> zzz", "> pin"]) {
+        type(query);
+        const tab = new KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true});
+        palette.field.dispatchEvent(tab);
+        expect(tab.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(palette.field);
+        expect(palette.element.dataset.mode).toBe("commands");
+      }
       type("led");
       expect(palette.element.dataset.mode).toBeUndefined();
       expect(palette.rows.length).toBeGreaterThan(0);

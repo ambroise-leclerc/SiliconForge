@@ -586,6 +586,12 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       if (field.value) { field.value = ""; active = 0; refresh(); } else close();
       return;
     }
+    if (event.key === "Tab" && commandMode()) {
+      // The commands have no category to pass to: the focus stays in the search, which reads the list.
+      event.preventDefault();
+      field.focus();
+      return;
+    }
     if (event.key === "Tab") {
       // Tab and Shift+Tab pass from one category to the next; the focus stays in the dialog.
       if (document.activeElement === field || document.activeElement?.closest?.(".pal-categories")) {
