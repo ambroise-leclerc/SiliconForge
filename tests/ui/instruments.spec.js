@@ -167,9 +167,13 @@ describe("Instruments", () => {
     await frame();
     expect(scope().hovered).toBe(second.pin);
     expect(chips().map((chip) => chip.classList.contains("lit"))).toEqual([false, true]);
+    expect(mark(second.pin).classList.contains("lit")).toBe(true);  // The ring pointed at lights up too
+    const pointed = mark(second.pin);
     mark(second.pin).dispatchEvent(new PointerEvent("pointerleave"));
     await frame();
     expect(scope().hovered).toBeNull();
+    expect(mark(second.pin)).toBe(pointed);  // Drawn once: a ring rebuilt under the pointer would lose it
+    expect(pointed.classList.contains("lit")).toBe(false);
     // The lane under the pointer, on the trace itself.
     const canvas = document.querySelector("#instruments canvas");
     const bounds = canvas.getBoundingClientRect();

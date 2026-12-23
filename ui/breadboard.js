@@ -892,10 +892,15 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   // The channels of the logic analyser and the oscilloscope: a ring in the colour of the trace around the leg of the pin.
   const channelLayer = el("g", {class: "bb-channels"}, world);
   let channelKey = "";
-  let litChannel = null;  // The pin of the channel pointed at in the instrument
+  let litChannel = null;  // The pin of the channel pointed at, in the instrument or here
+  /** Lights the ring of a channel (a pin name), or none. The rings stay in place: one of them may be under the pointer. */
+  const lightChannel = (pin) => {
+    litChannel = pin;
+    for (const mark of channelLayer.children) mark.classList.toggle("lit", mark.dataset.pin === litChannel);
+  };
   const markChannels = () => {
     const channels = ctx.channels?.() ?? [];
-    const key = channels.map((channel) => `${channel.pin}:${channel.colour}:${channel.number}`).join() + `|${litChannel}`;
+    const key = channels.map((channel) => `${channel.pin}:${channel.colour}:${channel.number}`).join();
     if (key === channelKey) return;
     channelKey = key;
     channelLayer.replaceChildren();
@@ -908,8 +913,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       const number = channel.number ?? row + 1;
       const group = el("g", {class: `bb-channel-mark${channel.pin === litChannel ? " lit" : ""}`, "data-pin": channel.pin, color: channel.colour}, channelLayer);
       // Pointing at the ring lights the lane and the chip of the channel in the instrument.
-      group.addEventListener("pointerenter", () => ctx.hoverChannel?.(channel.pin));
-      group.addEventListener("pointerleave", () => ctx.hoverChannel?.(null));
+      group.addEventListener("pointerenter", () => { lightChannel(channel.pin); ctx.hoverChannel?.(channel.pin); });
+      group.addEventListener("pointerleave", () => { lightChannel(null); ctx.hoverChannel?.(null); });
       el("circle", {cx: x, cy: y, r: 7.5, fill: "none", stroke: channel.colour, "stroke-width": 2.2}, group);
       el("line", {x1: x, y1: top ? y - 7.5 : y + 7.5, x2: x, y2: top ? y - 13 : y + 13, stroke: channel.colour, "stroke-width": 2}, group);
       el("text", {x, y: top ? y - 16 : y + 22, "text-anchor": "middle", class: "bb-channel-text", fill: channel.colour}, group, String(number));
@@ -1000,8 +1005,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     glow,
     /** What the rendering modules draw with beyond `el`, for a part drawn elsewhere (the thumbnail of the inspector). */
     drawing: {probe, instrumentTag, wireColor, netLabel},
-    /** Lights the ring of a channel (a pin name), or none. */
-    lightChannel(pin) { litChannel = pin; markChannels(); },
+    lightChannel,
     get circuit() { return circuit; },
     get taken() { return taken; },
     chip: {first, half, layer: chipLayer, legs, name: chip.name, package: chip.package ?? ""},
