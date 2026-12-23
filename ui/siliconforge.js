@@ -780,6 +780,15 @@
       if (event.key === " ") { event.preventDefault(); $("run").click(); }
       else if (event.key === "s") api.step();
       else if (event.key === "r") api.reset();
+      else if (event.key === "m") $("focus-toggle").click();
+    });
+    // Focus on the board: the instruments and the side column leave the window until the next press. Not kept: a window
+    // opens with all its panels.
+    $("focus-toggle").addEventListener("click", () => {
+      const on = !document.querySelector(".workspace").classList.contains("focus");
+      document.querySelector(".workspace").classList.toggle("focus", on);
+      $("focus-toggle").setAttribute("aria-pressed", String(on));
+      $("focus-toggle").classList.toggle("active", on);
     });
   }
 

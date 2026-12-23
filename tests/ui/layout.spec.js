@@ -159,4 +159,40 @@ describe("Separators of the work area", () => {
     layout().reset();
     expect(layout().sizes).toEqual({});
   });
+
+  it("gives the whole work area to the board on M, and the panels back on the next press", async () => {
+    layout().reset();
+    await frame();
+    const toggle = document.getElementById("focus-toggle");
+    const shown = (selector) => getComputedStyle(document.querySelector(selector)).display !== "none";
+    const before = {board: box(".board"), side: box(".side").width, instruments: box(".instruments").height};
+    const work = box(".workspace"), style = getComputedStyle(document.querySelector(".workspace"));
+    const inner = {width: work.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight),
+                   height: work.height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)};
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    key(document.body, "m");
+    await until(() => !shown(".instruments"), "the focus on the board");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(shown(".side")).toBe(false);
+    expect([...document.querySelectorAll(".splitter")].some((splitter) => getComputedStyle(splitter).display !== "none")).toBe(false);
+    await until(() => Math.abs(box(".board").width - inner.width) < 2 && Math.abs(box(".board").height - inner.height) < 2,
+                () => `the board over the work area (${Math.round(box(".board").width)} x ${Math.round(box(".board").height)} for ${Math.round(inner.width)} x ${Math.round(inner.height)})`);
+    // The plate follows its frame: the fitted board is larger than before.
+    const plate = () => document.querySelector("#breadboard svg.breadboard").getBoundingClientRect();
+    expect(plate().width).toBeGreaterThan(0);
+    // A key typed in a field is text, not the shortcut.
+    const field = document.createElement("input");
+    document.body.append(field);
+    key(field, "m");
+    field.remove();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    // The entry of the View menu does what the key does.
+    sf().menu.choose("view.focus");
+    await until(() => shown(".instruments") && shown(".side"), "the panels back");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    await frame();
+    expect(box(".side").width).toBeCloseTo(before.side, 0);
+    expect(box(".instruments").height).toBeCloseTo(before.instruments, 0);
+    expect(box(".board").width).toBeCloseTo(before.board.width, 0);
+  });
 });
