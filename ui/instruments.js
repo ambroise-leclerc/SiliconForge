@@ -217,6 +217,7 @@ window.SiliconForgeInstruments = (root, host) => {
     live: true,
     auto: true,         // Channels chosen from the circuit and the activity
     channels: [],       // Pin indexes shown when not automatic
+    hidden: new Set(),  // Pin indexes whose lane is folded away: the channel keeps its number and its colour
     trigger: {source: -1, rising: true, single: false},
     triggered: null,    // Instant of the trigger shown
     uart: {source: -1, baud: 0},
@@ -235,6 +236,53 @@ window.SiliconForgeInstruments = (root, host) => {
     for (const [index, entry] of capture.channels) if (entry.t.length > 2) wanted.add(index);
     const labels = new Intl.Collator(undefined, {numeric: true});
     return [...wanted].sort((a, b) => labels.compare(pinName(a), pinName(b))).slice(0, 10);
+  }
+
+  /** The lanes drawn, in order: each channel that is not hidden, with its row among all the channels (its number and colour). */
+  const lanes = () => shown().map((index, row) => ({index, row})).filter((lane) => !view.hidden.has(lane.index));
+
+  // The channel under the pointer or the focus, here or on the board: its lane, its chip and its leg light up together.
+  let hovered = -1;
+  let onHover = null;
+  const setHover = (index, tell = true) => {
+    if (index === hovered) return;
+    hovered = index;
+    for (const chip of root.querySelectorAll("[data-chip]")) chip.classList.toggle("lit", Number(chip.dataset.chip) === hovered);
+    draw();
+    if (tell) onHover?.(hovered >= 0 ? host.state?.pins[hovered]?.name ?? null : null);
+  };
+
+  /** The chips of the channels, above the trace: number and colour as on the legs of the board; a click folds a lane. */
+  let chipped = "";
+  function listChips() {
+    const all = shown();
+    for (const index of view.hidden) if (!all.includes(index)) view.hidden.delete(index);
+    const list = $("[data-list=chips]");
+    // Built again only when the channels change: a chip keeps the focus when its lane is folded or shown.
+    const key = `${all.join()}|${palette[0]}|${all.map(pinName).join()}`;
+    if (key !== chipped) {
+      chipped = key;
+      list.replaceChildren(...all.map((index, row) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "channel-chip";
+        chip.dataset.chip = index;
+        const dot = document.createElement("i");
+        dot.style.background = palette[row % palette.length];
+        const number = document.createElement("b");
+        number.textContent = String(row + 1);
+        chip.append(dot, number, ` ${pinName(index)}`);
+        return chip;
+      }));
+      list.hidden = all.length === 0;
+    }
+    for (const chip of list.children) {
+      const index = Number(chip.dataset.chip);
+      const visible = !view.hidden.has(index);
+      chip.setAttribute("aria-pressed", String(visible));
+      chip.title = `Channel ${all.indexOf(index) + 1}: ${pinName(index)} (click to ${visible ? "hide" : "show"} its lane)`;
+      chip.classList.toggle("lit", index === hovered);
+    }
   }
 
   const si = (value, unit, digits = 3) => {
@@ -278,6 +326,7 @@ window.SiliconForgeInstruments = (root, host) => {
     colours = {
       background: read("--scope-bg", "#0b0f14"), grid: read("--scope-grid", "#1f2933"), text: read("--scope-text", "#9aa7b4"),
       strong: read("--scope-strong", "#e6edf3"), cursor: read("--scope-cursor", "#ffffff"), trigger: read("--accent", "#f0a73a"),
+      hover: read("--scope-hover", "#121a24"),
       mono: read("--mono", "monospace"),  // The stack of the page, chosen for the platform by style.css
     };
   }
@@ -305,7 +354,10 @@ window.SiliconForgeInstruments = (root, host) => {
     const plot = {x: gutter.left, y: gutter.top, w: Math.max(50, width - gutter.left - gutter.right), h: Math.max(40, height - gutter.top - gutter.bottom)};
     const [t0, t1] = timeWindow();
     const x = (time) => plot.x + ((time - t0) / (t1 - t0)) * plot.w;
-    const indexes = shown();
+    listChips();
+    const drawnLanes = lanes();
+    const indexes = drawnLanes.map((lane) => lane.index);
+    const laneBounds = [];
     g.font = `11px ${colours.mono}`;
     g.textBaseline = "middle";
 
@@ -333,12 +385,18 @@ window.SiliconForgeInstruments = (root, host) => {
     const weights = indexes.map((index) => (view.uart.source === index ? 2 : 1));
     const unit = plot.h / Math.max(1, weights.reduce((sum, weight) => sum + weight, 0));
     let nextTop = plot.y;
-    indexes.forEach((index, row) => {
+    indexes.forEach((index, drawnRow) => {
       const entry = capture.channels.get(index);
+      const row = drawnLanes[drawnRow].row;
       const colour = palette[row % palette.length];
-      const lane = unit * weights[row];
+      const lane = unit * weights[drawnRow];
       const top = nextTop;
       nextTop += lane;
+      laneBounds.push({index, top, bottom: top + lane});
+      if (index === hovered) {  // The channel pointed at, here or on the board
+        g.fillStyle = colours.hover;
+        g.fillRect(0, top, width, lane);
+      }
       const decoding = view.uart.source === index;
       const signalBottom = top + lane - (decoding ? Math.min(20, lane * 0.45) : 0) - 5;
       const signalTop = top + 6;
@@ -363,7 +421,10 @@ window.SiliconForgeInstruments = (root, host) => {
       g.textAlign = "left";
       g.fillStyle = colours.strong;
       g.font = `600 12px ${colours.mono}`;
-      g.fillText(pinName(index), 13, top + lane / 2);
+      g.fillStyle = colour;
+      g.fillText(String(row + 1), 12, top + lane / 2);
+      g.fillStyle = colours.strong;
+      g.fillText(pinName(index), 12 + g.measureText(`${row + 1} `).width, top + lane / 2);
       g.font = `11px ${colours.mono}`;
       if (view.mode === "scope" && lane > 44) {
         g.fillStyle = colours.text;
@@ -460,7 +521,8 @@ window.SiliconForgeInstruments = (root, host) => {
     if (!indexes.length) {
       g.fillStyle = colours.text;
       g.textAlign = "center";
-      g.fillText("No signal yet: run a firmware, or pick channels.", plot.x + plot.w / 2, plot.y + plot.h / 2);
+      g.fillText(shown().length ? "Every channel is hidden: click a channel above to show its lane."
+        : "No signal yet: run a firmware, or pick channels.", plot.x + plot.w / 2, plot.y + plot.h / 2);
     }
 
     // Trigger instant and cursors.
@@ -484,7 +546,7 @@ window.SiliconForgeInstruments = (root, host) => {
 
     g.strokeStyle = colours.grid;
     g.strokeRect(plot.x + 0.5, plot.y + 0.5, plot.w, plot.h);
-    painted = {plot, t0, t1};
+    painted = {plot, t0, t1, lanes: laneBounds};
 
     $("[data-readout=timebase]").textContent = `${si((t1 - t0) / 10, "s")}/div`;
     const [a, b] = view.cursors;
@@ -560,7 +622,34 @@ window.SiliconForgeInstruments = (root, host) => {
     draw();
   };
 
+  /** Shows a pin among the channels, or takes it out: what Alt-click on a leg of the board does. */
+  const toggleChannel = (name) => {
+    const index = pinIndex(name);
+    if (index < 0 || !host.state?.pins[index]) return false;
+    const current = new Set(shown());
+    if (current.has(index)) current.delete(index); else current.add(index);
+    view.hidden.delete(index);
+    view.auto = false;
+    view.channels = [...current].sort((a, b) => a - b);
+    listed = "";
+    listPins();
+    draw();
+    return current.has(index);
+  };
+
+  const chipOf = (event) => event.target.closest?.("[data-chip]");
+  root.addEventListener("pointerover", (event) => { const chip = chipOf(event); if (chip) setHover(Number(chip.dataset.chip)); });
+  root.addEventListener("pointerout", (event) => { if (chipOf(event) && !chipOf({target: event.relatedTarget ?? root})) setHover(-1); });
+  root.addEventListener("focusin", (event) => { const chip = chipOf(event); if (chip) setHover(Number(chip.dataset.chip)); });
+  root.addEventListener("focusout", (event) => { if (chipOf(event)) setHover(-1); });
   root.addEventListener("click", (event) => {
+    const chip = chipOf(event);
+    if (chip) {
+      const index = Number(chip.dataset.chip);
+      if (view.hidden.has(index)) view.hidden.delete(index); else view.hidden.add(index);
+      draw();
+      return;
+    }
     const mode = event.target.closest("[data-mode]");
     if (mode) { view.mode = mode.dataset.mode; remember(); syncControls(); draw(); return; }
     const action = event.target.closest("[data-action]")?.dataset.action;
@@ -598,7 +687,12 @@ window.SiliconForgeInstruments = (root, host) => {
     try { canvas.setPointerCapture(event.pointerId); } catch { /* Synthetic event */ }
     drag = {x: event.clientX, right: painted?.t1 ?? 0, moved: false, shift: event.shiftKey};
   });
+  canvas.addEventListener("pointerleave", () => setHover(-1));
   canvas.addEventListener("pointermove", (event) => {
+    if (!drag && painted) {
+      const y = event.clientY - canvas.getBoundingClientRect().top;
+      setHover(painted.lanes.find((lane) => y >= lane.top && y < lane.bottom)?.index ?? -1);
+    }
     if (!drag || !painted) return;
     if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;
     drag.moved = true;
@@ -652,7 +746,13 @@ window.SiliconForgeInstruments = (root, host) => {
     samples: (name) => capture.channels.get(pinIndex(name)) ?? {t: [], v: [], s: []},
     measure, decodeUart, vcd, shown,
     /** The pins the instrument displays and the colour of their traces, in lane order: what the breadboard marks. */
-    channels: () => shown().map((index, row) => ({pin: host.state?.pins[index]?.name ?? pinName(index), colour: palette[row % palette.length]})),
+    channels: () => lanes().map(({index, row}) => ({pin: host.state?.pins[index]?.name ?? pinName(index), colour: palette[row % palette.length], number: row + 1})),
+    toggleChannel,
+    /** The board points at a channel (a pin name, or null): its lane and its chip light up. */
+    hover: (name) => setHover(name === null ? -1 : shown().find((index) => host.state?.pins[index]?.name === name) ?? -1, false),
+    /** Called with the pin name of the channel pointed at in the instrument, or null. */
+    set onHover(callback) { onHover = callback; },
+    get hovered() { return hovered >= 0 ? host.state?.pins[hovered]?.name ?? null : null; },
     get now() { return capture.now; },
     get view() { return view; },
     set(changes) { Object.assign(view, changes); listed = ""; listPins(); syncControls(); draw(); },

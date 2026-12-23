@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Les voies de l’analyseur et de l’oscilloscope ont une puce au-dessus de la trace, au numéro et à la couleur de l’anneau dessiné sur leur patte : un clic replie la voie, pointer une puce, une voie ou un anneau éclaire les deux côtés, et Alt-clic sur une patte de la puce l’ajoute aux voies ou l’en retire ([instruments](INSTRUMENTS.md)).
 - Un fichier glissé au-dessus de la fenêtre est annoncé par un voile qui dit ce qu’un dépôt charge (firmware, circuit, description de MCU) ; Run, Step et Reset ont une icône, et la marque « running » bat tant que l’émulation tourne.
 - Deux séparateurs dans la zone de travail : la hauteur des instruments et la largeur de la colonne latérale se règlent à la souris ou aux flèches, un double clic rend la taille par défaut, et les tailles sont gardées (`ui/layout.js`).
 - La fenêtre native a une barre de menus (File, View, Simulation, Help) à la suite des menus Application et Edit du système : nouveau circuit, exemples, enregistrement, vues, thème, exécution et vitesse, raccourcis. Dans un navigateur, la page garde ses boutons (`ui/menu.js`).

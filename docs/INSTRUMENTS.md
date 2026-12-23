@@ -86,6 +86,12 @@ Un fil de la couleur de la borne relie chaque repère à l’étiquette de l’a
 `view.offset` du composant la déplace. Les voies de l’analyseur ou de l’oscilloscope sont repérées sur les pattes de
 la puce par un anneau de la couleur de leur trace, numéroté comme la piste.
 
+Au-dessus de la trace, chaque voie a une puce qui porte ce numéro et cette couleur. Un clic sur une puce replie la
+voie : elle garde son numéro et sa couleur, et son anneau quitte la plaque tant qu’elle est repliée. Pointer une puce,
+une voie de la trace ou un anneau de la plaque éclaire la voie des deux côtés ; le focus du clavier sur une puce fait
+de même. Sur la plaque, Alt-clic sur une patte de la puce l’ajoute aux voies ou l’en retire (un clic simple force
+toujours son niveau) ; la liste **Channels** fait la même chose au clavier.
+
 Le circuit `bench-demo` réunit la démonstration Arduino, l’alimentation, la charge et le multimètre :
 `siliconforge --circuit bench-demo firmware/prebuilt/demo.hex`.
 
