@@ -185,6 +185,13 @@ describe("Separators of the work area", () => {
     document.body.append(field);
     key(field, "m");
     field.remove();
+    // Nor from an editable area or the panel of the sources, whatever element takes the keys there.
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    document.body.append(editable);
+    key(editable, "m");
+    editable.remove();
+    key(document.querySelector("#editor"), "m");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     // The entry of the View menu does what the key does.
     sf().menu.choose("view.focus");
