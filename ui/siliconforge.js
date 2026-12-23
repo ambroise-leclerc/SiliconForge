@@ -133,6 +133,8 @@
       disarm: () => circuitEditor?.disarm(),
       /** Whether a ghost is armed under the pointer. */
       get armed() { return circuitEditor?.armed ?? false; },
+      /** The entries of the context menu being shown on a part, or null. */
+      get contextMenu() { return circuitEditor?.contextMenu ?? null; },
       /** Whether a part is dragged on the board, a dipole stretched, or a ghost carried over it. */
       get dragging() { return circuitEditor?.dragging ?? false; },
       /** Resolves once the board shows the circuit of the last frame (an edit is drawn asynchronously). */
@@ -165,6 +167,9 @@
     get instruments() { return instruments; },
     /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
     get menu() { return menu; },
+    /** The native context menu of the window (ui/menu.js): the id chosen, null when dismissed, undefined without one. */
+    get nativeMenus() { return Boolean(menu?.native); },
+    contextMenu: (entries, x, y) => menu?.contextMenu(entries, x, y),
     /** The separators of the work area (ui/layout.js): `sizes`, `separators`, `set(name, pixels)`, `reset(name?)`. */
     get layout() { return layout; },
     /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */

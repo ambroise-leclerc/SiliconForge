@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Dans la fenêtre native, un clic droit sur une pièce de la plaque ouvre un menu contextuel natif : dupliquer, tourner, copier, couper, supprimer, et la couleur d’un fil ([charte de l’éditeur](CIRCUIT-EDITOR.md)).
 - Un appareil du banc que le circuit n’a pas (alimentation, générateur, charge, multimètre) propose de l’ajouter : son bouton arme la pièce comme depuis le catalogue, et le prochain clic sur la plaque la pose. Le renvoi à la documentation disparaît de ces panneaux.
 - Un mode focus donne toute la zone de travail à la plaque : la touche `M`, le bouton à droite des onglets de la carte ou l’entrée « Focus on the Board » du menu View retirent les instruments et la colonne latérale, puis les rendent tels quels.
 - La lecture des curseurs de l’analyseur s’écrit sur la trace, entre A et B (écart et fréquence) ou à côté de A seul ; la ligne de mode d’emploi sous la trace disparaît, ses gestes passent dans l’infobulle de la trace et un bouton « Clear cursors » paraît quand il y a un curseur ([instruments](INSTRUMENTS.md)).

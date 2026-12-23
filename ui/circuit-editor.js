@@ -1708,6 +1708,48 @@ window.SiliconForgeCircuitEditor = (api) => {
     const colour = entry.component.properties?.color ?? "red";
     for (const swatch of swatches.children) swatch.setAttribute("aria-pressed", String(swatch.dataset.color === colour));
   };
+  /**
+   * The context menu of a part, in the native window: the part under the pointer joins the selection it is not in, and
+   * the menu offers what the keys do to the selection. A browser keeps its own menu, and so does the bare board.
+   */
+  let contextShown = null;  // The entries of the menu being shown, for the specs
+  const contextMenu = async (event) => {
+    if (!api.nativeMenus) return;
+    const id = event.target.closest?.("[data-id]")?.dataset.id ?? event.target.closest?.("[data-plate]")?.dataset.plate;
+    if (!id || !exists(id)) return;
+    event.preventDefault();
+    if (!selection.includes(id)) select([id]);
+    const wire = selection.length === 1 && board.entry(id)?.component.type === "wire";
+    const colour = wire ? board.entry(id).component.properties?.color ?? "red" : null;
+    // No shortcut beside the entries: the window would take them for its own, and refuses those without Ctrl, Alt or Cmd.
+    const entries = [
+      {id: "duplicate", label: "Duplicate"},
+      ...(wire ? [] : [{id: "rotate", label: "Rotate a Quarter Turn"}]),
+      ...(wire ? [{label: "Colour", items: Object.keys(board.wireColours).map((name) =>
+        ({id: `colour.${name}`, label: name.replace(/^./, (c) => c.toUpperCase()), checkable: true, checked: name === colour}))}] : []),
+      {separator: true},
+      {id: "copy", label: "Copy"},
+      {id: "cut", label: "Cut"},
+      {separator: true},
+      {id: "delete", label: "Delete"},
+    ];
+    contextShown = entries;
+    let chosen = null;
+    try {
+      chosen = await api.contextMenu(entries, event.clientX, event.clientY);
+    } catch (error) {
+      console.warn(`No context menu: ${error.message}`);
+    } finally {
+      contextShown = null;
+    }
+    if (!chosen || !board) return;
+    if (chosen === "duplicate") duplicate();
+    else if (chosen === "rotate") rotate();
+    else if (chosen === "copy") copy(false);
+    else if (chosen === "cut") copy(true);
+    else if (chosen === "delete") removeSelection();
+    else if (chosen.startsWith("colour.") && selection.length === 1) paint(selection[0], chosen.slice(7));
+  };
   const paint = async (id, color) => {
     if (board?.entry(id)?.component.type !== "wire") return;
     try {
@@ -1820,8 +1862,8 @@ window.SiliconForgeCircuitEditor = (api) => {
       board.svg.addEventListener("pointercancel", (event) => finish(event, true));
       board.svg.addEventListener("focusin", onFocus);
       board.svg.addEventListener("pointerover", onHover);
-      // A right click disarms what is armed (#124).
-      board.svg.addEventListener("contextmenu", (event) => { if (ghost) { event.preventDefault(); disarm(); } });
+      // A right click disarms what is armed (#124); on a part, it opens the menu of the window.
+      board.svg.addEventListener("contextmenu", (event) => { if (ghost) { event.preventDefault(); disarm(); } else contextMenu(event); });
       board.svg.addEventListener("pointerleave", () => {
         for (const hovered of board.svg.querySelectorAll(".bb-hover")) hovered.classList.remove("bb-hover");
         hover = null;
@@ -1895,6 +1937,8 @@ window.SiliconForgeCircuitEditor = (api) => {
     arm: (fragment, options) => arm(fragment, options),
     disarm: () => disarm(),
     get armed() { return Boolean(ghost); },
+    /** The entries of the context menu being shown, or null. */
+    get contextMenu() { return contextShown; },
     /** Places the armed ghost where it is held now (the dock, on a release over the board); `keep` as Shift+click. */
     placeArmed: (keep = false) => placeGhost(keep),
     /** Moves the armed ghost to a point of the screen, as the pointer does (a drag from the dock). */
