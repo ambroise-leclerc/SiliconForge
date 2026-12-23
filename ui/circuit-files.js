@@ -443,52 +443,15 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const help = document.createElement("p");
   help.className = "ce-starter-help";
   help.innerHTML = "or press <kbd>A</kbd> to browse the catalog, <kbd>1</kbd>–<kbd>5</kbd> for common parts";
-  // The examples (a firmware with its circuit), as cards under the starters: what the "Open an example" list offers.
-  const exampleTitle = document.createElement("p");
-  exampleTitle.className = "ce-starter-help";
-  exampleTitle.textContent = "or open an example, firmware and circuit together";
-  const exampleCards = document.createElement("div");
-  exampleCards.className = "ce-starter-cards";
-  exampleCards.setAttribute("role", "group");
-  exampleCards.setAttribute("aria-label", "Open an example");
-  strip.append(cards, help, exampleTitle, exampleCards);
-  let examplesShown = false;
-  const showExamples = async () => {
-    if (examplesShown) return;
-    examplesShown = true;
-    let examples = [], catalog = null;
-    try { examples = await api.examples(); catalog = await api.catalog(); }
-    catch (error) { examplesShown = false; console.warn(error.message ?? error); return; }
-    exampleTitle.hidden = examples.length === 0;
-    // Three of them: the whole list would cover the board. The others are a search away, in the palette of the commands.
-    const more = document.createElement("button");
-    more.type = "button";
-    more.className = "link ce-starter-more";
-    more.textContent = `All ${examples.length} examples…`;
-    more.hidden = examples.length <= 3;
-    more.addEventListener("click", () => api.circuitEditor.palette?.openCommands("> open example "));
-    exampleCards.replaceChildren(...examples.slice(0, 3).map((example) => {
-      const element = document.createElement("button");
-      element.type = "button";
-      element.className = "ce-starter";
-      element.dataset.example = example.id;
-      const art = document.createElement("span");
-      art.className = "ce-starter-art";
-      const name = document.createElement("span");
-      name.className = "ce-starter-title";
-      name.textContent = example.title;
-      const text = document.createElement("span");
-      text.className = "ce-starter-text";
-      text.textContent = example.description;
-      element.append(art, name, text);
-      element.setAttribute("aria-label", `${example.title}: ${example.description}`);
-      element.addEventListener("click", () => api.loadExample(example.id).catch((error) => showError(error)));
-      // The parts its circuit uses, as the catalog knows them: up to three, drawn as in the catalog.
-      const types = (catalog?.types ?? []).filter((entry) => entry.type !== "wire" && (entry.usedIn ?? []).includes(example.circuit)).slice(0, 3);
-      thumbnail({operation: {operations: types.map((entry) => ({op: "add", type: entry.type, properties: {}}))}}, art);
-      return element;
-    }), more);
-  };
+  // The examples (a firmware with its circuit) are a search away: the link opens the palette of the commands on them.
+  // They are not cards here: over a bare board, more cards would take the drops meant for the board and overflow it.
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "link ce-starter-more";
+  more.textContent = "open an example…";
+  more.addEventListener("click", () => api.circuitEditor.palette?.openCommands("> open example "));
+  help.append(", or ", more);
+  strip.append(cards, help);
   let startersFor = null;  // The chip and circuit revision the starters were asked for
   const isEmpty = () => !plugged || (!plugged.components.length && !plugged.wires.length);
   const thumbnail = async (starter, host) => {
@@ -517,7 +480,6 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     if (!wanted) { strip.hidden = true; return; }
     if (strip.parentNode !== board.container) board.container.prepend(strip);
     strip.hidden = false;
-    showExamples();
     const key = `${state?.chipRevision}:${state?.circuitRevision}:${state?.mcu}`;
     if (startersFor === key) return;
     startersFor = key;
