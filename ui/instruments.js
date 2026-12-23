@@ -543,16 +543,42 @@ window.SiliconForgeInstruments = (root, host) => {
     };
     if (view.triggered !== null) marker(view.triggered, colours.trigger, "T");
     view.cursors.forEach((time, k) => { if (time !== null) marker(time, colours.cursor, "AB"[k]); });
+    // What the cursors read, on the trace: the interval and its frequency between A and B, the instant beside A alone.
+    const [cursorA, cursorB] = view.cursors;
+    const reading = cursorA !== null && cursorB !== null ? `Δt ${si(Math.abs(cursorB - cursorA), "s", 4)}   1/Δt ${si(1 / Math.abs(cursorB - cursorA), "Hz", 4)}`
+      : cursorA !== null ? `A ${cursorA.toFixed(6)} s` : "";
+    if (reading) {
+      g.font = `600 11px ${colours.mono}`;
+      const padding = 6;
+      const boxWidth = g.measureText(reading).width + 2 * padding;
+      const boxHeight = 18;
+      const clamp = (px) => Math.min(plot.x + plot.w, Math.max(plot.x, px));
+      const centre = cursorB !== null ? (clamp(x(cursorA)) + clamp(x(cursorB))) / 2 : clamp(x(cursorA)) + boxWidth / 2 + 8;
+      const left = Math.round(Math.min(plot.x + plot.w - boxWidth - 2, Math.max(plot.x + 2, centre - boxWidth / 2)));
+      const top = plot.y + 16;
+      g.fillStyle = colours.background;
+      g.strokeStyle = colours.cursor;
+      g.lineWidth = 1;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(left + 0.5, top + 0.5, boxWidth, boxHeight, 4);
+      else g.rect(left + 0.5, top + 0.5, boxWidth, boxHeight);  // An engine without rounded rectangles
+      g.fill();
+      g.stroke();
+      g.fillStyle = colours.strong;
+      g.textAlign = "left";
+      g.fillText(reading, left + padding, top + boxHeight / 2 + 1);
+      g.font = `11px ${colours.mono}`;
+    }
 
     g.strokeStyle = colours.grid;
     g.strokeRect(plot.x + 0.5, plot.y + 0.5, plot.w, plot.h);
     painted = {plot, t0, t1, lanes: laneBounds};
 
     $("[data-readout=timebase]").textContent = `${si((t1 - t0) / 10, "s")}/div`;
-    const [a, b] = view.cursors;
-    $("[data-readout=cursors]").textContent = a !== null && b !== null
-      ? `Δt ${si(Math.abs(b - a), "s", 4)}   1/Δt ${si(1 / Math.abs(b - a), "Hz", 4)}`
-      : a !== null ? `A ${a.toFixed(6)} s — shift-click places B` : "click places cursor A, shift-click B";
+    // The same reading for assistive technologies, which do not see the canvas.
+    if ($("[data-readout=cursors]").textContent !== reading) $("[data-readout=cursors]").textContent = reading;
+    $("[data-action=clear-cursors]").hidden = cursorA === null && cursorB === null;
+    painted.reading = reading;
     $("[data-readout=capture]").textContent = capture.lost ? "capture truncated"
       : performance.now() - exported < 6000 ? "siliconforge-capture.vcd saved to your downloads" : "";
   }
@@ -752,6 +778,8 @@ window.SiliconForgeInstruments = (root, host) => {
     hover: (name) => setHover(name === null ? -1 : shown().find((index) => host.state?.pins[index]?.name === name) ?? -1, false),
     /** Called with the pin name of the channel pointed at in the instrument, or null. */
     set onHover(callback) { onHover = callback; },
+    /** What the cursors read, as written on the trace: "" without a cursor. */
+    get reading() { return painted?.reading ?? ""; },
     get hovered() { return hovered >= 0 ? host.state?.pins[hovered]?.name ?? null : null; },
     get now() { return capture.now; },
     get view() { return view; },

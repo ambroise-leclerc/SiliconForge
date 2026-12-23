@@ -23,7 +23,7 @@ L'USART émet désormais ses trames bit par bit sur TXD, ce qui permet de les d�
 | Molette, boutons − et + | Base de temps, de 200 ns à 6 s par division |
 | Glisser | Remonter dans la capture ; le bouton **Live** / **Held** reprend le suivi |
 | **Trigger** et son front, **Single** | Fige l'affichage sur le dernier front complet de la broche choisie ; **Single** s'arrête dessus |
-| Clic, Maj + clic | Curseurs A et B : Δt et 1/Δt. Double-clic ou « clear » les efface |
+| Clic, Maj + clic | Curseurs A et B : Δt et 1/Δt, écrits sur la trace entre les deux (l’instant de A quand il est seul). Double-clic ou « Clear cursors » les efface |
 | **UART** et débit | Décode les trames 8N1 de la broche ; « auto baud » déduit le débit de la plus courte impulsion vue trois fois |
 | **Channels** | Choix des broches. En automatique : celles du circuit et celles qui bougent, dix au plus |
 | **Export VCD** | Fichier Value Change Dump pour GTKWave, PulseView ou Surfer ; une unité de temps vaut un cycle |
@@ -53,6 +53,7 @@ la tension moyenne et crête à crête (oscilloscope).
 | `decodeUart(broche, débit, de, à)` | `{baud, bytes: [{t, end, value, ok}], text}` ; débit 0 pour le déduire |
 | `vcd(index)` | Le texte VCD des broches données |
 | `set({...})`, `view` | Modifier ou lire la vue : `mode`, `span`, `live`, `right`, `trigger`, `uart`, `cursors` |
+| `reading` | Ce que lisent les curseurs, tel qu’écrit sur la trace ; chaîne vide sans curseur |
 
 En C++, le banc de test garde ses propres mesures (`bench.period`, `bench.dutyCycle`, `bench.transitions`).
 

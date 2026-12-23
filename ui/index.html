@@ -226,17 +226,15 @@
             <summary class="button small" title="Pick the pins shown; on the board, Alt-click a leg of the chip to add or remove it">Channels</summary>
             <div class="popover" data-list="channels"></div>
           </details>
+          <output class="warning" data-readout="capture"></output>
+          <button class="small" data-action="clear-cursors" title="Remove the cursors (or double-click the trace)" hidden>Clear cursors</button>
           <button class="small" data-action="export" title="Save the capture as a VCD file (GTKWave, PulseView, Surfer)">Export VCD</button>
         </span>
       </h2>
       <div class="channel-chips" data-list="chips" role="group" aria-label="Channels shown" hidden></div>
-      <div class="scope"><canvas aria-label="Captured signals" role="img"></canvas></div>
-      <p class="hint">
-        <output data-readout="cursors"></output>
-        <button class="link" data-action="clear-cursors">clear</button>
-        <output class="warning" data-readout="capture"></output>
-        <span class="end">Edges are time-stamped in clock cycles: wheel to zoom, drag to look back.</span>
-      </p>
+      <div class="scope"><canvas aria-label="Captured signals" role="img"
+        title="Click places cursor A, Shift-click cursor B, double-click removes them. Wheel zooms, drag looks back. Edges are time-stamped in clock cycles."></canvas></div>
+      <output class="visually-hidden" data-readout="cursors"></output>
       </div>
       <div class="device" data-device-group="supply" hidden>
         <div class="plates"></div>

@@ -97,7 +97,23 @@ describe("Instruments", () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const [a, b] = scope().view.cursors;
     expect(b).toBeGreaterThan(a);
-    expect(document.querySelector("#instruments [data-readout=cursors]").textContent).toMatch(/^Δt \d+(\.\d+)? µs {3}1\/Δt \d+(\.\d+)? kHz$/);
+    const readout = document.querySelector("#instruments [data-readout=cursors]");
+    const clear = document.querySelector("#instruments [data-action=clear-cursors]");
+    expect(readout.textContent).toMatch(/^Δt \d+(\.\d+)? µs {3}1\/Δt \d+(\.\d+)? kHz$/);
+    // The reading is written on the trace, between the cursors; the text kept for assistive technologies says the same.
+    expect(scope().reading).toBe(readout.textContent);
+    expect(clear.hidden).toBe(false);
+    expect(document.querySelector("#instruments .analyser > .hint")).toBeNull();  // No line of instructions under the trace
+    clear.click();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(scope().view.cursors).toEqual([null, null]);
+    expect(scope().reading).toBe("");
+    expect(readout.textContent).toBe("");
+    expect(clear.hidden).toBe(true);
+    // One cursor reads its instant.
+    click(200, false);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(scope().reading).toMatch(/^A \d+\.\d{6} s$/);
   });
 
   it("shows each channel as a chip that bears the number and the colour of the ring on its leg", async () => {
