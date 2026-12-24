@@ -751,9 +751,10 @@ window.SiliconForgeInstruments = (root, host) => {
   let exported = -Infinity;
 
   function remember() {
-    try { localStorage.setItem("siliconforge.instrument", view.mode); } catch { /* Storage may be unavailable */ }
+    window.SiliconForgePrefs.set("siliconforge.instrument", view.mode);
   }
-  try { view.mode = localStorage.getItem("siliconforge.instrument") === "scope" ? "scope" : "logic"; } catch { /* Storage may be unavailable */ }
+  view.mode = window.SiliconForgePrefs.get("siliconforge.instrument") === "scope" ? "scope" : "logic";
+  window.SiliconForgePrefs.onRestore("siliconforge.instrument", (mode) => { view.mode = mode === "scope" ? "scope" : "logic"; syncControls(); draw(); });
 
   $("[data-select=baud]").replaceChildren(new Option("auto baud", "0"), ...bauds.map((rate) => new Option(`${rate} baud`, String(rate))));
   readColours();

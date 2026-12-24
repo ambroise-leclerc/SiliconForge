@@ -393,7 +393,7 @@ de rôle `toolbar`.
   chiffre de raccourci. Au survol, la tuile monte de 2 px, la vignette s’allume (`{brightness: 1}`) et une infobulle
   donne, après 400 ms, le nom, la première phrase de la description et le raccourci.
 - **Les récents** : les trois derniers types posés qui ne sont pas des courants, d’où qu’ils viennent (le dock,
-  `circuitEditor.edit`, l’agent par la page), gardés dans le `localStorage` du navigateur ; sans stockage, rien ne casse.
+  `circuitEditor.edit`, l’agent par la page), gardés avec les préférences (par l’application dans sa fenêtre, par le `localStorage` dans un navigateur) ; sans stockage, rien ne casse.
 - **Catalog** (`A`) : présent et désactivé jusqu’à la palette (#125).
 - **Armer** : un clic sur une tuile, une touche `1` à `9` (lue sur `event.code` : un clavier AZERTY n’a pas besoin de
   `Maj`), `Entrée` sur une tuile, ou un glisser depuis la tuile. Le composant devient le **fantôme** de l’éditeur (le
