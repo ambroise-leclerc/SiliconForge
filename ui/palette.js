@@ -667,7 +667,11 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     active = 0;
     refresh();
     // The circuits of the project are read again: one the agent saved meanwhile is found. The list shown follows.
-    Promise.resolve(api.circuitEditor?.files?.refreshList?.()).then(() => { if (opened && commandMode()) refresh(); }, () => {});
+    // Only when it changed what there is to find: what the person is choosing in is not drawn again under them.
+    const before = commandList().map((entry) => entry.command).join();
+    Promise.resolve(api.circuitEditor?.files?.refreshList?.()).then(() => {
+      if (opened && commandMode() && commandList().map((entry) => entry.command).join() !== before) refresh();
+    }, () => {});
   };
 
   return {
