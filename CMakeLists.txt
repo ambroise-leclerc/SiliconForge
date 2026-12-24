@@ -48,8 +48,9 @@ if(PROJECT_IS_TOP_LEVEL OR SILICONFORGE_BUILD_TESTS)
     add_subdirectory(tools)
 endif()
 
-# WebFront 1.5.1 (docs/WEBFRONT-1.5.md). The tests use its BDD framework (WebFront::Bdd), which needs nothing else of WebFront (tests/CMakeLists.txt).
-set(SILICONFORGE_WEBFRONT_TAG 21b638d4f2636095210185e2d182293dd41ca8be)
+# WebFront develop at afca3498, after 1.5.1 and before 1.7.0 is released: it has the window title, the windows a page
+# opens, the file dialogs, the preferences and the satellite windows. To be replaced by the tag of 1.7.0. The tests use its BDD framework (WebFront::Bdd), which needs nothing else of WebFront (tests/CMakeLists.txt).
+set(SILICONFORGE_WEBFRONT_TAG afca34987bbf87127495be6a893befe9282d6749)
 
 if(SILICONFORGE_BUILD_APP)
     # The application opens a native window (WebKitGTK, WebView2 or WKWebView) when WebFront finds the platform's
