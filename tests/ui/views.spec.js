@@ -79,6 +79,19 @@ describe("Views in a window of their own", () => {
     await until(() => Math.abs(box(".board").width - before) < 2, "the board as it was");
   });
 
+  it("keeps the whole work area for the board in focus, whatever is detached", async () => {
+    const area = () => { const style = getComputedStyle(document.querySelector(".workspace")), at = box(".workspace");
+      return {width: at.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: at.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)}; };
+    for (const name of ["instruments", "side"]) {
+      await views().detach(name);
+      document.getElementById("focus-toggle").click();
+      await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, `the board in the whole area, ${name} detached`);
+      document.getElementById("focus-toggle").click();
+      await views().attach(name);
+    }
+    await until(() => shown(".instruments") && shown(".side"), "the panels back");
+  });
+
   it("leaves the panel where it is when its window does not open", async () => {
     windows.refuse = true;
     await expectAsync(views().detach("instruments")).toBeRejected();

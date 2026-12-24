@@ -1192,15 +1192,20 @@
     // The channels shown are told to the main window, which draws their rings on the legs: when they change, not at each frame.
     if (windowViews.only === "instruments") {
       let asked = 0;
+      const tellSettings = () => {
+        const text = JSON.stringify(instrumentSettings());
+        if (text !== toldSettings) { toldSettings = text; call("sf.tell", "settings", text).catch(() => {}); }
+      };
       setInterval(() => {
         tellChannels(false);
         if (!state?.pins?.length) return;
         // The settings of the main window are asked once the pins are known, and again while no answer came; after two
         // seconds without one (no main window: the page was opened by hand) this window keeps its own.
         if (!settingsTaken) { if (++asked <= 8) tell("settings.ask", null); else settingsTaken = true; return; }
-        const text = JSON.stringify(instrumentSettings());
-        if (text !== toldSettings) { toldSettings = text; call("sf.tell", "settings", text).catch(() => {}); }
+        tellSettings();
       }, 250);
+      // The window closing: what changed in its last instant is told before it goes.
+      window.addEventListener("pagehide", () => { if (settingsTaken) tellSettings(); });
     }
   }
   bindControls();
