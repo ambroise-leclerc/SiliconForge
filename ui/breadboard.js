@@ -1009,7 +1009,15 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     /** The hole a leg of the chip is in, for the pin named `pin`; null for a pin with no leg on the plate. */
     channelHole(pin) {
       const leg = legs.get(pin);
-      if (!leg || standalone) return null;
+      if (!leg) return null;
+      // A connector of a board of its own is a point of that board.
+      if (standalone) return leg.dataset.point ? `@${leg.dataset.point}` : null;
+      // A board plugged in the plate says where each of its points is; a bare chip has its legs over their holes.
+      if (chipBoard) {
+        const described = chip.pins.find((candidate) => candidate.labels?.[0]?.split(":")[0] === pin);
+        const point = described && chipBoard.points.find((candidate) => candidate.pin === described.n && candidate.at);
+        return point ? `${point.at[1] === 0 ? "e" : "f"}${first + point.at[0]}` : null;
+      }
       const where = nearestHole({x: Number(leg.getAttribute("x")) + 4, y: Number(leg.getAttribute("y")) + 4});
       return exists(where) ? format(where) : null;
     },
