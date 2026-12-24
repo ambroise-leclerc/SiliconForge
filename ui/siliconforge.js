@@ -276,8 +276,10 @@
       } else if (!windowViews?.only) {
         if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) tell("settings", instrumentSettings()); return; }
         // What the window of the instruments has now: taken back with the panel when that window closes.
+        // Heard only by the window that has the view detached: another main page of this simulation has its own panels.
+        if (topic === "side.selected") { if (typeof value === "string" && windowViews?.isDetached("side")) told.side = value; return; }
+        if (!windowViews?.isDetached("instruments")) return;
         if (topic === "settings" && value && typeof value === "object") { told.settings = value; return; }
-        if (topic === "side.selected" && typeof value === "string") { told.side = value; return; }
         if (topic === "channel.lit") breadboardView?.board.lightChannel(value);
         else if (topic === "channels" && value && Array.isArray(value.channels)) { told.channels = value.channels; told.channelName = String(value.name ?? ""); }
       }
