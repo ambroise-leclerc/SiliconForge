@@ -754,7 +754,6 @@ window.SiliconForgeInstruments = (root, host) => {
     window.SiliconForgePrefs.set("siliconforge.instrument", view.mode);
   }
   view.mode = window.SiliconForgePrefs.get("siliconforge.instrument") === "scope" ? "scope" : "logic";
-  window.SiliconForgePrefs.onRestore("siliconforge.instrument", (mode) => { view.mode = mode === "scope" ? "scope" : "logic"; syncControls(); draw(); });
 
   $("[data-select=baud]").replaceChildren(new Option("auto baud", "0"), ...bauds.map((rate) => new Option(`${rate} baud`, String(rate))));
   readColours();

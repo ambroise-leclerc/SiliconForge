@@ -278,6 +278,12 @@ window.SiliconForgeDevices = (root, host) => {
   };
   restore();
   window.SiliconForgePrefs.onRestore("siliconforge.devices", () => { restore(); apply(); });
+  // The mode of the analyser kept apart: it is taken, then the devices shown have the last word, as when the page starts.
+  window.SiliconForgePrefs.onRestore("siliconforge.instrument", (kept) => {
+    host.instruments?.set({mode: kept === "scope" ? "scope" : "logic"});
+    restore();
+    apply();
+  });
   // The inner tabs of the analyser are replaced by the bar.
   const innerTabs = $("[data-device-group=analyser] .tabs");
   if (innerTabs) innerTabs.hidden = true;
