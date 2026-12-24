@@ -22,6 +22,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   let lastRead = 0;
   let busy = false;
   let supported = true;
+  let resolveAgain = null;
 
   const visible = () => !panel.classList.contains("collapsed") && root.getClientRects().length > 0;
   const pcOf = (s) => (Number.isFinite(s?.pc) ? s.pc : null);
@@ -110,7 +111,9 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     memoryDump.textContent = rows.join("\n");
   };
 
+  let again = null;  // A reading asked for while another was under way: done after it, so that what is shown is the latest
   const refresh = async (force = false) => {
+    if (busy && force) { again ??= new Promise((resolve) => { resolveAgain = resolve; }); return again; }
     if (busy || !supported || !state || !visible()) return;
     const pc = pcOf(state);
     if (pc === null) return;
@@ -132,6 +135,13 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
       if (/unknown|not registered|no such/i.test(String(error.message ?? error))) { supported = false; where.textContent = "not available"; }
       else console.warn(`debug: ${error.message ?? error}`);
     } finally { busy = false; }
+    if (again) {
+      const done = resolveAgain;
+      again = null;
+      resolveAgain = null;
+      await refresh(true);
+      done();
+    }
   };
 
   code.addEventListener("click", async (event) => {
