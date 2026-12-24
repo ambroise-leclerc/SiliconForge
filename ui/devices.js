@@ -271,7 +271,8 @@ window.SiliconForgeDevices = (root, host) => {
       const saved = JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices") ?? "null");
       if (saved && Array.isArray(saved.visible)) {
         tile = Boolean(saved.tile);
-        tileChosen = Boolean(saved.tileChosen);
+        // Kept before the arrangements existed, "side by side" was the person's own choice.
+        tileChosen = Boolean(saved.tileChosen) || tile;
         const valid = saved.visible.filter((device) => all.includes(device));
         visible = new Set(valid.length ? valid : [mode()]);
       } else {

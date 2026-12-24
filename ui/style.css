@@ -304,6 +304,8 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
     grid-template-columns: minmax(0, 1fr) var(--side-width, minmax(280px, 320px));
     grid-template-rows: minmax(320px, 1fr) minmax(0, var(--instruments-height, min(260px, 42%)));
   }
+  .workspace[data-arrangement="compact"].detached-instruments { grid-template-rows: minmax(0, 1fr); }
+  .workspace[data-arrangement="compact"].detached-side { grid-template-columns: minmax(0, 1fr); }
   .workspace[data-arrangement="wide"] {
     grid-template-columns: var(--side-width, minmax(360px, 460px)) minmax(0, 1fr);
     grid-template-areas: "side board" "side instruments";
