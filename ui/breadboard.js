@@ -1006,6 +1006,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
     /** What the rendering modules draw with beyond `el`, for a part drawn elsewhere (the thumbnail of the inspector). */
     drawing: {probe, instrumentTag, wireColor, netLabel},
     lightChannel,
+    /** The hole a leg of the chip is in, for the pin named `pin`; null for a pin with no leg on the plate. */
+    channelHole(pin) {
+      const leg = legs.get(pin);
+      if (!leg || standalone) return null;
+      const where = nearestHole({x: Number(leg.getAttribute("x")) + 4, y: Number(leg.getAttribute("y")) + 4});
+      return exists(where) ? format(where) : null;
+    },
     get circuit() { return circuit; },
     get taken() { return taken; },
     chip: {first, half, layer: chipLayer, legs, name: chip.name, package: chip.package ?? ""},

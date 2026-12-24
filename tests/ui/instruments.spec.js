@@ -168,8 +168,12 @@ describe("Instruments", () => {
     expect(mark(first.pin).classList.contains("lit")).toBe(true);
     expect(mark(second.pin).classList.contains("lit")).toBe(false);
     expect(chips()[0].classList.contains("lit")).toBe(true);
+    // The whole net of the leg is lit with it, as pointing at the leg does.
+    const strips = () => document.querySelectorAll("#breadboard .ce-halo .ce-strip").length;
+    expect(strips()).toBeGreaterThan(0);
     chips()[0].dispatchEvent(new PointerEvent("pointerout", {bubbles: true, relatedTarget: document.body}));
     await frame();
+    expect(strips()).toBe(0);
     expect(mark(first.pin).classList.contains("lit")).toBe(false);
     // The keyboard does the same: the focus of a chip is its pointer.
     chips()[1].focus();

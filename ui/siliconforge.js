@@ -289,7 +289,7 @@
         if (topic === "side.selected") { if (typeof value === "string" && windowViews?.isDetached("side")) told.side = value; return; }
         if (!windowViews?.isDetached("instruments")) return;
         if (topic === "settings" && value && typeof value === "object") { told.settings = value; return; }
-        if (topic === "channel.lit") breadboardView?.board.lightChannel(value);
+        if (topic === "channel.lit") { breadboardView?.board.lightChannel(value); circuitEditor?.lightPinNet(value); }
         else if (topic === "channels" && value && Array.isArray(value.channels)) { told.channels = value.channels; told.channelName = String(value.name ?? ""); }
       }
     },
@@ -1148,7 +1148,9 @@
   applyTheme(theme);
   prefs.onRestore("siliconforge.theme", (kept) => { if (kept === "light" || kept === "dark") applyTheme(kept); });
   instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
-  instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else breadboardView?.board.lightChannel(pin); };
+  // The channel pointed at lights its ring on the leg and the whole net of that leg.
+  const lightChannel = (pin) => { breadboardView?.board.lightChannel(pin); circuitEditor?.lightPinNet(pin); };
+  instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else lightChannel(pin); };
   devices = window.SiliconForgeDevices($("instruments"), {
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
