@@ -226,7 +226,7 @@ window.SiliconForgeDevices = (root, host) => {
     for (const button of bar.querySelectorAll("[data-device]")) button.setAttribute("aria-pressed", String(visible.has(button.dataset.device)));
     root.dataset.devices = String(visible.size);
     bar.querySelector("[data-action=tile]").setAttribute("aria-pressed", String(tile));
-    const text = JSON.stringify({visible: [...visible], tile, ...(tileChosen ? {tileChosen} : {})});
+    const text = JSON.stringify({visible: [...visible], tile, tileChosen});
     if (window.SiliconForgePrefs.get("siliconforge.devices") !== text) window.SiliconForgePrefs.set("siliconforge.devices", text);
   }
 
@@ -271,8 +271,8 @@ window.SiliconForgeDevices = (root, host) => {
       const saved = JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices") ?? "null");
       if (saved && Array.isArray(saved.visible)) {
         tile = Boolean(saved.tile);
-        // Kept before the arrangements existed, "side by side" was the person's own choice.
-        tileChosen = Boolean(saved.tileChosen) || tile;
+        // Kept before the arrangements existed (no word of who chose), "side by side" was the person's own choice.
+        tileChosen = "tileChosen" in saved ? Boolean(saved.tileChosen) : tile;
         const valid = saved.visible.filter((device) => all.includes(device));
         visible = new Set(valid.length ? valid : [mode()]);
       } else {

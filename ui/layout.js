@@ -127,8 +127,10 @@ window.SiliconForgeLayout = (workspace) => {
     mode: "standard",
     /** The arrangement the width of the window calls for. */
     fitting: () => (window.innerWidth >= 1800 ? "wide" : window.innerWidth <= 1280 ? "compact" : "standard"),
+    /** The arrangement to show: the window of a detached view (ui/views.js) has one panel and nothing to arrange. */
+    wanted: () => (document.documentElement.dataset.only ? "standard" : arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice),
     refresh() {
-      const mode = arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice;
+      const mode = arrangement.wanted();
       if (mode === arrangement.mode && workspace.dataset.arrangement === mode) return;
       arrangement.mode = mode;
       workspace.dataset.arrangement = mode;
@@ -145,7 +147,7 @@ window.SiliconForgeLayout = (workspace) => {
     read() { const kept = prefs.get(arrangementKey); arrangement.choice = arrangements.includes(kept) ? kept : "auto"; },
   };
   arrangement.read();
-  arrangement.mode = arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice;
+  arrangement.mode = arrangement.wanted();
   workspace.dataset.arrangement = arrangement.mode;
   prefs.onRestore(arrangementKey, () => { arrangement.read(); arrangement.refresh(); });
   window.addEventListener("resize", () => arrangement.refresh());
