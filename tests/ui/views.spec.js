@@ -73,8 +73,17 @@ describe("Views in a window of their own", () => {
     expect(shown(".side")).toBe(false);
     expect(shown(".instruments")).toBe(true);
     await until(() => box(".board").width > before + 200, "the board widened");
+    // The window of the column says the tab it shows: the column comes back on it.
+    if (!document.getElementById("editor-toggle").hidden) {
+      sf().onTold("side.selected", JSON.stringify("editor"));
+    }
     sf().menu.choose("view.detachSide");
     await until(() => !views().isDetached("side"), "the side column back");
+    if (!document.getElementById("editor-toggle").hidden) {
+      expect(document.getElementById("editor-toggle").getAttribute("aria-selected")).toBe("true");
+      document.getElementById("bench-tab").click();
+      await until(() => document.getElementById("bench-tab").getAttribute("aria-selected") === "true", "the Bench tab again");
+    }
     expect(windows.open).toEqual([]);
     await until(() => Math.abs(box(".board").width - before) < 2, "the board as it was");
   });

@@ -27,7 +27,7 @@
   let circuitFiles = null;  // New, save, export, drafts and the starters of an empty board (ui/circuit-files.js)
   let side = null;
   let windowViews = null;
-  const told = {channels: [], channelName: "", settings: null};  // What the window of the detached instruments tells: its channels, its settings
+  const told = {channels: [], channelName: "", settings: null, side: null};  // What the window of the detached instruments tells: its channels, its settings
   let settingsTaken = false;  // In the window of the instruments: the settings of the main window are applied
   let toldSettings = "";
   /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
@@ -277,6 +277,7 @@
         if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) tell("settings", instrumentSettings()); return; }
         // What the window of the instruments has now: taken back with the panel when that window closes.
         if (topic === "settings" && value && typeof value === "object") { told.settings = value; return; }
+        if (topic === "side.selected" && typeof value === "string") { told.side = value; return; }
         if (topic === "channel.lit") breadboardView?.board.lightChannel(value);
         else if (topic === "channels" && value && Array.isArray(value.channels)) { told.channels = value.channels; told.channelName = String(value.name ?? ""); }
       }
@@ -919,6 +920,8 @@
         editor?.display(name === "editor");
         document.querySelector(".workspace").classList.toggle("wide", name !== "bench");
         if (prefs.get("siliconforge.side") !== name) prefs.set("siliconforge.side", name);
+        // The window of the detached column says the tab it shows: the column comes back on it.
+        if (windowViews?.only === "side") tell("side.selected", name);
       },
       restore() {
         const name = prefs.get("siliconforge.side") || "bench";
@@ -1185,6 +1188,12 @@
     onChange: (name, away) => {
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
+      if (name === "side") {
+        // The column is back on the tab its window showed.
+        if (!away && told.side) { try { side.select(told.side); } catch (error) { console.warn(error.message ?? error); } }
+        told.side = null;
+        return;
+      }
       if (name !== "instruments") return;
       if (away) tell("channels.ask", null);
       else {
@@ -1210,7 +1219,11 @@
         if (!settingsTaken) { if (++asked <= 8) tell("settings.ask", null); else settingsTaken = true; return; }
         tellSettings();
       }, 250);
-      // The window closing: what changed in its last instant is told before it goes.
+      // A setting is told as soon as the gesture that changed it is done, not at the next look: the window may close
+      // right after, and what it told last is what the panel shows when it is back.
+      for (const type of ["click", "change", "keyup", "pointerup"]) {
+        document.addEventListener(type, () => setTimeout(() => { if (settingsTaken) tellSettings(); }, 0), true);
+      }
       window.addEventListener("pagehide", () => { if (settingsTaken) tellSettings(); });
     }
   }
