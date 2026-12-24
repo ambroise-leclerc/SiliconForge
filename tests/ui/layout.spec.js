@@ -223,7 +223,8 @@ describe("Separators of the work area", () => {
     const arrangement = () => layout().arrangement;
     const workspace = document.querySelector(".workspace");
     expect(arrangement().choice).toBe("auto");
-    // The window of the specs is 1480 px wide: neither a laptop nor a large screen.
+    // The window of the specs is no large screen (1800 px and more): the usual arrangement.
+    expect(window.innerWidth).toBeLessThan(1800);
     expect(arrangement().mode).toBe("standard");
     const usual = {side: box(".side").width, instruments: box(".instruments").height, left: box(".side").left > box(".board").left};
     expect(usual.left).toBe(true);
