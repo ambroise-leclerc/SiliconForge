@@ -15,7 +15,10 @@ window.SiliconForgePrefs = (() => {
   const chosen = new Set();     // Keys the person changed before the application answered
   const read = (key) => {
     if (held.has(key)) return held.get(key);
-    try { return localStorage.getItem(key); } catch { return null; }
+    let text = null;
+    try { text = localStorage.getItem(key); } catch { /* Storage may be unavailable */ }
+    held.set(key, text);
+    return text;
   };
   const write = (key, text) => {
     held.set(key, text);
@@ -49,7 +52,9 @@ window.SiliconForgePrefs = (() => {
 
   const bridge = globalThis.webFront;
   if (bridge?.ready) {
-    api.ready = bridge.ready.then(async () => {
+    // Once every script of the page has run: what applies a kept value is registered by then.
+    const loaded = document.readyState === "loading" ? new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, {once: true})) : Promise.resolve();
+    api.ready = Promise.all([bridge.ready, loaded]).then(async () => {
       const call = (name, ...values) => bridge.cppFunction(service + name)(...values);
       const entries = [...await call("all")];
       // Every value first, then what applies them: applying one may write another (the devices shown set the mode of
@@ -64,6 +69,9 @@ window.SiliconForgePrefs = (() => {
       remote = call;
       for (const key of chosen) { const text = read(key); if (text === null) send("remove", key); else send("set", key, text); }
       chosen.clear();
+      // What this page has and the application never kept (the first window after it began to keep them) is given to it.
+      const known = new Set(entries.map(([key]) => key));
+      for (const [key, text] of held) if (text !== null && !known.has(key)) send("set", key, text);
     }).catch(() => { /* No preferences kept for this page: its own storage is all it has */ });
   }
   return api;
