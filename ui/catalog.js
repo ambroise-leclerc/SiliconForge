@@ -294,6 +294,12 @@ window.SiliconForgeCatalog = (api, editor) => {
       }),
   });
   palette.setRecents(recents);
+  // The recents the application kept from the last window arrive after the dock is drawn.
+  window.SiliconForgePrefs.onRestore("siliconforge.dock.recents", () => {
+    recents = storage.get("recents", []);
+    if (catalog) renderRecents();
+    palette.setRecents(recents);
+  });
   catalogButton.addEventListener("click", () => { palette.open(); });
 
   const load = async () => {

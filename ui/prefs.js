@@ -1,14 +1,14 @@
 // What the page finds again at the next window: the theme, the sizes of the panels, the views chosen. The application
 // keeps them in a file of its own (WebFront's preferences service), since the storage of a page follows the port of its
 // address and the profile of each engine. The page reads its own storage first, as it always did, so that nothing waits
-// for the connection; what the application kept arrives an instant later and is applied over it. A page the application
-// does not keep preferences for (a browser, the service) has its own storage only.
+// for the connection; what the application kept arrives an instant later and is applied over it. Until then nothing is
+// sent to the application: what the page writes while it starts are its defaults, not choices, and must not replace
+// what was kept. A page the application does not keep preferences for (a browser, the service) has its own storage only.
 "use strict";
 
 window.SiliconForgePrefs = (() => {
   const service = "webfront.services.preferences.";
   const restorers = new Map();  // key -> what applies a value that arrived from the application
-  const changed = new Set();    // Keys the person changed before the application answered: theirs are the newer
   let remote = null;            // (name, ...values) => the service's answer, once the application keeps preferences
   const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
   const write = (key, text) => {
@@ -22,11 +22,11 @@ window.SiliconForgePrefs = (() => {
     /** Keeps `text` under `key`, here and in the application. */
     set(key, text) {
       write(key, String(text));
-      if (remote) send("set", key, String(text)); else changed.add(key);
+      send("set", key, String(text));
     },
     remove(key) {
       write(key, null);
-      if (remote) send("remove", key); else changed.add(key);
+      send("remove", key);
     },
     /** `apply(text)` is called when the application kept another value under `key` than the page had at its start. */
     onRestore(key, apply) { restorers.set(key, apply); },
@@ -41,14 +41,15 @@ window.SiliconForgePrefs = (() => {
     api.ready = bridge.ready.then(async () => {
       const call = (name, ...values) => bridge.cppFunction(service + name)(...values);
       const entries = [...await call("all")];
-      remote = call;
-      for (const key of changed) { const text = read(key); if (text === null) send("remove", key); else send("set", key, text); }
-      for (const [key, text] of entries) {
-        if (changed.has(key) || read(key) === text) continue;
-        write(key, text);
+      // Every value first, then what applies them: applying one may write another (the devices shown set the mode of
+      // the analyser), which must find the kept value and not a default. Nothing is sent until all are applied.
+      const arrived = entries.filter(([key, text]) => read(key) !== text);
+      for (const [key, text] of arrived) write(key, text);
+      for (const [key, text] of arrived) {
         try { restorers.get(key)?.(text); } catch (error) { console.warn(`preferences: ${key}: ${error.message ?? error}`); }
       }
-      changed.clear();
+      for (const [key, text] of entries) write(key, text);
+      remote = call;
     }).catch(() => { /* No preferences kept for this page: its own storage is all it has */ });
   }
   return api;
