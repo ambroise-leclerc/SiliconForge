@@ -73,9 +73,21 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     certainFrom = Math.min(pc, ...known);
     let listed = [];
     for (let start = from; start <= certainFrom; start += 2) {
-      listed = avr.disassemble(bytes.slice(start - from), start);
-      if (listed.some((line) => line.address === certainFrom)) break;
+      listed = avr.disassemble(bytes.slice(start - from), start).filter((line) => line.address < certainFrom);
+      const last = listed.at(-1);
+      if (!last ? start === certainFrom : last.address + 2 * last.words.length === certainFrom) break;
+      listed = [];
     }
+    // From a known start to the next one, and from the program counter on: what is read from one known start may not
+    // lead to the next (a branch over data), and an instruction that would run into it is not one.
+    const starts = [...new Set([...known, pc])].sort((a, b) => a - b);
+    starts.forEach((start, index) => {
+      const end = starts[index + 1] ?? Infinity;
+      for (const line of avr.disassemble(bytes.slice(start - from), start)) {
+        if (line.address + 2 * line.words.length > end) break;
+        listed.push(line);
+      }
+    });
     lines = listed;
     breakpoints = new Set([...await call("sf.breakpoints")]);
     renderCode(pc);
