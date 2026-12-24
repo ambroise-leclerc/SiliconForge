@@ -650,9 +650,9 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   });
 
   /** Opens the palette on the commands of the menus. */
-  const openCommands = async () => {
+  const openCommands = async (query = "> ") => {
     await open();
-    field.value = "> ";
+    field.value = query;
     active = 0;
     refresh();
   };
