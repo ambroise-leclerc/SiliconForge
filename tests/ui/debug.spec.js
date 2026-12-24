@@ -37,6 +37,13 @@ describe("Debug view", () => {
     expect(lines.length).toBeGreaterThan(8);
     for (let index = 1; index < lines.length; ++index) expect(lines[index].address).toBe(lines[index - 1].address + 2 * lines[index - 1].words.length);
     expect(current.querySelector(".debug-text").textContent).toMatch(/^[a-z.]+( |$)/);
+    // Where an instruction starts is known from the program counter on; a line before it that is only a guess takes no breakpoint.
+    expect(debug().certainFrom).toBeLessThanOrEqual(sf().state.pc);
+    for (const line of root().querySelectorAll(".debug-line")) {
+      const guessed = Number(line.dataset.address) < debug().certainFrom;
+      expect(line.classList.contains("guessed")).toBe(guessed);
+      expect(line.querySelector(".debug-break").disabled).toBe(guessed);
+    }
     // The vectors of an AVR firmware are jumps: the listing at address 0 starts with one.
     const first = window.SiliconForgeAvr.disassemble([...await webFront.cppFunction("sf.debug.read")("program", 0, 8)], 0);
     expect(first[0].text).toMatch(/^(jmp|rjmp) 0x[0-9A-F]{4}$/);

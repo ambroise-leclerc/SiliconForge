@@ -20,6 +20,9 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   let registers = [];        // [[name, address, value]]
   let previous = new Map();  // name -> value, of the reading before
   let lastRead = 0;
+  let certainFrom = 0;       // The first address of the listing where an instruction is known to start
+  const seen = new Set();    // Addresses the program was seen at: instructions start there
+  let stale = false;         // A frame came while a reading was under way
   let busy = false;
   let supported = true;
   let resolveAgain = null;
@@ -34,13 +37,16 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
       row.setAttribute("role", "listitem");
       row.dataset.address = String(line.address);
       if (line.address === pc) { row.classList.add("current"); row.setAttribute("aria-current", "true"); }
+      const guessed = line.address < certainFrom;
+      if (guessed) row.classList.add("guessed");
       const stop = document.createElement("button");
       stop.type = "button";
       stop.className = "debug-break";
       const set = breakpoints.has(line.address);
       stop.setAttribute("aria-pressed", String(set));
       stop.setAttribute("aria-label", `Breakpoint at ${hex(line.address, 4)}`);
-      stop.title = set ? "Remove the breakpoint" : "Stop the emulation when the program reaches this instruction";
+      stop.title = guessed ? "Where this instruction starts is a guess: no breakpoint here" : set ? "Remove the breakpoint" : "Stop the emulation when the program reaches this instruction";
+      stop.disabled = guessed && !set;
       const address = document.createElement("span");
       address.className = "debug-address";
       address.textContent = hex(line.address, 4);
@@ -58,12 +64,17 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   const readCode = async (pc) => {
     const from = Math.max(0, pc - before);
     const bytes = [...await call("sf.debug.read", "program", from, before + after)];
-    // The instructions before the program counter are read from a guess of where one starts: a start that does not
-    // lead to the program counter is not one, and the next word is tried.
+    // Where an instruction starts is known at the program counter, at every address the program was seen at, and at the
+    // start of the function the program is in (its symbol). Before the first of those in the window, the start is a
+    // guess: one that leads to the program counter. What is listed from a guess is marked, and takes no breakpoint.
+    const known = [...seen].filter((address) => address >= from && address <= pc);
+    const offset = /\+0x([0-9a-f]+)$/i.exec(state.symbol ?? "");
+    if (state.symbol) { const start = pc - (offset ? Number.parseInt(offset[1], 16) : 0); if (start >= from && start <= pc) known.push(start); }
+    certainFrom = Math.min(pc, ...known);
     let listed = [];
-    for (let start = from; start <= pc; start += 2) {
+    for (let start = from; start <= certainFrom; start += 2) {
       listed = avr.disassemble(bytes.slice(start - from), start);
-      if (listed.some((line) => line.address === pc)) break;
+      if (listed.some((line) => line.address === certainFrom)) break;
     }
     lines = listed;
     breakpoints = new Set([...await call("sf.breakpoints")]);
@@ -114,7 +125,8 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   let again = null;  // A reading asked for while another was under way: done after it, so that what is shown is the latest
   const refresh = async (force = false) => {
     if (busy && force) { again ??= new Promise((resolve) => { resolveAgain = resolve; }); return again; }
-    if (busy || !supported || !state || !visible()) return;
+    if (busy) { stale = true; return; }
+    if (!supported || !state || !visible()) return;
     const pc = pcOf(state);
     if (pc === null) return;
     const now = performance.now();
@@ -135,6 +147,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
       if (/unknown|not registered|no such/i.test(String(error.message ?? error))) { supported = false; where.textContent = "not available"; }
       else console.warn(`debug: ${error.message ?? error}`);
     } finally { busy = false; }
+    if (stale && !again) { stale = false; refresh(); }
     if (again) {
       const done = resolveAgain;
       again = null;
@@ -169,7 +182,14 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
 
   return {
     /** Called on every state frame. */
-    update(next) { state = next; refresh(); },
+    update(next) {
+      if (next.firmware !== state?.firmware || next.chipRevision !== state?.chipRevision) seen.clear();  // Another program
+      state = next;
+      if (Number.isFinite(next.pc)) { if (seen.size > 4096) seen.clear(); seen.add(next.pc); }
+      refresh();
+    },
+    /** The first address of the listing where an instruction is known to start (the lines before are a guess). */
+    get certainFrom() { return certainFrom; },
     /** Reads again now; resolved once the view shows it (the specs). */
     refresh: () => refresh(true),
     get lines() { return lines.map((line) => ({...line})); },

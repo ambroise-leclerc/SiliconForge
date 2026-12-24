@@ -451,6 +451,8 @@ small { font-size: var(--text-xs); }
 .debug-line { display: grid; grid-template-columns: 28px 7ch 10ch minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: 28px; padding-right: 8px; white-space: nowrap; }
 .debug-line.current { background: color-mix(in srgb, var(--info) 22%, var(--bg)); font-weight: 600; }
 .debug-address, .debug-words { color: var(--muted); }
+.debug-line.guessed .debug-text { color: var(--muted); font-style: italic; }
+.debug-break:disabled { opacity: .35; }
 .debug-line.current .debug-address { color: var(--text); }
 .debug-break { width: 28px; height: 28px; min-width: 0; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
 .debug-break::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--panel-edge); }
