@@ -664,7 +664,12 @@
     const readChosen = () => { try { chosen = JSON.parse(prefs.get("siliconforge.sections") ?? "{}") ?? {}; } catch { chosen = {}; } };
     readChosen();
     const appliers = new Map();
-    prefs.onRestore("siliconforge.sections", () => { readChosen(); for (const [name, apply] of appliers) if (name in chosen) apply(chosen[name]); });
+    // A section the kept choices do not name is as at the start: folded by itself when it has nothing to show, the CPU folded.
+    const unchosen = (name) => {
+      const hint = document.querySelector(`.side-pane [data-fold=${name}] > [data-readout=empty]`);
+      return hint ? !hint.hidden : name === "cpu";
+    };
+    prefs.onRestore("siliconforge.sections", () => { readChosen(); for (const [name, apply] of appliers) apply(name in chosen ? chosen[name] : unchosen(name)); });
     for (const panel of document.querySelectorAll(".side-pane [data-fold]")) {
       const name = panel.dataset.fold, header = panel.querySelector(".panel-header");
       const toggle = document.createElement("button");
