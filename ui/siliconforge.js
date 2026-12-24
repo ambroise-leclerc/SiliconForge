@@ -1255,6 +1255,12 @@
     onChange: (name, away) => {
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
+      // In focus, the drawer of a panel is offered while this window has the panel: it goes with it, and comes back with it.
+      const drawerButton = $(`drawer-${name}`);
+      if (drawerButton) {
+        if (away && drawerButton.getAttribute("aria-pressed") === "true") drawerButton.click();
+        drawerButton.hidden = away || !document.querySelector(".workspace").classList.contains("focus");
+      }
       if (name === "side") {
         // The column is back on the tab its window showed.
         if (!away && told.side) { try { side.select(told.side); } catch (error) { console.warn(error.message ?? error); } }
