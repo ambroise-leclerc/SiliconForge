@@ -7,7 +7,7 @@
 // The views detached are kept with the preferences: the next window opens them again.
 "use strict";
 
-window.SiliconForgeWindows = ({prefs, tell, service, onChange}) => {
+window.SiliconForgeWindows = ({prefs, service, onChange}) => {
   const storage = "siliconforge.detached";
   const known = {
     instruments: {title: "Instruments", width: 1100, height: 560, button: "detach-instruments"},
@@ -45,7 +45,7 @@ window.SiliconForgeWindows = ({prefs, tell, service, onChange}) => {
     onClosed(handler) { windows.onWindowClosed((page) => { const name = nameOf(page); if (name) handler(name); }).catch(() => {}); },
   });
   let opener = null;
-  const attachedBack = (name) => { if (detached.delete(name)) { show(); keep(); tell?.("view.attached", name); onChange?.(); } };
+  const attachedBack = (name) => { if (detached.delete(name)) { show(); keep(); onChange?.(name, false); } };
   const use = (next) => { opener = next; opener.onClosed(attachedBack); };
   /** Resolved once the page knows what opens its windows. */
   const ready = Promise.resolve(service).then((windows) => { if (!opener) use(windows ? native(windows) : browser); });
@@ -76,7 +76,7 @@ window.SiliconForgeWindows = ({prefs, tell, service, onChange}) => {
       detached.add(name);
       show();
       keep();
-      onChange?.();
+      onChange?.(name, true);
       return true;
     },
     /** Closes the window of `name`: its panel is back in the main window. */

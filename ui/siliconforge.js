@@ -1089,7 +1089,12 @@
   let sentSettings = null;  // The settings the session has, as JSON text; null until they came back.
   async function saveSettings() {
     if (sentSettings === null) return;
-    const text = JSON.stringify(pageSettings());
+    // The main window alone hands the settings to the session: the window of a view would hand its own, which are not
+    // those of the board. What the detached instruments have is what the main window hands for them.
+    if (windowViews?.only) return;
+    const mine = pageSettings();
+    const theirs = windowViews?.isDetached("instruments") ? told.settings : null;
+    const text = JSON.stringify(theirs ? {...mine, instruments: theirs.instruments, devices: theirs.devices} : mine);
     if (text === sentSettings) return;
     const previous = sentSettings;
     sentSettings = text;
@@ -1176,11 +1181,12 @@
   // The views in a window of their own (ui/views.js). The window service comes with the menu, once the lists it shows are read.
   let offerWindows = null;
   windowViews = window.SiliconForgeWindows({
-    prefs, tell, service: new Promise((resolve) => { offerWindows = resolve; }),
-    onChange: () => {
+    prefs, service: new Promise((resolve) => { offerWindows = resolve; }),
+    onChange: (name, away) => {
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
-      if (windowViews.isDetached("instruments")) tell("channels.ask", null);
+      if (name !== "instruments") return;
+      if (away) tell("channels.ask", null);
       else {
         // The panel is back: it goes on from what its window had.
         if (told.settings) { try { applySettings(told.settings); } catch (error) { console.warn(error.message ?? error); } }
