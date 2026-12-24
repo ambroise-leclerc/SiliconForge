@@ -27,7 +27,11 @@
   let circuitFiles = null;  // New, save, export, drafts and the starters of an empty board (ui/circuit-files.js)
   let side = null;
   let windowViews = null;
-  const told = {channels: [], channelName: ""};  // What the window of the detached instruments tells of its channels
+  const told = {channels: [], channelName: "", settings: null};  // What the window of the detached instruments tells: its channels, its settings
+  let settingsTaken = false;  // In the window of the instruments: the settings of the main window are applied
+  let toldSettings = "";
+  /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
+  const instrumentSettings = () => { const {instruments: view, devices: shown} = pageSettings(); return {instruments: view, devices: shown}; };
   /** Tells the other pages of this simulation (sf.tell); nothing where the application has no such relay. */
   const tell = (topic, value) => { call("sf.tell", topic, JSON.stringify(value ?? null)).catch(() => {}); };
   let toldChannels = "";
@@ -267,7 +271,12 @@
         if (topic === "channel.hover") instruments?.hover(value);
         else if (topic === "channel.toggle") { if (devices?.analyserVisible) instruments?.toggleChannel(value); tellChannels(true); }
         else if (topic === "channels.ask") tellChannels(true);
+        // The settings of the analyser the main window had (channels, time base, trigger): this window goes on from them.
+        else if (topic === "settings" && value && typeof value === "object") { applySettings(value); settingsTaken = true; }
       } else if (!windowViews?.only) {
+        if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) tell("settings", instrumentSettings()); return; }
+        // What the window of the instruments has now: taken back with the panel when that window closes.
+        if (topic === "settings" && value && typeof value === "object") { told.settings = value; return; }
         if (topic === "channel.lit") breadboardView?.board.lightChannel(value);
         else if (topic === "channels" && value && Array.isArray(value.channels)) { told.channels = value.channels; told.channelName = String(value.name ?? ""); }
       }
@@ -1171,12 +1180,28 @@
     onChange: () => {
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
-      if (windowViews.isDetached("instruments")) tell("channels.ask", null); else { told.channels = []; told.channelName = ""; }
+      if (windowViews.isDetached("instruments")) tell("channels.ask", null);
+      else {
+        // The panel is back: it goes on from what its window had.
+        if (told.settings) { try { applySettings(told.settings); } catch (error) { console.warn(error.message ?? error); } }
+        told.channels = []; told.channelName = ""; told.settings = null;
+      }
     },
   });
   if (windowViews.only) {
     // The channels shown are told to the main window, which draws their rings on the legs: when they change, not at each frame.
-    if (windowViews.only === "instruments") setInterval(() => tellChannels(false), 250);
+    if (windowViews.only === "instruments") {
+      let asked = 0;
+      setInterval(() => {
+        tellChannels(false);
+        if (!state?.pins?.length) return;
+        // The settings of the main window are asked once the pins are known, and again while no answer came; after two
+        // seconds without one (no main window: the page was opened by hand) this window keeps its own.
+        if (!settingsTaken) { if (++asked <= 8) tell("settings.ask", null); else settingsTaken = true; return; }
+        const text = JSON.stringify(instrumentSettings());
+        if (text !== toldSettings) { toldSettings = text; call("sf.tell", "settings", text).catch(() => {}); }
+      }, 250);
+    }
   }
   bindControls();
   webFront.ready.then(() => {

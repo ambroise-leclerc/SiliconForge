@@ -97,8 +97,12 @@ describe("Views in a window of their own", () => {
     await until(() => marks().join() === pin, "the ring of the channel told");
     sf().onTold("channel.lit", JSON.stringify(pin));
     await until(() => document.querySelector(`#breadboard .bb-channel-mark[data-pin="${pin}"]`).classList.contains("lit"), "the leg lit from the other window");
+    // What the other window had when it closes is what the panel shows when it is back: here, one channel of the two.
+    sf().onTold("settings", JSON.stringify({devices: ["logic"], instruments: {mode: "logic", auto: false, span: 0.5, channels: [pin],
+                                                                            trigger: {source: null, rising: true, single: false}, uart: {source: null, baud: 0}}}));
     await views().attach("instruments");
     await until(() => shown(".instruments"), "the instruments back");
+    await until(() => marks().join() === pin, "the channels the other window had");
   });
 
   it("shows one view and nothing else in the page asked for it", async () => {
