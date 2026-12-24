@@ -591,6 +591,68 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     // The page of the native window sets its application menu (ui/menu.js) through the window service, which answers the
     // embedded view only: a page in a browser is refused and keeps its buttons.
     webfront::services::Window<App> windowService{web};
+    const auto limits = capabilities(options);
+    // The file a menu entry opens (Open Firmware…, Open Circuit…, Open MCU Description…), chosen in a dialog of the
+    // system: a native menu is no gesture in the page, which a file input needs. The view of the window only. The page
+    // is told later with the name and the content of the file, as a file input gives them, or with an empty name when
+    // the dialog is dismissed: siliconForge.onFileChosen(request, name, bytes, problem).
+    web.cppFunction("sf.chooseFile", [&web, limits](typename App::UI caller, std::string kind, double request) -> webfront::ResultTask<void> {
+        using webfront::frontend::FileDialog;
+        if (!caller.isEmbeddedView())
+            throw webfront::BridgeError("siliconforge.notInWindow", "A file dialog of the system opens from the native window only");
+        FileDialog dialog{.kind = FileDialog::Kind::open};
+        std::size_t limit = limits.jsonLimit;
+        if (kind == "firmware") {
+            dialog.title   = "Open Firmware";
+            dialog.filters = {{"Firmware", {"hex", "ihx", "elf"}}};
+            limit          = limits.firmwareLimit;
+        } else if (kind == "circuit") {
+            dialog.title   = "Open Circuit";
+            dialog.filters = {{"Circuit", {"json"}}};
+        } else if (kind == "mcu") {
+            dialog.title   = "Open MCU Description";
+            dialog.filters = {{"MCU description", {"json"}}};
+        } else {
+            throw webfront::BridgeError("siliconforge.invalidArgument", "Unknown kind of file: " + kind);
+        }
+        const auto answer = [caller, request, limit](std::vector<std::filesystem::path> paths) {
+            std::string               name, problem;
+            std::vector<std::uint8_t> bytes;
+            if (!paths.empty()) {
+                try {
+                    name = paths.front().filename().string();
+                    std::error_code code;
+                    const auto      size = std::filesystem::file_size(paths.front(), code);
+                    if (code)
+                        throw std::runtime_error("the file cannot be read");
+                    if (limit && size > limit)
+                        throw std::runtime_error(std::format("the file has {} bytes, more than the {} allowed", size, limit));
+                    std::ifstream input(paths.front(), std::ios::binary);
+                    if (!input)
+                        throw std::runtime_error("the file cannot be opened");
+                    bytes.resize(static_cast<std::size_t>(size));
+                    input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                    // The whole file, as its size said: a file cut short or grown meanwhile is not what was chosen.
+                    if (static_cast<std::size_t>(input.gcount()) != bytes.size() || input.peek() != std::ifstream::traits_type::eof())
+                        throw std::runtime_error("the file could not be read whole");
+                } catch (const std::exception& error) {
+                    problem = error.what();
+                    bytes.clear();
+                }
+            }
+            caller.jsFunction("siliconForge.onFileChosen")(request, name, bytes, problem);
+        };
+        // For the specs: a path that answers in place of the dialog, which no spec can choose in.
+        if (const auto* chosen = std::getenv("SILICONFORGE_TEST_CHOSEN_FILE"); chosen && *chosen) {
+            answer({std::filesystem::path(chosen)});
+            co_return;
+        }
+        co_await (web.uiExecutor().schedule() | webfront::networking::ex::then([caller, dialog = std::move(dialog), answer] {
+            const auto window = caller.windowControl().get();
+            if (!window || !(*window)->showFileDialog(dialog, answer))
+                answer({});
+        }));
+    });
     if (options.firmware)
         simulation.run();
     // In its window the application is not a page to open: the address is told where the interface is served to be opened

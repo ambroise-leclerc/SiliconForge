@@ -90,6 +90,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   });
 
   // The name and the unsaved changes -------------------------------------------------------------------------------
+  let windowTitle = null;  // The title given last, to give it once
   const render = () => {
     const name = plugged?.name ?? "Bare board";
     if (title.textContent !== name) title.textContent = name;
@@ -100,6 +101,13 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     title.setAttribute("aria-label", `${name}${unsaved ? ", unsaved changes" : ""}. Rename the circuit`);
     $("circuit-save").title = saas ? "Download the circuit (Ctrl+S)" : "Save (Ctrl+S)";
     $("circuit-save-as").hidden = saas;
+    // The window, or the tab of a browser, bears the document: its name, and a mark while it has unsaved changes.
+    const heading = `${unsaved ? "• " : ""}${name} — SiliconForge`;
+    if (heading !== windowTitle) {
+      windowTitle = heading;
+      document.title = heading;
+      api.setWindowTitle?.(heading);
+    }
     $("circuit-save").disabled = !plugged;
     $("circuit-save-as").disabled = !plugged;
     $("circuit-export").disabled = !plugged;
