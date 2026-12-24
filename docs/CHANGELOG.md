@@ -43,6 +43,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- Le nom du circuit, dans la barre, ouvre la liste des circuits (embarqués, du projet, brouillons) ; `F2`, un double clic ou l’entrée « Rename… » le renomment. Le sélecteur de circuit quitte le menu **Project** : le nom n’est plus écrit qu’une fois.
 - Le texte de l’interface tient en cinq tailles (11, 12, 13, 15 et 20 px, jetons `--text-xs` à `--text-xl`) au lieu d’une quinzaine ; les dessins (plaque, brochage) gardent leurs unités, et l’afficheur d’un appareil du banc reste l’image d’un afficheur.
 - WebFront est épinglé sur un commit de sa branche `develop` (`afca3498`), postérieur à la 1.5.1, en attendant le tag de la 1.7.0 : il apporte le titre de fenêtre, les fenêtres ouvertes par la page, les dialogues de fichiers, les préférences et les fenêtres satellites.
 - Dans sa fenêtre, `siliconforge` n’affiche plus l’adresse `http://…` au démarrage : elle s’affiche avec `--browser`, `--no-browser`, `--port`, `WEBFRONT_PORT` ou `--address`, quand l’interface est faite pour être ouverte ailleurs. L’aide présente le navigateur comme une option.

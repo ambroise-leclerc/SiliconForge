@@ -65,7 +65,8 @@
       <nav class="project-popover" aria-label="Project">
         <div class="project-group">
           <h3>Circuit</h3>
-          <select id="circuit-select" aria-label="Circuit" title="A built-in circuit, one of the project or a draft"></select>
+          <!-- The list of the circuits opens under the name of the circuit, in the bar; this control keeps the choice. -->
+          <select id="circuit-select" aria-label="Circuit" hidden></select>
           <button id="circuit-new" type="button" title="New circuit" aria-haspopup="dialog">New</button>
           <button id="circuit-save" type="button" title="Save (Ctrl+S)">Save</button>
           <button id="circuit-save-as" type="button" title="Save under another name (Ctrl+Shift+S)">Save as…</button>
@@ -92,7 +93,10 @@
     </details>
     <span class="circuit-document">
       <span id="circuit-dirty" class="circuit-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes" hidden>●</span>
-      <button id="circuit-title" type="button" class="circuit-title" title="Rename the circuit"></button>
+      <details class="circuit-switch" id="circuit-switch" data-popover>
+        <summary id="circuit-title" class="button circuit-title" title="Choose a circuit (F2 or a double click renames this one)" aria-haspopup="menu"></summary>
+        <div class="circuit-list" id="circuit-list" role="menu" aria-label="Circuits"></div>
+      </details>
       <input id="circuit-title-input" class="circuit-title-input" type="text" aria-label="Circuit name" maxlength="200" hidden>
       <span id="circuit-saved" class="muted" role="status"></span>
     </span>

@@ -112,7 +112,10 @@ describe("Circuit editor, new circuit and files", () => {
   }, 20000);
 
   it("saves with Ctrl+S in circuits/<name>.json, reads the file back as the same circuit, and saves it again byte for byte", async () => {
-    $("circuit-title").click();
+    // The name opens the list of the circuits; a double click, F2 or the first entry of the list renames.
+    expect($("circuit-select").hidden).toBe(true);
+    $("circuit-title").dispatchEvent(new KeyboardEvent("keydown", {bubbles: true, cancelable: true, key: "F2"}));
+    expect($("circuit-title-input").hidden).toBe(false);
     $("circuit-title-input").value = "Night light";
     $("circuit-title-input").dispatchEvent(new KeyboardEvent("keydown", {bubbles: true, key: "Enter"}));
     await until(async () => (await sf().circuit())?.name === "Night light", "the circuit renamed");
@@ -128,8 +131,13 @@ describe("Circuit editor, new circuit and files", () => {
     expect(parts(await sf().circuit())).toEqual(before);
     await files().refreshList();  // The list of the circuits names the file of the project
     expect(files().list.project).toContain(jasmine.objectContaining({path: "circuits/night-light.json", name: "Night light"}));
-    $("circuit-select").value = "file:circuits/night-light.json";
-    $("circuit-select").dispatchEvent(new Event("change"));
+    $("circuit-switch").open = true;
+    const entry = () => [...$("circuit-list").querySelectorAll("button")].find((button) => button.dataset.value === "file:circuits/night-light.json");
+    await until(() => entry(), "the saved circuit in the list under the name");
+    expect($("circuit-list").querySelector("h3").textContent).toBe("Project");
+    expect($("circuit-list").querySelectorAll('[aria-checked="true"]').length).toBe(1);
+    entry().click();
+    expect($("circuit-switch").open).toBe(false);
     await until(() => sf().state.circuitFile === "circuits/night-light.json", "the file opened");
     ctrlS();
     await until(async () => (await read("circuits/night-light.json")).version === saved.version && !files().card, "the save again");
