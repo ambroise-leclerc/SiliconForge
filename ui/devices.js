@@ -214,6 +214,7 @@ window.SiliconForgeDevices = (root, host) => {
   // Selection ----------------------------------------------------------------------------------------------------
   let visible = new Set(["logic"]);
   let tile = false;
+  let tileChosen = false;  // The person switched "Side by side" themselves: the arrangement of the panels leaves it alone
   let lastMode;  // The mode of the analyser the bar last saw: a change made elsewhere (instruments.set) is not undone.
   const mode = () => (host.instruments?.view.mode === "scope" ? "scope" : "logic");
 
@@ -225,7 +226,7 @@ window.SiliconForgeDevices = (root, host) => {
     for (const button of bar.querySelectorAll("[data-device]")) button.setAttribute("aria-pressed", String(visible.has(button.dataset.device)));
     root.dataset.devices = String(visible.size);
     bar.querySelector("[data-action=tile]").setAttribute("aria-pressed", String(tile));
-    const text = JSON.stringify({visible: [...visible], tile});
+    const text = JSON.stringify({visible: [...visible], tile, ...(tileChosen ? {tileChosen} : {})});
     if (window.SiliconForgePrefs.get("siliconforge.devices") !== text) window.SiliconForgePrefs.set("siliconforge.devices", text);
   }
 
@@ -258,6 +259,7 @@ window.SiliconForgeDevices = (root, host) => {
     if (!button) return;
     if (button.dataset.action === "tile") {
       tile = !tile;
+      tileChosen = true;
       if (!tile && visible.size > 1) show([[...visible].pop()]); else apply();
       return;
     }
@@ -269,6 +271,7 @@ window.SiliconForgeDevices = (root, host) => {
       const saved = JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices") ?? "null");
       if (saved && Array.isArray(saved.visible)) {
         tile = Boolean(saved.tile);
+        tileChosen = Boolean(saved.tileChosen);
         const valid = saved.visible.filter((device) => all.includes(device));
         visible = new Set(valid.length ? valid : [mode()]);
       } else {
@@ -309,6 +312,13 @@ window.SiliconForgeDevices = (root, host) => {
     show,
     get visible() { return [...visible]; },
     get analyserVisible() { return visible.has("logic") || visible.has("scope"); },
+    get tile() { return tile; },
+    /** The arrangement of a large screen shows the devices side by side, unless the person chose. */
+    suggestTile(on) {
+      if (tileChosen || tile === Boolean(on)) return;
+      tile = Boolean(on);
+      if (!tile && visible.size > 1) show([[...visible].pop()]); else apply();
+    },
     /** The element of the faceplate of a component, for tests and automation. */
     faceplate: (id) => plates.get(id)?.element ?? null,
   };

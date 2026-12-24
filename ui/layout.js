@@ -90,7 +90,9 @@ window.SiliconForgeLayout = (workspace) => {
       const from = along(event), size = current(name);
       element.setPointerCapture(event.pointerId);
       element.classList.add("dragging");
-      const move = (moved) => set(name, size + (from - along(moved)));
+      // On a large screen the column is at the left of the board: it grows when its separator goes right.
+      const sign = () => (name === "side" && arrangement.mode === "wide" ? -1 : 1);
+      const move = (moved) => set(name, size + sign() * (from - along(moved)));
       const end = () => {
         element.classList.remove("dragging");
         element.removeEventListener("pointermove", move);
@@ -103,7 +105,8 @@ window.SiliconForgeLayout = (workspace) => {
     });
     element.addEventListener("dblclick", () => reset(name));
     element.addEventListener("keydown", (event) => {
-      const grow = name === "instruments" ? "ArrowUp" : "ArrowLeft", shrink = name === "instruments" ? "ArrowDown" : "ArrowRight";
+      const left = name === "side" && arrangement.mode === "wide";
+      const grow = name === "instruments" ? "ArrowUp" : left ? "ArrowRight" : "ArrowLeft", shrink = name === "instruments" ? "ArrowDown" : left ? "ArrowLeft" : "ArrowRight";
       if (event.key === grow || event.key === shrink) set(name, target(name) + (event.key === grow ? step : -step) * (event.shiftKey ? 4 : 1));
       else if (event.key === "Home") reset(name);
       else return;
@@ -113,6 +116,39 @@ window.SiliconForgeLayout = (workspace) => {
     workspace.append(element);
     separators[name] = element;
   };
+  // The arrangement of the panels: the one of a laptop ("compact": lower instruments, a narrower column), the usual one
+  // ("standard"), and the one of a large screen ("wide": the column at the left of the board, the devices of the bench
+  // side by side under it). Chosen from the width of the window ("auto") unless the person chose one, which is kept.
+  const arrangementKey = "siliconforge.arrangement";
+  const arrangements = ["compact", "standard", "wide"];
+  const listeners = new Set();
+  const arrangement = {
+    choice: "auto",
+    mode: "standard",
+    /** The arrangement the width of the window calls for. */
+    fitting: () => (window.innerWidth >= 1800 ? "wide" : window.innerWidth <= 1280 ? "compact" : "standard"),
+    refresh() {
+      const mode = arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice;
+      if (mode === arrangement.mode && workspace.dataset.arrangement === mode) return;
+      arrangement.mode = mode;
+      workspace.dataset.arrangement = mode;
+      apply();
+      describe();
+      for (const listener of listeners) listener(mode);
+    },
+    /** "auto", or one of "compact", "standard", "wide". */
+    choose(choice) {
+      arrangement.choice = arrangements.includes(choice) ? choice : "auto";
+      prefs.set(arrangementKey, arrangement.choice);
+      arrangement.refresh();
+    },
+    read() { const kept = prefs.get(arrangementKey); arrangement.choice = arrangements.includes(kept) ? kept : "auto"; },
+  };
+  arrangement.read();
+  arrangement.mode = arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice;
+  workspace.dataset.arrangement = arrangement.mode;
+  prefs.onRestore(arrangementKey, () => { arrangement.read(); arrangement.refresh(); });
+  window.addEventListener("resize", () => arrangement.refresh());
   make("instruments", "Height of the instruments", "horizontal");
   make("side", "Width of the side column", "vertical");
   apply();
@@ -138,5 +174,13 @@ window.SiliconForgeLayout = (workspace) => {
     set,
     /** Back to the size of the style sheet, for one separator or for all. */
     reset,
+    /** The arrangement of the panels: `mode` ("compact", "standard" or "wide"), `choice` ("auto" or a mode), `choose(choice)`. */
+    arrangement: {
+      get mode() { return arrangement.mode; },
+      get choice() { return arrangement.choice; },
+      choose: arrangement.choose,
+      /** `listener(mode)` is called when the arrangement changes. */
+      onChange(listener) { listeners.add(listener); },
+    },
   };
 };

@@ -764,6 +764,9 @@
   function bindControls() {
     bindSections();
     layout = window.SiliconForgeLayout(document.querySelector(".workspace"));
+    // On a large screen the devices of the bench are side by side under the board.
+    layout.arrangement.onChange((mode) => devices?.suggestTile(mode === "wide"));
+    devices?.suggestTile(layout.arrangement.mode === "wide");
     for (const tab of document.querySelectorAll(".tabs [data-view]")) tab.addEventListener("click", () => selectView(tab.dataset.view));
     selectView(prefs.get("siliconforge.view") || "breadboard");
     prefs.onRestore("siliconforge.view", (view) => { if (document.querySelector(`.tabs [data-view="${CSS.escape(view)}"]`)) selectView(view); });
@@ -1254,7 +1257,7 @@
       return examples;
     }).catch((error) => { showFirmwareError(error); return []; })
       .then((examples) => {
-        menu = window.SiliconForgeMenu({examples, only: windowViews.only, openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
+        menu = window.SiliconForgeMenu({examples, only: windowViews.only, arrange: (choice) => layout?.arrangement.choose(choice), openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
         if (wantedTitle !== null) menu.setTitle(wantedTitle);
         menu.windows.then((windows) => {
           offerWindows(windows);
