@@ -284,6 +284,7 @@ if(SILICONFORGE_BUILD_APP)
         webfront_add_jasmine_test(NAME UI-OpenFile TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/open-file.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         set_property(TEST UI-OpenFile APPEND PROPERTY ENVIRONMENT "SILICONFORGE_TEST_CHOSEN_FILE=${SILICONFORGE_FIRMWARE_DIR}/demo.hex")
+        set_property(TEST UI-OpenFile APPEND PROPERTY ENVIRONMENT "SILICONFORGE_TEST_SAVED_FILE=${CMAKE_CURRENT_BINARY_DIR}/exported-circuit.json")
         # The separators of the work area (ui/layout.js): drag, arrows, limits, and the sizes kept.
         webfront_add_jasmine_test(NAME UI-Layout TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/layout.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)

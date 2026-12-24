@@ -261,6 +261,32 @@
       await fileLoaders[kind]?.(new File([bytes], name));
       return name;
     },
+    /**
+     * Writes `text` where the person says, in a dialog of the system that proposes `name` (sf.saveFile). Resolves with
+     * the name of the file written, with null when the dialog was dismissed, and with undefined where there is no such
+     * dialog (a browser, the service): the page then hands the file its own way.
+     */
+    saveFile: async (name, text) => {
+      if (!menu?.native) return undefined;
+      const request = ++fileRequests;
+      const saved = new Promise((resolve) => filesAwaited.set(request, resolve));
+      try {
+        await call("sf.saveFile", request, name, text);
+      } catch (error) {
+        filesAwaited.delete(request);
+        if (error.code === "siliconforge.notInWindow") return undefined;
+        throw error;
+      }
+      const {name: written, problem} = await saved;
+      if (problem) throw new Error(`Cannot write ${written}: ${problem}`);
+      return written || null;
+    },
+    /** Called by the application once the file of sf.saveFile is written, or its dialog dismissed. */
+    onFileSaved(request, name, problem) {
+      const resolve = filesAwaited.get(request);
+      filesAwaited.delete(request);
+      resolve?.({name, problem});
+    },
     /** Called by the application with the file chosen in a dialog of the system (sf.chooseFile). */
     onFileChosen(request, name, bytes, problem) {
       const resolve = filesAwaited.get(request);

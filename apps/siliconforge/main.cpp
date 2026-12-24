@@ -681,6 +681,46 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
                 answer({});
         }));
     });
+    // The "Export…" of the native window: a dialog of the system says where the circuit goes, and the application writes
+    // it there. The page hands the text and a name to propose; the path stays here. The page is told later:
+    // siliconForge.onFileSaved(request, name, problem), with an empty name when the dialog is dismissed.
+    web.cppFunction("sf.saveFile", [&web, limits](typename App::UI caller, double request, std::string suggested, std::string text) -> webfront::ResultTask<void> {
+        using webfront::frontend::FileDialog;
+        if (!caller.isEmbeddedView())
+            throw webfront::BridgeError("siliconforge.notInWindow", "A file dialog of the system opens from the native window only");
+        if (limits.jsonLimit && text.size() > limits.jsonLimit)
+            throw webfront::BridgeError("siliconforge.invalidArgument", "The circuit is too large to be written");
+        FileDialog dialog{.kind = FileDialog::Kind::save, .title = "Export Circuit", .filters = {{"Circuit", {"json"}}}, .suggestedName = std::move(suggested)};
+        if (!webfront::frontend::validFileDialog(dialog))
+            throw webfront::BridgeError("siliconforge.invalidArgument", "This name cannot be proposed for the file");
+        const auto answer = [caller, request, text = std::move(text)](std::vector<std::filesystem::path> paths) {
+            std::string name, problem;
+            if (!paths.empty()) {
+                auto path = paths.front();
+                if (!path.has_extension())
+                    path += ".json";
+                name = path.filename().string();
+                std::ofstream output(path, std::ios::binary | std::ios::trunc);
+                output << text;
+                if (!output.flush())
+                    problem = "the file could not be written";
+            }
+            caller.jsFunction("siliconForge.onFileSaved")(request, name, problem);
+        };
+        // For the specs: a path that answers in place of the dialog, which no spec can choose in. Without one, a spec has
+        // no dialog at all: the page keeps its own way of handing the file.
+        if (const auto* chosen = std::getenv("SILICONFORGE_TEST_SAVED_FILE"); chosen && *chosen) {
+            answer({std::filesystem::path(chosen)});
+            co_return;
+        }
+        if (driveByJasmine())
+            throw webfront::BridgeError("siliconforge.notInWindow", "No dialog of the system under the specs");
+        co_await (web.uiExecutor().schedule() | webfront::networking::ex::then([caller, dialog = std::move(dialog), answer] {
+            const auto window = caller.windowControl().get();
+            if (!window || !(*window)->showFileDialog(dialog, answer))
+                answer({});
+        }));
+    });
     if (options.firmware)
         simulation.run();
     // In its window the application is not a page to open: the address is told where the interface is served to be opened

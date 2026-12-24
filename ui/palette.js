@@ -251,6 +251,10 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       }
     };
     walk(api.menu?.items, []);
+    // The circuits of the project and the drafts, as the list under the name of the circuit has them (ui/circuit-files.js).
+    for (const group of document.querySelectorAll("#circuit-select optgroup")) {
+      for (const option of group.children) found.push({command: `circuit:${option.value}`, name: `File › Open Circuit › ${group.label} › ${option.textContent}`});
+    }
     return found;
   };
   const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -261,6 +265,13 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
   const runCommand = (id) => {
     close({restore: false});
+    if (id.startsWith("circuit:")) {
+      // Chosen as in the list of the circuits: the same refusals, the same draft kept.
+      const select = document.getElementById("circuit-select");
+      select.value = id.slice("circuit:".length);
+      select.dispatchEvent(new Event("change"));
+      return;
+    }
     api.menu?.choose(id);
   };
   const refreshCommands = () => {
