@@ -666,6 +666,8 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     field.value = query;
     active = 0;
     refresh();
+    // The circuits of the project are read again: one the agent saved meanwhile is found. The list shown follows.
+    Promise.resolve(api.circuitEditor?.files?.refreshList?.()).then(() => { if (opened && commandMode()) refresh(); }, () => {});
   };
 
   return {
