@@ -17,19 +17,20 @@ window.SiliconForgeWindows = ({prefs, service, onChange}) => {
   /** The view this page is, when it is a detached one; null for the main window. */
   const only = document.documentElement.dataset.only ?? null;
   const detached = new Set();
-  const pageOf = (name) => `${location.pathname.replace(/^\/+/, "") || "index.html"}?view=${name}`;
+  // What a main window and its views tell each other (sf.tell) bears the name of the main window: another main page of
+  // the same simulation, with views of its own, is not concerned.
+  const owner = only ? new URLSearchParams(location.search).get("owner") ?? "" : Math.random().toString(36).slice(2, 10);
+  const pageOf = (name) => `${location.pathname.replace(/^\/+/, "") || "index.html"}?view=${name}&owner=${owner}`;
   const nameOf = (page) => Object.keys(known).find((name) => pageOf(name) === page) ?? null;
 
   // What opens and closes the window of a view: the window service of the application, or the browser. The specs put
   // their own in its place, since the page under test is the only one a spec can have.
   const tabs = new Map();  // name -> the Window a browser opened
-  // A name of its own for the windows of this page: another main page of the browser does not take them over.
-  const owner = Math.random().toString(36).slice(2, 10);
   let closedHandler = null;
   const browser = {
     async open(name) {
       const {width, height} = known[name];
-      const opened = window.open(`${location.pathname}?view=${name}`, `siliconforge-${name}-${owner}`, `popup,width=${width},height=${height}`);
+      const opened = window.open(`${location.pathname}?view=${name}&owner=${owner}`, `siliconforge-${name}-${owner}`, `popup,width=${width},height=${height}`);
       if (!opened) throw new Error("The browser did not open the window (pop-ups blocked?)");
       tabs.set(name, opened);
     },
@@ -65,6 +66,8 @@ window.SiliconForgeWindows = ({prefs, service, onChange}) => {
 
   const api = {
     only,
+    /** The name of the main window, which its views bear too: what they tell each other is theirs alone. */
+    owner,
     names: Object.keys(known),
     /** The views in a window of their own now. */
     get detached() { return [...detached]; },

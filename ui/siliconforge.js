@@ -33,15 +33,16 @@
   /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
   const instrumentSettings = () => { const {instruments: view, devices: shown} = pageSettings(); return {instruments: view, devices: shown}; };
   /** Tells the other pages of this simulation (sf.tell); nothing where the application has no such relay. */
-  const tell = (topic, value) => { call("sf.tell", topic, JSON.stringify(value ?? null)).catch(() => {}); };
+  const tell = (topic, value) => { call("sf.tell", topic, JSON.stringify({owner: windowViews?.owner ?? "", value: value ?? null})).catch(() => {}); };
   let toldChannels = "";
   /** The detached instruments tell the main window the channels they show, when they change or when it asks. */
   const tellChannels = (always) => {
     const channels = devices?.analyserVisible ? instruments?.channels() ?? [] : [];
-    const text = JSON.stringify({channels, name: instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"});
+    const value = {channels, name: instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"};
+    const text = JSON.stringify(value);
     if (!always && text === toldChannels) return;
     toldChannels = text;
-    call("sf.tell", "channels", text).catch(() => {});
+    tell("channels", value);
   };
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
@@ -266,7 +267,12 @@
     /** Called by the application with what another page of this simulation tells (sf.tell): a detached view and the main window. */
     onTold(topic, text) {
       let value = null;
-      try { value = JSON.parse(text); } catch { return; }
+      try {
+        const message = JSON.parse(text);
+        // A main window and its views bear one name: what another main page and its views tell is not for this page.
+        if (!message || message.owner !== (windowViews?.owner ?? "")) return;
+        value = message.value;
+      } catch { return; }
       if (windowViews?.only === "instruments") {
         if (topic === "channel.hover") instruments?.hover(value);
         else if (topic === "channel.toggle") { if (devices?.analyserVisible) instruments?.toggleChannel(value); tellChannels(true); }
@@ -1210,8 +1216,8 @@
     if (windowViews.only === "instruments") {
       let asked = 0;
       const tellSettings = () => {
-        const text = JSON.stringify(instrumentSettings());
-        if (text !== toldSettings) { toldSettings = text; call("sf.tell", "settings", text).catch(() => {}); }
+        const value = instrumentSettings(), text = JSON.stringify(value);
+        if (text !== toldSettings) { toldSettings = text; tell("settings", value); }
       };
       setInterval(() => {
         tellChannels(false);

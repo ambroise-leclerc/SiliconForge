@@ -17,6 +17,8 @@ describe("Views in a window of their own", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
+  /** What the window of a view of this main window tells it, as the application relays it. */
+  const told = (topic, value) => sf().onTold(topic, JSON.stringify({owner: views().owner, value}));
   const kept = async (key) => { const [found, text] = await webFront.cppFunction("webfront.services.preferences.get")(key); return found ? text : null; };
   // The stand-in of the window service: it notes what is opened, and closes as the person closes a window.
   const windows = {open: [], closed: null, refuse: false};
@@ -75,7 +77,7 @@ describe("Views in a window of their own", () => {
     await until(() => box(".board").width > before + 200, "the board widened");
     // The window of the column says the tab it shows: the column comes back on it.
     if (!document.getElementById("editor-toggle").hidden) {
-      sf().onTold("side.selected", JSON.stringify("editor"));
+      told("side.selected", ("editor"));
     }
     sf().menu.choose("view.detachSide");
     await until(() => !views().isDetached("side"), "the side column back");
@@ -101,6 +103,21 @@ describe("Views in a window of their own", () => {
     await until(() => shown(".instruments") && shown(".side"), "the panels back");
   });
 
+  it("gives the board the whole work area when both views are detached, and hears no other main window", async () => {
+    const area = () => { const style = getComputedStyle(document.querySelector(".workspace")), at = box(".workspace");
+      return {width: at.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: at.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)}; };
+    await views().detach("instruments");
+    await views().detach("side");
+    await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, "the board in the whole area");
+    // What the views of another main window tell is not drawn here.
+    sf().onTold("channels", JSON.stringify({owner: "another", value: {name: "Logic analyser", channels: [{pin: sf().state.pins[0].name, colour: "#e3b505", number: 1}]}}));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(document.querySelectorAll("#breadboard .bb-channel-mark").length).toBe(0);
+    await views().attach("side");
+    await views().attach("instruments");
+    await until(() => shown(".instruments") && shown(".side"), "the panels back");
+  });
+
   it("leaves the panel where it is when its window does not open", async () => {
     windows.refuse = true;
     await expectAsync(views().detach("instruments")).toBeRejected();
@@ -115,12 +132,12 @@ describe("Views in a window of their own", () => {
     const pin = marks()[0];
     await views().detach("instruments");
     await until(() => marks().length === 0, "no ring while the other window has told nothing");
-    sf().onTold("channels", JSON.stringify({name: "Logic analyser", channels: [{pin, colour: "#e3b505", number: 1}]}));
+    told("channels", ({name: "Logic analyser", channels: [{pin, colour: "#e3b505", number: 1}]}));
     await until(() => marks().join() === pin, "the ring of the channel told");
-    sf().onTold("channel.lit", JSON.stringify(pin));
+    told("channel.lit", (pin));
     await until(() => document.querySelector(`#breadboard .bb-channel-mark[data-pin="${pin}"]`).classList.contains("lit"), "the leg lit from the other window");
     // What the other window had when it closes is what the panel shows when it is back: here, one channel of the two.
-    sf().onTold("settings", JSON.stringify({devices: ["logic"], instruments: {mode: "logic", auto: false, span: 0.5, channels: [pin],
+    told("settings", ({devices: ["logic"], instruments: {mode: "logic", auto: false, span: 0.5, channels: [pin],
                                                                             trigger: {source: null, rising: true, single: false}, uart: {source: null, baud: 0}}}));
     await views().attach("instruments");
     await until(() => shown(".instruments"), "the instruments back");
