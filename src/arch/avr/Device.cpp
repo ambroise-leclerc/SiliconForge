@@ -438,6 +438,19 @@ std::vector<u8> Device::readMemory(MemorySpace space, Address address, std::size
     return bytes;
 }
 
+std::vector<NamedRegister> Device::namedRegisters() const {
+    std::vector<NamedRegister> result;
+    if (!description || !description->contains("registers"))
+        return result;
+    for (const auto& [name, entry] : description->at("registers").items())
+        if (entry.is_object() && entry.contains("address") && entry.at("address").is_number_unsigned())
+            result.push_back({name, entry.at("address").get<Address>()});
+    std::ranges::sort(result, [](const NamedRegister& a, const NamedRegister& b) {
+        return a.address != b.address ? a.address < b.address : a.name < b.name;
+    });
+    return result;
+}
+
 std::string Device::symbolAt(Address address) const {
     auto it = symbols.upper_bound(address);
     if (it == symbols.begin())

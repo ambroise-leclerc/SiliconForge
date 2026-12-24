@@ -23,7 +23,7 @@ describe("Sections of the side column", () => {
 
   it("folds the CPU by default, with the program counter and the status register in its header", async () => {
     expect(section("cpu").collapsed).toBe(true);
-    expect(shown(document.getElementById("registers"))).withContext("the registers").toBe(false);
+    expect(shown(document.getElementById("debug"))).withContext("the Debug view").toBe(false);
     await until(() => /^PC 0x[0-9A-F]{4} · SREG 0x[0-9A-F]{2}$/.test(panel("cpu").querySelector(".section-summary").textContent), "the summary of the CPU");
     expect(section("cpu").toggle.getAttribute("aria-expanded")).toBe("false");
   });
@@ -31,7 +31,7 @@ describe("Sections of the side column", () => {
   it("shows a section and folds it again with its button, and keeps the choice", () => {
     section("cpu").toggle.click();
     expect(section("cpu").collapsed).toBe(false);
-    expect(shown(document.getElementById("registers"))).withContext("the registers").toBe(true);
+    expect(shown(document.getElementById("debug"))).withContext("the Debug view").toBe(true);
     expect(section("cpu").toggle.getAttribute("aria-expanded")).toBe("true");
     expect(JSON.parse(localStorage.getItem("siliconforge.sections")).cpu).toBe(false);
     section("cpu").toggle.click();

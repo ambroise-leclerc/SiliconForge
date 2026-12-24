@@ -22,6 +22,12 @@ struct RegisterValue {
     u8          bits;
 };
 
+/// A register of the data space that the description of the MCU names ("PORTB"), with its address there.
+struct NamedRegister {
+    std::string name;
+    Address     address;
+};
+
 /// Architecture-independent view of an emulated microcontroller.
 ///
 /// This is the only interface the application, the web UI and the test bench rely on. Each concrete MCU composes a
@@ -63,6 +69,10 @@ public:
     [[nodiscard]] virtual std::span<SerialPort> serialPorts() noexcept       = 0;
     [[nodiscard]] virtual std::vector<RegisterValue> registers() const = 0;
     [[nodiscard]] virtual std::vector<u8> readMemory(MemorySpace space, Address address, std::size_t size) const = 0;
+    /// The registers of the data space the description names, by address: what a debugger shows by name. None by default.
+    [[nodiscard]] virtual std::vector<NamedRegister> namedRegisters() const {
+        return {};
+    }
     [[nodiscard]] virtual Debugger&       debugger() noexcept = 0;
     /// Symbol of the function containing a program address, when the firmware carried symbols.
     [[nodiscard]] virtual std::string symbolAt(Address address) const = 0;

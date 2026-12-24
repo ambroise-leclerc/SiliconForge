@@ -1,0 +1,169 @@
+// The Debug view of the CPU section: the program around the program counter, as the assembler writes it, with the
+// breakpoints; the registers the description of the MCU names; a window on the memory. It reads the emulation through
+// sf.debug.* and changes nothing of it but the breakpoints. It reads while the section is shown: at each step when the
+// emulation is paused, a few times a second while it runs.
+"use strict";
+
+window.SiliconForgeDebug = (root, {call, panel}) => {
+  const avr = window.SiliconForgeAvr;
+  const $ = (selector) => root.querySelector(selector);
+  const hex = avr.hex;
+  const code = $("[data-debug=code]"), where = $("[data-debug=where]");
+  const io = $("[data-debug=io]"), ioList = $("[data-debug=io-list]"), ioFilter = $("[data-debug=io-filter]");
+  const memory = $("[data-debug=memory]"), memoryDump = $("[data-debug=memory-dump]");
+  const memoryAddress = $("[data-debug=memory-address]"), memorySpace = $("[data-debug=memory-space]");
+  const before = 16, after = 28;  // Bytes of program read before and after the program counter
+  let state = null;
+  let shownAt = null;        // "pc:firmware" the listing was read for
+  let lines = [];            // The instructions listed
+  let breakpoints = new Set();
+  let registers = [];        // [[name, address, value]]
+  let previous = new Map();  // name -> value, of the reading before
+  let lastRead = 0;
+  let busy = false;
+  let supported = true;
+
+  const visible = () => !panel.classList.contains("collapsed") && root.getClientRects().length > 0;
+  const pcOf = (s) => (Number.isFinite(s?.pc) ? s.pc : null);
+
+  const renderCode = (pc) => {
+    code.replaceChildren(...lines.map((line) => {
+      const row = document.createElement("div");
+      row.className = "debug-line";
+      row.setAttribute("role", "listitem");
+      row.dataset.address = String(line.address);
+      if (line.address === pc) { row.classList.add("current"); row.setAttribute("aria-current", "true"); }
+      const stop = document.createElement("button");
+      stop.type = "button";
+      stop.className = "debug-break";
+      const set = breakpoints.has(line.address);
+      stop.setAttribute("aria-pressed", String(set));
+      stop.setAttribute("aria-label", `Breakpoint at ${hex(line.address, 4)}`);
+      stop.title = set ? "Remove the breakpoint" : "Stop the emulation when the program reaches this instruction";
+      const address = document.createElement("span");
+      address.className = "debug-address";
+      address.textContent = hex(line.address, 4);
+      const words = document.createElement("span");
+      words.className = "debug-words";
+      words.textContent = line.words.map((word) => word.toString(16).toUpperCase().padStart(4, "0")).join(" ");
+      const text = document.createElement("span");
+      text.className = "debug-text";
+      text.textContent = line.text;
+      row.append(stop, address, words, text);
+      return row;
+    }));
+  };
+
+  const readCode = async (pc) => {
+    const from = Math.max(0, pc - before);
+    const bytes = [...await call("sf.debug.read", "program", from, before + after)];
+    // The instructions before the program counter are read from a guess of where one starts: a start that does not
+    // lead to the program counter is not one, and the next word is tried.
+    let listed = [];
+    for (let start = from; start <= pc; start += 2) {
+      listed = avr.disassemble(bytes.slice(start - from), start);
+      if (listed.some((line) => line.address === pc)) break;
+    }
+    lines = listed;
+    breakpoints = new Set([...await call("sf.breakpoints")]);
+    renderCode(pc);
+  };
+
+  const renderRegisters = () => {
+    const filter = ioFilter.value.trim().toUpperCase();
+    const shown = registers.filter(([name]) => !filter || name.includes(filter));
+    ioList.replaceChildren(...shown.map(([name, address, value]) => {
+      const row = document.createElement("div");
+      row.className = "debug-register";
+      if (previous.has(name) && previous.get(name) !== value) row.classList.add("changed");
+      const label = document.createElement("b");
+      label.textContent = name;
+      const at = document.createElement("span");
+      at.className = "muted";
+      at.textContent = hex(address, 2);
+      const number = document.createElement("span");
+      number.textContent = `${hex(value)}  ${value.toString(2).padStart(8, "0")}`;
+      row.append(label, at, number);
+      return row;
+    }));
+    io.querySelector("[data-debug=io-count]").textContent = filter ? `${shown.length} of ${registers.length}` : `${registers.length}`;
+  };
+  const readRegisters = async () => {
+    const next = JSON.parse(await call("sf.debug.registers"));
+    previous = new Map(registers.map(([name, , value]) => [name, value]));
+    registers = next;
+    renderRegisters();
+  };
+
+  const readMemory = async () => {
+    const text = memoryAddress.value.trim();
+    const address = /^0x[0-9a-f]+$/i.test(text) ? Number.parseInt(text.slice(2), 16) : /^\d+$/.test(text) ? Number(text) : NaN;
+    memoryAddress.setAttribute("aria-invalid", String(!Number.isFinite(address)));
+    if (!Number.isFinite(address)) { memoryDump.textContent = "An address: 0x0100, or 256"; return; }
+    const bytes = [...await call("sf.debug.read", memorySpace.value, address, 128)];
+    const rows = [];
+    for (let offset = 0; offset < bytes.length; offset += 16) {
+      const row = bytes.slice(offset, offset + 16);
+      const ascii = row.map((byte) => (byte >= 0x20 && byte < 0x7F ? String.fromCharCode(byte) : ".")).join("");
+      rows.push(`${hex(address + offset, 4)}  ${row.map((byte) => byte.toString(16).toUpperCase().padStart(2, "0")).join(" ")}  ${ascii}`);
+    }
+    memoryDump.textContent = rows.join("\n");
+  };
+
+  const refresh = async (force = false) => {
+    if (busy || !supported || !state || !visible()) return;
+    const pc = pcOf(state);
+    if (pc === null) return;
+    const now = performance.now();
+    // While it runs the program counter moves at every frame: read a few times a second, not thirty.
+    if (!force && state.running && now - lastRead < 250) return;
+    const key = `${pc}:${state.firmware ?? ""}:${state.chipRevision ?? ""}:${state.serialRevision ?? ""}`;
+    // The function of the firmware the program counter is in, when the firmware came with its symbols.
+    where.textContent = state.arch !== "avr" ? `no listing for ${state.arch}` : state.symbol ? `in ${state.symbol}` : "";
+    if (state.arch !== "avr") { if (lines.length) { lines = []; code.replaceChildren(); } shownAt = null; }
+    busy = true;
+    try {
+      if (state.arch === "avr" && (force || key !== shownAt)) { await readCode(pc); shownAt = key; }
+      if (io.open && (force || !state.running || now - lastRead >= 250)) await readRegisters();
+      if (memory.open && (force || !state.running || now - lastRead >= 250)) await readMemory();
+      lastRead = now;
+    } catch (error) {
+      // An application that has no such function (an older service): the view says so once and stays quiet.
+      if (/unknown|not registered|no such/i.test(String(error.message ?? error))) { supported = false; where.textContent = "not available"; }
+      else console.warn(`debug: ${error.message ?? error}`);
+    } finally { busy = false; }
+  };
+
+  code.addEventListener("click", async (event) => {
+    const stop = event.target.closest(".debug-break");
+    if (!stop) return;
+    const address = Number(stop.closest(".debug-line").dataset.address);
+    try {
+      await call(breakpoints.has(address) ? "sf.removeBreakpoint" : "sf.addBreakpoint", address);
+      breakpoints = new Set([...await call("sf.breakpoints")]);
+      renderCode(pcOf(state));
+      code.querySelector(`.debug-line[data-address="${address}"] .debug-break`)?.focus();
+    } catch (error) { console.warn(`debug: ${error.message ?? error}`); }
+  });
+  $("[data-debug=clear]").addEventListener("click", async () => {
+    await call("sf.clearBreakpoints").catch(() => {});
+    refresh(true);
+  });
+  ioFilter.addEventListener("input", renderRegisters);
+  io.addEventListener("toggle", () => { if (io.open) refresh(true); });
+  memory.addEventListener("toggle", () => { if (memory.open) refresh(true); });
+  memoryAddress.addEventListener("change", () => refresh(true));
+  memorySpace.addEventListener("change", () => refresh(true));
+  // The section shown again reads at once.
+  new MutationObserver(() => refresh(true)).observe(panel, {attributes: true, attributeFilter: ["class"]});
+
+  return {
+    /** Called on every state frame. */
+    update(next) { state = next; refresh(); },
+    /** Reads again now; resolved once the view shows it (the specs). */
+    refresh: () => refresh(true),
+    get lines() { return lines.map((line) => ({...line})); },
+    get breakpoints() { return [...breakpoints]; },
+    get registers() { return registers.map((entry) => [...entry]); },
+  };
+};

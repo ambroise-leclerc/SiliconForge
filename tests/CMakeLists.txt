@@ -290,6 +290,9 @@ if(SILICONFORGE_BUILD_APP)
         # The views in a window of their own (ui/views.js): the panel leaves, the board takes its place, the panel comes back.
         webfront_add_jasmine_test(NAME UI-Views TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/views.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
+        # The Debug view of the CPU section (ui/debug.js): listing around the program counter, breakpoints, registers, memory.
+        webfront_add_jasmine_test(NAME UI-Debug TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/debug.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
         # The sections of the Bench tab fold to their header; --workspace: a directory with no scenario and no run.
         webfront_add_jasmine_test(NAME UI-Sections TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/sections.spec.js ARGS --port 0 --workspace ${CMAKE_CURRENT_BINARY_DIR} ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
