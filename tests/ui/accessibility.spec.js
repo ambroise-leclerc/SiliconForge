@@ -373,4 +373,18 @@ describe("Accessibility of the window", () => {
     if (theme) document.documentElement.dataset.theme = theme; else delete document.documentElement.dataset.theme;
     expect([...found]).toEqual([]);
   });
+
+  it("writes the interface in five sizes of text", async () => {
+    // The drawings size their text in their own units, and the display of a bench device pictures a display.
+    const scale = new Set(["--text-xs", "--text-s", "--text-m", "--text-l", "--text-xl"].map((token) => getComputedStyle(document.documentElement).getPropertyValue(token).trim()));
+    expect(scale.size).toBe(5);
+    const strays = new Map();
+    for (const element of document.body.querySelectorAll("*")) {
+      if (element.closest("svg, .lcd, .xterm, #jasmine-report, .jasmine_html-reporter")) continue;
+      if (![...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim())) continue;
+      const size = getComputedStyle(element).fontSize;
+      if (!scale.has(size)) strays.set(`${element.tagName.toLowerCase()}.${element.className} ${size}`, element.textContent.trim().slice(0, 30));
+    }
+    expect([...strays]).toEqual([]);
+  });
 });
