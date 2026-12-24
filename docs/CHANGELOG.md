@@ -18,6 +18,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 ### Added
 - Le menu File de la fenêtre native ouvre un firmware (`Cmd/Ctrl+O`), un circuit ou une description de MCU par un dialogue de fichiers du système ; les mêmes commandes, dans un navigateur, ouvrent le sélecteur de la page.
 - La fenêtre porte le nom du circuit, « Arduino demo — SiliconForge », précédé d’une puce tant qu’il a des modifications non enregistrées ; dans un navigateur, l’onglet fait de même.
+- Sur une plaque nue, un lien « open an example… » sous les circuits de départ ouvre la palette sur tous les exemples (firmware et circuit) ; les cartes des circuits de départ sont opaques.
 - La palette du catalogue trouve aussi les commandes des menus : une recherche qui commence par `>`, ou `Ctrl+Maj+P`, les liste sous leur chemin, et `Entrée` fait ce que fait l’entrée du menu ([charte de l’éditeur](CIRCUIT-EDITOR.md#les-commandes)).
 - Dans la fenêtre native, un clic droit sur une pièce de la plaque ouvre un menu contextuel natif : dupliquer, tourner, copier, couper, supprimer, et la couleur d’un fil ([charte de l’éditeur](CIRCUIT-EDITOR.md)).
 - Un appareil du banc que le circuit n’a pas (alimentation, générateur, charge, multimètre) propose de l’ajouter : son bouton arme la pièce comme depuis le catalogue, et le prochain clic sur la plaque la pose. Le renvoi à la documentation disparaît de ces panneaux.

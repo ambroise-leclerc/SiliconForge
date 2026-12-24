@@ -81,6 +81,18 @@ describe("Circuit editor, new circuit and files", () => {
 
   it("builds Blink before the eyes, and the LED blinks with no other action; one undo takes it all back", async () => {
     const clicked = performance.now();
+    // The examples are a link away, in the line under the starters: the palette of the commands, on all of them.
+    const examples = await sf().examples();
+    const more = document.querySelector(".ce-starter-more"), strip = files().startersElement;
+    expect(more.getBoundingClientRect().bottom).toBeLessThanOrEqual(strip.getBoundingClientRect().bottom + 1);
+    more.click();
+    const palette = editor().palette;
+    await until(() => palette.isOpen && palette.element.dataset.mode === "commands", "the palette on the examples");
+    expect(palette.rows).toEqual(examples.map((example) => `file.example.${example.id}`));
+    palette.close();
+    // A card is opaque: the holes and the chip under it do not show through its text.
+    const surface = getComputedStyle(document.querySelector(".ce-starter[data-starter]")).backgroundColor.match(/[\d.]+/g).map(Number);
+    expect(surface.length === 3 || surface[3] === 1).withContext(`background ${surface}`).toBe(true);
     document.querySelector('.ce-starter[data-starter="blink"]').click();
     await until(async () => (await sf().circuit())?.components.length === 2, "the Blink circuit");
     await until(() => (sf().component("led-d13")?.brightness ?? 0) > 0.5, "the LED on", 3000);
