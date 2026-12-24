@@ -765,8 +765,11 @@
     bindSections();
     layout = window.SiliconForgeLayout(document.querySelector(".workspace"));
     // On a large screen the devices of the bench are side by side under the board.
-    layout.arrangement.onChange((mode) => devices?.suggestTile(mode === "wide"));
-    devices?.suggestTile(layout.arrangement.mode === "wide");
+    // Not in the window of a detached view, which has no arrangement: its devices are those the main window hands it.
+    if (!document.documentElement.dataset.only) {
+      layout.arrangement.onChange((mode) => devices?.suggestTile(mode === "wide"));
+      devices?.suggestTile(layout.arrangement.mode === "wide");
+    }
     for (const tab of document.querySelectorAll(".tabs [data-view]")) tab.addEventListener("click", () => selectView(tab.dataset.view));
     selectView(prefs.get("siliconforge.view") || "breadboard");
     prefs.onRestore("siliconforge.view", (view) => { if (document.querySelector(`.tabs [data-view="${CSS.escape(view)}"]`)) selectView(view); });

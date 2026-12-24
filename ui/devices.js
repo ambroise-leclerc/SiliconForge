@@ -214,6 +214,7 @@ window.SiliconForgeDevices = (root, host) => {
   // Selection ----------------------------------------------------------------------------------------------------
   let visible = new Set(["logic"]);
   let tile = false;
+  let suggested = null;    // What the arrangement of the panels last asked for, which preferences arriving later do not undo
   let tileChosen = false;  // The person switched "Side by side" themselves: the arrangement of the panels leaves it alone
   let lastMode;  // The mode of the analyser the bar last saw: a change made elsewhere (instruments.set) is not undone.
   const mode = () => (host.instruments?.view.mode === "scope" ? "scope" : "logic");
@@ -281,12 +282,12 @@ window.SiliconForgeDevices = (root, host) => {
     } catch { visible = new Set([mode()]); }
   };
   restore();
-  window.SiliconForgePrefs.onRestore("siliconforge.devices", () => { restore(); apply(); });
+  const restored = () => { restore(); if (suggested !== null && !tileChosen) tile = suggested; if (!tile && visible.size > 1) visible = new Set([[...visible].pop()]); apply(); };
+  window.SiliconForgePrefs.onRestore("siliconforge.devices", restored);
   // The mode of the analyser kept apart: it is taken, then the devices shown have the last word, as when the page starts.
   window.SiliconForgePrefs.onRestore("siliconforge.instrument", (kept) => {
     host.instruments?.set({mode: kept === "scope" ? "scope" : "logic"});
-    restore();
-    apply();
+    restored();
   });
   // The inner tabs of the analyser are replaced by the bar.
   const innerTabs = $("[data-device-group=analyser] .tabs");
@@ -316,6 +317,7 @@ window.SiliconForgeDevices = (root, host) => {
     get tile() { return tile; },
     /** The arrangement of a large screen shows the devices side by side, unless the person chose. */
     suggestTile(on) {
+      suggested = Boolean(on);
       if (tileChosen || tile === Boolean(on)) return;
       tile = Boolean(on);
       if (!tile && visible.size > 1) show([[...visible].pop()]); else apply();
