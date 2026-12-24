@@ -118,7 +118,8 @@ window.SiliconForgeLayout = (workspace) => {
   };
   // The arrangement of the panels: the one of a laptop ("compact": lower instruments, a narrower column), the usual one
   // ("standard"), and the one of a large screen ("wide": the column at the left of the board, the devices of the bench
-  // side by side under it). Chosen from the width of the window ("auto") unless the person chose one, which is kept.
+  // side by side under it). "auto" takes the one of a large screen in a wide window and the usual one otherwise; the
+  // person may choose any of the three, and the choice is kept.
   const arrangementKey = "siliconforge.arrangement";
   const arrangements = ["compact", "standard", "wide"];
   const listeners = new Set();
@@ -126,7 +127,9 @@ window.SiliconForgeLayout = (workspace) => {
     choice: "auto",
     mode: "standard",
     /** The arrangement the width of the window calls for. */
-    fitting: () => (window.innerWidth >= 1800 ? "wide" : window.innerWidth <= 1280 ? "compact" : "standard"),
+    // A large screen is told from the width of the window. The arrangement of a laptop is a choice of the person: the
+    // usual one is made for the small windows too, and stays theirs until they choose.
+    fitting: () => (window.innerWidth >= 1800 ? "wide" : "standard"),
     /** The arrangement to show: the window of a detached view (ui/views.js) has one panel and nothing to arrange. */
     wanted: () => (document.documentElement.dataset.only ? "standard" : arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice),
     refresh() {
