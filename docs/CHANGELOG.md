@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Les instruments et la colonne latérale (banc et moniteur série, terminal, sources) se détachent dans une fenêtre à eux : un bouton sur chaque panneau, ou les entrées « Instruments in Their Own Window » et « Side Column in Its Own Window » du menu View. La plaque prend la place libérée ; fermer la fenêtre de la vue ramène le panneau. Les vues détachées sont retrouvées au lancement suivant, à leur place. Fenêtres détachées et fenêtre principale partagent les voies de l’analyseur : anneaux sur les pattes, voie pointée, Alt-clic sur une patte. Dans un navigateur, la vue s’ouvre dans une fenêtre du navigateur.
 - Le menu File de la fenêtre native ouvre un firmware (`Cmd/Ctrl+O`), un circuit ou une description de MCU par un dialogue de fichiers du système ; les mêmes commandes, dans un navigateur, ouvrent le sélecteur de la page.
 - La fenêtre porte le nom du circuit, « Arduino demo — SiliconForge », précédé d’une puce tant qu’il a des modifications non enregistrées ; dans un navigateur, l’onglet fait de même.
 - Sur une plaque nue, un lien « open an example… » sous les circuits de départ ouvre la palette sur tous les exemples (firmware et circuit) ; les cartes des circuits de départ sont opaques.

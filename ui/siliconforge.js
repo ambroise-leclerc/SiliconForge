@@ -26,6 +26,19 @@
   let editor = null;
   let circuitFiles = null;  // New, save, export, drafts and the starters of an empty board (ui/circuit-files.js)
   let side = null;
+  let windowViews = null;
+  const told = {channels: [], channelName: ""};  // What the window of the detached instruments tells of its channels
+  /** Tells the other pages of this simulation (sf.tell); nothing where the application has no such relay. */
+  const tell = (topic, value) => { call("sf.tell", topic, JSON.stringify(value ?? null)).catch(() => {}); };
+  let toldChannels = "";
+  /** The detached instruments tell the main window the channels they show, when they change or when it asks. */
+  const tellChannels = (always) => {
+    const channels = devices?.analyserVisible ? instruments?.channels() ?? [] : [];
+    const text = JSON.stringify({channels, name: instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"});
+    if (!always && text === toldChannels) return;
+    toldChannels = text;
+    call("sf.tell", "channels", text).catch(() => {});
+  };
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
   let fileRequests = 0;            // sf.chooseFile: the number of the last request
@@ -183,6 +196,8 @@
     contextMenu: (entries, x, y) => menu?.contextMenu(entries, x, y),
     /** The separators of the work area (ui/layout.js): `sizes`, `separators`, `set(name, pixels)`, `reset(name?)`. */
     get layout() { return layout; },
+    /** The views in a window of their own (ui/views.js): detach(name), attach(name), detached, only, opener. */
+    get views() { return windowViews; },
     /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
     get sections() { return sections; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -243,6 +258,19 @@
       const resolve = filesAwaited.get(request);
       filesAwaited.delete(request);
       resolve?.({name, bytes: new Uint8Array(bytes), problem});
+    },
+    /** Called by the application with what another page of this simulation tells (sf.tell): a detached view and the main window. */
+    onTold(topic, text) {
+      let value = null;
+      try { value = JSON.parse(text); } catch { return; }
+      if (windowViews?.only === "instruments") {
+        if (topic === "channel.hover") instruments?.hover(value);
+        else if (topic === "channel.toggle") { if (devices?.analyserVisible) instruments?.toggleChannel(value); tellChannels(true); }
+        else if (topic === "channels.ask") tellChannels(true);
+      } else if (!windowViews?.only) {
+        if (topic === "channel.lit") breadboardView?.board.lightChannel(value);
+        else if (topic === "channels" && value && Array.isArray(value.channels)) { told.channels = value.channels; told.channelName = String(value.name ?? ""); }
+      }
     },
     /** Called by the application for each call of a tool of the agent (JSON text). */
     onAgent(json) {
@@ -389,10 +417,15 @@
     cycle: cycleInput,
     forced: (name) => (forced.has(name) ? (forced.get(name) ? "high" : "low") : ""),
     setPin: (name, level) => api.setPin(name, level),
-    channels: () => (devices?.analyserVisible ? instruments?.channels() : []),
-    channelName: () => (instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"),
-    hoverChannel: (pin) => instruments?.hover(pin),
-    toggleChannel: (pin) => { if (devices?.analyserVisible) instruments?.toggleChannel(pin); },
+    // While the instruments are in a window of their own, the channels are those that window tells, and what is
+    // pointed at or asked on a leg is told to it.
+    channels: () => (windowViews?.isDetached("instruments") ? told.channels : devices?.analyserVisible ? instruments?.channels() : []),
+    channelName: () => (windowViews?.isDetached("instruments") ? told.channelName : instruments?.view.mode === "scope" ? "Oscilloscope" : "Logic analyser"),
+    hoverChannel: (pin) => { if (windowViews?.isDetached("instruments")) tell("channel.hover", pin); else instruments?.hover(pin); },
+    toggleChannel: (pin) => {
+      if (windowViews?.isDetached("instruments")) tell("channel.toggle", pin);
+      else if (devices?.analyserVisible) instruments?.toggleChannel(pin);
+    },
     setComponent: (id, name, value) => api.setComponent(id, name, value).catch((error) => console.warn(error.message)),
     screen: (id) => api.screen(id),
     setView: (id, view) => api.circuitEditor.edit({op: "setView", id, view}),
@@ -1080,7 +1113,7 @@
   applyTheme(theme);
   prefs.onRestore("siliconforge.theme", (kept) => { if (kept === "light" || kept === "dark") applyTheme(kept); });
   instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
-  instruments.onHover = (pin) => breadboardView?.board.lightChannel(pin);
+  instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else breadboardView?.board.lightChannel(pin); };
   devices = window.SiliconForgeDevices($("instruments"), {
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
@@ -1131,6 +1164,20 @@
   editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();
   prefs.onRestore("siliconforge.side", () => side.restore());
+  // The views in a window of their own (ui/views.js). The window service comes with the menu, once the lists it shows are read.
+  let offerWindows = null;
+  windowViews = window.SiliconForgeWindows({
+    prefs, tell, service: new Promise((resolve) => { offerWindows = resolve; }),
+    onChange: () => {
+      // The board has another size, and the instruments back in this window draw their own channels again.
+      window.dispatchEvent(new Event("resize"));
+      if (windowViews.isDetached("instruments")) tell("channels.ask", null); else { told.channels = []; told.channelName = ""; }
+    },
+  });
+  if (windowViews.only) {
+    // The channels shown are told to the main window, which draws their rings on the legs: when they change, not at each frame.
+    if (windowViews.only === "instruments") setInterval(() => tellChannels(false), 250);
+  }
   bindControls();
   webFront.ready.then(() => {
     $("status").textContent = "connected";
@@ -1150,8 +1197,13 @@
       return examples;
     }).catch((error) => { showFirmwareError(error); return []; })
       .then((examples) => {
-        menu = window.SiliconForgeMenu({examples, openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
+        menu = window.SiliconForgeMenu({examples, only: windowViews.only, openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
         if (wantedTitle !== null) menu.setTitle(wantedTitle);
+        menu.windows.then((windows) => {
+          offerWindows(windows);
+          // The views the last window had detached open again, once the preferences the application kept have arrived.
+          prefs.ready.then(() => windowViews.restore());
+        });
       });
     api.mcus().then((names) => {
       const placeholder = new Option("Choose MCU…", ""); placeholder.disabled = true; placeholder.selected = true;
