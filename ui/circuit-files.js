@@ -102,9 +102,11 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         rows.push(heading, ...[...child.children].map(entry));
       } else rows.push(entry(child));
     }
-    const focused = switchList.contains(document.activeElement) ? document.activeElement.dataset.value : null;
+    // The focus stays on the entry it was on, Rename included, when the list is read again under it.
+    const held = switchList.contains(document.activeElement) ? document.activeElement : null;
+    const same = (button) => (held.dataset.rename ? Boolean(button.dataset.rename) : button.dataset.value === held.dataset.value);
     switchList.replaceChildren(...rows);
-    if (focused !== null && focused !== undefined) [...switchList.querySelectorAll("button")].find((button) => button.dataset.value === focused)?.focus();
+    if (held) ([...switchList.querySelectorAll("button:not(:disabled)")].find(same) ?? title).focus();
   };
   switcher.addEventListener("toggle", () => { if (switcher.open) { fillSwitch(); refreshList(); } });
   switchList.addEventListener("click", (event) => {

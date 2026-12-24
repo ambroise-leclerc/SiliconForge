@@ -135,6 +135,10 @@ describe("Circuit editor, new circuit and files", () => {
     const entry = () => [...$("circuit-list").querySelectorAll("button")].find((button) => button.dataset.value === "file:circuits/night-light.json");
     await until(() => entry(), "the saved circuit in the list under the name");
     expect($("circuit-list").querySelector("h3").textContent).toBe("Project");
+    // The list read again under the focus leaves it where it was.
+    $("circuit-list").querySelector("[data-rename]").focus();
+    await files().refreshList();
+    expect(document.activeElement).toBe($("circuit-list").querySelector("[data-rename]"));
     expect($("circuit-list").querySelectorAll('[aria-checked="true"]').length).toBe(1);
     entry().click();
     expect($("circuit-switch").open).toBe(false);
