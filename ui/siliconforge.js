@@ -929,8 +929,28 @@
     });
     // Focus on the board: the instruments and the side column leave the window until the next press. Not kept: a window
     // opens with all its panels.
+    // In focus, the instruments and the side column come back over the board as drawers, each from a button of its own.
+    const drawers = {instruments: $("drawer-instruments"), side: $("drawer-side")};
+    const drawer = (name, shown) => {
+      document.querySelector(".workspace").classList.toggle(`drawer-${name}`, shown);
+      drawers[name].setAttribute("aria-pressed", String(shown));
+      drawers[name].classList.toggle("active", shown);
+      // A panel shown again has its size to measure: the trace, the terminal.
+      if (shown) window.dispatchEvent(new Event("resize"));
+    };
+    for (const [name, button] of Object.entries(drawers)) {
+      button.addEventListener("click", () => drawer(name, button.getAttribute("aria-pressed") !== "true"));
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const open = Object.keys(drawers).filter((name) => drawers[name].getAttribute("aria-pressed") === "true");
+      if (!open.length || event.target.closest?.(".xterm, .editor, [contenteditable], input, textarea, select")) return;
+      for (const name of open) drawer(name, false);
+    });
     $("focus-toggle").addEventListener("click", () => {
       const on = !document.querySelector(".workspace").classList.contains("focus");
+      // The drawers exist in focus only, and for the panels this window has (not those in a window of their own).
+      for (const name of Object.keys(drawers)) { drawer(name, false); drawers[name].hidden = !on || Boolean(windowViews?.isDetached(name)); }
       document.querySelector(".workspace").classList.toggle("focus", on);
       $("focus-toggle").setAttribute("aria-pressed", String(on));
       $("focus-toggle").classList.toggle("active", on);

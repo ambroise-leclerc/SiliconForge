@@ -282,6 +282,15 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
    After the rules of the detached views: in focus the board has the whole area, whatever is detached. */
 .workspace.focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
 .workspace.focus > :is(.instruments, .side, .splitter) { display: none; }
+/* In focus, a panel comes back over the board as a drawer, and goes as it came. */
+.workspace { position: relative; }
+.workspace.focus.drawer-instruments > .instruments {
+  display: flex; position: absolute; z-index: 25; left: 16px; right: 16px; bottom: 10px; height: min(340px, 50%); box-shadow: var(--edit-shadow);
+}
+.workspace.focus.drawer-side > .side {
+  display: flex; position: absolute; z-index: 26; top: 8px; right: 16px; bottom: 10px; width: min(440px, 60%); padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; box-shadow: var(--edit-shadow);
+}
 .detach svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .side { position: relative; }
 .side > .detach { position: absolute; top: 0; right: 0; z-index: 1; }

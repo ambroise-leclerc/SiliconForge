@@ -46,6 +46,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- En mode focus, les instruments et la colonne latérale reviennent chacun par-dessus la plaque, en tiroir, depuis un bouton de l’en-tête de la carte ; `Échap` ou le même bouton les retire.
 - Dans la fenêtre native, « Export… » ouvre le dialogue d’enregistrement du système, qui propose le nom du circuit, au lieu d’un téléchargement ; dans un navigateur, le téléchargement reste.
 - La palette des commandes (`>`, `Ctrl+Maj+P`) trouve aussi les circuits du projet et les brouillons, sous « File › Open Circuit ».
 - Pointer une voie de l’analyseur ou de l’oscilloscope éclaire, avec l’anneau de sa patte, tout le réseau de cette patte sur la plaque.
