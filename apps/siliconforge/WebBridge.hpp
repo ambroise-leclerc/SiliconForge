@@ -1803,6 +1803,26 @@ private:
     }
 
     void registerFunctions() {
+        // What a page tells the other pages of the same simulation: a view detached in a window of its own and the main
+        // window share what only a page knows (the channel pointed at, the channels shown). The text is the page's own,
+        // not read here; the caller is not told back. siliconForge.onTold(topic, text).
+        app.cppFunction("sf.tell", [this](UI caller, std::string topic, std::string text) {
+            if (topic.empty() || topic.size() > 64 || text.size() > 16 * 1024)
+                throw webfront::BridgeError{"siliconforge.invalidArgument", "A topic of 1 to 64 bytes and a text of 16 KiB at most"};
+            std::vector<UI> targets;
+            {
+                std::scoped_lock lock{clientsMutex};
+                for (const auto& [id, client] : clients)
+                    if (id != caller.id())
+                        targets.push_back(client.ui);
+            }
+            for (auto& ui : targets) {
+                try {
+                    ui.jsFunction("siliconForge.onTold")(topic, text);
+                } catch (const std::exception&) {
+                }  // The page went away meanwhile.
+            }
+        });
         app.cppFunction("sf.chip", [this] {
             return simulation.access([](Mcu& mcu) {
                 return std::string{mcu.chipJson()};

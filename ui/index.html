@@ -48,6 +48,7 @@
   <script src="shortcuts.js" defer></script>
   <script src="menu.js" defer></script>
   <script src="layout.js" defer></script>
+  <script src="views.js" defer></script>
   <script src="circuit-files.js" defer></script>
   <script src="siliconforge.js" defer></script>
 </head>
@@ -202,6 +203,8 @@
         <button type="button" data-device="load" aria-pressed="false">Load</button>
         <button type="button" data-device="multimeter" aria-pressed="false">Multimeter</button>
         <button type="button" class="toggle end" data-action="tile" aria-pressed="false" title="Show several devices at once (or Shift-click a device)">Side by side</button>
+        <button type="button" class="small toggle icon detach" id="detach-instruments" aria-pressed="false" aria-label="Instruments in a window of their own"
+          title="Open the instruments in a window of their own; closing it brings them back"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h-3v9h9v-3M9.5 2.5h4v4M13.5 2.5L8 8"/></svg></button>
       </div>
       <div class="devices">
       <div class="device analyser" data-device-group="analyser">
@@ -263,6 +266,8 @@
     </section>
 
     <aside class="side" id="side">
+      <button type="button" class="small toggle icon detach" id="detach-side" aria-pressed="false" aria-label="Side column in a window of its own"
+        title="Open the bench, the terminal and the sources in a window of their own; closing it brings them back"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h-3v9h9v-3M9.5 2.5h4v4M13.5 2.5L8 8"/></svg></button>
       <div class="tabs side-tabs" role="tablist" aria-label="Side panels">
         <button role="tab" id="bench-tab" aria-controls="side-bench" aria-selected="true" data-side="bench" title="The bench, the serial monitor and the CPU">Bench</button>
         <button role="tab" id="terminal-toggle" aria-controls="terminal" aria-selected="false" tabindex="-1" data-side="terminal" title="Run your agent (Claude Code, Codex, OpenCode, Mistral Vibe) in the project directory">Terminal</button>

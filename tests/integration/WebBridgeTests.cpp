@@ -44,7 +44,8 @@ struct TestUI {
     webfront::WebLinkId id() const { return 1; }
     unsigned pendingWrites() const { return 0; }
     auto jsFunction(std::string_view) const {
-        return [frames = frames](const std::string& json) {
+        // The first argument is what the specs read; a function told more (siliconForge.onTold) keeps its first.
+        return [frames = frames](const std::string& json, const auto&...) {
             if (frames->beforeSend)
                 frames->beforeSend();
             std::scoped_lock lock{frames->mutex};

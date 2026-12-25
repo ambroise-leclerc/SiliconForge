@@ -156,7 +156,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     $("circuit-save").title = saas ? "Download the circuit (Ctrl+S)" : "Save (Ctrl+S)";
     $("circuit-save-as").hidden = saas;
     // The window, or the tab of a browser, bears the document: its name, and a mark while it has unsaved changes.
-    const heading = `${unsaved ? "• " : ""}${name} — SiliconForge`;
+    // The window of a detached view (ui/views.js) says which view it is, of which circuit.
+    const only = {instruments: "Instruments", side: "Monitor"}[document.documentElement.dataset.only] ?? null;
+    const heading = only ? `${only} · ${name} — SiliconForge` : `${unsaved ? "• " : ""}${name} — SiliconForge`;
     if (heading !== windowTitle) {
       windowTitle = heading;
       document.title = heading;

@@ -265,9 +265,37 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 /* Above the breakpoint only: below it, everything stacks in one column, whatever the tab. */
 @media (min-width: 1001px) { .workspace.wide { grid-template-columns: minmax(0, 1fr) minmax(420px, var(--side-wide)); } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
-/* Focus on the board (M): the board takes the work area; the instruments and the side column come back as they were. */
+/* A view detached in a window of its own (ui/views.js): the main window gives its place to the board. */
+.workspace.detached-instruments > :is(.instruments, .splitter-instruments) { display: none; }
+.workspace.detached-side > :is(.side, .splitter-side) { display: none; }
+@media (min-width: 1001px) {
+  .workspace.detached-instruments { grid-template-rows: minmax(0, 1fr); grid-template-areas: "board side"; }
+  .workspace.detached-side { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "instruments"; }
+  .workspace.detached-side.detached-instruments { grid-template-areas: "board"; }
+}
+@media (max-width: 1000px) {
+  .workspace.detached-instruments { grid-template-areas: "board" "side"; }
+  .workspace.detached-side { grid-template-areas: "board" "instruments"; }
+  .workspace.detached-side.detached-instruments { grid-template-areas: "board"; }
+}
+/* Focus on the board (M): the board takes the work area; the instruments and the side column come back as they were.
+   After the rules of the detached views: in focus the board has the whole area, whatever is detached. */
 .workspace.focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
 .workspace.focus > :is(.instruments, .side, .splitter) { display: none; }
+.detach svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.side { position: relative; }
+.side > .detach { position: absolute; top: 0; right: 0; z-index: 1; }
+.side > .side-tabs { padding-right: 34px; }
+/* The page of a detached view: that view and nothing else, in the whole window. */
+:root[data-only] :is(.appbar, .statusbar, .board, .splitter, .detach, #shorts, .session-bar) { display: none !important; }
+:root[data-only] body { display: flex; }
+:root[data-only] .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 8px; flex: 1; min-height: 0; }
+:root[data-only] .workspace > :is(.instruments, .side) { min-height: 0; }
+:root:root[data-only="instruments"] .workspace { grid-template-areas: "instruments"; }
+:root[data-only="instruments"] .side { display: none; }
+:root:root[data-only="side"] .workspace { grid-template-areas: "side"; }
+:root[data-only="side"] .instruments { display: none; }
+:root[data-only="side"] .side > .side-tabs { padding-right: 0; }
 #focus-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
 .splitter { position: relative; z-index: 2; touch-action: none; }
