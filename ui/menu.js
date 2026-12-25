@@ -8,7 +8,7 @@
 // native menu is not.
 "use strict";
 
-window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, only = null} = {}) => {
+window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, only = null} = {}) => {
   const $ = (id) => document.getElementById(id);
   const click = (id) => () => $(id)?.click();
   /** Chooses in a list of the page, as the person does. */
@@ -31,6 +31,7 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, only = null}
     ["view.sources", click("editor-toggle")],
     ["view.focus", click("focus-toggle")],
     ["view.detachInstruments", click("detach-instruments")],
+    ...["auto", "compact", "standard", "wide"].map((choice) => [`view.arrangement.${choice}`, () => arrange?.(choice)]),
     ["view.detachSide", click("detach-side")],
     ["view.theme", click("theme")],
     ["simulation.run", click("run")],
@@ -65,6 +66,12 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, only = null}
       ...(shown("editor-toggle") ? [{id: "view.sources", label: "Sources"}] : []),
       separator,
       {id: "view.focus", label: "Focus on the Board", shortcut: "CmdOrCtrl+Shift+M"},
+      {label: "Arrangement", items: [
+        {id: "view.arrangement.auto", label: "From the Width of the Window"},
+        {id: "view.arrangement.compact", label: "Laptop"},
+        {id: "view.arrangement.standard", label: "Standard"},
+        {id: "view.arrangement.wide", label: "Large Screen"},
+      ]},
       {id: "view.detachInstruments", label: "Instruments in Their Own Window"},
       {id: "view.detachSide", label: "Side Column in Its Own Window"},
       {id: "view.theme", label: "Light / Dark Theme"},

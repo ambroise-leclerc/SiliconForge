@@ -214,6 +214,8 @@ window.SiliconForgeDevices = (root, host) => {
   // Selection ----------------------------------------------------------------------------------------------------
   let visible = new Set(["logic"]);
   let tile = false;
+  let suggested = null;    // What the arrangement of the panels last asked for, which preferences arriving later do not undo
+  let tileChosen = false;  // The person switched "Side by side" themselves: the arrangement of the panels leaves it alone
   let lastMode;  // The mode of the analyser the bar last saw: a change made elsewhere (instruments.set) is not undone.
   const mode = () => (host.instruments?.view.mode === "scope" ? "scope" : "logic");
 
@@ -225,7 +227,7 @@ window.SiliconForgeDevices = (root, host) => {
     for (const button of bar.querySelectorAll("[data-device]")) button.setAttribute("aria-pressed", String(visible.has(button.dataset.device)));
     root.dataset.devices = String(visible.size);
     bar.querySelector("[data-action=tile]").setAttribute("aria-pressed", String(tile));
-    const text = JSON.stringify({visible: [...visible], tile});
+    const text = JSON.stringify({visible: [...visible], tile, tileChosen});
     if (window.SiliconForgePrefs.get("siliconforge.devices") !== text) window.SiliconForgePrefs.set("siliconforge.devices", text);
   }
 
@@ -258,6 +260,7 @@ window.SiliconForgeDevices = (root, host) => {
     if (!button) return;
     if (button.dataset.action === "tile") {
       tile = !tile;
+      tileChosen = true;
       if (!tile && visible.size > 1) show([[...visible].pop()]); else apply();
       return;
     }
@@ -269,6 +272,8 @@ window.SiliconForgeDevices = (root, host) => {
       const saved = JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices") ?? "null");
       if (saved && Array.isArray(saved.visible)) {
         tile = Boolean(saved.tile);
+        // Kept before the arrangements existed (no word of who chose), "side by side" was the person's own choice.
+        tileChosen = "tileChosen" in saved ? Boolean(saved.tileChosen) : tile;
         const valid = saved.visible.filter((device) => all.includes(device));
         visible = new Set(valid.length ? valid : [mode()]);
       } else {
@@ -277,12 +282,12 @@ window.SiliconForgeDevices = (root, host) => {
     } catch { visible = new Set([mode()]); }
   };
   restore();
-  window.SiliconForgePrefs.onRestore("siliconforge.devices", () => { restore(); apply(); });
+  const restored = () => { restore(); if (suggested !== null && !tileChosen) tile = suggested; if (!tile && visible.size > 1) visible = new Set([[...visible].pop()]); apply(); };
+  window.SiliconForgePrefs.onRestore("siliconforge.devices", restored);
   // The mode of the analyser kept apart: it is taken, then the devices shown have the last word, as when the page starts.
   window.SiliconForgePrefs.onRestore("siliconforge.instrument", (kept) => {
     host.instruments?.set({mode: kept === "scope" ? "scope" : "logic"});
-    restore();
-    apply();
+    restored();
   });
   // The inner tabs of the analyser are replaced by the bar.
   const innerTabs = $("[data-device-group=analyser] .tabs");
@@ -309,6 +314,14 @@ window.SiliconForgeDevices = (root, host) => {
     show,
     get visible() { return [...visible]; },
     get analyserVisible() { return visible.has("logic") || visible.has("scope"); },
+    get tile() { return tile; },
+    /** The arrangement of a large screen shows the devices side by side, unless the person chose. */
+    suggestTile(on) {
+      suggested = Boolean(on);
+      if (tileChosen || tile === Boolean(on)) return;
+      tile = Boolean(on);
+      if (!tile && visible.size > 1) show([[...visible].pop()]); else apply();
+    },
     /** The element of the faceplate of a component, for tests and automation. */
     faceplate: (id) => plates.get(id)?.element ?? null,
   };

@@ -297,6 +297,26 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 :root[data-only="side"] .instruments { display: none; }
 :root[data-only="side"] .side > .side-tabs { padding-right: 0; }
 #focus-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* The arrangements of the panels (ui/layout.js). A laptop: lower instruments and a narrower column, so that the board
+   keeps its place. A large screen: the column at the left of the board, the instruments under the board alone. */
+@media (min-width: 1001px) {
+  .workspace[data-arrangement="compact"] {
+    grid-template-columns: minmax(0, 1fr) var(--side-width, minmax(280px, 320px));
+    grid-template-rows: minmax(320px, 1fr) minmax(0, var(--instruments-height, min(260px, 42%)));
+  }
+  .workspace[data-arrangement="compact"].detached-instruments { grid-template-rows: minmax(0, 1fr); }
+  .workspace[data-arrangement="compact"].detached-side { grid-template-columns: minmax(0, 1fr); }
+  .workspace[data-arrangement="wide"] {
+    grid-template-columns: var(--side-width, minmax(360px, 460px)) minmax(0, 1fr);
+    grid-template-areas: "side board" "side instruments";
+  }
+  .workspace.wide[data-arrangement="wide"] { grid-template-columns: minmax(420px, var(--side-wide)) minmax(0, 1fr); }
+  .workspace[data-arrangement="wide"] > .splitter-side { justify-self: end; margin-left: 0; margin-right: -10px; }
+  .workspace[data-arrangement="wide"].detached-instruments { grid-template-areas: "side board"; }
+  .workspace[data-arrangement="wide"].detached-side { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "instruments"; }
+  .workspace[data-arrangement="wide"].detached-side.detached-instruments { grid-template-areas: "board"; }
+  .workspace[data-arrangement].focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
+}
 /* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
 .splitter { position: relative; z-index: 2; touch-action: none; }
 .splitter::after { content: ""; position: absolute; border-radius: 1px; background: transparent; transition: background-color 90ms ease-out; }

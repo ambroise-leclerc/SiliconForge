@@ -218,4 +218,42 @@ describe("Separators of the work area", () => {
     layout().reset("instruments");
     await until(async () => !("instruments" in JSON.parse(await kept("siliconforge.layout") ?? "{}")), "the height given back");
   });
+
+  it("arranges the panels for a laptop or for a large screen, from the width of the window or as the person chooses", async () => {
+    const arrangement = () => layout().arrangement;
+    const workspace = document.querySelector(".workspace");
+    expect(arrangement().choice).toBe("auto");
+    // The window of the specs is no large screen (1800 px and more): the usual arrangement.
+    expect(window.innerWidth).toBeLessThan(1800);
+    expect(arrangement().mode).toBe("standard");
+    const usual = {side: box(".side").width, instruments: box(".instruments").height, left: box(".side").left > box(".board").left};
+    expect(usual.left).toBe(true);
+    sf().menu.choose("view.arrangement.wide");
+    await frame();
+    expect(workspace.dataset.arrangement).toBe("wide");
+    // The column is at the left of the board, and its separator between them; the devices are side by side.
+    expect(box(".side").right).toBeLessThanOrEqual(box(".board").left);
+    expect(box(".instruments").left).toBeCloseTo(box(".board").left, 0);
+    expect(Math.abs(box(".splitter-side").left - box(".side").right)).toBeLessThan(12);
+    expect(document.querySelector("#instruments [data-action=tile]").getAttribute("aria-pressed")).toBe("true");
+    const wide = box(".side").width;
+    key(layout().separators.side, "ArrowRight");
+    await frame();
+    expect(box(".side").width).toBeGreaterThan(wide);
+    layout().reset("side");
+    sf().menu.choose("view.arrangement.compact");
+    await frame();
+    expect(workspace.dataset.arrangement).toBe("compact");
+    expect(box(".side").left).toBeGreaterThan(box(".board").left);
+    expect(box(".side").width).toBeLessThan(usual.side);
+    expect(box(".instruments").height).toBeLessThan(usual.instruments);
+    expect(document.querySelector("#instruments [data-action=tile]").getAttribute("aria-pressed")).toBe("false");
+    const prefs = window.SiliconForgePrefs;
+    expect(prefs.get("siliconforge.arrangement")).toBe("compact");
+    sf().menu.choose("view.arrangement.auto");
+    await frame();
+    expect(arrangement().mode).toBe("standard");
+    expect(box(".side").width).toBeCloseTo(usual.side, 0);
+    expect(box(".instruments").height).toBeCloseTo(usual.instruments, 0);
+  });
 });

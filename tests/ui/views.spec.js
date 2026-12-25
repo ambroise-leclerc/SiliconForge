@@ -109,6 +109,11 @@ describe("Views in a window of their own", () => {
     await views().detach("instruments");
     await views().detach("side");
     await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, "the board in the whole area");
+    // In every arrangement of the panels.
+    for (const choice of ["compact", "wide", "auto"]) {
+      sf().layout.arrangement.choose(choice);
+      await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, `the board in the whole area, ${choice}`);
+    }
     // What the views of another main window tell is not drawn here.
     sf().onTold("channels", JSON.stringify({owner: "another", value: {name: "Logic analyser", channels: [{pin: sf().state.pins[0].name, colour: "#e3b505", number: 1}]}}));
     await new Promise((resolve) => setTimeout(resolve, 150));
