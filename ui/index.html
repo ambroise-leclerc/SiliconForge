@@ -37,6 +37,8 @@
   <script src="vendor/prism/prism-toml.min.js" defer></script>
   <script src="vendor/prism/prism-ini.min.js" defer></script>
   <script src="vendor/prism/prism-rust.min.js" defer></script>
+  <script src="avr-disasm.js" defer></script>
+  <script src="debug.js" defer></script>
   <script src="bench.js" defer></script>
   <script src="agent.js" defer></script>
   <script src="terminal.js" defer></script>
@@ -334,7 +336,28 @@
         <h2 class="panel-header">CPU <span class="muted" id="arch"></span></h2>
         <div class="special" id="special"></div>
         <div class="flags" id="flags"></div>
-        <div class="registers" id="registers"></div>
+        <div class="debug" id="debug">
+          <div class="debug-head"><span class="muted" data-debug="where"></span>
+            <button type="button" class="small end" data-debug="clear" title="Remove every breakpoint">Clear breakpoints</button></div>
+          <div class="debug-code" data-debug="code" role="list" aria-label="Program around the program counter"></div>
+          <details class="debug-fold" data-debug="io">
+            <summary>I/O registers <span class="muted" data-debug="io-count"></span></summary>
+            <input type="search" class="field" data-debug="io-filter" aria-label="Filter the registers by name" placeholder="PORTB, TCCR…">
+            <div class="debug-registers" data-debug="io-list"></div>
+          </details>
+          <details class="debug-fold" data-debug="memory">
+            <summary>Memory</summary>
+            <div class="debug-memory-bar">
+              <select data-debug="memory-space" aria-label="Memory"><option value="data">Data</option><option value="program">Program</option><option value="eeprom">EEPROM</option></select>
+              <input type="text" class="field" data-debug="memory-address" aria-label="Address" value="0x0100" spellcheck="false">
+            </div>
+            <pre class="debug-dump" data-debug="memory-dump" tabindex="0" aria-label="Bytes of the memory"></pre>
+          </details>
+          <details class="debug-fold" data-debug="general">
+            <summary>General registers <span class="muted">r0 to r31</span></summary>
+            <div class="registers" id="registers"></div>
+          </details>
+        </div>
       </section>
       </div>
 

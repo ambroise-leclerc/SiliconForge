@@ -26,6 +26,7 @@
   let editor = null;
   let circuitFiles = null;  // New, save, export, drafts and the starters of an empty board (ui/circuit-files.js)
   let side = null;
+  let debug = null;
   let windowViews = null;
   const told = {channels: [], channelName: "", settings: null, side: null};  // What the window of the detached instruments tells: its channels, its settings
   let settingsTaken = false;  // In the window of the instruments: the settings of the main window are applied
@@ -201,6 +202,8 @@
     contextMenu: (entries, x, y) => menu?.contextMenu(entries, x, y),
     /** The separators of the work area (ui/layout.js): `sizes`, `separators`, `set(name, pixels)`, `reset(name?)`. */
     get layout() { return layout; },
+    /** The Debug view of the CPU section (ui/debug.js): lines, breakpoints, registers, refresh(). */
+    get debug() { return debug; },
     /** The views in a window of their own (ui/views.js): detach(name), attach(name), detached, only, opener. */
     get views() { return windowViews; },
     /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
@@ -670,6 +673,7 @@
     const sreg = special.find(([name]) => name === "SREG")?.[1] ?? 0;
     sections.get("cpu")?.summarize(special.filter(([name]) => name === "PC" || name === "SREG").map(([name, value, bits]) => `${name} ${hex(value, bits / 4)}`).join(" · "));
     $("flags").innerHTML = [..."ITHSVNZC"].map((flag, i) => `<span class="${sreg & (0x80 >> i) ? "on" : ""}">${flag}</span>`).join("");
+    debug?.update(s);
     const registers = s.registers.filter(([name]) => /^R\d+$/.test(name));
     $("registers").innerHTML = registers
       .map(([name, value]) => `<div class="${previousRegisters.get(name) !== value ? "changed" : ""}"><b>${name}</b>${hex(value, 2).slice(2)}</div>`)
@@ -1195,6 +1199,7 @@
   editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();
   prefs.onRestore("siliconforge.side", () => side.restore());
+  debug = window.SiliconForgeDebug($("debug"), {call, panel: document.querySelector('.side-pane [data-fold="cpu"]')});
   // The views in a window of their own (ui/views.js). The window service comes with the menu, once the lists it shows are read.
   let offerWindows = null;
   windowViews = window.SiliconForgeWindows({

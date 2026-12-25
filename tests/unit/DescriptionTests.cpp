@@ -582,6 +582,25 @@ const Scenario cpuControlRegistersCannotBeMappedBy{"CPU control registers cannot
     });
 }};
 
+const Scenario namedRegistersComeFromTheDescriptionByAddress{"The registers a description names are listed by address", {"mcu", "debug"}, [] {
+    auto m = mcu::create("atmega328p");
+    require(m);
+    const auto registers = m->namedRegisters();
+    check(registers.size() > 60);
+    check(std::ranges::is_sorted(registers, {}, &NamedRegister::address));
+    const auto named = [&](std::string_view name) {
+        const auto found = std::ranges::find(registers, name, &NamedRegister::name);
+        require(found != registers.end());
+        return found->address;
+    };
+    // The addresses of the data space, as the datasheet gives them.
+    checkEqual(named("PORTB"), Address{0x25});
+    checkEqual(named("DDRB"), Address{0x24});
+    checkEqual(named("SREG"), Address{0x5F});
+    // Reading one is reading the data space at its address.
+    checkEqual(m->readMemory(MemorySpace::Data, named("SPH"), 1), m->readMemory(MemorySpace::Data, 0x5E, 1));
+}};
+
 const Scenario dataFirmwareSegmentsAreRejectedWithoutChanging{"Data firmware segments are rejected without changing MCU state", {"mcu", "firmware"}, [] {
     auto m = mcu::create("atmega328p");
     require(m);

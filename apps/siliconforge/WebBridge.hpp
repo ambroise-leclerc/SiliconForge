@@ -2179,6 +2179,42 @@ private:
             simulation.access([&](Mcu& mcu) { mcu.debugger().addBreakpoint(static_cast<Address>(address)); });
         });
         app.cppFunction("sf.clearBreakpoints", [this] { simulation.access([](Mcu& mcu) { mcu.debugger().clearBreakpoints(); }); });
+        app.cppFunction("sf.removeBreakpoint", [this](double address) {
+            simulation.access([&](Mcu& mcu) { mcu.debugger().removeBreakpoint(static_cast<Address>(address)); });
+        });
+        // The breakpoints, as byte addresses of the program.
+        app.cppFunction("sf.breakpoints", [this] {
+            return simulation.access([](Mcu& mcu) {
+                std::vector<double> addresses;
+                for (const auto address : mcu.debugger().breakpoints())
+                    addresses.push_back(static_cast<double>(address));
+                return addresses;
+            });
+        });
+        // What the Debug view reads (ui/debug.js). Reading has no effect on the emulation: a register read here is not
+        // read by the firmware. `space` is "program", "data" or "eeprom"; at most 1024 bytes a call.
+        app.cppFunction("sf.debug.read", [this](std::string space, double address, double size) {
+            if (!(address >= 0) || address > 0xFFFFFFFF || !(size >= 0) || size > 1024)
+                throw webfront::BridgeError{"siliconforge.invalidArgument", "An address of the memory and at most 1024 bytes"};
+            const auto which = space == "program" ? MemorySpace::Program : space == "data" ? MemorySpace::Data : space == "eeprom" ? MemorySpace::Eeprom : std::optional<MemorySpace>{};
+            if (!which)
+                throw webfront::BridgeError{"siliconforge.invalidArgument", "Unknown memory: " + space};
+            return simulation.access([&](Mcu& mcu) {
+                return mcu.readMemory(*which, static_cast<Address>(address), static_cast<std::size_t>(size));
+            });
+        });
+        // The registers the description of the MCU names, as JSON: [[name, address, value]...], by address.
+        app.cppFunction("sf.debug.registers", [this] {
+            return simulation.access([](Mcu& mcu) {
+                auto list = nlohmann::json::array();
+                for (const auto& entry : mcu.namedRegisters()) {
+                    const auto value = mcu.readMemory(MemorySpace::Data, entry.address, 1);
+                    list.push_back(nlohmann::json::array({entry.name, entry.address, value.empty() ? 0 : value.front()}));
+                }
+                return list.dump();
+            });
+        });
+
     }
 
     /// 1 is real time, 0 as fast as possible: a session with a maximum speed refuses what goes beyond it.

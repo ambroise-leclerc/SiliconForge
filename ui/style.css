@@ -443,6 +443,30 @@ small { font-size: var(--text-xs); }
 .registers div.changed { color: var(--text); background: color-mix(in srgb, var(--info) 20%, var(--bg)); }
 .registers b { color: var(--muted); font-weight: normal; }
 @media (max-width: 1280px) { .registers { grid-template-columns: repeat(4, 1fr); } }
+/* The Debug view (ui/debug.js): the program around the program counter, the named registers, the memory. */
+.debug { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.debug-head { display: flex; align-items: center; gap: 8px; min-height: 28px; font: var(--text-s) var(--mono); }
+.debug-head .end { margin-left: auto; }
+.debug-code { font: var(--text-s) var(--mono); border: 1px solid var(--panel-edge); border-radius: 6px; background: var(--bg); overflow-x: auto; }
+.debug-line { display: grid; grid-template-columns: 28px 7ch 10ch minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: 28px; padding-right: 8px; white-space: nowrap; }
+.debug-line.current { background: color-mix(in srgb, var(--info) 22%, var(--bg)); font-weight: 600; }
+.debug-address, .debug-words { color: var(--muted); }
+.debug-line.guessed .debug-text { color: var(--muted); font-style: italic; }
+.debug-break:disabled { opacity: .35; }
+.debug-line.current .debug-address { color: var(--text); }
+.debug-break { width: 28px; height: 28px; min-width: 0; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
+.debug-break::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--panel-edge); }
+.debug-break:hover::before { border-color: var(--error); }
+.debug-break[aria-pressed="true"]::before { background: var(--error); border-color: var(--error); }
+.debug-fold > summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.debug-fold > .field { width: 100%; margin-bottom: 6px; }
+.debug-registers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 10px; max-height: 240px; overflow-y: auto; font: var(--text-xs) var(--mono); }
+.debug-register { display: grid; grid-template-columns: 8ch 5ch 1fr; gap: 6px; padding: 2px 4px; border-radius: 3px; white-space: pre; }
+.debug-register b { font-weight: 600; }
+.debug-register.changed { background: color-mix(in srgb, var(--info) 20%, var(--bg)); }
+.debug-memory-bar { display: flex; gap: 6px; margin-bottom: 6px; }
+.debug-memory-bar .field { width: 12ch; font-family: var(--mono); }
+.debug-dump { margin: 0; padding: 6px 8px; border: 1px solid var(--panel-edge); border-radius: 6px; background: var(--bg); font: var(--text-xs)/1.5 var(--mono); overflow-x: auto; }
 
 /* Instruments ------------------------------------------------------------------------------------------------------- */
 .instruments .group { display: inline-flex; align-items: center; gap: 4px; }
