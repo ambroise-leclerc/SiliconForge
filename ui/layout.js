@@ -8,8 +8,10 @@ window.SiliconForgeLayout = (workspace) => {
   const storage = "siliconforge.layout";
   const step = 16;
   const limits = {side: [280, 0.62], instruments: [150, 0.7]};  // Pixels at least, share of the work area at most
+  const prefs = window.SiliconForgePrefs;
   let sizes = {};
-  try { sizes = JSON.parse(localStorage.getItem(storage) ?? "{}") ?? {}; } catch { /* Storage may be unavailable */ }
+  const read = () => { try { sizes = JSON.parse(prefs.get(storage) ?? "{}") ?? {}; } catch { sizes = {}; } };
+  read();
   const wide = () => workspace.classList.contains("wide");
   /** What a separator sizes now: the column of the Bench tab or the wide one, and the instruments. */
   const key = (name) => (name === "side" && wide() ? "sideWide" : name);
@@ -44,7 +46,7 @@ window.SiliconForgeLayout = (workspace) => {
       else if (given.delete(variable)) workspace.style.removeProperty(variable);
     }
   };
-  const save = () => { try { localStorage.setItem(storage, JSON.stringify(sizes)); } catch { /* Storage may be unavailable */ } };
+  const save = () => prefs.set(storage, JSON.stringify(sizes));
   const current = (name) => {
     const panel = workspace.querySelector(name === "instruments" ? ".instruments" : ".side").getBoundingClientRect();
     return name === "instruments" ? panel.height : panel.width;
@@ -124,6 +126,9 @@ window.SiliconForgeLayout = (workspace) => {
   const panels = new ResizeObserver(describe);
   for (const selector of [".side", ".instruments"]) panels.observe(workspace.querySelector(selector));
   new MutationObserver(describe).observe(workspace, {attributes: true, attributeFilter: ["class"]});
+
+  // The sizes the application kept from the last window arrive after the first layout.
+  prefs.onRestore(storage, () => { read(); apply(); describe(); });
 
   return {
     /** The sizes the person chose, in pixels: {side?, sideWide?, instruments?}. */

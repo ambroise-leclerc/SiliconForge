@@ -225,7 +225,8 @@ window.SiliconForgeDevices = (root, host) => {
     for (const button of bar.querySelectorAll("[data-device]")) button.setAttribute("aria-pressed", String(visible.has(button.dataset.device)));
     root.dataset.devices = String(visible.size);
     bar.querySelector("[data-action=tile]").setAttribute("aria-pressed", String(tile));
-    try { localStorage.setItem("siliconforge.devices", JSON.stringify({visible: [...visible], tile})); } catch { /* Storage may be unavailable */ }
+    const text = JSON.stringify({visible: [...visible], tile});
+    if (window.SiliconForgePrefs.get("siliconforge.devices") !== text) window.SiliconForgePrefs.set("siliconforge.devices", text);
   }
 
   /** Shows exactly these devices; the analyser and the oscilloscope exclude each other, the last one named wins. */
@@ -263,16 +264,26 @@ window.SiliconForgeDevices = (root, host) => {
     if (button.dataset.device) choose(button.dataset.device, event.shiftKey || event.ctrlKey || event.metaKey);
   });
 
-  try {
-    const saved = JSON.parse(localStorage.getItem("siliconforge.devices") ?? "null");
-    if (saved && Array.isArray(saved.visible)) {
-      tile = Boolean(saved.tile);
-      const valid = saved.visible.filter((device) => all.includes(device));
-      visible = new Set(valid.length ? valid : [mode()]);
-    } else {
-      visible = new Set([mode()]);
-    }
-  } catch { visible = new Set([mode()]); }
+  const restore = () => {
+    try {
+      const saved = JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices") ?? "null");
+      if (saved && Array.isArray(saved.visible)) {
+        tile = Boolean(saved.tile);
+        const valid = saved.visible.filter((device) => all.includes(device));
+        visible = new Set(valid.length ? valid : [mode()]);
+      } else {
+        visible = new Set([mode()]);
+      }
+    } catch { visible = new Set([mode()]); }
+  };
+  restore();
+  window.SiliconForgePrefs.onRestore("siliconforge.devices", () => { restore(); apply(); });
+  // The mode of the analyser kept apart: it is taken, then the devices shown have the last word, as when the page starts.
+  window.SiliconForgePrefs.onRestore("siliconforge.instrument", (kept) => {
+    host.instruments?.set({mode: kept === "scope" ? "scope" : "logic"});
+    restore();
+    apply();
+  });
   // The inner tabs of the analyser are replaced by the bar.
   const innerTabs = $("[data-device-group=analyser] .tabs");
   if (innerTabs) innerTabs.hidden = true;

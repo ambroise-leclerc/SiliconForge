@@ -14,6 +14,7 @@
 #include <siliconforge/mcu/Registry.hpp>
 
 #include <webfront/WebFront.hpp>
+#include <webfront/services/preferences/PreferencesService.hpp>
 #include <webfront/services/window/WindowService.hpp>
 #include <webfront/testing/Jasmine.hpp>
 
@@ -33,6 +34,7 @@
 #include <thread>
 #include <optional>
 #include <print>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -405,9 +407,29 @@ std::optional<std::string> localhostOrigin(const Options& options) {
     return "http://localhost:" + port;
 }
 
+/// The name of what the application keeps between two launches: the placement of its window and its preferences.
+constexpr std::string_view stateName = "siliconforge";
+
+/// The folder of what the application keeps between two launches: empty for the user's state folder of the platform. A
+/// run of the specs keeps its own in a folder of the run, removed at its end: a spec neither reads nor changes what
+/// the person kept.
+const std::filesystem::path& stateFolder() {
+    static const std::filesystem::path folder = [] {
+        if (!driveByJasmine())
+            return std::filesystem::path{};
+        std::error_code code;
+        const auto      base = std::filesystem::temp_directory_path(code);
+        return code ? std::filesystem::path{} : base / std::format("siliconforge-specs-{:08x}", std::random_device{}());
+    }();
+    return folder;
+}
+
 webfront::WebFrontConfig webConfig(const Options& options) {
     webfront::WebFrontConfig config{.address = options.address, .port = options.port, .documentRoot = options.ui.value_or(std::filesystem::path{}),
                                     .window = {.title = "SiliconForge", .width = 1480, .height = 960}};
+    // The window comes back where the person left it. Not under the specs, which measure the window they asked for.
+    if (!options.saas && !driveByJasmine())
+        config.window.rememberAs = std::string{stateName};
     if (isLoopback(options.address) && !options.saas) {  // The service has no terminal, even on a loopback address.
         config.allowPtyPages                    = true;
         config.contentPolicy.allowMissingOrigin = false;
@@ -591,6 +613,12 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     // The page of the native window sets its application menu (ui/menu.js) through the window service, which answers the
     // embedded view only: a page in a browser is refused and keeps its buttons.
     webfront::services::Window<App> windowService{web};
+    // What the page finds again at the next window (theme, sizes of the panels, views: ui/prefs.js) is kept by the
+    // application, for its window only: the storage of a page follows the port of its address. The service keeps nothing
+    // for its sessions, whose pages have their browser's storage.
+    std::optional<webfront::services::Preferences<App>> preferences;
+    if (!options.saas)
+        preferences.emplace(web, webfront::services::PreferencesOptions{.name = std::string{stateName}, .directory = stateFolder()});
     const auto limits = capabilities(options);
     // The file a menu entry opens (Open Firmware…, Open Circuit…, Open MCU Description…), chosen in a dialog of the
     // system: a native menu is no gesture in the page, which a file input needs. The view of the window only. The page
@@ -669,6 +697,10 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
     else
         web.show("index.html");
     app::applicationmcp::shutdown(web);  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
+    if (driveByJasmine() && !stateFolder().empty()) {
+        std::error_code ignored;
+        std::filesystem::remove_all(stateFolder(), ignored);
+    }
     return tests.exitCode();
 }
 

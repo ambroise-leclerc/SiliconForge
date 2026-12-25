@@ -202,4 +202,20 @@ describe("Separators of the work area", () => {
     expect(box(".instruments").height).toBeCloseTo(before.instruments, 0);
     expect(box(".board").width).toBeCloseTo(before.board.width, 0);
   });
+
+  it("has the application keep the sizes and the theme, where the next window finds them", async () => {
+    const prefs = window.SiliconForgePrefs;
+    await prefs.ready;
+    expect(prefs.kept).toBe(true);
+    const kept = async (key) => { const [found, text] = await webFront.cppFunction("webfront.services.preferences.get")(key); return found ? text : null; };
+    layout().set("instruments", 260);
+    await until(async () => JSON.parse(await kept("siliconforge.layout") ?? "{}").instruments === 260, "the height kept by the application");
+    document.getElementById("theme").click();
+    const theme = document.documentElement.dataset.theme;
+    await until(async () => await kept("siliconforge.theme") === theme, "the theme kept by the application");
+    document.getElementById("theme").click();
+    await until(async () => await kept("siliconforge.theme") === document.documentElement.dataset.theme, "the theme back");
+    layout().reset("instruments");
+    await until(async () => !("instruments" in JSON.parse(await kept("siliconforge.layout") ?? "{}")), "the height given back");
+  });
 });

@@ -9,6 +9,7 @@
 (() => {
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
   const $ = (id) => document.getElementById(id);
+  const prefs = window.SiliconForgePrefs;
   const eol = {"": "", "\\n": "\n", "\\r": "\r", "\\r\\n": "\r\n"};
   const pinState = {low: 0, high: 1, floating: 2};
 
@@ -570,7 +571,7 @@
       element.classList.toggle("selected", selected);
       if (element.getAttribute("role") === "tab") element.setAttribute("aria-selected", selected);
     }
-    try { localStorage.setItem("siliconforge.view", name); } catch { /* Storage may be unavailable */ }
+    if (prefs.get("siliconforge.view") !== name) prefs.set("siliconforge.view", name);
   }
 
   function renderPins(pins) {
@@ -660,7 +661,15 @@
   const sections = new Map();
   function bindSections() {
     let chosen = {};
-    try { chosen = JSON.parse(localStorage.getItem("siliconforge.sections") ?? "{}") ?? {}; } catch { /* Storage may be unavailable */ }
+    const readChosen = () => { try { chosen = JSON.parse(prefs.get("siliconforge.sections") ?? "{}") ?? {}; } catch { chosen = {}; } };
+    readChosen();
+    const appliers = new Map();
+    // A section the kept choices do not name is as at the start: folded by itself when it has nothing to show, the CPU folded.
+    const unchosen = (name) => {
+      const hint = document.querySelector(`.side-pane [data-fold=${name}] > [data-readout=empty]`);
+      return hint ? !hint.hidden : name === "cpu";
+    };
+    prefs.onRestore("siliconforge.sections", () => { readChosen(); for (const [name, apply] of appliers) apply(name in chosen ? chosen[name] : unchosen(name)); });
     for (const panel of document.querySelectorAll(".side-pane [data-fold]")) {
       const name = panel.dataset.fold, header = panel.querySelector(".panel-header");
       const toggle = document.createElement("button");
@@ -676,7 +685,7 @@
       const apply = (collapsed) => { panel.classList.toggle("collapsed", collapsed); toggle.setAttribute("aria-expanded", String(!collapsed)); };
       toggle.addEventListener("click", () => {
         chosen[name] = !panel.classList.contains("collapsed");
-        try { localStorage.setItem("siliconforge.sections", JSON.stringify(chosen)); } catch { /* Storage may be unavailable */ }
+        prefs.set("siliconforge.sections", JSON.stringify(chosen));
         apply(chosen[name]);
       });
       sections.set(name, {
@@ -687,6 +696,7 @@
         /** Folds or shows the section, unless the person chose. */
         suggest(collapsed) { if (!(name in chosen)) apply(collapsed); },
       });
+      appliers.set(name, apply);
       apply(chosen[name] ?? name === "cpu");
     }
     // Nothing to show yet: the hint of an empty journal or of an empty bench is what tells it.
@@ -704,9 +714,8 @@
     bindSections();
     layout = window.SiliconForgeLayout(document.querySelector(".workspace"));
     for (const tab of document.querySelectorAll(".tabs [data-view]")) tab.addEventListener("click", () => selectView(tab.dataset.view));
-    let view = "breadboard";
-    try { view = localStorage.getItem("siliconforge.view") || view; } catch { /* Storage may be unavailable */ }
-    selectView(view);
+    selectView(prefs.get("siliconforge.view") || "breadboard");
+    prefs.onRestore("siliconforge.view", (view) => { if (document.querySelector(`.tabs [data-view="${CSS.escape(view)}"]`)) selectView(view); });
     $("run").addEventListener("click", () => (state?.running ? api.pause() : api.run()));
     $("step").addEventListener("click", () => api.step());
     $("reset").addEventListener("click", () => api.reset());
@@ -750,7 +759,7 @@
     $("theme").addEventListener("click", () => {
       const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
       applyTheme(next);
-      try { localStorage.setItem("siliconforge.theme", next); } catch { /* Storage may be unavailable */ }
+      prefs.set("siliconforge.theme", next);
     });
     document.addEventListener("dragover", (event) => { event.preventDefault(); });
     // The note of the circuit and the menu of the project close on a click elsewhere and on Escape, as a menu does.
@@ -867,11 +876,10 @@
         terminal?.display(name === "terminal");
         editor?.display(name === "editor");
         document.querySelector(".workspace").classList.toggle("wide", name !== "bench");
-        try { localStorage.setItem("siliconforge.side", name); } catch { /* Storage may be unavailable */ }
+        if (prefs.get("siliconforge.side") !== name) prefs.set("siliconforge.side", name);
       },
       restore() {
-        let name = "bench";
-        try { name = localStorage.getItem("siliconforge.side") || name; } catch { /* Storage may be unavailable */ }
+        const name = prefs.get("siliconforge.side") || "bench";
         controller.select(name in panes ? name : "bench");
       },
     };
@@ -1068,8 +1076,9 @@
   }
 
   let theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  try { theme = localStorage.getItem("siliconforge.theme") || theme; } catch { /* Storage may be unavailable */ }
+  theme = prefs.get("siliconforge.theme") || theme;
   applyTheme(theme);
+  prefs.onRestore("siliconforge.theme", (kept) => { if (kept === "light" || kept === "dark") applyTheme(kept); });
   instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
   instruments.onHover = (pin) => breadboardView?.board.lightChannel(pin);
   devices = window.SiliconForgeDevices($("instruments"), {
@@ -1121,6 +1130,7 @@
   circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
   editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();
+  prefs.onRestore("siliconforge.side", () => side.restore());
   bindControls();
   webFront.ready.then(() => {
     $("status").textContent = "connected";
