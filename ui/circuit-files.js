@@ -72,7 +72,61 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       select.add(option, select.options[1] ?? null);
     }
     select.value = value;
+    if (switcher.open) fillSwitch();
   };
+  // The name of the circuit, in the bar, opens the list: the circuits are named once, where the one in use is.
+  const switcher = $("circuit-switch");
+  const switchList = $("circuit-list");
+  const fillSwitch = () => {
+    const entry = (option) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "menuitemradio");
+      button.setAttribute("aria-checked", String(option.value === select.value && option.value !== "__new__"));
+      button.dataset.value = option.value;
+      button.textContent = option.textContent;
+      if (option.title) button.title = option.title;
+      return button;
+    };
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.setAttribute("role", "menuitem");
+    rename.dataset.rename = "true";
+    rename.textContent = "Rename…";
+    rename.disabled = !plugged;
+    const rows = [rename];
+    for (const child of select.children) {
+      if (child.tagName === "OPTGROUP") {
+        const heading = document.createElement("h3");
+        heading.textContent = child.label;
+        rows.push(heading, ...[...child.children].map(entry));
+      } else rows.push(entry(child));
+    }
+    // The focus stays on the entry it was on, Rename included, when the list is read again under it.
+    const held = switchList.contains(document.activeElement) ? document.activeElement : null;
+    const same = (button) => (held.dataset.rename ? Boolean(button.dataset.rename) : button.dataset.value === held.dataset.value);
+    switchList.replaceChildren(...rows);
+    if (held) ([...switchList.querySelectorAll("button:not(:disabled)")].find(same) ?? title).focus();
+  };
+  switcher.addEventListener("toggle", () => { if (switcher.open) { fillSwitch(); refreshList(); } });
+  switchList.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    switcher.open = false;
+    if (button.dataset.rename) { startRename(); return; }
+    title.focus();
+    if (button.dataset.value === select.value) return;
+    select.value = button.dataset.value;
+    select.dispatchEvent(new Event("change"));
+  });
+  switcher.addEventListener("keydown", (event) => {
+    if (!switcher.open || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+    const buttons = [...switchList.querySelectorAll("button:not(:disabled)")];
+    if (!buttons.length) return;
+    event.preventDefault();
+    const at = buttons.indexOf(document.activeElement), step = event.key === "ArrowDown" ? 1 : -1;
+    buttons[(at + step + buttons.length) % buttons.length].focus();
+  });
   // Opened, the list is read again: a circuit the agent saved meanwhile is in it.
   select.addEventListener("pointerdown", () => { refreshList(); });
   select.addEventListener("focus", () => { refreshList(); });
@@ -98,7 +152,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     const unsaved = Boolean(state?.circuitModified) && !saas;
     dirty.hidden = !unsaved;
     savedLabel.textContent = saas ? "Saved" : "";
-    title.setAttribute("aria-label", `${name}${unsaved ? ", unsaved changes" : ""}. Rename the circuit`);
+    title.setAttribute("aria-label", `${name}${unsaved ? ", unsaved changes" : ""}. Choose a circuit`);
     $("circuit-save").title = saas ? "Download the circuit (Ctrl+S)" : "Save (Ctrl+S)";
     $("circuit-save-as").hidden = saas;
     // The window, or the tab of a browser, bears the document: its name, and a mark while it has unsaved changes.
@@ -112,18 +166,22 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     $("circuit-save-as").disabled = !plugged;
     $("circuit-export").disabled = !plugged;
   };
-  title.addEventListener("click", () => {
-    titleInput.value = plugged?.name ?? "Untitled circuit";
-    title.hidden = true;
+  const startRename = () => {
+    if (!plugged) return;
+    switcher.open = false;
+    titleInput.value = plugged.name;
+    switcher.hidden = true;
     titleInput.hidden = false;
     titleInput.focus();
     titleInput.select();
-  });
+  };
+  title.addEventListener("dblclick", (event) => { event.preventDefault(); startRename(); });
+  title.addEventListener("keydown", (event) => { if (event.key === "F2") { event.preventDefault(); startRename(); } });
   const endRename = async (keep) => {
     if (titleInput.hidden) return;
     const name = titleInput.value.trim();
     titleInput.hidden = true;
-    title.hidden = false;
+    switcher.hidden = false;
     if (!keep || !name || name === plugged?.name) return;
     try {
       await api.circuitEditor.edit({op: "setName", name});
