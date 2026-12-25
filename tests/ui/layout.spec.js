@@ -203,6 +203,38 @@ describe("Separators of the work area", () => {
     expect(box(".board").width).toBeCloseTo(before.board.width, 0);
   });
 
+  it("brings a panel back over the board as a drawer in focus, and takes it away again", async () => {
+    const toggle = document.getElementById("focus-toggle");
+    const drawers = {instruments: document.getElementById("drawer-instruments"), side: document.getElementById("drawer-side")};
+    const shown = (selector) => getComputedStyle(document.querySelector(selector)).display !== "none";
+    expect(drawers.instruments.hidden && drawers.side.hidden).withContext("no drawer out of focus").toBe(true);
+    toggle.click();
+    await until(() => !shown(".instruments") && !shown(".side"), "the panels gone");
+    const board = box(".board");
+    expect(drawers.instruments.hidden || drawers.side.hidden).toBe(false);
+    drawers.instruments.click();
+    await until(() => shown(".instruments"), "the instruments as a drawer");
+    expect(drawers.instruments.getAttribute("aria-pressed")).toBe("true");
+    // Over the board, which keeps the whole area: nothing is pushed.
+    expect(box(".board").width).toBeCloseTo(board.width, 0);
+    expect(box(".board").height).toBeCloseTo(board.height, 0);
+    expect(box(".instruments").bottom).toBeLessThanOrEqual(box(".workspace").bottom);
+    expect(box(".instruments").top).toBeGreaterThan(board.top);
+    drawers.side.click();
+    await until(() => shown(".side"), "the side column as a drawer");
+    expect(box(".side").right).toBeLessThanOrEqual(box(".workspace").right);
+    expect(box(".board").width).toBeCloseTo(board.width, 0);
+    // Escape takes the drawers away; leaving the focus gives the panels their places back.
+    key(document.body, "Escape");
+    await until(() => !shown(".instruments") && !shown(".side"), "the drawers gone");
+    drawers.instruments.click();
+    await until(() => shown(".instruments"), "the drawer again");
+    toggle.click();
+    await until(() => shown(".instruments") && shown(".side") && box(".instruments").top >= box(".board").bottom, "the panels back in their places");
+    expect(drawers.instruments.hidden && drawers.side.hidden).toBe(true);
+    expect(drawers.instruments.getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("has the application keep the sizes and the theme, where the next window finds them", async () => {
     const prefs = window.SiliconForgePrefs;
     await prefs.ready;

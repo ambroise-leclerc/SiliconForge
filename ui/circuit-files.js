@@ -375,6 +375,12 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const download = async () => {
     const text = await call("sf.circuit.text");
     const name = `${fileName(JSON.parse(text).name)}.json`;
+    // In the native window, a dialog of the system says where the file goes; elsewhere the browser downloads it.
+    const written = await api.saveFile?.(name, text);
+    if (written !== undefined) {
+      if (written) { lastDownload = {name: written, text}; announce(`Exported ${written}`); }
+      return written ? lastDownload : null;
+    }
     lastDownload = {name, text};
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));

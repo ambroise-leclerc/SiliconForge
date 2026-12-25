@@ -261,6 +261,32 @@
       await fileLoaders[kind]?.(new File([bytes], name));
       return name;
     },
+    /**
+     * Writes `text` where the person says, in a dialog of the system that proposes `name` (sf.saveFile). Resolves with
+     * the name of the file written, with null when the dialog was dismissed, and with undefined where there is no such
+     * dialog (a browser, the service): the page then hands the file its own way.
+     */
+    saveFile: async (name, text) => {
+      if (!menu?.native) return undefined;
+      const request = ++fileRequests;
+      const saved = new Promise((resolve) => filesAwaited.set(request, resolve));
+      try {
+        await call("sf.saveFile", request, name, text);
+      } catch (error) {
+        filesAwaited.delete(request);
+        if (error.code === "siliconforge.notInWindow") return undefined;
+        throw error;
+      }
+      const {name: written, problem} = await saved;
+      if (problem) throw new Error(`Cannot write ${written}: ${problem}`);
+      return written || null;
+    },
+    /** Called by the application once the file of sf.saveFile is written, or its dialog dismissed. */
+    onFileSaved(request, name, problem) {
+      const resolve = filesAwaited.get(request);
+      filesAwaited.delete(request);
+      resolve?.({name, problem});
+    },
     /** Called by the application with the file chosen in a dialog of the system (sf.chooseFile). */
     onFileChosen(request, name, bytes, problem) {
       const resolve = filesAwaited.get(request);
@@ -289,7 +315,7 @@
         if (topic === "side.selected") { if (typeof value === "string" && windowViews?.isDetached("side")) told.side = value; return; }
         if (!windowViews?.isDetached("instruments")) return;
         if (topic === "settings" && value && typeof value === "object") { told.settings = value; return; }
-        if (topic === "channel.lit") breadboardView?.board.lightChannel(value);
+        if (topic === "channel.lit") { breadboardView?.board.lightChannel(value); circuitEditor?.lightPinNet(value); }
         else if (topic === "channels" && value && Array.isArray(value.channels)) { told.channels = value.channels; told.channelName = String(value.name ?? ""); }
       }
     },
@@ -903,8 +929,28 @@
     });
     // Focus on the board: the instruments and the side column leave the window until the next press. Not kept: a window
     // opens with all its panels.
+    // In focus, the instruments and the side column come back over the board as drawers, each from a button of its own.
+    const drawers = {instruments: $("drawer-instruments"), side: $("drawer-side")};
+    const drawer = (name, shown) => {
+      document.querySelector(".workspace").classList.toggle(`drawer-${name}`, shown);
+      drawers[name].setAttribute("aria-pressed", String(shown));
+      drawers[name].classList.toggle("active", shown);
+      // A panel shown again has its size to measure: the trace, the terminal.
+      if (shown) window.dispatchEvent(new Event("resize"));
+    };
+    for (const [name, button] of Object.entries(drawers)) {
+      button.addEventListener("click", () => drawer(name, button.getAttribute("aria-pressed") !== "true"));
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const open = Object.keys(drawers).filter((name) => drawers[name].getAttribute("aria-pressed") === "true");
+      if (!open.length || event.target.closest?.(".xterm, .editor, [contenteditable], input, textarea, select")) return;
+      for (const name of open) drawer(name, false);
+    });
     $("focus-toggle").addEventListener("click", () => {
       const on = !document.querySelector(".workspace").classList.contains("focus");
+      // The drawers exist in focus only, and for the panels this window has (not those in a window of their own).
+      for (const name of Object.keys(drawers)) { drawer(name, false); drawers[name].hidden = !on || Boolean(windowViews?.isDetached(name)); }
       document.querySelector(".workspace").classList.toggle("focus", on);
       $("focus-toggle").setAttribute("aria-pressed", String(on));
       $("focus-toggle").classList.toggle("active", on);
@@ -1148,7 +1194,9 @@
   applyTheme(theme);
   prefs.onRestore("siliconforge.theme", (kept) => { if (kept === "light" || kept === "dark") applyTheme(kept); });
   instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
-  instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else breadboardView?.board.lightChannel(pin); };
+  // The channel pointed at lights its ring on the leg and the whole net of that leg.
+  const lightChannel = (pin) => { breadboardView?.board.lightChannel(pin); circuitEditor?.lightPinNet(pin); };
+  instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else lightChannel(pin); };
   devices = window.SiliconForgeDevices($("instruments"), {
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
@@ -1207,6 +1255,12 @@
     onChange: (name, away) => {
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
+      // In focus, the drawer of a panel is offered while this window has the panel: it goes with it, and comes back with it.
+      const drawerButton = $(`drawer-${name}`);
+      if (drawerButton) {
+        if (away && drawerButton.getAttribute("aria-pressed") === "true") drawerButton.click();
+        drawerButton.hidden = away || !document.querySelector(".workspace").classList.contains("focus");
+      }
       if (name === "side") {
         // The column is back on the tab its window showed.
         if (!away && told.side) { try { side.select(told.side); } catch (error) { console.warn(error.message ?? error); } }

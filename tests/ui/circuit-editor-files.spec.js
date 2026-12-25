@@ -135,6 +135,8 @@ describe("Circuit editor, new circuit and files", () => {
     const entry = () => [...$("circuit-list").querySelectorAll("button")].find((button) => button.dataset.value === "file:circuits/night-light.json");
     await until(() => entry(), "the saved circuit in the list under the name");
     expect($("circuit-list").querySelector("h3").textContent).toBe("Project");
+    // The palette finds the circuits of the project among its commands.
+    expect(editor().palette.commands("> night light")).toContain(jasmine.objectContaining({command: "circuit:file:circuits/night-light.json"}));
     // The list read again under the focus leaves it where it was.
     $("circuit-list").querySelector("[data-rename]").focus();
     await files().refreshList();

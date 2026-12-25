@@ -46,6 +46,10 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- En mode focus, les instruments et la colonne latérale reviennent chacun par-dessus la plaque, en tiroir, depuis un bouton de l’en-tête de la carte ; `Échap` ou le même bouton les retire.
+- Dans la fenêtre native, « Export… » ouvre le dialogue d’enregistrement du système, qui propose le nom du circuit, au lieu d’un téléchargement ; dans un navigateur, le téléchargement reste.
+- La palette des commandes (`>`, `Ctrl+Maj+P`) trouve aussi les circuits du projet et les brouillons, sous « File › Open Circuit ».
+- Pointer une voie de l’analyseur ou de l’oscilloscope éclaire, avec l’anneau de sa patte, tout le réseau de cette patte sur la plaque.
 - La fenêtre native retrouve sa place et sa taille au lancement, et l’application garde elle-même les préférences de la page (thème, tailles des panneaux, vue et onglet choisis, sections repliées, appareils affichés, récents du dock) dans le dossier d’état de l’utilisateur (`siliconforge.preferences.json`) : le stockage d’une page suivait le port de son adresse et se perdait d’un lancement à l’autre. Dans un navigateur et pour le service, rien ne change : le stockage du navigateur.
 - Le nom du circuit, dans la barre, ouvre la liste des circuits (embarqués, du projet, brouillons) ; `F2`, un double clic ou l’entrée « Rename… » le renomment. Le sélecteur de circuit quitte le menu **Project** : le nom n’est plus écrit qu’une fois.
 - Le texte de l’interface tient en cinq tailles (11, 12, 13, 15 et 20 px, jetons `--text-xs` à `--text-xl`) au lieu d’une quinzaine ; les dessins (plaque, brochage) gardent leurs unités, et l’afficheur d’un appareil du banc reste l’image d’un afficheur.
