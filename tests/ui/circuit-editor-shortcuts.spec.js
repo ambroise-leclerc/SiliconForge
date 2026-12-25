@@ -273,7 +273,10 @@ describe("Circuit editor, shortcuts", () => {
       ctrl("P", {shiftKey: true});
       await until(() => palette.isOpen && palette.element.dataset.mode === "commands", "the palette on the commands");
       // Every entry of the menus is a command, under its path; none is a part.
-      expect(palette.rows.slice().sort()).toEqual(sf().menu.ids.slice().sort());
+      // Every entry of the menus, and with them the circuits of the project and the drafts (circuit:...).
+      expect(palette.rows.filter((row) => !row.startsWith("circuit:")).sort()).toEqual(sf().menu.ids.slice().sort());
+      const circuits = [...document.querySelectorAll("#circuit-select optgroup option")].map((option) => `circuit:${option.value}`);
+      expect(palette.rows.filter((row) => row.startsWith("circuit:")).sort()).toEqual(circuits.sort());
       expect(palette.commands().find((entry) => entry.command === "view.pinout").name).toBe("View › Pinout");
       expect(getComputedStyle(palette.element.querySelector(".pal-categories")).display).toBe("none");
       // A search narrows them, whatever the case and the accents; Enter does what the entry of the menu does.

@@ -8,8 +8,10 @@ window.SiliconForgeLayout = (workspace) => {
   const storage = "siliconforge.layout";
   const step = 16;
   const limits = {side: [280, 0.62], instruments: [150, 0.7]};  // Pixels at least, share of the work area at most
+  const prefs = window.SiliconForgePrefs;
   let sizes = {};
-  try { sizes = JSON.parse(localStorage.getItem(storage) ?? "{}") ?? {}; } catch { /* Storage may be unavailable */ }
+  const read = () => { try { sizes = JSON.parse(prefs.get(storage) ?? "{}") ?? {}; } catch { sizes = {}; } };
+  read();
   const wide = () => workspace.classList.contains("wide");
   /** What a separator sizes now: the column of the Bench tab or the wide one, and the instruments. */
   const key = (name) => (name === "side" && wide() ? "sideWide" : name);
@@ -44,7 +46,7 @@ window.SiliconForgeLayout = (workspace) => {
       else if (given.delete(variable)) workspace.style.removeProperty(variable);
     }
   };
-  const save = () => { try { localStorage.setItem(storage, JSON.stringify(sizes)); } catch { /* Storage may be unavailable */ } };
+  const save = () => prefs.set(storage, JSON.stringify(sizes));
   const current = (name) => {
     const panel = workspace.querySelector(name === "instruments" ? ".instruments" : ".side").getBoundingClientRect();
     return name === "instruments" ? panel.height : panel.width;
@@ -88,7 +90,9 @@ window.SiliconForgeLayout = (workspace) => {
       const from = along(event), size = current(name);
       element.setPointerCapture(event.pointerId);
       element.classList.add("dragging");
-      const move = (moved) => set(name, size + (from - along(moved)));
+      // On a large screen the column is at the left of the board: it grows when its separator goes right.
+      const sign = () => (name === "side" && arrangement.mode === "wide" ? -1 : 1);
+      const move = (moved) => set(name, size + sign() * (from - along(moved)));
       const end = () => {
         element.classList.remove("dragging");
         element.removeEventListener("pointermove", move);
@@ -101,7 +105,8 @@ window.SiliconForgeLayout = (workspace) => {
     });
     element.addEventListener("dblclick", () => reset(name));
     element.addEventListener("keydown", (event) => {
-      const grow = name === "instruments" ? "ArrowUp" : "ArrowLeft", shrink = name === "instruments" ? "ArrowDown" : "ArrowRight";
+      const left = name === "side" && arrangement.mode === "wide";
+      const grow = name === "instruments" ? "ArrowUp" : left ? "ArrowRight" : "ArrowLeft", shrink = name === "instruments" ? "ArrowDown" : left ? "ArrowLeft" : "ArrowRight";
       if (event.key === grow || event.key === shrink) set(name, target(name) + (event.key === grow ? step : -step) * (event.shiftKey ? 4 : 1));
       else if (event.key === "Home") reset(name);
       else return;
@@ -111,6 +116,44 @@ window.SiliconForgeLayout = (workspace) => {
     workspace.append(element);
     separators[name] = element;
   };
+  // The arrangement of the panels: the one of a laptop ("compact": lower instruments, a narrower column), the usual one
+  // ("standard"), and the one of a large screen ("wide": the column at the left of the board, the devices of the bench
+  // side by side under it). "auto" takes the one of a large screen in a wide window and the usual one otherwise; the
+  // person may choose any of the three, and the choice is kept.
+  const arrangementKey = "siliconforge.arrangement";
+  const arrangements = ["compact", "standard", "wide"];
+  const listeners = new Set();
+  const arrangement = {
+    choice: "auto",
+    mode: "standard",
+    /** The arrangement the width of the window calls for. */
+    // A large screen is told from the width of the window. The arrangement of a laptop is a choice of the person: the
+    // usual one is made for the small windows too, and stays theirs until they choose.
+    fitting: () => (window.innerWidth >= 1800 ? "wide" : "standard"),
+    /** The arrangement to show: the window of a detached view (ui/views.js) has one panel and nothing to arrange. */
+    wanted: () => (document.documentElement.dataset.only ? "standard" : arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice),
+    refresh() {
+      const mode = arrangement.wanted();
+      if (mode === arrangement.mode && workspace.dataset.arrangement === mode) return;
+      arrangement.mode = mode;
+      workspace.dataset.arrangement = mode;
+      apply();
+      describe();
+      for (const listener of listeners) listener(mode);
+    },
+    /** "auto", or one of "compact", "standard", "wide". */
+    choose(choice) {
+      arrangement.choice = arrangements.includes(choice) ? choice : "auto";
+      prefs.set(arrangementKey, arrangement.choice);
+      arrangement.refresh();
+    },
+    read() { const kept = prefs.get(arrangementKey); arrangement.choice = arrangements.includes(kept) ? kept : "auto"; },
+  };
+  arrangement.read();
+  arrangement.mode = arrangement.wanted();
+  workspace.dataset.arrangement = arrangement.mode;
+  prefs.onRestore(arrangementKey, () => { arrangement.read(); arrangement.refresh(); });
+  window.addEventListener("resize", () => arrangement.refresh());
   make("instruments", "Height of the instruments", "horizontal");
   make("side", "Width of the side column", "vertical");
   apply();
@@ -125,6 +168,9 @@ window.SiliconForgeLayout = (workspace) => {
   for (const selector of [".side", ".instruments"]) panels.observe(workspace.querySelector(selector));
   new MutationObserver(describe).observe(workspace, {attributes: true, attributeFilter: ["class"]});
 
+  // The sizes the application kept from the last window arrive after the first layout.
+  prefs.onRestore(storage, () => { read(); apply(); describe(); });
+
   return {
     /** The sizes the person chose, in pixels: {side?, sideWide?, instruments?}. */
     get sizes() { return {...sizes}; },
@@ -133,5 +179,13 @@ window.SiliconForgeLayout = (workspace) => {
     set,
     /** Back to the size of the style sheet, for one separator or for all. */
     reset,
+    /** The arrangement of the panels: `mode` ("compact", "standard" or "wide"), `choice` ("auto" or a mode), `choose(choice)`. */
+    arrangement: {
+      get mode() { return arrangement.mode; },
+      get choice() { return arrangement.choice; },
+      choose: arrangement.choose,
+      /** `listener(mode)` is called when the arrangement changes. */
+      onChange(listener) { listeners.add(listener); },
+    },
   };
 };

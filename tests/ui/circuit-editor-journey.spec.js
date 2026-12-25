@@ -168,13 +168,14 @@ describe("Circuit editor, journey", () => {
     await until(() => sf().state.circuitFile === `circuits/${file}.json` && !sf().state.circuitModified, "the file saved");
     await sf().selectCircuit("arduino-demo");
     await until(() => sf().state.circuitOrigin === "builtin", "another circuit");
-    const list = $("circuit-select");
-    await until(() => [...list.options].some((option) => option.value === `file:circuits/${file}.json`), "the file in the list");
-    openProject(keyboard);
-    if (keyboard) tabTo(list);
+    // The name of the circuit, in the bar, opens the list: reached by Tab, opened by Enter or Space as a summary is.
+    const switcher = $("circuit-switch");
+    if (keyboard) tabTo(switcher.querySelector("summary"));
     ++gestures;
-    list.value = `file:circuits/${file}.json`;
-    list.dispatchEvent(new Event("change", {bubbles: true}));
+    switcher.open = true;
+    const entry = () => [...$("circuit-list").querySelectorAll("button")].find((button) => button.dataset.value === `file:circuits/${file}.json`);
+    await until(() => entry(), "the file in the list");
+    if (keyboard) { tabTo(entry()); press("Enter"); } else click(entry());
     await until(() => sf().state.circuitOrigin === "file", "the file opened");
     await until(async () => (await circuit()).components.length === built.components.length, "its parts");
     await editor().settled();

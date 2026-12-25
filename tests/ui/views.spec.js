@@ -1,0 +1,165 @@
+// The views in a window of their own (ui/views.js): the instruments and the side column leave the main window, which
+// gives their place to the board, and come back when their window closes. A spec has one page only, the one under test:
+// what opens the windows is replaced by a stand-in, and the page of a detached view is this page asked for one view.
+jasmine.getEnv().configure({random: false});
+// A window behind others has its timers slowed to one a second: the waits of a case then outlast the default 5 s.
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;
+
+describe("Views in a window of their own", () => {
+  const sf = () => window.siliconForge;
+  const views = () => sf().views;
+  const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+  const shown = (selector) => box(selector).width > 0 && box(selector).height > 0;
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  /** What the window of a view of this main window tells it, as the application relays it. */
+  const told = (topic, value) => sf().onTold(topic, JSON.stringify({owner: views().owner, value}));
+  const kept = async (key) => { const [found, text] = await webFront.cppFunction("webfront.services.preferences.get")(key); return found ? text : null; };
+  // The stand-in of the window service: it notes what is opened, and closes as the person closes a window.
+  const windows = {open: [], closed: null, refuse: false};
+  const opener = {
+    async open(name) { if (windows.refuse) throw new Error("no window"); windows.open.push(name); },
+    async close(name) { windows.open = windows.open.filter((other) => other !== name); },
+    onClosed(handler) { windows.closed = handler; },
+  };
+
+  beforeAll(async () => {
+    await sf().waitFor((state) => state.cycles > 0, 20000);
+    await sf().waitFor(() => sf().menu, 20000);
+    await views().ready;
+    await window.SiliconForgePrefs.ready;
+    views().opener = opener;
+  });
+
+  it("offers each view from a button of its panel and from the View menu", () => {
+    expect(views().names).toEqual(["instruments", "side"]);
+    expect(views().only).toBeNull();
+    for (const id of ["detach-instruments", "detach-side"]) {
+      const button = document.getElementById(id);
+      expect(shown(`#${id}`)).withContext(id).toBe(true);
+      expect(button.getAttribute("aria-pressed")).toBe("false");
+      expect(button.getAttribute("aria-label")).toContain("window of");
+    }
+    expect(sf().menu.ids).toContain("view.detachInstruments");
+    expect(sf().menu.ids).toContain("view.detachSide");
+  });
+
+  it("gives the place of the instruments to the board, and brings them back when their window is closed", async () => {
+    const before = {board: box(".board").height, instruments: box(".instruments").height};
+    document.getElementById("detach-instruments").click();
+    await until(() => views().isDetached("instruments"), "the instruments detached");
+    expect(windows.open).toEqual(["instruments"]);
+    expect(shown(".instruments")).toBe(false);
+    expect(shown(".side")).toBe(true);
+    await until(() => box(".board").height > before.board + before.instruments - 4, "the board grown");
+    expect(document.getElementById("detach-instruments").getAttribute("aria-pressed")).toBe("true");
+    await until(async () => await kept("siliconforge.detached") === '["instruments"]', "the detached view kept by the application");
+    // The person closes the window of the view.
+    windows.open = [];
+    windows.closed("instruments");
+    await until(() => shown(".instruments"), "the instruments back");
+    expect(views().detached).toEqual([]);
+    await until(() => Math.abs(box(".board").height - before.board) < 2, "the board as it was");
+    await until(async () => await kept("siliconforge.detached") === "[]", "nothing detached kept");
+  });
+
+  it("detaches the side column from the menu, and attaches it again from the same entry", async () => {
+    const before = box(".board").width;
+    sf().menu.choose("view.detachSide");
+    await until(() => views().isDetached("side"), "the side column detached");
+    expect(shown(".side")).toBe(false);
+    expect(shown(".instruments")).toBe(true);
+    await until(() => box(".board").width > before + 200, "the board widened");
+    // The window of the column says the tab it shows: the column comes back on it.
+    if (!document.getElementById("editor-toggle").hidden) {
+      told("side.selected", ("editor"));
+    }
+    sf().menu.choose("view.detachSide");
+    await until(() => !views().isDetached("side"), "the side column back");
+    if (!document.getElementById("editor-toggle").hidden) {
+      expect(document.getElementById("editor-toggle").getAttribute("aria-selected")).toBe("true");
+      document.getElementById("bench-tab").click();
+      await until(() => document.getElementById("bench-tab").getAttribute("aria-selected") === "true", "the Bench tab again");
+    }
+    expect(windows.open).toEqual([]);
+    await until(() => Math.abs(box(".board").width - before) < 2, "the board as it was");
+  });
+
+  it("keeps the whole work area for the board in focus, whatever is detached", async () => {
+    const area = () => { const style = getComputedStyle(document.querySelector(".workspace")), at = box(".workspace");
+      return {width: at.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: at.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)}; };
+    for (const name of ["instruments", "side"]) {
+      await views().detach(name);
+      document.getElementById("focus-toggle").click();
+      await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, `the board in the whole area, ${name} detached`);
+      document.getElementById("focus-toggle").click();
+      await views().attach(name);
+    }
+    await until(() => shown(".instruments") && shown(".side"), "the panels back");
+  });
+
+  it("gives the board the whole work area when both views are detached, and hears no other main window", async () => {
+    const area = () => { const style = getComputedStyle(document.querySelector(".workspace")), at = box(".workspace");
+      return {width: at.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), height: at.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)}; };
+    await views().detach("instruments");
+    await views().detach("side");
+    await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, "the board in the whole area");
+    // In every arrangement of the panels.
+    for (const choice of ["compact", "wide", "auto"]) {
+      sf().layout.arrangement.choose(choice);
+      await until(() => Math.abs(box(".board").width - area().width) < 2 && Math.abs(box(".board").height - area().height) < 2, `the board in the whole area, ${choice}`);
+    }
+    // What the views of another main window tell is not drawn here.
+    sf().onTold("channels", JSON.stringify({owner: "another", value: {name: "Logic analyser", channels: [{pin: sf().state.pins[0].name, colour: "#e3b505", number: 1}]}}));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(document.querySelectorAll("#breadboard .bb-channel-mark").length).toBe(0);
+    await views().attach("side");
+    await views().attach("instruments");
+    await until(() => shown(".instruments") && shown(".side"), "the panels back");
+  });
+
+  it("leaves the panel where it is when its window does not open", async () => {
+    windows.refuse = true;
+    await expectAsync(views().detach("instruments")).toBeRejected();
+    windows.refuse = false;
+    expect(views().detached).toEqual([]);
+    expect(shown(".instruments")).toBe(true);
+  });
+
+  it("draws on the board the channels the window of the instruments tells, while they are detached", async () => {
+    const marks = () => [...document.querySelectorAll("#breadboard .bb-channel-mark")].map((mark) => mark.dataset.pin);
+    await until(() => marks().length > 0, "the rings of the channels of this window");
+    const pin = marks()[0];
+    await views().detach("instruments");
+    await until(() => marks().length === 0, "no ring while the other window has told nothing");
+    told("channels", ({name: "Logic analyser", channels: [{pin, colour: "#e3b505", number: 1}]}));
+    await until(() => marks().join() === pin, "the ring of the channel told");
+    told("channel.lit", (pin));
+    await until(() => document.querySelector(`#breadboard .bb-channel-mark[data-pin="${pin}"]`).classList.contains("lit"), "the leg lit from the other window");
+    // What the other window had when it closes is what the panel shows when it is back: here, one channel of the two.
+    told("settings", ({devices: ["logic"], instruments: {mode: "logic", auto: false, span: 0.5, channels: [pin],
+                                                                            trigger: {source: null, rising: true, single: false}, uart: {source: null, baud: 0}}}));
+    await views().attach("instruments");
+    await until(() => shown(".instruments"), "the instruments back");
+    await until(() => marks().join() === pin, "the channels the other window had");
+  });
+
+  it("shows one view and nothing else in the page asked for it", async () => {
+    const root = document.documentElement;
+    const window = () => ({width: root.clientWidth, height: root.clientHeight});
+    for (const [only, selector, hidden] of [["instruments", ".instruments", ".side"], ["side", ".side", ".instruments"]]) {
+      root.dataset.only = only;
+      await until(() => !shown(".board") && !shown(".appbar") && !shown(".statusbar"), `the rest of the window gone for ${only}`);
+      expect(shown(hidden)).withContext(only).toBe(false);
+      expect(shown("#detach-instruments") || shown("#detach-side")).withContext(only).toBe(false);
+      await until(() => box(selector).width > window().width - 40 && box(selector).height > window().height - 40, `${only} in the whole window`);
+    }
+    delete root.dataset.only;
+    await until(() => shown(".board") && shown(".appbar"), "the window back");
+  });
+});

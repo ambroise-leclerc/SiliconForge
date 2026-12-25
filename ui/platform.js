@@ -5,4 +5,8 @@
   const name = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
   const platform = name.startsWith("win") ? "windows" : name.startsWith("mac") ? "macos" : "other";
   document.documentElement.dataset.platform = platform;
+  // A view detached in a window of its own (ui/views.js) is this page asked for that view only: said before the first
+  // layout, so that the rest of the window is never drawn.
+  const view = new URLSearchParams(location.search).get("view");
+  if (view === "instruments" || view === "side") document.documentElement.dataset.only = view;
 })();

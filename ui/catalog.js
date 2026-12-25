@@ -7,10 +7,10 @@
 window.SiliconForgeCatalog = (api, editor) => {
   const storage = {
     get(key, fallback) {
-      try { return JSON.parse(localStorage.getItem(`siliconforge.dock.${key}`) ?? "null") ?? fallback; } catch { return fallback; }
+      try { return JSON.parse(window.SiliconForgePrefs.get(`siliconforge.dock.${key}`) ?? "null") ?? fallback; } catch { return fallback; }
     },
     set(key, value) {
-      try { localStorage.setItem(`siliconforge.dock.${key}`, JSON.stringify(value)); } catch { /* A preference of this browser only */ }
+      window.SiliconForgePrefs.set(`siliconforge.dock.${key}`, JSON.stringify(value));
     },
   };
   let catalog = null;                        // siliconForge.catalog(), once loaded
@@ -294,6 +294,12 @@ window.SiliconForgeCatalog = (api, editor) => {
       }),
   });
   palette.setRecents(recents);
+  // The recents the application kept from the last window arrive after the dock is drawn.
+  window.SiliconForgePrefs.onRestore("siliconforge.dock.recents", () => {
+    recents = storage.get("recents", []);
+    if (catalog) renderRecents();
+    palette.setRecents(recents);
+  });
   catalogButton.addEventListener("click", () => { palette.open(); });
 
   const load = async () => {

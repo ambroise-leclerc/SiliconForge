@@ -63,6 +63,7 @@ public:
     }
     [[nodiscard]] std::vector<RegisterValue> registers() const override;
     [[nodiscard]] std::vector<u8>            readMemory(MemorySpace space, Address address, std::size_t size) const override;
+    [[nodiscard]] std::vector<NamedRegister> namedRegisters() const override;
     [[nodiscard]] Debugger&                  debugger() noexcept override {
         return debug;
     }

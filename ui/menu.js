@@ -8,7 +8,7 @@
 // native menu is not.
 "use strict";
 
-window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile} = {}) => {
+window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, only = null} = {}) => {
   const $ = (id) => document.getElementById(id);
   const click = (id) => () => $(id)?.click();
   /** Chooses in a list of the page, as the person does. */
@@ -30,6 +30,9 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile} = {}) => {
     ["view.terminal", click("terminal-toggle")],
     ["view.sources", click("editor-toggle")],
     ["view.focus", click("focus-toggle")],
+    ["view.detachInstruments", click("detach-instruments")],
+    ...["auto", "compact", "standard", "wide"].map((choice) => [`view.arrangement.${choice}`, () => arrange?.(choice)]),
+    ["view.detachSide", click("detach-side")],
     ["view.theme", click("theme")],
     ["simulation.run", click("run")],
     ["simulation.step", click("step")],
@@ -63,6 +66,14 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile} = {}) => {
       ...(shown("editor-toggle") ? [{id: "view.sources", label: "Sources"}] : []),
       separator,
       {id: "view.focus", label: "Focus on the Board", shortcut: "CmdOrCtrl+Shift+M"},
+      {label: "Arrangement", items: [
+        {id: "view.arrangement.auto", label: "From the Width of the Window"},
+        {id: "view.arrangement.compact", label: "Laptop"},
+        {id: "view.arrangement.standard", label: "Standard"},
+        {id: "view.arrangement.wide", label: "Large Screen"},
+      ]},
+      {id: "view.detachInstruments", label: "Instruments in Their Own Window"},
+      {id: "view.detachSide", label: "Side Column in Its Own Window"},
       {id: "view.theme", label: "Light / Dark Theme"},
     ]},
     {label: "Simulation", items: [
@@ -84,7 +95,8 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile} = {}) => {
     try {
       const {windowService} = await import("./vendor/webfront-services/services.mjs");
       service = windowService();
-      await service.setMenu(items, choose);
+      // The page of a detached view has the window service (its title) and leaves the menu to the main window.
+      if (only) await service.features(); else await service.setMenu(items, choose);
       return true;
     } catch {
       service?.dispose();
@@ -107,6 +119,8 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile} = {}) => {
     },
     /** The title the window bears, or null without a native window. */
     title: async () => { if (!(await installed) || !service) return null; try { return await service.title(); } catch { return null; } },
+    /** The window service of the application once it answers, null in a browser: what opens the window of a view. */
+    windows: installed.then((ok) => (ok ? service : null)),
     /** Whether the window shows native menus: false until `installed` says so, and in a browser. */
     get native() { return Boolean(service); },
     /**

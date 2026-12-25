@@ -47,6 +47,18 @@ describe("Opening a file from the File menu", () => {
     await expectAsync(sf().openFile("picture")).toBeRejectedWithError(/Unknown kind of file/);
   }, 40000);
 
+  it("exports the circuit where the dialog of the system says, and downloads it where there is no native window", async () => {
+    // SILICONFORGE_TEST_SAVED_FILE answers in place of the dialog: the application writes there and says the name.
+    expect(await sf().saveFile("my-circuit.json", '{"name": "My circuit"}\n')).toBe("exported-circuit.json");
+    document.getElementById("circuit-export").click();
+    await until(() => sf().circuitEditor.files.lastDownload?.name === "exported-circuit.json", "the circuit exported by the button");
+    expect(JSON.parse(sf().circuitEditor.files.lastDownload.text).name).toBe((await sf().circuit()).name);
+    // A page with no native window hands the file its own way.
+    const real = Object.getOwnPropertyDescriptor(sf().menu, "native");
+    Object.defineProperty(sf().menu, "native", {get: () => false, configurable: true});
+    try { expect(await sf().saveFile("my-circuit.json", "{}")).toBeUndefined(); } finally { Object.defineProperty(sf().menu, "native", real); }
+  });
+
   it("opens the chooser of the page at once where there is no native window", async () => {
     const real = Object.getOwnPropertyDescriptor(sf().menu, "native");
     const input = document.getElementById("firmware-file");

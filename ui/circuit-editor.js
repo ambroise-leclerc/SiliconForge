@@ -1937,6 +1937,18 @@ window.SiliconForgeCircuitEditor = (api) => {
     arm: (fragment, options) => arm(fragment, options),
     disarm: () => disarm(),
     get armed() { return Boolean(ghost); },
+    /**
+     * Lights the whole net of the leg of a pin, as pointing at the leg does: what a channel of the instrument pointed at
+     * shows on the board. `null` puts it out. Nothing during a gesture, which has the board for itself.
+     */
+    lightPinNet(pin) {
+      if (!board || gesture || drawing) return false;
+      clearWiring();
+      const spec = pin === null ? null : board.channelHole?.(pin);
+      if (!spec) return false;
+      lightStrips(board.net(spec).strips);
+      return true;
+    },
     /** The entries of the context menu being shown, or null. */
     get contextMenu() { return contextShown; },
     /** Places the armed ghost where it is held now (the dock, on a release over the board); `keep` as Shift+click. */

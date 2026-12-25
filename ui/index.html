@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="platform.js"></script>
   <script src="WebFront.js"></script>
+  <script src="prefs.js" defer></script>
   <script src="breadboard.js" defer></script>
   <script src="circuit-editor.js" defer></script>
   <script src="catalog.js" defer></script>
@@ -36,6 +37,8 @@
   <script src="vendor/prism/prism-toml.min.js" defer></script>
   <script src="vendor/prism/prism-ini.min.js" defer></script>
   <script src="vendor/prism/prism-rust.min.js" defer></script>
+  <script src="avr-disasm.js" defer></script>
+  <script src="debug.js" defer></script>
   <script src="bench.js" defer></script>
   <script src="agent.js" defer></script>
   <script src="terminal.js" defer></script>
@@ -47,6 +50,7 @@
   <script src="shortcuts.js" defer></script>
   <script src="menu.js" defer></script>
   <script src="layout.js" defer></script>
+  <script src="views.js" defer></script>
   <script src="circuit-files.js" defer></script>
   <script src="siliconforge.js" defer></script>
 </head>
@@ -65,7 +69,8 @@
       <nav class="project-popover" aria-label="Project">
         <div class="project-group">
           <h3>Circuit</h3>
-          <select id="circuit-select" aria-label="Circuit" title="A built-in circuit, one of the project or a draft"></select>
+          <!-- The list of the circuits opens under the name of the circuit, in the bar; this control keeps the choice. -->
+          <select id="circuit-select" aria-label="Circuit" hidden></select>
           <button id="circuit-new" type="button" title="New circuit" aria-haspopup="dialog">New</button>
           <button id="circuit-save" type="button" title="Save (Ctrl+S)">Save</button>
           <button id="circuit-save-as" type="button" title="Save under another name (Ctrl+Shift+S)">Save as…</button>
@@ -92,7 +97,10 @@
     </details>
     <span class="circuit-document">
       <span id="circuit-dirty" class="circuit-dirty" role="img" aria-label="Unsaved changes" title="Unsaved changes" hidden>●</span>
-      <button id="circuit-title" type="button" class="circuit-title" title="Rename the circuit"></button>
+      <details class="circuit-switch" id="circuit-switch" data-popover>
+        <summary id="circuit-title" class="button circuit-title" title="Choose a circuit (F2 or a double click renames this one)" aria-haspopup="menu"></summary>
+        <div class="circuit-list" id="circuit-list" role="menu" aria-label="Circuits"></div>
+      </details>
       <input id="circuit-title-input" class="circuit-title-input" type="text" aria-label="Circuit name" maxlength="200" hidden>
       <span id="circuit-saved" class="muted" role="status"></span>
     </span>
@@ -167,6 +175,10 @@
         </details>
         <button type="button" class="small toggle icon" id="focus-toggle" aria-pressed="false" aria-label="Focus on the board"
           title="Focus on the board: the instruments and the side column leave the window (M)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+        <button type="button" class="small toggle" id="drawer-instruments" aria-pressed="false" hidden
+          title="Show the instruments over the board, as a drawer">Instruments</button>
+        <button type="button" class="small toggle" id="drawer-side" aria-pressed="false" hidden
+          title="Show the side column over the board, as a drawer">Side column</button>
         <span class="leds">
           <span class="led" id="led-l"><span class="lamp"></span>L <small>D13</small></span>
           <span class="led tx" id="led-tx"><span class="lamp"></span>TX</span>
@@ -197,6 +209,8 @@
         <button type="button" data-device="load" aria-pressed="false">Load</button>
         <button type="button" data-device="multimeter" aria-pressed="false">Multimeter</button>
         <button type="button" class="toggle end" data-action="tile" aria-pressed="false" title="Show several devices at once (or Shift-click a device)">Side by side</button>
+        <button type="button" class="small toggle icon detach" id="detach-instruments" aria-pressed="false" aria-label="Instruments in a window of their own"
+          title="Open the instruments in a window of their own; closing it brings them back"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h-3v9h9v-3M9.5 2.5h4v4M13.5 2.5L8 8"/></svg></button>
       </div>
       <div class="devices">
       <div class="device analyser" data-device-group="analyser">
@@ -258,6 +272,8 @@
     </section>
 
     <aside class="side" id="side">
+      <button type="button" class="small toggle icon detach" id="detach-side" aria-pressed="false" aria-label="Side column in a window of its own"
+        title="Open the bench, the terminal and the sources in a window of their own; closing it brings them back"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h-3v9h9v-3M9.5 2.5h4v4M13.5 2.5L8 8"/></svg></button>
       <div class="tabs side-tabs" role="tablist" aria-label="Side panels">
         <button role="tab" id="bench-tab" aria-controls="side-bench" aria-selected="true" data-side="bench" title="The bench, the serial monitor and the CPU">Bench</button>
         <button role="tab" id="terminal-toggle" aria-controls="terminal" aria-selected="false" tabindex="-1" data-side="terminal" title="Run your agent (Claude Code, Codex, OpenCode, Mistral Vibe) in the project directory">Terminal</button>
@@ -324,7 +340,28 @@
         <h2 class="panel-header">CPU <span class="muted" id="arch"></span></h2>
         <div class="special" id="special"></div>
         <div class="flags" id="flags"></div>
-        <div class="registers" id="registers"></div>
+        <div class="debug" id="debug">
+          <div class="debug-head"><span class="muted" data-debug="where"></span>
+            <button type="button" class="small end" data-debug="clear" title="Remove every breakpoint">Clear breakpoints</button></div>
+          <div class="debug-code" data-debug="code" role="list" aria-label="Program around the program counter"></div>
+          <details class="debug-fold" data-debug="io">
+            <summary>I/O registers <span class="muted" data-debug="io-count"></span></summary>
+            <input type="search" class="field" data-debug="io-filter" aria-label="Filter the registers by name" placeholder="PORTB, TCCR…">
+            <div class="debug-registers" data-debug="io-list"></div>
+          </details>
+          <details class="debug-fold" data-debug="memory">
+            <summary>Memory</summary>
+            <div class="debug-memory-bar">
+              <select data-debug="memory-space" aria-label="Memory"><option value="data">Data</option><option value="program">Program</option><option value="eeprom">EEPROM</option></select>
+              <input type="text" class="field" data-debug="memory-address" aria-label="Address" value="0x0100" spellcheck="false">
+            </div>
+            <pre class="debug-dump" data-debug="memory-dump" tabindex="0" aria-label="Bytes of the memory"></pre>
+          </details>
+          <details class="debug-fold" data-debug="general">
+            <summary>General registers <span class="muted">r0 to r31</span></summary>
+            <div class="registers" id="registers"></div>
+          </details>
+        </div>
       </section>
       </div>
 

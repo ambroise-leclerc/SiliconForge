@@ -265,10 +265,67 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 /* Above the breakpoint only: below it, everything stacks in one column, whatever the tab. */
 @media (min-width: 1001px) { .workspace.wide { grid-template-columns: minmax(0, 1fr) minmax(420px, var(--side-wide)); } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
-/* Focus on the board (M): the board takes the work area; the instruments and the side column come back as they were. */
+/* A view detached in a window of its own (ui/views.js): the main window gives its place to the board. */
+.workspace.detached-instruments > :is(.instruments, .splitter-instruments) { display: none; }
+.workspace.detached-side > :is(.side, .splitter-side) { display: none; }
+@media (min-width: 1001px) {
+  .workspace.detached-instruments { grid-template-rows: minmax(0, 1fr); grid-template-areas: "board side"; }
+  .workspace.detached-side { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "instruments"; }
+  .workspace.detached-side.detached-instruments { grid-template-areas: "board"; }
+}
+@media (max-width: 1000px) {
+  .workspace.detached-instruments { grid-template-areas: "board" "side"; }
+  .workspace.detached-side { grid-template-areas: "board" "instruments"; }
+  .workspace.detached-side.detached-instruments { grid-template-areas: "board"; }
+}
+/* Focus on the board (M): the board takes the work area; the instruments and the side column come back as they were.
+   After the rules of the detached views: in focus the board has the whole area, whatever is detached. */
 .workspace.focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
 .workspace.focus > :is(.instruments, .side, .splitter) { display: none; }
+/* In focus, a panel comes back over the board as a drawer, and goes as it came. */
+.workspace { position: relative; }
+.workspace.focus.drawer-instruments > .instruments {
+  display: flex; position: absolute; z-index: 25; left: 16px; right: 16px; bottom: 10px; height: min(340px, 50%); box-shadow: var(--edit-shadow);
+}
+.workspace.focus.drawer-side > .side {
+  display: flex; position: absolute; z-index: 26; top: 8px; right: 16px; bottom: 10px; width: min(440px, 60%); padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; box-shadow: var(--edit-shadow);
+}
+.detach svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.side { position: relative; }
+.side > .detach { position: absolute; top: 0; right: 0; z-index: 1; }
+.side > .side-tabs { padding-right: 34px; }
+/* The page of a detached view: that view and nothing else, in the whole window. */
+:root[data-only] :is(.appbar, .statusbar, .board, .splitter, .detach, #shorts, .session-bar) { display: none !important; }
+:root[data-only] body { display: flex; }
+:root[data-only] .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 8px; flex: 1; min-height: 0; }
+:root[data-only] .workspace > :is(.instruments, .side) { min-height: 0; }
+:root:root[data-only="instruments"] .workspace { grid-template-areas: "instruments"; }
+:root[data-only="instruments"] .side { display: none; }
+:root:root[data-only="side"] .workspace { grid-template-areas: "side"; }
+:root[data-only="side"] .instruments { display: none; }
+:root[data-only="side"] .side > .side-tabs { padding-right: 0; }
 #focus-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* The arrangements of the panels (ui/layout.js). A laptop: lower instruments and a narrower column, so that the board
+   keeps its place. A large screen: the column at the left of the board, the instruments under the board alone. */
+@media (min-width: 1001px) {
+  .workspace[data-arrangement="compact"] {
+    grid-template-columns: minmax(0, 1fr) var(--side-width, minmax(280px, 320px));
+    grid-template-rows: minmax(320px, 1fr) minmax(0, var(--instruments-height, min(260px, 42%)));
+  }
+  .workspace[data-arrangement="compact"].detached-instruments { grid-template-rows: minmax(0, 1fr); }
+  .workspace[data-arrangement="compact"].detached-side { grid-template-columns: minmax(0, 1fr); }
+  .workspace[data-arrangement="wide"] {
+    grid-template-columns: var(--side-width, minmax(360px, 460px)) minmax(0, 1fr);
+    grid-template-areas: "side board" "side instruments";
+  }
+  .workspace.wide[data-arrangement="wide"] { grid-template-columns: minmax(420px, var(--side-wide)) minmax(0, 1fr); }
+  .workspace[data-arrangement="wide"] > .splitter-side { justify-self: end; margin-left: 0; margin-right: -10px; }
+  .workspace[data-arrangement="wide"].detached-instruments { grid-template-areas: "side board"; }
+  .workspace[data-arrangement="wide"].detached-side { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "instruments"; }
+  .workspace[data-arrangement="wide"].detached-side.detached-instruments { grid-template-areas: "board"; }
+  .workspace[data-arrangement].focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
+}
 /* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
 .splitter { position: relative; z-index: 2; touch-action: none; }
 .splitter::after { content: ""; position: absolute; border-radius: 1px; background: transparent; transition: background-color 90ms ease-out; }
@@ -395,6 +452,30 @@ small { font-size: var(--text-xs); }
 .registers div.changed { color: var(--text); background: color-mix(in srgb, var(--info) 20%, var(--bg)); }
 .registers b { color: var(--muted); font-weight: normal; }
 @media (max-width: 1280px) { .registers { grid-template-columns: repeat(4, 1fr); } }
+/* The Debug view (ui/debug.js): the program around the program counter, the named registers, the memory. */
+.debug { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.debug-head { display: flex; align-items: center; gap: 8px; min-height: 28px; font: var(--text-s) var(--mono); }
+.debug-head .end { margin-left: auto; }
+.debug-code { font: var(--text-s) var(--mono); border: 1px solid var(--panel-edge); border-radius: 6px; background: var(--bg); overflow-x: auto; }
+.debug-line { display: grid; grid-template-columns: 28px 7ch 10ch minmax(0, 1fr); align-items: center; gap: 0 8px; min-height: 28px; padding-right: 8px; white-space: nowrap; }
+.debug-line.current { background: color-mix(in srgb, var(--info) 22%, var(--bg)); font-weight: 600; }
+.debug-address, .debug-words { color: var(--muted); }
+.debug-line.guessed .debug-text { color: var(--muted); font-style: italic; }
+.debug-break:disabled { opacity: .35; }
+.debug-line.current .debug-address { color: var(--text); }
+.debug-break { width: 28px; height: 28px; min-width: 0; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
+.debug-break::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--panel-edge); }
+.debug-break:hover::before { border-color: var(--error); }
+.debug-break[aria-pressed="true"]::before { background: var(--error); border-color: var(--error); }
+.debug-fold > summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.debug-fold > .field { width: 100%; margin-bottom: 6px; }
+.debug-registers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 10px; max-height: 240px; overflow-y: auto; font: var(--text-xs) var(--mono); }
+.debug-register { display: grid; grid-template-columns: 8ch 5ch 1fr; gap: 6px; padding: 2px 4px; border-radius: 3px; white-space: pre; }
+.debug-register b { font-weight: 600; }
+.debug-register.changed { background: color-mix(in srgb, var(--info) 20%, var(--bg)); }
+.debug-memory-bar { display: flex; gap: 6px; margin-bottom: 6px; }
+.debug-memory-bar .field { width: 12ch; font-family: var(--mono); }
+.debug-dump { margin: 0; padding: 6px 8px; border: 1px solid var(--panel-edge); border-radius: 6px; background: var(--bg); font: var(--text-xs)/1.5 var(--mono); overflow-x: auto; }
 
 /* Instruments ------------------------------------------------------------------------------------------------------- */
 .instruments .group { display: inline-flex; align-items: center; gap: 4px; }
@@ -966,6 +1047,21 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   font-weight: 600; color: var(--text);
 }
 .circuit-title:hover { border-color: var(--panel-edge); }
+/* The name of the circuit opens the list of the circuits, as the menu of the project opens. */
+.circuit-switch { position: relative; min-width: 0; }
+.circuit-switch > summary { list-style: none; cursor: pointer; display: block; }
+.circuit-switch > summary::-webkit-details-marker { display: none; }
+.circuit-switch[open] > summary { border-color: var(--info); }
+.circuit-switch:not([open]) > .circuit-list { display: none; }
+.circuit-list {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: 280px; max-width: calc(100vw - 32px); max-height: min(60vh, 480px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border: 1px solid var(--panel-edge); border-radius: var(--edit-radius); background: var(--panel); box-shadow: var(--edit-shadow);
+}
+.circuit-list h3 { margin: 6px 8px 2px; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+.circuit-list button { justify-content: flex-start; text-align: left; border-color: transparent; background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.circuit-list button:hover, .circuit-list button:focus-visible { background: var(--panel-raised); }
+.circuit-list button[aria-checked="true"] { background: var(--tab-selected); font-weight: 600; }
 .circuit-title-input { width: 24ch; }
 .sf-card {
   position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 10px; width: 300px; padding: 12px; font: var(--text-s) var(--sans);
