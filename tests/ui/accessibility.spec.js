@@ -243,8 +243,10 @@ describe("Accessibility of the window", () => {
     if (!opacity || style.fill === "none") return [];
     const size = Number.parseFloat(style.fontSize) * Math.hypot(text.getScreenCTM().a, text.getScreenCTM().b);
     const needed = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
-    const worst = Math.min(...groundsOf(text).map((ground) => ratio(painted(style.fill, ground, opacity), ground)));
-    return worst >= needed ? [] : [`.${[...text.classList].join(".")} "${content.slice(0, 12)}" ${worst.toFixed(2)} < ${needed}`];
+    const grounds = groundsOf(text);
+    const worst = Math.min(...grounds.map((ground) => ratio(painted(style.fill, ground, opacity), ground)));
+    // The colours compared are in the line: under the forced colours of a system, they are not those of the style sheet.
+    return worst >= needed ? [] : [`.${[...text.classList].join(".")} "${content.slice(0, 12)}" ${worst.toFixed(2)} < ${needed} (${style.fill} on ${grounds.map((ground) => `rgb(${ground.map(Math.round).join(" ")})`).join(", ")})`];
   });
 
   const circuits = ["arduino-demo", "atmega2560-demo", "bench-demo", "seven-segment", "lcd1602-demo", "thermostat", "transistor-switch", "shift-register-chase"];
