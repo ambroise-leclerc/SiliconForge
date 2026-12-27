@@ -9,4 +9,9 @@
   // layout, so that the rest of the window is never drawn.
   const view = new URLSearchParams(location.search).get("view");
   if (view === "instruments" || view === "side") document.documentElement.dataset.only = view;
+  // One tab of the side column in a window of its own: the column, with that tab and no other.
+  if (view === "bench" || view === "terminal" || view === "editor") {
+    document.documentElement.dataset.only = "side";
+    document.documentElement.dataset.tab = view;
+  }
 })();

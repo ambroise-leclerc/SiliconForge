@@ -961,7 +961,7 @@
     $("focus-toggle").addEventListener("click", () => {
       const on = !document.querySelector(".workspace").classList.contains("focus");
       // The drawers exist in focus only, and for the panels this window has (not those in a window of their own).
-      for (const name of Object.keys(drawers)) { drawer(name, false); drawers[name].hidden = !on || Boolean(windowViews?.isDetached(name)); }
+      for (const name of Object.keys(drawers)) { drawer(name, false); drawers[name].hidden = !on || Boolean(windowViews?.gone(name)); }
       document.querySelector(".workspace").classList.toggle("focus", on);
       $("focus-toggle").setAttribute("aria-pressed", String(on));
       $("focus-toggle").classList.toggle("active", on);
@@ -981,7 +981,16 @@
       get selected() { return selected; },
       select(name) {
         if (!(name in panes)) throw new Error(`No side tab ${name}`);
-        if (tabs.find((tab) => tab.dataset.side === name)?.hidden) name = "bench";  // Not in this session (sf.mode()).
+        // The window of one tab shows that tab.
+        if (windowViews?.tab && windowViews.tab in panes) name = windowViews.tab;
+        // Not in this session (sf.mode()), or in a window of its own: the first tab this window has.
+        const here = (tab) => !tab.hidden && !tab.hasAttribute("data-away");
+        const asked = name;
+        if (!here(tabs.find((tab) => tab.dataset.side === name))) {
+          const first = tabs.find(here);
+          if (!first) return;  // Every tab is away: the column is not shown
+          name = first.dataset.side;
+        }
         selected = name;
         for (const tab of tabs) {
           const on = tab.dataset.side === name;
@@ -994,7 +1003,9 @@
         terminal?.display(name === "terminal");
         editor?.display(name === "editor");
         document.querySelector(".workspace").classList.toggle("wide", name !== "bench");
-        if (prefs.get("siliconforge.side") !== name) prefs.set("siliconforge.side", name);
+        if (windowViews?.tab) return;  // The window of one tab chooses nothing
+        // The tab shown for want of the one asked is not the choice of the person: the tab kept stays.
+        if (name === asked && prefs.get("siliconforge.side") !== name) prefs.set("siliconforge.side", name);
         // The window of the detached column says the tab it shows: the column comes back on it.
         if (windowViews?.only === "side") tell("side.selected", name);
       },
@@ -1008,7 +1019,7 @@
       // The arrows, Home and End move between the tabs (ARIA tabs pattern, automatic activation); a hidden tab (the
       // terminal of a session without one) is skipped.
       tab.addEventListener("keydown", (event) => {
-        const shown = tabs.filter((candidate) => !candidate.hidden);
+        const shown = tabs.filter((candidate) => !candidate.hidden && !candidate.hasAttribute("data-away"));
         const index = shown.indexOf(tab);
         const next = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: shown.length - 1}[event.key];
         if (next === undefined) return;
@@ -1267,14 +1278,31 @@
   let offerWindows = null;
   windowViews = window.SiliconForgeWindows({
     prefs, service: new Promise((resolve) => { offerWindows = resolve; }),
+    shownTab: () => side.selected,
+    // The sources opened in this page stay in this page: another window would read the files as they are on the disk.
+    before: (name) => {
+      if ((name === "editor" || name === "side") && editor?.unsaved) {
+        side.select("editor");
+        editor.say("Save the sources before giving them a window of their own: unsaved edits would stay in this window.");
+        throw new Error("The sources hold unsaved edits");
+      }
+    },
     onChange: (name, away) => {
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
       // In focus, the drawer of a panel is offered while this window has the panel: it goes with it, and comes back with it.
-      const drawerButton = $(`drawer-${name}`);
+      const tab = windowViews.tabs.includes(name);
+      const panel = tab ? "side" : name;
+      const drawerButton = $(`drawer-${panel}`);
       if (drawerButton) {
-        if (away && drawerButton.getAttribute("aria-pressed") === "true") drawerButton.click();
-        drawerButton.hidden = away || !document.querySelector(".workspace").classList.contains("focus");
+        const gone = windowViews.gone(panel);
+        if (gone && drawerButton.getAttribute("aria-pressed") === "true") drawerButton.click();
+        drawerButton.hidden = gone || !document.querySelector(".workspace").classList.contains("focus");
+      }
+      if (tab) {
+        // The column shows another of its tabs, or the tab that is back.
+        try { side.select(away ? side.selected : name); } catch (error) { console.warn(error.message ?? error); }
+        return;
       }
       if (name === "side") {
         // The column is back on the tab its window showed.
@@ -1335,7 +1363,7 @@
       return examples;
     }).catch((error) => { showFirmwareError(error); return []; })
       .then((examples) => {
-        menu = window.SiliconForgeMenu({examples, only: windowViews.only, arrange: (choice) => layout?.arrangement.choose(choice), openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
+        menu = window.SiliconForgeMenu({examples, only: windowViews.only, detach: (name) => windowViews.toggle(name).catch((error) => console.warn(error.message ?? error)), arrange: (choice) => layout?.arrangement.choose(choice), openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
         if (wantedTitle !== null) menu.setTitle(wantedTitle);
         menu.windows.then((windows) => {
           offerWindows(windows);

@@ -295,6 +295,8 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 .side { position: relative; }
 .side > .detach { position: absolute; top: 0; right: 0; z-index: 1; }
 .side > .side-tabs { padding-right: 34px; }
+.side-tabs [data-away] { display: none; }
+:root[data-tab] .side > .side-tabs { display: none; }
 /* The page of a detached view: that view and nothing else, in the whole window. */
 :root[data-only] :is(.appbar, .statusbar, .board, .splitter, .detach, #shorts, .session-bar) { display: none !important; }
 :root[data-only] body { display: flex; }

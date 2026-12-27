@@ -27,6 +27,7 @@ window.SiliconForgeEditor = (root, host) => {
   let polling = false;
   let chain = Promise.resolve();  // Reads and saves, one after the other.
   let notice = "";
+  let said = "";  // What the page says about the editor as a whole (say), until the next gesture in it
 
   const parse = (json) => JSON.parse(json);
 
@@ -84,6 +85,10 @@ window.SiliconForgeEditor = (root, host) => {
         error: current?.error ?? null, view: mode, conflict: conflict !== null, recovered: current?.recovered ?? null, notice,
       };
     },
+    /** Whether a file opened in this page holds edits that are not saved. */
+    get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
+    /** Says something in the notice of the editor, until the next click or key in it. */
+    say(text) { said = String(text ?? ""); renderBar(); },
     get text() { return current ? current.text : ""; },
     /** The language the text is colored as ("cpp", "python"...), "plain" when it is not. */
     get language() { return $("[data-view=highlight]").dataset.language ?? "plain"; },
@@ -175,6 +180,7 @@ window.SiliconForgeEditor = (root, host) => {
     if (buffer?.stale) messages.push("This file changed on disk. Saving will show both versions before anything is written.");
     if (buffer?.lineEndings === "mixed") messages.push("This file mixes line endings: it is shown, not editable, so that saving cannot alter them.");
     if (buffer?.error) messages.push(buffer.error);
+    if (said) messages.push(said);
     notice = messages.join(" ");
     const area = $("[data-readout=notice]");
     area.textContent = notice;
@@ -300,6 +306,7 @@ window.SiliconForgeEditor = (root, host) => {
 
   function edit(value) {
     if (!current || current.error || current.deleted || conflict !== null) throw new Error("No file to edit");
+    said = "";
     current.text = value;
     $("[data-view=text]").value = value;
     highlight();
@@ -485,6 +492,8 @@ window.SiliconForgeEditor = (root, host) => {
       api.save().catch(fail);
     }
   });
+  // What the page said goes with the next gesture in the editor.
+  for (const type of ["pointerdown", "keydown"]) root.addEventListener(type, () => { if (said) { said = ""; renderBar(); } }, true);
   $("[data-action=save]").addEventListener("click", () => api.save().catch(fail));
   $("[data-action=refresh]").addEventListener("click", () => api.poll().catch(fail));
   $("[data-action=close]").addEventListener("click", close);

@@ -63,6 +63,31 @@ describe("The editor of the project sources in the window", () => {
     expect(box.height).toBeGreaterThan(150);
   });
 
+  it("stays in this window while a file holds unsaved edits, and says why", async () => {
+    // What opens the window of a view is replaced: a spec has one page only (ui/views.js).
+    const opened = [];
+    await sf().views.ready;
+    sf().views.opener = {async open(name) { opened.push(name); }, async close() {}, onClosed() {}};
+    await editor().open("notes.txt");
+    const text = editor().text;
+    editor().text = `${text}unsaved\n`;
+    expect(editor().unsaved).toBe(true);
+    for (const name of ["editor", "side"]) await rejection(sf().views.detach(name));
+    expect(opened).toEqual([]);
+    expect(sf().views.detached).toEqual([]);
+    expect(editor().state.notice).toContain("Save the sources");
+    expect(sf().side.selected).toBe("editor");
+    // Nothing unsaved: the sources go to their window, and come back.
+    editor().text = text;
+    expect(editor().unsaved).toBe(false);
+    expect(editor().state.notice).not.toContain("Save the sources");
+    await sf().views.detach("editor");
+    expect(opened).toEqual(["editor"]);
+    expect(document.getElementById("editor-toggle").hasAttribute("data-away")).toBe(true);
+    await sf().views.attach("editor");
+    await until(() => sf().side.selected === "editor" && !panel().hidden, "the sources back in the column");
+  });
+
   it("opens, edits and saves a file", async () => {
     await editor().open("main.cpp");
     expect(editor().state.path).toBe("main.cpp");
