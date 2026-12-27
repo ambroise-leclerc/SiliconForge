@@ -106,6 +106,7 @@ window.SiliconForgeEditor = (root, host) => {
      * Shows the last one. The files of this page are clean then: the sources leave a window only once they are.
      */
     adopt: (edits) => enqueue(async () => {
+      syncBuffer();  // What is in the text area now
       let last = null;
       for (const edit of Array.isArray(edits) ? edits : []) {
         if (!edit || typeof edit.path !== "string") continue;
@@ -115,13 +116,23 @@ window.SiliconForgeEditor = (root, host) => {
         if (!buffer) { buffer = await load(edit.path); buffers.set(edit.path, buffer); }
         if (buffer.error || buffer.deleted) {
           // The file is gone or is no longer text: what was typed is kept beside it, where Restore finds it.
-          const text = typeof edit.text === "string" ? edit.text : edit.kept;
+          // Both, one after the other, when that window had both: there is one place to keep a text.
+          const texts = [edit.text, edit.kept].filter((text) => typeof text === "string");
+          const text = texts.length === 2 ? `${texts[0]}\n======= kept beside the file =======\n${texts[1]}` : texts[0];
           if (typeof text === "string") { buffer.recovered = text; storeRecovery(edit.path, text); last = buffer; }
+          continue;
+        }
+        // What was typed here since the sources came back stays: a late message of their window is kept beside the file.
+        const typedHere = dirty(buffer) && buffer.text !== buffer.adopted;
+        if (typeof edit.text === "string" && edit.text !== buffer.text && typedHere) {
+          buffer.recovered = edit.text;
+          storeRecovery(edit.path, edit.text);
+          last = buffer;
           continue;
         }
         if (typeof edit.text === "string" && edit.text !== buffer.text) {
           if (edit.version && edit.version !== buffer.version) { buffer.version = edit.version; buffer.stale = true; }
-          buffer.text = edit.text;
+          buffer.text = buffer.adopted = edit.text;
           last = buffer;
         }
         if (typeof edit.kept === "string" && edit.kept !== buffer.recovered) {

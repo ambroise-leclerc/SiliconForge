@@ -128,6 +128,12 @@ describe("The editor of the project sources in the window", () => {
     told({id: 20, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", version: "another", text: `${text}late\n`}])});
     await until(() => editor().text === `${text}late\n`, "the late text back");
     expect(editor().state.stale).toBe(true);
+    // What is typed here since stays: a later message of that window is kept beside the file.
+    editor().text = `${text}typed here\n`;
+    told({id: 21, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", version: "another", text: `${text}later still\n`}])});
+    await until(() => editor().state.recovered === `${text}later still\n`, "the later text kept beside the file");
+    expect(editor().text).toBe(`${text}typed here\n`);
+    editor().discardRecovered();
     await editor().poll();
     editor().text = text;
     // From the window of the sources straight to the window of the whole column: what the first had stays here, in sight.
