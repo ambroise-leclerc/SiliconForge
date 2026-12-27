@@ -1372,8 +1372,8 @@
       }
     },
   });
-  if (windowViews.only === "side") {
-    // The window that has the sources hands the main window its unsaved edits, shortly after each change and when it
+  if (windowViews.only === "side" && (!windowViews.tab || windowViews.tab === "editor")) {
+    // The window that has the sources (the whole column, or the Sources tab alone: not the Bench or the Terminal) hands the main window its unsaved edits, shortly after each change and when it
     // goes away: they come back with the panel.
     let sent = "[]", batch = 0, timer = null;
     const tellEdits = () => {
