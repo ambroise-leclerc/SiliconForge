@@ -58,6 +58,7 @@
     if (!edits.length || !editor) return;
     editor.adopt(edits).then((kept) => { if (kept) side.select("editor"); }).catch((error) => console.warn(error.message ?? error));
   };
+  let askedEdits = null;  // In the window of the sources: hands its edits now
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
   let fileRequests = 0;            // sf.chooseFile: the number of the last request
@@ -317,6 +318,7 @@
         if (!message || message.owner !== (windowViews?.owner ?? "")) return;
         value = message.value;
       } catch { return; }
+      if (topic === "sources.ask") { askedEdits?.(); return; }
       if (windowViews?.only === "instruments") {
         if (topic === "channel.hover") instruments?.hover(value);
         else if (topic === "channel.toggle") { if (devices?.analyserVisible) instruments?.toggleChannel(value); tellChannels(true); }
@@ -1309,6 +1311,12 @@
         throw new Error("The sources hold unsaved edits");
       }
     },
+    // Before this window closes the window of the sources, that window hands what it has not saved.
+    leaving: async (name) => {
+      if (name !== "editor" && name !== "side") return;
+      tell("sources.ask", null);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    },
     onChange: (name, away) => {
       if (name === "editor" || name === "side") {
         // What that window had is taken at once: the next window of the sources may open right after.
@@ -1355,12 +1363,19 @@
       const text = JSON.stringify(editor?.edits ?? []);
       if (text === sent) return;
       sent = text;
-      const size = 4000, count = Math.max(1, Math.ceil(text.length / size)), id = `${Date.now()}-${++batch}`;
+      const size = 3000, count = Math.max(1, Math.ceil(text.length / size)), id = `${Date.now()}-${++batch}`;
       for (let index = 0; index < count; ++index) tell("sources.edits", {id, index, count, part: text.slice(index * size, (index + 1) * size)});
     };
-    for (const type of ["input", "keyup", "change", "click"]) {
-      document.addEventListener(type, () => { clearTimeout(timer); timer = setTimeout(tellEdits, 250); }, true);
-    }
+    // At once, and at most ten times a second while the person types: the window may close right after a key.
+    let last = 0;
+    const soon = () => {
+      clearTimeout(timer);
+      const wait = last + 100 - performance.now();
+      if (wait <= 0) { last = performance.now(); setTimeout(tellEdits, 0); } else timer = setTimeout(() => { last = performance.now(); tellEdits(); }, wait);
+    };
+    for (const type of ["input", "keyup", "change", "click"]) document.addEventListener(type, soon, true);
+    // The main window asks before it closes this one.
+    askedEdits = () => { sent = ""; tellEdits(); };
     setInterval(tellEdits, 1000);
     window.addEventListener("pagehide", tellEdits);
   }
