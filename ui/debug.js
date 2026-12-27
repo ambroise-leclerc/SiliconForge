@@ -144,8 +144,13 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
 
   const isCall = (line) => /^(call|rcall|icall|eicall)\b/.test(line?.text ?? "");
   /** One instruction; a call runs to the instruction after it, through a breakpoint of its own that is removed there. */
+  let preparing = false;  // A step over is reading what it needs: a second one asked meanwhile does nothing
   const stepOver = async () => {
-    if (stepping || !state) return false;
+    if (stepping || preparing || !state) return false;
+    preparing = true;
+    try { return await beginStep(); } finally { preparing = false; }
+  };
+  const beginStep = async () => {
     // While the emulation runs, the program counter shown is already behind: one step, as Step does, which stops it.
     if (state.arch !== "avr" || state.running) { await call("sf.step"); return true; }
     const pc = pcOf(state);
