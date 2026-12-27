@@ -483,6 +483,12 @@ small { font-size: var(--text-xs); }
 .debug-line.guessed .debug-text { color: var(--muted); font-style: italic; }
 .debug-break:disabled { opacity: .35; }
 .debug-line.current .debug-address { color: var(--text); }
+.debug-note { margin: 4px 0; font-size: var(--text-xs); }
+.debug-stack { display: flex; flex-direction: column; font: var(--text-s) var(--mono); }
+.debug-frame { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 6px; border-radius: 4px; white-space: nowrap; overflow: hidden; }
+.debug-frame.current { background: color-mix(in srgb, var(--info) 22%, var(--bg)); font-weight: 600; }
+.debug-frame .muted { overflow: hidden; text-overflow: ellipsis; }
+.debug-frame button { margin-left: auto; }
 .debug-break { width: 28px; height: 28px; min-width: 0; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
 .debug-break::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--panel-edge); }
 .debug-break:hover::before { border-color: var(--error); }

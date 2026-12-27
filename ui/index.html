@@ -342,8 +342,24 @@
         <div class="flags" id="flags"></div>
         <div class="debug" id="debug">
           <div class="debug-head"><span class="muted" data-debug="where"></span>
-            <button type="button" class="small end" data-debug="clear" title="Remove every breakpoint">Clear breakpoints</button></div>
+            <button type="button" class="small end" data-debug="step-over" title="One instruction; a call runs to its return">Step over</button>
+            <button type="button" class="small" data-debug="clear" title="Remove every breakpoint">Clear breakpoints</button></div>
           <div class="debug-code" data-debug="code" role="list" aria-label="Program around the program counter"></div>
+          <details class="debug-fold" data-debug="stack">
+            <summary>Call stack <span class="muted" data-debug="stack-count"></span></summary>
+            <p class="muted debug-note">Return addresses found on the stack, the latest call first. A guess: a value saved on the stack may look like one, and an interrupt leaves none.</p>
+            <div class="debug-stack" data-debug="stack-list" role="list" aria-label="Calls found on the stack"></div>
+          </details>
+          <details class="debug-fold" data-debug="watch">
+            <summary>Watchpoints <span class="muted" data-debug="watch-count"></span></summary>
+            <div class="debug-memory-bar">
+              <input type="text" class="field" data-debug="watch-address" aria-label="Register or address of the data space to watch" placeholder="PORTB, 0x0100" spellcheck="false">
+              <select data-debug="watch-access" aria-label="Stop when it is"><option value="write">written</option><option value="read">read</option><option value="access">read or written</option></select>
+              <button type="button" class="small" data-debug="watch-add">Watch</button>
+            </div>
+            <p class="muted debug-note" data-debug="watch-problem" role="status" hidden></p>
+            <div class="debug-stack" data-debug="watch-list" role="list" aria-label="Watchpoints"></div>
+          </details>
           <details class="debug-fold" data-debug="io">
             <summary>I/O registers <span class="muted" data-debug="io-count"></span></summary>
             <input type="search" class="field" data-debug="io-filter" aria-label="Filter the registers by name" placeholder="PORTB, TCCR…">
