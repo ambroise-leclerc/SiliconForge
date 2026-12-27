@@ -367,6 +367,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   stack.addEventListener("toggle", () => { if (stack.open) refresh(true); });
   watch.addEventListener("toggle", () => { if (watch.open) refresh(true); });
   $("[data-debug=clear]").addEventListener("click", async () => {
+    stepping = null;  // Its breakpoint goes with the others: the step is over, wherever the program is
     await call("sf.clearBreakpoints").catch(() => {});
     refresh(true);
   });
