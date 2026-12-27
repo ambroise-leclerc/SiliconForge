@@ -112,7 +112,12 @@ window.SiliconForgeEditor = (root, host) => {
         if (!listing.root) await refreshList();
         let buffer = buffers.get(edit.path);
         if (!buffer) { buffer = await load(edit.path); buffers.set(edit.path, buffer); }
-        if (buffer.error || buffer.deleted) continue;
+        if (buffer.error || buffer.deleted) {
+          // The file is gone or is no longer text: what was typed is kept beside it, where Restore finds it.
+          const text = typeof edit.text === "string" ? edit.text : edit.kept;
+          if (typeof text === "string") { buffer.recovered = text; storeRecovery(edit.path, text); last = buffer; }
+          continue;
+        }
         if (typeof edit.text === "string" && edit.text !== buffer.text) {
           if (edit.version && edit.version !== buffer.version) { buffer.version = edit.version; buffer.stale = true; }
           buffer.text = edit.text;
