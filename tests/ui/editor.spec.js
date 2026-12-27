@@ -63,6 +63,90 @@ describe("The editor of the project sources in the window", () => {
     expect(box.height).toBeGreaterThan(150);
   });
 
+  it("stays in this window while a file holds unsaved edits, and says why", async () => {
+    // What opens the window of a view is replaced: a spec has one page only (ui/views.js).
+    const opened = [];
+    await sf().views.ready;
+    sf().views.opener = {async open(name) { opened.push(name); }, async close() {}, onClosed() {}};
+    sf().views.patience = 50;  // No other window answers here, but where the case plays it
+    await editor().open("notes.txt");
+    const text = editor().text;
+    editor().text = `${text}unsaved\n`;
+    expect(editor().unsaved).toBe(true);
+    for (const name of ["editor", "side"]) await rejection(sf().views.detach(name));
+    expect(opened).toEqual([]);
+    expect(sf().views.detached).toEqual([]);
+    expect(editor().state.notice).toContain("Save the sources");
+    expect(sf().side.selected).toBe("editor");
+    // Nothing unsaved: the sources go to their window, and come back.
+    editor().text = text;
+    expect(editor().unsaved).toBe(false);
+    expect(editor().state.notice).not.toContain("Save the sources");
+    await sf().views.detach("editor");
+    expect(opened).toEqual(["editor"]);
+    expect(document.getElementById("editor-toggle").hasAttribute("data-away")).toBe(true);
+    // What that window typed and did not save comes back with it, in two parts here: the file is as it was there.
+    const typed = `${text}typed in the other window\n`;
+    const version = (await read("notes.txt")).version;
+    const edits = JSON.stringify([{path: "notes.txt", version, text: typed, kept: "kept after a conflict\n"}]);
+    const half = Math.ceil(edits.length / 2);
+    const told = (value) => sf().onTold("sources.edits", JSON.stringify({owner: sf().views.owner, value}));
+    // Two batches cross, and an older one arrives last: the newest complete one is what counts.
+    const older = JSON.stringify([{path: "notes.txt", version, text: "older\n"}]);
+    told({id: 11, index: 0, count: 2, part: edits.slice(0, half)});
+    told({id: 10, index: 0, count: 2, part: older.slice(0, 5)});
+    told({id: 11, index: 1, count: 2, part: edits.slice(half)});
+    told({id: 10, index: 1, count: 2, part: older.slice(5)});
+    sf().side.select("bench");
+    // The window is closed once it answered what it is asked, not before: here it answers with what it had told.
+    sf().views.patience = 60000;
+    const back = sf().views.attach("editor");
+    await until(() => sf().sourcesAsked !== null, "the window of the sources asked");
+    await sleep(150);
+    expect(sf().views.isDetached("editor")).toBe(true);
+    told({id: 12, index: 0, count: 1, answer: sf().sourcesAsked, part: edits});
+    await back;
+    sf().views.patience = 50;
+    await until(() => sf().side.selected === "editor" && !panel().hidden, "the sources back in the column");
+    await until(() => editor().text === typed, "the text of the other window back");
+    expect(editor().state.path).toBe("notes.txt");
+    expect(editor().unsaved).toBe(true);
+    expect(editor().state.recovered).toBe("kept after a conflict\n");
+    expect(editor().state.stale).toBe(false);
+    expect(part("[data-view=text]").value).toBe(typed);
+    expect((await read("notes.txt")).content).toBe(text);  // Nothing written
+    // Unsaved, and with a text kept beside the file: the sources stay until both are settled.
+    await rejection(sf().views.detach("editor"));
+    editor().text = text;
+    await rejection(sf().views.detach("editor"));
+    expect(editor().state.notice).toContain("Restore or discard");
+    editor().discardRecovered();
+    // A part that arrives just after the window closed (closed by hand) still counts; the file changed on the disk
+    // since that window read it is marked.
+    await sf().views.detach("editor");
+    await sf().views.attach("editor");
+    told({id: 20, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", version: "another", text: `${text}late\n`}])});
+    await until(() => editor().text === `${text}late\n`, "the late text back");
+    expect(editor().state.stale).toBe(true);
+    // What is typed here since stays: a later message of that window is kept beside the file.
+    editor().text = `${text}typed here\n`;
+    told({id: 21, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", version: "another", text: `${text}later still\n`}])});
+    await until(() => editor().state.recovered === `${text}later still\n`, "the later text kept beside the file");
+    expect(editor().text).toBe(`${text}typed here\n`);
+    editor().discardRecovered();
+    await editor().poll();
+    editor().text = text;
+    // From the window of the sources straight to the window of the whole column: what the first had stays here, in sight.
+    await until(async () => { try { await sf().views.detach("editor"); return true; } catch { await editor().poll(); return false; } }, "the sources clean again");
+    told({id: 30, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", version, text: `${text}switched\n`}])});
+    await rejection(sf().views.detach("side"));
+    expect(sf().views.detached).toEqual([]);
+    await until(() => editor().state.path === "notes.txt" && editor().text === `${text}switched\n`, "the text here, in sight");
+    expect(sf().side.selected).toBe("editor");
+    editor().text = text;
+    expect(editor().unsaved).toBe(false);
+  });
+
   it("opens, edits and saves a file", async () => {
     await editor().open("main.cpp");
     expect(editor().state.path).toBe("main.cpp");

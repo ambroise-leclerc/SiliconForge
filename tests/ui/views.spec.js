@@ -34,17 +34,20 @@ describe("Views in a window of their own", () => {
     await views().ready;
     await window.SiliconForgePrefs.ready;
     views().opener = opener;
+    views().patience = 50;  // No other window answers here
   });
 
   it("offers each view from a button of its panel and from the View menu", () => {
-    expect(views().names).toEqual(["instruments", "side"]);
+    expect(views().names).toEqual(["instruments", "side", "bench", "terminal", "editor"]);
+    expect(views().tabs).toEqual(["bench", "terminal", "editor"]);
     expect(views().only).toBeNull();
-    for (const id of ["detach-instruments", "detach-side"]) {
+    for (const id of ["detach-instruments", "detach-tab"]) {
       const button = document.getElementById(id);
       expect(shown(`#${id}`)).withContext(id).toBe(true);
-      expect(button.getAttribute("aria-pressed")).toBe("false");
       expect(button.getAttribute("aria-label")).toContain("window of");
     }
+    expect(document.getElementById("detach-instruments").getAttribute("aria-pressed")).toBe("false");
+    for (const id of ["view.detachBench", "view.detachTerminal", "view.detachSources"]) expect(sf().menu.ids).toContain(id);
     expect(sf().menu.ids).toContain("view.detachInstruments");
     expect(sf().menu.ids).toContain("view.detachSide");
   });
@@ -185,6 +188,67 @@ describe("Views in a window of their own", () => {
     instruments.set({cursors: [null, null]});
   });
 
+  it("gives a tab of the side column a window of its own, and the column its other tabs", async () => {
+    const tab = (name) => document.getElementById({bench: "bench-tab", terminal: "terminal-toggle", editor: "editor-toggle"}[name]);
+    const here = (name) => !tab(name).hidden && !tab(name).hasAttribute("data-away");
+    const offered = views().tabs.filter((name) => !tab(name).hidden);
+    const width = box(".board").width;
+    // The button of the column detaches the tab shown.
+    sf().side.select("bench");
+    document.getElementById("detach-tab").click();
+    await until(() => views().isDetached("bench"), "the Bench tab detached");
+    expect(windows.open).toEqual(["bench"]);
+    expect(shown("#bench-tab")).toBe(false);
+    if (offered.length > 1) {
+      // The column stays, on another of its tabs.
+      expect(shown(".side")).toBe(true);
+      expect(sf().side.selected).not.toBe("bench");
+      expect(shown("#side-bench")).toBe(false);
+      // The arrows go over the tabs this window has.
+      const first = tab(offered[1]);
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
+      expect(sf().side.selected).toBe(offered[1]);
+    }
+    // Every tab away: the column gives its place to the board, as when it is detached whole.
+    for (const name of offered.slice(1)) await views().detach(name);
+    await until(() => !shown(".side") && box(".board").width > width + 200, "the board in the place of the column");
+    expect(views().gone("side")).toBe(true);
+    expect(views().isDetached("side")).toBe(false);
+    await until(async () => await kept("siliconforge.detached") === JSON.stringify(offered), "the detached tabs kept");
+    // The person closes the window of the Bench: the column is back with that tab.
+    windows.open = windows.open.filter((name) => name !== "bench");
+    windows.closed("bench");
+    await until(() => shown(".side") && here("bench") && sf().side.selected === "bench", "the Bench tab back and shown");
+    await until(() => shown("#side-bench"), "the bench shown");
+    // The whole column and its tabs exclude each other.
+    await views().detach("side");
+    expect(views().detached).toEqual(["side"]);
+    expect(windows.open).toEqual(["side"]);
+    for (const name of offered) expect(here(name)).withContext(name).toBe(true);
+    sf().menu.choose("view.detachBench");
+    await until(() => views().isDetached("bench") && !views().isDetached("side"), "the tab detached, the column back");
+    expect(windows.open).toEqual(["bench"]);
+    sf().menu.choose("view.detachBench");
+    await until(() => views().detached.length === 0 && shown(".side"), "everything back");
+    await until(() => Math.abs(box(".board").width - width) < 2, "the board as it was");
+    sf().side.select("bench");
+  });
+
+  it("shows one tab and no other in the page asked for it", async () => {
+    const root = document.documentElement;
+    root.dataset.only = "side";
+    root.dataset.tab = "bench";
+    await until(() => !shown(".board") && !shown(".side-tabs") && shown("#side-bench"), "the bench alone");
+    // The tab of the window is the one shown, whatever is asked.
+    sf().side.select("editor");
+    expect(sf().side.selected).toBe("bench");
+    expect(box("#side-bench").width).toBeGreaterThan(root.clientWidth - 40);
+    delete root.dataset.only;
+    delete root.dataset.tab;
+    await until(() => shown(".board") && shown(".side-tabs"), "the window back");
+  });
+
   it("shows one view and nothing else in the page asked for it", async () => {
     const root = document.documentElement;
     const window = () => ({width: root.clientWidth, height: root.clientHeight});
@@ -192,7 +256,7 @@ describe("Views in a window of their own", () => {
       root.dataset.only = only;
       await until(() => !shown(".board") && !shown(".appbar") && !shown(".statusbar"), `the rest of the window gone for ${only}`);
       expect(shown(hidden)).withContext(only).toBe(false);
-      expect(shown("#detach-instruments") || shown("#detach-side")).withContext(only).toBe(false);
+      expect(shown("#detach-instruments") || shown("#detach-tab")).withContext(only).toBe(false);
       await until(() => box(selector).width > window().width - 40 && box(selector).height > window().height - 40, `${only} in the whole window`);
     }
     delete root.dataset.only;

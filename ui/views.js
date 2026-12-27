@@ -1,5 +1,6 @@
 // The views that leave the main window for a window of their own: the instruments (analyser, oscilloscope and the
-// devices of the bench) and the side column (bench and serial monitor, terminal, sources). A detached view is the same
+// devices of the bench), the side column (bench and serial monitor, terminal, sources) and each tab of that column by
+// itself. The column and its tabs exclude each other: detaching one brings the other back. A detached view is the same
 // page, asked for one view only (index.html?view=instruments): it is fed as every page is, and the main window gives
 // the place to the board. Closing the window of a view brings its panel back. In the native window the view opens as a
 // satellite window (WebFront's window service); in a browser, as another tab or window of the browser.
@@ -7,15 +8,22 @@
 // The views detached are kept with the preferences: the next window opens them again.
 "use strict";
 
-window.SiliconForgeWindows = ({prefs, service, onChange}) => {
+window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownTab}) => {
   const storage = "siliconforge.detached";
   const known = {
     instruments: {title: "Instruments", width: 1100, height: 560, button: "detach-instruments"},
-    side: {title: "Monitor", width: 640, height: 860, button: "detach-side"},
+    side: {title: "Monitor", width: 640, height: 860},
+    bench: {title: "Bench", width: 520, height: 860, tab: "bench-tab"},
+    terminal: {title: "Terminal", width: 900, height: 640, tab: "terminal-toggle"},
+    editor: {title: "Sources", width: 1000, height: 800, tab: "editor-toggle"},
   };
+  const tabNames = Object.keys(known).filter((name) => known[name].tab);
+  const tabOf = (name) => document.getElementById(known[name].tab);
   const workspace = document.querySelector(".workspace");
   /** The view this page is, when it is a detached one; null for the main window. */
   const only = document.documentElement.dataset.only ?? null;
+  /** The tab of the side column this page is, when it is the window of one tab. */
+  const tab = document.documentElement.dataset.tab ?? null;
   const detached = new Set();
   // What a main window and its views tell each other (sf.tell) bears the name of the main window: another main page of
   // the same simulation, with views of its own, is not concerned.
@@ -53,22 +61,33 @@ window.SiliconForgeWindows = ({prefs, service, onChange}) => {
   /** Resolved once the page knows what opens its windows. */
   const ready = Promise.resolve(service).then((windows) => { if (!opener) use(windows ? native(windows) : browser); });
 
+  /** Whether this window has nothing of `name` to show: detached, or, for the column, each of its tabs gone. */
+  const gone = (name) => detached.has(name) || (name === "side" && tabNames.every((other) => detached.has(other) || !tabOf(other) || tabOf(other).hidden));
   const show = () => {
-    for (const [name, {button}] of Object.entries(known)) {
-      workspace.classList.toggle(`detached-${name}`, detached.has(name));
-      const element = document.getElementById(button);
-      if (!element) continue;
-      element.setAttribute("aria-pressed", String(detached.has(name)));
-      element.classList.toggle("active", detached.has(name));
+    workspace.classList.toggle("detached-instruments", detached.has("instruments"));
+    workspace.classList.toggle("detached-side", gone("side"));
+    // A tab in a window of its own leaves the tabs of the column.
+    for (const name of tabNames) { if (tabOf(name)) tabOf(name).toggleAttribute("data-away", detached.has(name)); }
+    const element = document.getElementById(known.instruments.button);
+    if (element) {
+      element.setAttribute("aria-pressed", String(detached.has("instruments")));
+      element.classList.toggle("active", detached.has("instruments"));
     }
   };
   const keep = () => prefs.set(storage, JSON.stringify([...detached]));
 
   const api = {
     only,
+    /** The tab of the side column this page shows alone, in the window of one tab; null elsewhere. */
+    tab,
+    /** The tabs of the side column, each of which has a window of its own when asked. */
+    tabs: tabNames,
+    gone,
     /** The name of the main window, which its views bear too: what they tell each other is theirs alone. */
     owner,
     names: Object.keys(known),
+    /** How long the window of the sources is waited for when it is asked what it has not saved, before it is closed (ms). */
+    patience: 2000,
     /** The views in a window of their own now. */
     get detached() { return [...detached]; },
     isDetached: (name) => detached.has(name),
@@ -76,7 +95,15 @@ window.SiliconForgeWindows = ({prefs, service, onChange}) => {
     /** Opens `name` in a window of its own and gives its place to the board. */
     async detach(name) {
       if (only || !(name in known) || detached.has(name)) return false;
+      if (known[name].tab && (!tabOf(name) || tabOf(name).hidden)) return false;  // A tab this session has not
       await ready;
+      // The column and its tabs exclude each other.
+      let switched = false;  // Whether a window was closed for this one
+      if (name === "side") { for (const other of tabNames) switched = (await api.attach(other)) || switched; }
+      else if (known[name].tab) switched = await api.attach("side");
+      // What the page has to say first: a refusal (unsaved sources) is thrown, and nothing is opened.
+      await before?.(name, switched);
+      if (detached.has(name)) return false;
       await opener.open(name);
       detached.add(name);
       show();
@@ -88,6 +115,9 @@ window.SiliconForgeWindows = ({prefs, service, onChange}) => {
     async attach(name) {
       if (!detached.has(name)) return false;
       await ready;
+      // What the page does first: the window of the sources is asked for what it has not saved.
+      try { await leaving?.(name); } catch (error) { console.warn(error.message ?? error); }
+      if (!detached.has(name)) return false;  // Closed by hand meanwhile
       try { await opener.close(name); } catch (error) { console.warn(error.message ?? error); }
       attachedBack(name);
       return true;
@@ -108,9 +138,12 @@ window.SiliconForgeWindows = ({prefs, service, onChange}) => {
   };
 
   if (!only) {
-    for (const [name, {button}] of Object.entries(known)) {
-      document.getElementById(button)?.addEventListener("click", () => api.toggle(name).catch((error) => console.warn(error.message ?? error)));
-    }
+    document.getElementById(known.instruments.button)?.addEventListener("click", () => api.toggle("instruments").catch((error) => console.warn(error.message ?? error)));
+    // The button of the column gives the tab shown a window of its own.
+    document.getElementById("detach-tab")?.addEventListener("click", () => {
+      const name = shownTab?.();
+      if (name) api.detach(name).catch((error) => console.warn(error.message ?? error));
+    });
     // The main window going away takes its views with it: a browser would leave them open on a page that is gone.
     window.addEventListener("pagehide", () => { for (const opened of tabs.values()) opened.close(); });
   }

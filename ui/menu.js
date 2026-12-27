@@ -8,7 +8,7 @@
 // native menu is not.
 "use strict";
 
-window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, only = null} = {}) => {
+window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, detach, only = null} = {}) => {
   const $ = (id) => document.getElementById(id);
   const click = (id) => () => $(id)?.click();
   /** Chooses in a list of the page, as the person does. */
@@ -32,7 +32,10 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, onl
     ["view.focus", click("focus-toggle")],
     ["view.detachInstruments", click("detach-instruments")],
     ...["auto", "compact", "standard", "wide"].map((choice) => [`view.arrangement.${choice}`, () => arrange?.(choice)]),
-    ["view.detachSide", click("detach-side")],
+    ["view.detachSide", () => detach?.("side")],
+    ["view.detachBench", () => detach?.("bench")],
+    ["view.detachTerminal", () => detach?.("terminal")],
+    ["view.detachSources", () => detach?.("editor")],
     ["view.theme", click("theme")],
     ["simulation.run", click("run")],
     ["simulation.step", click("step")],
@@ -74,6 +77,9 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, onl
       ]},
       {id: "view.detachInstruments", label: "Instruments in Their Own Window"},
       {id: "view.detachSide", label: "Side Column in Its Own Window"},
+      {id: "view.detachBench", label: "Bench in Its Own Window"},
+      {id: "view.detachTerminal", label: "Terminal in Its Own Window"},
+      {id: "view.detachSources", label: "Sources in Their Own Window"},
       {id: "view.theme", label: "Light / Dark Theme"},
     ]},
     {label: "Simulation", items: [

@@ -27,6 +27,7 @@ window.SiliconForgeEditor = (root, host) => {
   let polling = false;
   let chain = Promise.resolve();  // Reads and saves, one after the other.
   let notice = "";
+  let said = "";  // What the page says about the editor as a whole (say), until the next gesture in it
 
   const parse = (json) => JSON.parse(json);
 
@@ -84,6 +85,65 @@ window.SiliconForgeEditor = (root, host) => {
         error: current?.error ?? null, view: mode, conflict: conflict !== null, recovered: current?.recovered ?? null, notice,
       };
     },
+    /** Whether a file opened in this page holds edits that are not saved. */
+    get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
+    /** Whether a file opened in this page keeps a local text beside it, which Restore or Discard settles. */
+    get keeping() { return [...buffers.values()].some((buffer) => typeof buffer.recovered === "string"); },
+    /**
+     * What this page holds that the disk does not: [{path, version, text?, kept?}], the text typed and not saved over
+     * that version of the file, and the local text kept beside it after a conflict. Handed to another window of the sources.
+     */
+    get edits() {
+      syncBuffer();  // What is in the text area now
+      return [...buffers.values()].filter((buffer) => dirty(buffer) || typeof buffer.recovered === "string").map((buffer) => ({
+        path: buffer.path, version: buffer.version,
+        ...(dirty(buffer) ? {text: buffer.text} : {}), ...(typeof buffer.recovered === "string" ? {kept: buffer.recovered} : {}),
+      }));
+    },
+    /**
+     * Takes what another window of the sources held (see `edits`): each file is as it was there, with its unsaved text
+     * and the text kept beside it. A file that changed on the disk since is marked: saving shows both versions first.
+     * Shows the last one. The files of this page are clean then: the sources leave a window only once they are.
+     */
+    adopt: (edits) => enqueue(async () => {
+      syncBuffer();  // What is in the text area now
+      let last = null;
+      for (const edit of Array.isArray(edits) ? edits : []) {
+        if (!edit || typeof edit.path !== "string") continue;
+        await host.ready;
+        if (!listing.root) await refreshList();
+        let buffer = buffers.get(edit.path);
+        if (!buffer) { buffer = await load(edit.path); buffers.set(edit.path, buffer); }
+        if (buffer.error || buffer.deleted) {
+          // The file is gone or is no longer text: what was typed is kept beside it, where Restore finds it.
+          const text = both(edit);
+          if (typeof text === "string") { buffer.recovered = text; storeRecovery(edit.path, text); last = buffer; }
+          continue;
+        }
+        // What was typed here since the sources came back stays: a late message of their window is kept beside the file.
+        const typedHere = dirty(buffer) && buffer.text !== buffer.adopted;
+        if (typeof edit.text === "string" && edit.text !== buffer.text && typedHere) {
+          buffer.recovered = both(edit);
+          storeRecovery(edit.path, buffer.recovered);
+          last = buffer;
+          continue;
+        }
+        if (typeof edit.text === "string" && edit.text !== buffer.text) {
+          if (edit.version && edit.version !== buffer.version) { buffer.version = edit.version; buffer.stale = true; }
+          buffer.text = buffer.adopted = edit.text;
+          last = buffer;
+        }
+        if (typeof edit.kept === "string" && edit.kept !== buffer.recovered) {
+          buffer.recovered = edit.kept;
+          storeRecovery(edit.path, edit.kept);
+          last = buffer;
+        }
+      }
+      if (last) { current = last; conflict = null; mode = "edit"; render(); }
+      return Boolean(last);
+    }),
+    /** Says something in the notice of the editor, until the next click or key in it. */
+    say(text) { said = String(text ?? ""); renderBar(); },
     get text() { return current ? current.text : ""; },
     /** The language the text is colored as ("cpp", "python"...), "plain" when it is not. */
     get language() { return $("[data-view=highlight]").dataset.language ?? "plain"; },
@@ -175,12 +235,13 @@ window.SiliconForgeEditor = (root, host) => {
     if (buffer?.stale) messages.push("This file changed on disk. Saving will show both versions before anything is written.");
     if (buffer?.lineEndings === "mixed") messages.push("This file mixes line endings: it is shown, not editable, so that saving cannot alter them.");
     if (buffer?.error) messages.push(buffer.error);
+    if (said) messages.push(said);
     notice = messages.join(" ");
     const area = $("[data-readout=notice]");
     area.textContent = notice;
     area.hidden = notice === "";
     const kept = $("[data-view=recovered]");
-    kept.hidden = !buffer?.recovered;
+    kept.hidden = typeof buffer?.recovered !== "string";  // An empty text is a text kept too
   }
 
   function renderBody() {
@@ -247,6 +308,11 @@ window.SiliconForgeEditor = (root, host) => {
     renderList();
   }
 
+  /** The texts another window held for a file, as one text to keep: there is one place to keep a text beside a file. */
+  const both = (edit) => {
+    const texts = [edit.text, edit.kept].filter((text) => typeof text === "string");
+    return texts.length === 2 ? `${texts[0]}\n======= kept beside the file =======\n${texts[1]}` : texts[0];
+  };
   const storedRecovery = (path) => {
     try { return localStorage.getItem(storageKey(path)); } catch { return null; }
   };
@@ -300,6 +366,7 @@ window.SiliconForgeEditor = (root, host) => {
 
   function edit(value) {
     if (!current || current.error || current.deleted || conflict !== null) throw new Error("No file to edit");
+    said = "";
     current.text = value;
     $("[data-view=text]").value = value;
     highlight();
@@ -394,7 +461,7 @@ window.SiliconForgeEditor = (root, host) => {
 
   /** Puts the local text kept by "use the disk version" back in the buffer, to be saved over the current disk version. */
   function restore() {
-    if (!current?.recovered) return false;
+    if (typeof current?.recovered !== "string") return false;
     current.text = current.recovered;
     current.recovered = null;
     storeRecovery(current.path, null);
@@ -403,7 +470,7 @@ window.SiliconForgeEditor = (root, host) => {
   }
 
   function discardRecovered() {
-    if (!current?.recovered) return;
+    if (typeof current?.recovered !== "string") return;
     current.recovered = null;
     storeRecovery(current.path, null);
     render();
@@ -485,6 +552,8 @@ window.SiliconForgeEditor = (root, host) => {
       api.save().catch(fail);
     }
   });
+  // What the page said goes with the next gesture in the editor.
+  for (const type of ["pointerdown", "keydown"]) root.addEventListener(type, () => { if (said) { said = ""; renderBar(); } }, true);
   $("[data-action=save]").addEventListener("click", () => api.save().catch(fail));
   $("[data-action=refresh]").addEventListener("click", () => api.poll().catch(fail));
   $("[data-action=close]").addEventListener("click", close);
