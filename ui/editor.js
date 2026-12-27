@@ -88,7 +88,7 @@ window.SiliconForgeEditor = (root, host) => {
     /** Whether a file opened in this page holds edits that are not saved. */
     get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
     /** Whether a file opened in this page keeps a local text beside it, which Restore or Discard settles. */
-    get keeping() { return [...buffers.values()].some((buffer) => Boolean(buffer.recovered)); },
+    get keeping() { return [...buffers.values()].some((buffer) => typeof buffer.recovered === "string"); },
     /** The unsaved edits of this page: [{path, text}], what another window of the sources is handed. */
     get edits() { return [...buffers.values()].filter((buffer) => dirty(buffer)).map(({path, text}) => ({path, text})); },
     /**
@@ -210,7 +210,7 @@ window.SiliconForgeEditor = (root, host) => {
     area.textContent = notice;
     area.hidden = notice === "";
     const kept = $("[data-view=recovered]");
-    kept.hidden = !buffer?.recovered;
+    kept.hidden = typeof buffer?.recovered !== "string";  // An empty text is a text kept too
   }
 
   function renderBody() {
@@ -425,7 +425,7 @@ window.SiliconForgeEditor = (root, host) => {
 
   /** Puts the local text kept by "use the disk version" back in the buffer, to be saved over the current disk version. */
   function restore() {
-    if (!current?.recovered) return false;
+    if (typeof current?.recovered !== "string") return false;
     current.text = current.recovered;
     current.recovered = null;
     storeRecovery(current.path, null);
@@ -434,7 +434,7 @@ window.SiliconForgeEditor = (root, host) => {
   }
 
   function discardRecovered() {
-    if (!current?.recovered) return;
+    if (typeof current?.recovered !== "string") return;
     current.recovered = null;
     storeRecovery(current.path, null);
     render();
