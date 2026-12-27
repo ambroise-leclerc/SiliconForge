@@ -518,13 +518,13 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const help = document.createElement("p");
   help.className = "ce-starter-help";
   help.innerHTML = "or press <kbd>A</kbd> to browse the catalog, <kbd>1</kbd>–<kbd>5</kbd> for common parts";
-  // The examples (a firmware with its circuit) are a search away: the link opens the palette of the commands on them.
+  // The examples (a firmware with its circuit) are a click away: the link opens their gallery (ui/examples.js).
   // They are not cards here: over a bare board, more cards would take the drops meant for the board and overflow it.
   const more = document.createElement("button");
   more.type = "button";
   more.className = "link ce-starter-more";
   more.textContent = "open an example…";
-  more.addEventListener("click", () => api.circuitEditor.palette?.openCommands("> open example "));
+  more.addEventListener("click", () => api.exampleGallery?.open(more));
   help.append(", or ", more);
   strip.append(cards, help);
   let startersFor = null;  // The chip and circuit revision the starters were asked for

@@ -64,6 +64,7 @@
     }).catch((error) => { console.warn(error.message ?? error); return false; });
   };
   let adopting = Promise.resolve(false);  // Whether the last return of the sources brought unsaved text
+  let exampleGallery = null;  // The examples as cards, in a dialog (ui/examples.js)
   let askedEdits = null;  // In the window of the sources: hands its edits now, as the answer to the question `id`
   let asking = null;      // In the main window: {id, resolve}, the answer awaited before the window of the sources is closed
   let agent = null;
@@ -229,6 +230,8 @@
     get debug() { return debug; },
     /** The views in a window of their own (ui/views.js): detach(name), attach(name), detached, only, opener. */
     get views() { return windowViews; },
+    /** The gallery of the examples (ui/examples.js): `open()`, `close()`, `isOpen`, `shown`. */
+    get exampleGallery() { return exampleGallery; },
     /** The question the window of the sources is being asked before it is closed (its id), or null. */
     get sourcesAsked() { return asking?.id ?? null; },
     /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
@@ -886,6 +889,8 @@
       if (event.target.files[0]) await loadCircuitFile(event.target.files[0]);
       event.target.value = "";
     });
+    // The menu of the project closes on the choice: the focus goes back to its summary.
+    $("example-open").addEventListener("click", () => exampleGallery.open($("project-menu").querySelector("summary")));
     $("example-select").addEventListener("change", async (event) => {
       const id = event.target.value;
       event.target.value = "";
@@ -1309,6 +1314,7 @@
     call, ready: sessionReady, available: modeReady.then((session) => session.terminal),
     select: (visible) => side.select(visible ? "terminal" : "bench"),
   });
+  exampleGallery = window.SiliconForgeExamples({api, showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); }});
   circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
   editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
   side.restore();

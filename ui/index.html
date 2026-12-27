@@ -51,6 +51,7 @@
   <script src="menu.js" defer></script>
   <script src="layout.js" defer></script>
   <script src="views.js" defer></script>
+  <script src="examples.js" defer></script>
   <script src="circuit-files.js" defer></script>
   <script src="siliconforge.js" defer></script>
 </head>
@@ -81,7 +82,8 @@
         </div>
         <div class="project-group">
           <h3>Firmware</h3>
-          <select id="example-select" aria-label="Example" title="A ready-made firmware with its circuit"></select>
+          <button type="button" id="example-open" title="The ready-made firmwares, each with its circuit">Open an example…</button>
+          <select id="example-select" aria-label="Example" hidden></select>
           <label class="button" title="Load an Intel HEX or ELF firmware">Load firmware…
             <input type="file" id="firmware-file" accept=".hex,.ihx,.elf" hidden>
           </label>
