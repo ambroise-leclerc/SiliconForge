@@ -89,8 +89,12 @@ window.SiliconForgeEditor = (root, host) => {
     get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
     /** Whether a file opened in this page keeps a local text beside it, which Restore or Discard settles. */
     get keeping() { return [...buffers.values()].some((buffer) => typeof buffer.recovered === "string"); },
-    /** The unsaved edits of this page: [{path, text}], what another window of the sources is handed. */
-    get edits() { return [...buffers.values()].filter((buffer) => dirty(buffer)).map(({path, text}) => ({path, text})); },
+    /** The unsaved texts of this page: [{path, text}], what another window of the sources is handed. */
+    get edits() {
+      // The text typed and not saved; else the local text kept beside the file after a conflict.
+      return [...buffers.values()].filter((buffer) => dirty(buffer) || typeof buffer.recovered === "string")
+        .map((buffer) => ({path: buffer.path, text: dirty(buffer) ? buffer.text : buffer.recovered}));
+    },
     /**
      * Takes the unsaved edits another window had ([{path, text}]): each is kept beside its file as the local text that
      * Restore brings back, so that nothing typed there is lost and nothing here is replaced. Shows the last one.
