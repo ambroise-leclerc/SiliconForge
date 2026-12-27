@@ -1364,6 +1364,20 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .sc-list dd { margin: 0; }
 .sc-list kbd { font: var(--text-xs) var(--mono); padding: 1px 5px; margin-right: 3px; border: 1px solid var(--panel-edge); border-radius: 4px; background: var(--panel-raised); }
 .sc-none { color: var(--muted); }
+/* The gallery of the examples (ui/examples.js): a dialog over the window, cards that scroll. */
+.ex-veil { position: fixed; z-index: 40; }
+.ex-panel { top: 8%; width: min(860px, calc(100% - 24px)); max-height: 84%; }
+.ex-body { overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); grid-auto-rows: max-content; gap: 10px; }
+.ex-body .ex-card {
+  display: flex; flex-direction: column; gap: 4px; height: auto; min-height: 150px; padding: 10px; text-align: left; white-space: normal;
+  border: 1px solid var(--panel-edge); border-radius: 8px; background: var(--panel-raised); color: var(--text); font: var(--text-s) var(--sans);
+}
+.ex-card:hover { border-color: var(--muted); }
+.ex-card:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+.ex-art { display: block; flex: none; align-self: stretch; height: 64px; border-radius: 6px; background: var(--bg); overflow: hidden; }
+.ex-title { font-size: var(--text-m); font-weight: 600; }
+.ex-text { color: var(--muted); }
+.ex-file { margin-top: auto; color: var(--muted); font: var(--text-xs) var(--mono); }
 
 /* The supports of the New card (#129): one tile each, its drawing then its name. */
 .sf-card-support .sf-support-tile { flex: 1 1 100%; gap: 8px; }

@@ -81,15 +81,50 @@ describe("Circuit editor, new circuit and files", () => {
 
   it("builds Blink before the eyes, and the LED blinks with no other action; one undo takes it all back", async () => {
     const clicked = performance.now();
-    // The examples are a link away, in the line under the starters: the palette of the commands, on all of them.
+    // The examples are a link away, in the line under the starters.
     const examples = await sf().examples();
     const more = document.querySelector(".ce-starter-more"), strip = files().startersElement;
     expect(more.getBoundingClientRect().bottom).toBeLessThanOrEqual(strip.getBoundingClientRect().bottom + 1);
     more.click();
-    const palette = editor().palette;
-    await until(() => palette.isOpen && palette.element.dataset.mode === "commands", "the palette on the examples");
-    expect(palette.rows).toEqual(examples.map((example) => `file.example.${example.id}`));
-    palette.close();
+    // The gallery: a dialog over the window, one card an example, with the parts of its circuit drawn, its name and
+    // what it shows. It takes nothing from the board, and scrolls inside the window.
+    const gallery = sf().exampleGallery;
+    await until(() => gallery.isOpen && gallery.shown.length === examples.length, "the gallery of the examples");
+    expect(gallery.shown).toEqual(examples.map((example) => example.id));
+    const panel = gallery.element.getBoundingClientRect();
+    expect(panel.top).toBeGreaterThanOrEqual(0);
+    expect(panel.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(panel.right).toBeLessThanOrEqual(window.innerWidth);
+    const first = gallery.element.querySelector(".ex-card");
+    expect(first.querySelector(".ex-title").textContent).toBe(examples[0].title);
+    expect(first.querySelector(".ex-text").textContent).toBe(examples[0].description);
+    await until(() => [...gallery.element.querySelectorAll(".ex-art")].some((art) => art.shadowRoot.querySelector("svg")), "a circuit drawn on a card");
+    // The search narrows the cards; the arrows go from the field to the cards; Escape empties the search, then closes.
+    const field = gallery.element.querySelector(".pal-search");
+    expect(document.activeElement).toBe(field);
+    const word = examples.at(-1).title.split(/\s+/)[0].toLowerCase();
+    field.value = word;
+    field.dispatchEvent(new Event("input"));
+    expect(gallery.shown.length).toBeLessThanOrEqual(examples.length);
+    expect(gallery.shown).toContain(examples.at(-1).id);
+    field.value = "no such example";
+    field.dispatchEvent(new Event("input"));
+    expect(gallery.shown).toEqual([]);
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+    press("Escape");
+    expect(gallery.isOpen).toBe(true);
+    expect(gallery.shown.length).toBe(examples.length);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(gallery.element.querySelector(".ex-card"));
+    press("Tab");
+    expect(gallery.element.contains(document.activeElement)).toBe(true);
+    press("Escape");
+    expect(gallery.isOpen).toBe(false);
+    expect(document.activeElement).toBe(more);
+    // The Project menu opens it too, in place of a list.
+    document.getElementById("example-open").click();
+    await until(() => gallery.isOpen, "the gallery from the Project menu");
+    gallery.close();
     // A card is opaque: the holes and the chip under it do not show through its text.
     const surface = getComputedStyle(document.querySelector(".ce-starter[data-starter]")).backgroundColor.match(/[\d.]+/g).map(Number);
     expect(surface.length === 3 || surface[3] === 1).withContext(`background ${surface}`).toBe(true);
