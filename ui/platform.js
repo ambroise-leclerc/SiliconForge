@@ -14,4 +14,10 @@
     document.documentElement.dataset.only = "side";
     document.documentElement.dataset.tab = view;
   }
+  // The serial monitor alone: the Bench tab, with that section and no other.
+  if (view === "serial") {
+    document.documentElement.dataset.only = "side";
+    document.documentElement.dataset.tab = "bench";
+    document.documentElement.dataset.part = "serial";
+  }
 })();

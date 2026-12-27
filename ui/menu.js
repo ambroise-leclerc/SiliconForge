@@ -36,6 +36,7 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, det
     ["view.detachBench", () => detach?.("bench")],
     ["view.detachTerminal", () => detach?.("terminal")],
     ["view.detachSources", () => detach?.("editor")],
+    ["view.detachSerial", () => detach?.("serial")],
     ["view.theme", click("theme")],
     ["simulation.run", click("run")],
     ["simulation.step", click("step")],
@@ -80,6 +81,7 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, det
       {id: "view.detachBench", label: "Bench in Its Own Window"},
       {id: "view.detachTerminal", label: "Terminal in Its Own Window"},
       {id: "view.detachSources", label: "Sources in Their Own Window"},
+      {id: "view.detachSerial", label: "Serial Monitor in Its Own Window"},
       {id: "view.theme", label: "Light / Dark Theme"},
     ]},
     {label: "Simulation", items: [

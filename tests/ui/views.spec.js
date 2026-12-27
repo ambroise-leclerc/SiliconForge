@@ -38,7 +38,7 @@ describe("Views in a window of their own", () => {
   });
 
   it("offers each view from a button of its panel and from the View menu", () => {
-    expect(views().names).toEqual(["instruments", "side", "bench", "terminal", "editor"]);
+    expect(views().names).toEqual(["instruments", "side", "bench", "terminal", "editor", "serial"]);
     expect(views().tabs).toEqual(["bench", "terminal", "editor"]);
     expect(views().only).toBeNull();
     for (const id of ["detach-instruments", "detach-tab"]) {
@@ -233,6 +233,53 @@ describe("Views in a window of their own", () => {
     await until(() => views().detached.length === 0 && shown(".side"), "everything back");
     await until(() => Math.abs(box(".board").width - width) < 2, "the board as it was");
     sf().side.select("bench");
+  });
+
+  it("gives the serial monitor a window of its own, and takes it back with the tab or the column that holds it", async () => {
+    const serial = '.side-pane [data-fold="serial"]';
+    const button = document.getElementById("detach-serial");
+    sf().side.select("bench");
+    expect(shown(serial)).toBe(true);
+    expect(shown("#detach-serial")).toBe(true);
+    expect(sf().menu.ids).toContain("view.detachSerial");
+    const others = [...document.querySelectorAll(".side-pane > [data-fold]")].filter((section) => section.dataset.fold !== "serial" && !section.hidden).length;
+    button.click();
+    await until(() => views().isDetached("serial"), "the serial monitor detached");
+    expect(windows.open).toEqual(["serial"]);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    // It leaves the Bench tab, whose other sections stay.
+    expect(shown(serial)).toBe(false);
+    expect(shown(".side")).toBe(true);
+    expect([...document.querySelectorAll(".side-pane > [data-fold]")].filter((section) => section.dataset.fold !== "serial" && !section.hidden).length).toBe(others);
+    // The Bench tab holds it, and the column holds the tab: detaching either takes the serial monitor back first.
+    await views().detach("bench");
+    expect(views().detached).toEqual(["bench"]);
+    expect(windows.open).toEqual(["bench"]);
+    await views().detach("serial");
+    expect(views().detached).toEqual(["serial"]);
+    await views().detach("side");
+    expect(views().detached).toEqual(["side"]);
+    sf().menu.choose("view.detachSerial");
+    await until(() => views().isDetached("serial") && !views().isDetached("side"), "the serial monitor detached, the column back");
+    // The person closes its window: the section is back in the Bench tab.
+    windows.open = [];
+    windows.closed("serial");
+    await until(() => shown(serial), "the serial monitor back");
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    // In the page asked for it: that section alone, unfolded, in the whole window.
+    const root = document.documentElement;
+    const section = document.querySelector(serial);
+    section.classList.add("collapsed");
+    Object.assign(root.dataset, {only: "side", tab: "bench", part: "serial"});
+    await until(() => !shown(".board") && !shown(".side-tabs") && shown("#serial-output"), "the serial monitor alone");
+    expect([...document.querySelectorAll(".side-pane > [data-fold]")].filter((other) => other !== section && other.getBoundingClientRect().height > 0)).toEqual([]);
+    expect(box(serial).width).toBeGreaterThan(root.clientWidth - 40);
+    expect(box(serial).height).toBeGreaterThan(root.clientHeight - 40);
+    expect(shown("#detach-serial")).toBe(false);
+    expect(box("#serial-text").width).toBeGreaterThan(box("#serial-form").width / 2);  // The field keeps its room, folded or not
+    for (const name of ["only", "tab", "part"]) delete root.dataset[name];
+    section.classList.remove("collapsed");
+    await until(() => shown(".board") && shown(".side-tabs"), "the window back");
   });
 
   it("shows one tab and no other in the page asked for it", async () => {
