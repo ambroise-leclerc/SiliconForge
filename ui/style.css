@@ -122,7 +122,7 @@ button, .button, select { cursor: pointer; }
 button:hover, .button:hover, select:hover { border-color: var(--accent); }
 :is(button, .button, select, input, [tabindex], summary):focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; min-width: 5.4em; }
-button.small, .button.small { padding: 2px 9px; font-size: var(--text-s); height: 28px; }
+button.small, .button.small { padding: 2px 9px; font-size: var(--text-s); height: 28px; min-width: 28px; }
 button.icon { padding: 5px 7px; display: inline-flex; color: var(--muted); }
 /* The accent is for the main action only (Run, Save). A state that is on takes the colour of the selection, and a
    chosen tab is a raised surface; a warning has a colour of its own (--warn). */
