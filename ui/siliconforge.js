@@ -1311,8 +1311,9 @@
     },
     onChange: (name, away) => {
       if (name === "editor" || name === "side") {
-        if (away) { told.edits = []; told.parts = null; }
-        else { told.until = performance.now() + 3000; setTimeout(takeEdits, 0); }
+        // What that window had is taken at once: the next window of the sources may open right after.
+        if (away) told.parts = null;
+        else { told.until = performance.now() + 3000; takeEdits(); }
       }
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));

@@ -106,6 +106,14 @@ describe("The editor of the project sources in the window", () => {
     told({id: "b", index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}late\n`}])});
     await until(() => editor().state.recovered === `${text}late\n`, "the late text kept");
     editor().discardRecovered();
+    // From the window of the sources straight to the window of the whole column: what the first had is kept here.
+    await sf().views.detach("editor");
+    told({id: "c", index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}switched\n`}])});
+    await sf().views.detach("side");
+    expect(sf().views.detached).toEqual(["side"]);
+    await sf().views.attach("side");
+    await until(() => editor().state.path === "notes.txt" && editor().state.recovered === `${text}switched\n`, "the text kept across the switch");
+    editor().discardRecovered();
     expect(editor().unsaved).toBe(false);
   });
 
