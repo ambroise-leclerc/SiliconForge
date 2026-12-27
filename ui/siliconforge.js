@@ -117,6 +117,8 @@
     selectCircuit: (name) => call("sf.selectCircuit", name),
     loadCircuit: (name, text) => call("sf.loadCircuit", name, text),
     examples: async () => JSON.parse(await call("sf.examples")),
+    /** What the circuit of an example looks like, without loading it: {chip, circuit}, as the breadboard view draws them. */
+    exampleView: async (id) => JSON.parse(await call("sf.example.view", id)),
     /**
      * The component catalog of the editor, fetched once: {categories: [{id, label, description, subcategories?}],
      * types: [{type, name, description, catalog, terminals, properties, footprint}]}, sorted by category then by name.

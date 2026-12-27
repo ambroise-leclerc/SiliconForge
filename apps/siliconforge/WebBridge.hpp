@@ -2023,6 +2023,28 @@ private:
             }
             return list.dump();
         });
+        // What the circuit of an example looks like, without loading it: {"chip": the package of its microcontroller,
+        // "circuit": the circuit as sf.circuit gives it}. Built on a microcontroller of its own, which is dropped: the
+        // emulation is not touched.
+        app.cppFunction("sf.example.view", [](std::string id) {
+            const auto example = std::ranges::find(examples, id, &Example::id);
+            if (example == std::end(examples))
+                throw webfront::BridgeError{std::string{error_code::unknownExample}, "Unknown example: " + id};
+            const auto description = circuit::builtinDescription(example->circuit);
+            auto       device      = mcu::create(circuit::targetMcu(description));
+            if (!device)
+                throw webfront::BridgeError{std::string{error_code::unknownMcu}, "Unknown MCU: " + std::string{circuit::targetMcu(description)}};
+            auto created = circuit::Circuit::create(description);
+            if (!created)
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, created.error().path + ": " + created.error().message};
+            if (auto attached = (*created)->attach(*device); !attached)
+                throw webfront::BridgeError{std::string{error_code::invalidCircuit}, attached.error().path + ": " + attached.error().message};
+            auto view  = (*created)->view();
+            view["id"] = example->circuit;
+            const auto chip = nlohmann::json::parse(device->chipJson(), nullptr, false);
+            return nlohmann::json{{"chip", chip.is_discarded() ? nlohmann::json(nullptr) : chip}, {"circuit", std::move(view)}}
+                .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+        });
         app.cppFunction("sf.loadExample", [this](std::string id) {
             const auto example = std::ranges::find(examples, id, &Example::id);
             const auto hex     = example == std::end(examples) ? std::string_view{} : embedded::firmware(example->firmware);
