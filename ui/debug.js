@@ -156,10 +156,10 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     // A breakpoint the person has there stays theirs: the set is read now, not taken from the listing.
     breakpoints = new Set([...await call("sf.breakpoints")]);
     const added = !breakpoints.has(next);
-    if (added) await call("sf.addBreakpoint", next);
-    // The stack as it is before the call: the call is back when the program is at the next instruction with the stack
-    // as it was, not when a deeper call of a recursive function comes back to the same place.
+    // The stack as it is before the call, read before anything is set: the call is back when the program is at the
+    // next instruction with the stack as it was, not when a deeper call of a recursive function comes back there.
     const {sp} = await readSp();
+    if (added) await call("sf.addBreakpoint", next);
     stepping = {next, added, sp, cycles: state.cycles, started: performance.now()};
     try { await call("sf.run"); } catch (error) { await endStep(); throw error; }
     return true;
@@ -169,7 +169,8 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     const step = stepping;
     step.checking = true;
     try {
-      if (at.stop === "breakpoint" && at.pc === step.next && (await readSp()).sp < step.sp) {
+      // Only where the breakpoint is the one of this step: one the person has there stops at each passage.
+      if (step.added && at.stop === "breakpoint" && at.pc === step.next && (await readSp()).sp < step.sp) {
         step.cycles = at.cycles;
         step.started = performance.now();
         await call("sf.run");
@@ -374,6 +375,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     /** Called on every state frame. */
     update(next) {
       if (next.firmware !== state?.firmware || next.chipRevision !== state?.chipRevision) { seen.clear(); program.clear(); }  // Another program
+      if (next.chipRevision !== state?.chipRevision || next.mcuId !== state?.mcuId) { registers = []; previous = new Map(); }  // Another chip: other registers
       state = next;
       // The call stepped over came back (or the emulation stopped elsewhere): its breakpoint goes.
       if (stepping && !stepping.checking && !next.running && (next.cycles !== stepping.cycles || performance.now() - stepping.started > 500)) landed(next);
