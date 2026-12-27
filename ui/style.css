@@ -327,6 +327,24 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
   .workspace[data-arrangement="wide"].detached-side { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "instruments"; }
   .workspace[data-arrangement="wide"].detached-side.detached-instruments { grid-template-areas: "board"; }
   .workspace[data-arrangement].focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
+  /* A large screen has a column for the inspector at the right of the board: the card stays there, the board keeps its
+     size whatever is selected, and what floats at the right of the board stays at the right of the plate. */
+  .workspace[data-arrangement="wide"] #breadboard { --inspector-room: 288px; padding-right: var(--inspector-room); }
+  .workspace[data-arrangement="wide"] #breadboard::before {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: var(--inspector-room); background: var(--panel); border-left: 1px solid var(--panel-edge); z-index: 2;
+  }
+  .workspace[data-arrangement="wide"] #breadboard:not(.ce-inspecting)::after {
+    content: "Select a part to see its properties"; position: absolute; top: 16px; right: 12px; width: calc(var(--inspector-room) - 24px); z-index: 2;
+    color: var(--muted); font: var(--text-s) var(--sans); text-align: center; pointer-events: none;
+  }
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-inspector, .ce-inspector.ins-left) {
+    top: 8px; right: 8px; left: auto; width: calc(var(--inspector-room) - 16px); max-height: calc(100% - 16px); animation: none; box-shadow: none;
+  }
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-history, .ce-zoom) { right: calc(var(--inspector-room) + 8px); }
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-diag-count, .ce-diag-list) { right: calc(var(--inspector-room) + 84px); }
+  /* What is centred under the board is centred under the plate. */
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-dock, .ce-toast:not(.ce-toast-at)) { left: calc(50% - var(--inspector-room) / 2); }
+  .workspace[data-arrangement="wide"] #breadboard .ce-dock { max-width: calc(100% - var(--inspector-room) - 24px); }
 }
 /* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
 .splitter { position: relative; z-index: 2; touch-action: none; }

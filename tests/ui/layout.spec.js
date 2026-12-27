@@ -255,9 +255,12 @@ describe("Separators of the work area", () => {
     const arrangement = () => layout().arrangement;
     const workspace = document.querySelector(".workspace");
     expect(arrangement().choice).toBe("auto");
-    // The window of the specs is no large screen (1800 px and more): the usual arrangement.
+    // The window of the specs is no large screen (1800 px and more) and no narrow one (under 1200 px): the usual arrangement.
     expect(window.innerWidth).toBeLessThan(1800);
+    expect(window.innerWidth).toBeGreaterThanOrEqual(1200);
     expect(arrangement().mode).toBe("standard");
+    expect([1100, 1199, 1200, 1280, 1480, 1799, 1800, 3840].map((width) => arrangement().fitting(width)))
+      .toEqual(["compact", "compact", "standard", "standard", "standard", "standard", "wide", "wide"]);
     const usual = {side: box(".side").width, instruments: box(".instruments").height, left: box(".side").left > box(".board").left};
     expect(usual.left).toBe(true);
     sf().menu.choose("view.arrangement.wide");
@@ -268,6 +271,26 @@ describe("Separators of the work area", () => {
     expect(box(".instruments").left).toBeCloseTo(box(".board").left, 0);
     expect(Math.abs(box(".splitter-side").left - box(".side").right)).toBeLessThan(12);
     expect(document.querySelector("#instruments [data-action=tile]").getAttribute("aria-pressed")).toBe("true");
+    // The inspector has a column of its own at the right of the board: the plate and what floats over it stop before it,
+    // and the card of a selected part is in it, wherever the part is.
+    const room = () => { const at = box("#breadboard"); return {left: at.right - 288, right: at.right}; };
+    expect(box("#breadboard svg").right).toBeLessThanOrEqual(room().left + 1);
+    for (const selector of ["#breadboard .ce-history", "#breadboard .ce-zoom"]) expect(box(selector).right).withContext(selector).toBeLessThanOrEqual(room().left);
+    const dock = box("#breadboard .ce-dock"), plate = box("#breadboard svg");
+    expect(Math.abs((dock.left + dock.right) / 2 - (plate.left + plate.right) / 2)).toBeLessThan(6);
+    const before = box("#breadboard svg").width;
+    const circuit = await sf().circuit();
+    for (const id of [circuit.components[0].id, circuit.components.at(-1).id]) {
+      sf().circuitEditor.select([id]);
+      await frame();
+      const card = box("#breadboard .ce-inspector");
+      expect(card.width).withContext(id).toBeGreaterThan(200);
+      expect(card.left).withContext(id).toBeGreaterThanOrEqual(room().left);
+      expect(card.right).withContext(id).toBeLessThanOrEqual(room().right);
+    }
+    expect(box("#breadboard svg").width).toBe(before);  // The board keeps its size whatever is selected
+    sf().circuitEditor.select([]);
+    await frame();
     const wide = box(".side").width;
     key(layout().separators.side, "ArrowRight");
     await frame();
