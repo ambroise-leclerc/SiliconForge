@@ -32,7 +32,13 @@
   let settingsTaken = false;  // In the window of the instruments: the settings of the main window are applied
   let toldSettings = "";
   /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
-  const instrumentSettings = () => { const {instruments: view, devices: shown} = pageSettings(); return {instruments: view, devices: shown}; };
+  // The cursors go with the panel from a window to the other, and are not kept by the session.
+  const instrumentSettings = () => { const {instruments: view, devices: shown} = pageSettings(); return {instruments: view, devices: shown, cursors: [...instruments.view.cursors]}; };
+  let selectedPins = [];  // The pins on the nets of the selection of the board, which the instruments mark
+  const markSelection = (pins) => {
+    selectedPins = pins;
+    if (windowViews?.isDetached("instruments")) tell("selection", pins); else instruments?.mark(pins);
+  };
   /** Tells the other pages of this simulation (sf.tell); nothing where the application has no such relay. */
   const tell = (topic, value) => { call("sf.tell", topic, JSON.stringify({owner: windowViews?.owner ?? "", value: value ?? null})).catch(() => {}); };
   let toldChannels = "";
@@ -142,6 +148,8 @@
       get canRedo() { return Boolean(state?.canRedo); },
       /** The ids of the selected parts on the breadboard (":chip" for the chip, which no part id can be). */
       get selection() { return circuitEditor?.selection ?? []; },
+      /** The pins of the chip on the nets of the selected parts: what the instruments mark among their channels. */
+      get selectionPins() { return circuitEditor?.selectionPins ?? []; },
       /** Selects parts by id (an id, an array, or [] to deselect); returns the selection. */
       select: (ids) => circuitEditor?.select(ids) ?? [],
       /** Removes parts (the selection when no id is given), as one edit that can be undone. */
@@ -306,10 +314,12 @@
         if (topic === "channel.hover") instruments?.hover(value);
         else if (topic === "channel.toggle") { if (devices?.analyserVisible) instruments?.toggleChannel(value); tellChannels(true); }
         else if (topic === "channels.ask") tellChannels(true);
+        // The pins on the nets of what is selected on the board of the main window.
+        else if (topic === "selection") instruments?.mark(value);
         // The settings of the analyser the main window had (channels, time base, trigger): this window goes on from them.
         else if (topic === "settings" && value && typeof value === "object") { applySettings(value); settingsTaken = true; }
       } else if (!windowViews?.only) {
-        if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) tell("settings", instrumentSettings()); return; }
+        if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) { tell("settings", instrumentSettings()); tell("selection", selectedPins); } return; }
         // What the window of the instruments has now: taken back with the panel when that window closes.
         // Heard only by the window that has the view detached: another main page of this simulation has its own panels.
         if (topic === "side.selected") { if (typeof value === "string" && windowViews?.isDetached("side")) told.side = value; return; }
@@ -565,6 +575,7 @@
           views.push(breadboardView);
           if (!circuitEditor) {
             circuitEditor = window.SiliconForgeCircuitEditor(api);
+            circuitEditor.onSelection = markSelection;
             inspector = window.SiliconForgeInspector(api, circuitEditor);
             circuitEditor.inspector = inspector;
             dock = window.SiliconForgeCatalog(api, circuitEditor);
@@ -1120,6 +1131,10 @@
         uart: {source: kept.uart?.source ? index(kept.uart.source) : -1, baud: Number(kept.uart?.baud) || 0},
       });
     }
+    // The cursors a window hands with its panel: instants of the capture, or none.
+    if (Array.isArray(saved.cursors) && saved.cursors.length === 2 && saved.cursors.every((time) => time === null || Number.isFinite(time))) {
+      instruments.set({cursors: [...saved.cursors]});
+    }
     for (const [name, level] of Object.entries(saved.probes ?? {})) {
       if ((level !== 0 && level !== 1) || index(name) < 0) continue;
       forced.set(name, level);
@@ -1268,8 +1283,9 @@
         return;
       }
       if (name !== "instruments") return;
-      if (away) tell("channels.ask", null);
+      if (away) { tell("channels.ask", null); instruments?.mark([]); }
       else {
+        instruments?.mark(selectedPins);
         // The panel is back: it goes on from what its window had.
         if (told.settings) { try { applySettings(told.settings); } catch (error) { console.warn(error.message ?? error); } }
         told.channels = []; told.channelName = ""; told.settings = null;

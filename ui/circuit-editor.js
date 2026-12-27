@@ -329,7 +329,39 @@ window.SiliconForgeCircuitEditor = (api) => {
     if (changed) { setHelp(); inspect(); }
     return selection;
   };
+  /** The pins of the chip wired to a terminal of a selected part: what the instruments mark among their channels. */
+  const selectionPins = () => {
+    if (!board) return [];
+    // The strips of holes of the nets the selection has a terminal on.
+    const strips = new Set();
+    for (const id of selection) {
+      const at = id === chipId ? null : board.entry(id)?.component.at;
+      for (const spec of at && typeof at === "object" ? Object.values(at) : []) {
+        const hole = typeof spec === "string" && !board.isPoint(spec) ? board.parse(spec) : null;
+        if (typeof spec !== "string" || !(board.isPoint(spec) || (hole && board.exists(hole)))) continue;
+        for (const strip of board.net(spec).strips) strips.add(strip);
+      }
+    }
+    const pins = new Set();
+    if (strips.size) {
+      for (const pin of board.chip.legs.keys()) {
+        const hole = board.channelHole(pin);
+        if (hole && board.net(hole).strips.some((strip) => strips.has(strip))) pins.add(pin);
+      }
+    }
+    return [...pins].sort();
+  };
+  let onSelection = null;  // Told of the pins on the nets of the selection, when they change
+  let toldPins = "";
+  const tellSelection = () => {
+    let pins = [];
+    try { pins = selectionPins(); } catch { pins = []; }
+    if (pins.join() === toldPins) return;
+    toldPins = pins.join();
+    onSelection?.(pins);
+  };
   const inspect = () => {
+    tellSelection();
     inspector?.show({board, selection: [...selection], layerOf});
     if (selection.length && !pill.hidden) placePill();  // The card is now where it stays
   };
@@ -1912,6 +1944,10 @@ window.SiliconForgeCircuitEditor = (api) => {
     },
     /** The inspector of the selection (ui/inspector.js): `show({board, selection, layerOf})`, `update(state)`, `focus()`. */
     set inspector(next) { inspector = next; inspect(); },
+    /** The pins of the chip on the nets of the selected parts, by name. */
+    get selectionPins() { return selectionPins(); },
+    /** Called with those pins each time they change: the instruments mark their channels. */
+    set onSelection(callback) { onSelection = callback; toldPins = ""; tellSelection(); },
     /** A part about to be renamed stays selected under its new id. */
     follow(from, to) { selection = selection.map((id) => (id === from ? to : id)); },
     get selection() { return [...selection]; },
