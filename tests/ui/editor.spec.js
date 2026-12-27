@@ -88,8 +88,12 @@ describe("The editor of the project sources in the window", () => {
     const edits = JSON.stringify([{path: "notes.txt", text: `${text}typed in the other window\n`}]);
     const half = Math.ceil(edits.length / 2);
     const told = (value) => sf().onTold("sources.edits", JSON.stringify({owner: sf().views.owner, value}));
-    told({id: "a", index: 0, count: 2, part: edits.slice(0, half)});
-    told({id: "a", index: 1, count: 2, part: edits.slice(half)});
+    // Two batches cross, and an older one arrives last: the newest complete one is what counts.
+    const older = JSON.stringify([{path: "notes.txt", text: "older\n"}]);
+    told({id: 11, index: 0, count: 2, part: edits.slice(0, half)});
+    told({id: 10, index: 0, count: 2, part: older.slice(0, 5)});
+    told({id: 11, index: 1, count: 2, part: edits.slice(half)});
+    told({id: 10, index: 1, count: 2, part: older.slice(5)});
     sf().side.select("bench");
     await sf().views.attach("editor");
     await until(() => sf().side.selected === "editor" && !panel().hidden, "the sources back in the column");
@@ -103,16 +107,17 @@ describe("The editor of the project sources in the window", () => {
     // A part that arrives just after the window closed (closed by hand) still counts.
     await sf().views.detach("editor");
     await sf().views.attach("editor");
-    told({id: "b", index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}late\n`}])});
+    told({id: 20, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}late\n`}])});
     await until(() => editor().state.recovered === `${text}late\n`, "the late text kept");
     editor().discardRecovered();
     // From the window of the sources straight to the window of the whole column: what the first had is kept here.
     await sf().views.detach("editor");
-    told({id: "c", index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}switched\n`}])});
-    await sf().views.detach("side");
-    expect(sf().views.detached).toEqual(["side"]);
-    await sf().views.attach("side");
-    await until(() => editor().state.path === "notes.txt" && editor().state.recovered === `${text}switched\n`, "the text kept across the switch");
+    told({id: 30, index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}switched\n`}])});
+    await rejection(sf().views.detach("side"));
+    expect(sf().views.detached).toEqual([]);
+    await until(() => editor().state.path === "notes.txt" && editor().state.recovered === `${text}switched\n`, "the text kept here, in sight");
+    expect(sf().side.selected).toBe("editor");
+    expect(editor().state.notice).toContain("Restore");
     editor().discardRecovered();
     expect(editor().unsaved).toBe(false);
   });

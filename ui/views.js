@@ -95,11 +95,12 @@ window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownT
       if (only || !(name in known) || detached.has(name)) return false;
       if (known[name].tab && (!tabOf(name) || tabOf(name).hidden)) return false;  // A tab this session has not
       await ready;
-      // What the page has to say first: a refusal (unsaved sources) is thrown, and nothing is opened.
-      await before?.(name);
       // The column and its tabs exclude each other.
-      if (name === "side") { for (const other of tabNames) await api.attach(other); }
-      else if (known[name].tab) await api.attach("side");
+      let switched = false;  // Whether a window was closed for this one
+      if (name === "side") { for (const other of tabNames) switched = (await api.attach(other)) || switched; }
+      else if (known[name].tab) switched = await api.attach("side");
+      // What the page has to say first: a refusal (unsaved sources) is thrown, and nothing is opened.
+      await before?.(name, switched);
       if (detached.has(name)) return false;
       await opener.open(name);
       detached.add(name);

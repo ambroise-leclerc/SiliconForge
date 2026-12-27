@@ -28,7 +28,7 @@
   let side = null;
   let debug = null;
   let windowViews = null;
-  const told = {channels: [], channelName: "", settings: null, side: null, edits: [], parts: null, until: 0};  // What the window of the detached instruments tells: its channels, its settings
+  const told = {channels: [], channelName: "", settings: null, side: null, edits: [], parts: new Map(), latest: 0, until: 0};  // What the window of the detached instruments tells: its channels, its settings
   let settingsTaken = false;  // In the window of the instruments: the settings of the main window are applied
   let toldSettings = "";
   /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
@@ -56,8 +56,14 @@
     const edits = told.edits;
     told.edits = [];
     if (!edits.length || !editor) return;
-    editor.adopt(edits).then((kept) => { if (kept) side.select("editor"); }).catch((error) => console.warn(error.message ?? error));
+    adopting = editor.adopt(edits).then((kept) => {
+      if (!kept) return false;
+      side.select("editor");
+      editor.say("Unsaved text of the other window is kept beside its file: Restore brings it back.");
+      return true;
+    }).catch((error) => { console.warn(error.message ?? error); return false; });
   };
+  let adopting = Promise.resolve(false);  // Whether the last return of the sources brought unsaved text
   let askedEdits = null;  // In the window of the sources: hands its edits now
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
@@ -337,11 +343,16 @@
           const theirs = windowViews?.isDetached("side") || windowViews?.isDetached("editor");
           if (!theirs && performance.now() > told.until) return;  // A late part, just after the window closed, still counts
           if (!value || !Number.isInteger(value.index) || !Number.isInteger(value.count) || typeof value.part !== "string") return;
-          if (!told.parts || told.parts.id !== value.id) told.parts = {id: value.id, list: []};
-          told.parts.list[value.index] = value.part;
-          if (told.parts.list.filter((part) => typeof part === "string").length !== value.count) return;
-          try { told.edits = JSON.parse(told.parts.list.join("")); } catch { told.edits = []; }
-          told.parts = null;
+          // Each batch is put together by itself (two may cross), and an older one never replaces a newer one.
+          const id = Number(value.id);
+          if (!Number.isFinite(id) || id <= told.latest) return;
+          if (!told.parts.has(id)) told.parts.set(id, []);
+          const list = told.parts.get(id);
+          list[value.index] = value.part;
+          if (list.filter((part) => typeof part === "string").length !== value.count) return;
+          try { told.edits = JSON.parse(list.join("")); } catch { told.edits = []; }
+          told.latest = id;
+          for (const other of [...told.parts.keys()]) if (other <= id) told.parts.delete(other);
           if (!theirs) takeEdits();
           return;
         }
@@ -1304,8 +1315,14 @@
     prefs, service: new Promise((resolve) => { offerWindows = resolve; }),
     shownTab: () => side.selected,
     // The sources opened in this page stay in this page: another window would read the files as they are on the disk.
-    before: (name) => {
-      if ((name === "editor" || name === "side") && editor?.unsaved) {
+    before: async (name, switched) => {
+      if (name !== "editor" && name !== "side") return;
+      // From one window of the sources to another: what the first had not saved has just come back here, and stays
+      // here, in sight, instead of a window that would read the files as they are on the disk.
+      const brought = switched ? await adopting : false;
+      adopting = Promise.resolve(false);
+      if (brought) throw new Error("The sources brought back unsaved text");
+      if (editor?.unsaved) {
         side.select("editor");
         editor.say("Save the sources before giving them a window of their own: unsaved edits would stay in this window.");
         throw new Error("The sources hold unsaved edits");
@@ -1320,7 +1337,7 @@
     onChange: (name, away) => {
       if (name === "editor" || name === "side") {
         // What that window had is taken at once: the next window of the sources may open right after.
-        if (away) told.parts = null;
+        if (away) told.parts.clear();
         else { told.until = performance.now() + 3000; takeEdits(); }
       }
       // The board has another size, and the instruments back in this window draw their own channels again.
@@ -1363,7 +1380,7 @@
       const text = JSON.stringify(editor?.edits ?? []);
       if (text === sent) return;
       sent = text;
-      const size = 3000, count = Math.max(1, Math.ceil(text.length / size)), id = `${Date.now()}-${++batch}`;
+      const size = 3000, count = Math.max(1, Math.ceil(text.length / size)), id = Date.now() * 1000 + (++batch % 1000);
       for (let index = 0; index < count; ++index) tell("sources.edits", {id, index, count, part: text.slice(index * size, (index + 1) * size)});
     };
     // At once, and at most ten times a second while the person types: the window may close right after a key.
