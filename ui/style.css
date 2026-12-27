@@ -1381,7 +1381,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 }
 .ex-card:hover { border-color: var(--muted); }
 .ex-card:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
-.ex-art { display: block; flex: none; align-self: stretch; height: 64px; border-radius: 6px; background: var(--bg); overflow: hidden; }
+.ex-art { display: block; flex: none; align-self: stretch; height: 120px; border-radius: 6px; background: var(--bg); overflow: hidden; }
 .ex-title { font-size: var(--text-m); font-weight: 600; }
 .ex-text { color: var(--muted); }
 .ex-file { margin-top: auto; color: var(--muted); font: var(--text-xs) var(--mono); }

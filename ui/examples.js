@@ -1,5 +1,5 @@
-// The gallery of the examples: each ready-made firmware with its circuit, as a card that shows the parts of the circuit,
-// its name and what it demonstrates. A dialog over the window, with a search: it takes nothing from the board, whose
+// The gallery of the examples: each ready-made firmware with its circuit, as a card that shows the circuit as the
+// breadboard draws it (its parts alone where the board cannot be drawn), its name and what it demonstrates. A dialog over the window, with a search: it takes nothing from the board, whose
 // drops and gestures stay its own, and it scrolls in a small window. Choosing a card loads the example.
 "use strict";
 
@@ -30,12 +30,48 @@ window.SiliconForgeExamples = ({api, showError}) => {
   let opened = false, opener = null;
   let examples = [], catalog = null;
   const arts = new Map();  // id of an example -> the element that holds its drawing, made once
+  const starts = new Map();  // That element -> what draws it, until it has been in sight
+  // Where the drawings wait while their card is not shown (a search, the gallery closed): still in the page, since a
+  // board leaves out the parts that load once it is out of it.
+  const stash = make("div", "ex-stash");
+  stash.hidden = true;
+  const keepDrawings = () => { if (!stash.isConnected) document.body.append(stash); stash.append(...arts.values()); };
+  const inSight = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      inSight.unobserve(entry.target);
+      const start = starts.get(entry.target);
+      starts.delete(entry.target);
+      start?.();
+    }
+  }, {root: body, rootMargin: "120px"});
 
-  /** The parts the circuit of an example uses, drawn as the catalog draws them: five at most. */
+  // What a board drawn for a picture is told and asked: nothing runs behind it.
+  const still = {pin: () => null, cycle() {}, forced: () => "", setPin() {}, channels: () => [], channelName: () => "", hoverChannel() {}, toggleChannel() {},
+                 setComponent: async () => {}, screen: () => null, setView: async () => {}, moveBoard: async () => {}, reset: async () => {}};
+  /** The circuit of an example on its breadboard, as the Breadboard view draws it, scaled to the card. False when it cannot be. */
+  const drawBoard = async (example, root, row) => {
+    try {
+      const {chip, circuit} = await api.exampleView(example.id);
+      if (!chip || !circuit || !window.SiliconForgeViews?.breadboard) return false;
+      const frame = make("div", "board");
+      root.append(frame);
+      window.SiliconForgeViews.breadboard(frame, chip, still, circuit);
+      const svg = frame.querySelector("svg");
+      if (!svg) { frame.remove(); return false; }
+      svg.removeAttribute("width");
+      svg.removeAttribute("height");
+      svg.removeAttribute("style");
+      row.remove();
+      return true;
+    } catch (error) { console.warn(`examples: ${example.id}: ${error.message ?? error}`); return false; }
+  };
+  /** The circuit of an example, drawn once: on its breadboard, else the parts it uses as the catalog draws them (five at most). */
   const draw = (example) => {
     if (arts.has(example.id)) return arts.get(example.id);
     const host = make("span", "ex-art");
     host.setAttribute("aria-hidden", "true");
+    host.inert = true;  // A picture: nothing in it takes a click or the focus
     arts.set(example.id, host);
     const types = (catalog?.types ?? []).filter((entry) => entry.type !== "wire" && (entry.usedIn ?? []).includes(example.circuit)).slice(0, 5);
     const root = host.attachShadow({mode: "open"});
@@ -43,10 +79,15 @@ window.SiliconForgeExamples = ({api, showError}) => {
     sheet.rel = "stylesheet";
     sheet.href = "style.css";
     const fit = document.createElement("style");
-    fit.textContent = ".bb-preview { width: 40px; height: 40px; display: block; flex: none; } .row { display: flex; align-items: center; justify-content: center; gap: 6px; height: 100%; }";
+    fit.textContent = ".bb-preview { width: 40px; height: 40px; display: block; flex: none; } .row { display: flex; align-items: center; justify-content: center; gap: 6px; height: 100%; }"
+      + " .board { height: 100%; display: flex; align-items: center; justify-content: center; } .board > svg { display: block; width: 100%; height: 100%; }"
+      + " .board > :not(svg) { display: none; }";
     const row = make("div", "row");
     root.append(sheet, fit, row);
-    (async () => {
+    // Drawn when the card comes in sight: a board is hundreds of shapes, and the gallery has a card an example.
+    starts.set(host, async () => {
+      if (await drawBoard(example, root, row)) { host.dataset.drawn = "board"; return; }
+      host.dataset.drawn = "parts";
       for (const entry of types) {
         try {
           const preview = await window.SiliconForge.components.preview(entry.type, {}, {state: {brightness: 1}});
@@ -55,12 +96,13 @@ window.SiliconForgeExamples = ({api, showError}) => {
           row.append(preview);
         } catch { /* The card keeps its words */ }
       }
-    })();
+    });
     return host;
   };
   const cards = () => [...body.querySelectorAll(".ex-card")];
   const render = () => {
     const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    keepDrawings();
     const kept = examples.filter((example) => words.every((word) => `${example.title} ${example.description} ${example.firmware} ${example.circuit}`.toLowerCase().includes(word)));
     body.replaceChildren(...kept.map((example) => {
       const card = make("button", "ex-card");
@@ -70,12 +112,14 @@ window.SiliconForgeExamples = ({api, showError}) => {
       card.append(draw(example), make("span", "ex-title", example.title), make("span", "ex-text", example.description), make("span", "ex-file", example.firmware));
       return card;
     }));
+    for (const host of body.querySelectorAll(".ex-art")) if (starts.has(host)) inSight.observe(host);
     if (!kept.length) body.append(make("p", "sc-none", examples.length ? `No example matches “${field.value}”.` : "No example in this application."));
   };
   const close = () => {
     if (!opened) return;
     opened = false;
     veil.hidden = true;
+    keepDrawings();
     veil.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});
   };
@@ -94,7 +138,7 @@ window.SiliconForgeExamples = ({api, showError}) => {
     try {
       if (!examples.length) examples = await api.examples();
       // The catalog draws the cards: asked again at the next opening when it did not come, and the drawings made without it go.
-      if (!catalog) { catalog = await api.catalog().catch(() => null); if (catalog) arts.clear(); }
+      if (!catalog) { catalog = await api.catalog().catch(() => null); if (catalog) { stash.replaceChildren(); arts.clear(); starts.clear(); } }
     } catch (error) { examples = []; console.warn(error.message ?? error); }
     if (opened) render();
   };

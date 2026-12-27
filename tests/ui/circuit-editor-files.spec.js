@@ -85,6 +85,7 @@ describe("Circuit editor, new circuit and files", () => {
     const examples = await sf().examples();
     const more = document.querySelector(".ce-starter-more"), strip = files().startersElement;
     expect(more.getBoundingClientRect().bottom).toBeLessThanOrEqual(strip.getBoundingClientRect().bottom + 1);
+    const shownCircuit = (await sf().circuit())?.id ?? null;
     more.click();
     // The gallery: a dialog over the window, one card an example, with the parts of its circuit drawn, its name and
     // what it shows. It takes nothing from the board, and scrolls inside the window.
@@ -98,7 +99,16 @@ describe("Circuit editor, new circuit and files", () => {
     const first = gallery.element.querySelector(".ex-card");
     expect(first.querySelector(".ex-title").textContent).toBe(examples[0].title);
     expect(first.querySelector(".ex-text").textContent).toBe(examples[0].description);
-    await until(() => [...gallery.element.querySelectorAll(".ex-art")].some((art) => art.shadowRoot.querySelector("svg")), "a circuit drawn on a card");
+    // The circuit of the first card, drawn on its breadboard as the Breadboard view draws it; a card out of sight waits.
+    await until(() => first.querySelector(".ex-art").dataset.drawn === "board", "the circuit of the first card drawn");
+    const drawn = first.querySelector(".ex-art").shadowRoot.querySelector("svg.breadboard");
+    expect(drawn.querySelectorAll(".bb-part").length).toBeGreaterThan(2);
+    expect(drawn.getBoundingClientRect().height).toBeLessThanOrEqual(first.querySelector(".ex-art").getBoundingClientRect().height + 1);
+    const cards = [...gallery.element.querySelectorAll(".ex-card")], body = gallery.element.querySelector(".ex-body").getBoundingClientRect();
+    const hidden = cards.filter((card) => card.getBoundingClientRect().top > body.bottom + 200);
+    if (hidden.length) expect(hidden.at(-1).querySelector(".ex-art").dataset.drawn).toBeUndefined();
+    // Looking at an example changes nothing of the circuit on the board.
+    expect((await sf().circuit())?.id ?? null).toBe(shownCircuit);
     // The search narrows the cards; the arrows go from the field to the cards; Escape empties the search, then closes.
     const field = gallery.element.querySelector(".pal-search");
     expect(document.activeElement).toBe(field);

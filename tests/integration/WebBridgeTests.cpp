@@ -743,6 +743,25 @@ const Scenario anEditKeepsTheSettingsOfAGenerator{"An edit keeps the settings of
     });
 }};
 
+const Scenario theCircuitOfAnExampleIsShownWithoutLoadingIt{"The circuit of an example is told without loading it", {"app", "bridge"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp web;
+    app::WebBridge bridge{web, simulation, ""};
+    checkEqual(web.circuit(), "null");
+    const auto cycles = simulation.access([](Mcu& mcu) { return mcu.cycles(); });
+    // Every example: the package of its microcontroller and its circuit, with its parts.
+    for (const auto& example : nlohmann::json::parse(web.call("sf.examples"))) {
+        const auto view = nlohmann::json::parse(web.call("sf.example.view", {example.at("id").get<std::string>()}));
+        checkEqual(view.at("circuit").at("id"), example.at("circuit"));
+        check(view.at("chip").at("pins").size() > 0);
+        check(view.at("circuit").at("components").size() > 0);
+    }
+    // Nothing of the emulation changed: no circuit plugged, no cycle run.
+    checkEqual(web.circuit(), "null");
+    checkEqual(simulation.access([](Mcu& mcu) { return mcu.cycles(); }), cycles);
+    checkEqual(rejection([&] { (void)web.call("sf.example.view", {"no-such-example"}); }).code(), app::error_code::unknownExample);
+}};
+
 const Scenario anExampleLoadsItsCircuitAndIts{"An example loads its circuit and its firmware, and the capture restarts with it",
                                               {"app", "bridge", "instruments"}, [] {
     app::Simulation simulation{mcu::create("atmega328p")};
