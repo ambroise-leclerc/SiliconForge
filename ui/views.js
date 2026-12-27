@@ -86,6 +86,8 @@ window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownT
     /** The name of the main window, which its views bear too: what they tell each other is theirs alone. */
     owner,
     names: Object.keys(known),
+    /** How long the window of the sources is waited for when it is asked what it has not saved, before it is closed (ms). */
+    patience: 2000,
     /** The views in a window of their own now. */
     get detached() { return [...detached]; },
     isDetached: (name) => detached.has(name),

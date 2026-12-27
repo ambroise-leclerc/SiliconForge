@@ -94,6 +94,7 @@ window.SiliconForgeEditor = (root, host) => {
      * that version of the file, and the local text kept beside it after a conflict. Handed to another window of the sources.
      */
     get edits() {
+      syncBuffer();  // What is in the text area now
       return [...buffers.values()].filter((buffer) => dirty(buffer) || typeof buffer.recovered === "string").map((buffer) => ({
         path: buffer.path, version: buffer.version,
         ...(dirty(buffer) ? {text: buffer.text} : {}), ...(typeof buffer.recovered === "string" ? {kept: buffer.recovered} : {}),

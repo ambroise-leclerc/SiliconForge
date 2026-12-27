@@ -64,7 +64,8 @@
     }).catch((error) => { console.warn(error.message ?? error); return false; });
   };
   let adopting = Promise.resolve(false);  // Whether the last return of the sources brought unsaved text
-  let askedEdits = null;  // In the window of the sources: hands its edits now
+  let askedEdits = null;  // In the window of the sources: hands its edits now, as the answer to the question `id`
+  let asking = null;      // In the main window: {id, resolve}, the answer awaited before the window of the sources is closed
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
   let fileRequests = 0;            // sf.chooseFile: the number of the last request
@@ -228,6 +229,8 @@
     get debug() { return debug; },
     /** The views in a window of their own (ui/views.js): detach(name), attach(name), detached, only, opener. */
     get views() { return windowViews; },
+    /** The question the window of the sources is being asked before it is closed (its id), or null. */
+    get sourcesAsked() { return asking?.id ?? null; },
     /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
     get sections() { return sections; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
@@ -324,7 +327,7 @@
         if (!message || message.owner !== (windowViews?.owner ?? "")) return;
         value = message.value;
       } catch { return; }
-      if (topic === "sources.ask") { askedEdits?.(); return; }
+      if (topic === "sources.ask") { askedEdits?.(value); return; }
       if (windowViews?.only === "instruments") {
         if (topic === "channel.hover") instruments?.hover(value);
         else if (topic === "channel.toggle") { if (devices?.analyserVisible) instruments?.toggleChannel(value); tellChannels(true); }
@@ -353,6 +356,8 @@
           try { told.edits = JSON.parse(list.join("")); } catch { told.edits = []; }
           told.latest = id;
           for (const other of [...told.parts.keys()]) if (other <= id) told.parts.delete(other);
+          // The answer to what this window asked before closing that one.
+          if (asking && value.answer === asking.id) { asking.resolve(); asking = null; }
           if (!theirs) takeEdits();
           return;
         }
@@ -1332,8 +1337,12 @@
     // Before this window closes the window of the sources, that window hands what it has not saved.
     leaving: async (name) => {
       if (name !== "editor" && name !== "side") return;
-      tell("sources.ask", null);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Closed once it answered; a window that says nothing in two seconds (gone, or never loaded) is closed all the same.
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const answered = new Promise((resolve) => { asking = {id, resolve}; });
+      tell("sources.ask", id);
+      await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, windowViews.patience))]);
+      asking = null;
     },
     onChange: (name, away) => {
       if (name === "editor" || name === "side") {
@@ -1377,25 +1386,25 @@
     // The window that has the sources (the whole column, or the Sources tab alone: not the Bench or the Terminal) hands the main window its unsaved edits, shortly after each change and when it
     // goes away: they come back with the panel.
     let sent = "[]", batch = 0, timer = null;
-    const tellEdits = () => {
+    const tellEdits = (answer = null) => {
       const text = JSON.stringify(editor?.edits ?? []);
-      if (text === sent) return;
+      if (text === sent && answer === null) return;
       sent = text;
       const size = 3000, count = Math.max(1, Math.ceil(text.length / size)), id = Date.now() * 1000 + (++batch % 1000);
-      for (let index = 0; index < count; ++index) tell("sources.edits", {id, index, count, part: text.slice(index * size, (index + 1) * size)});
+      for (let index = 0; index < count; ++index) tell("sources.edits", {id, index, count, answer, part: text.slice(index * size, (index + 1) * size)});
     };
     // At once, and at most ten times a second while the person types: the window may close right after a key.
     let last = 0;
     const soon = () => {
       clearTimeout(timer);
       const wait = last + 100 - performance.now();
-      if (wait <= 0) { last = performance.now(); setTimeout(tellEdits, 0); } else timer = setTimeout(() => { last = performance.now(); tellEdits(); }, wait);
+      if (wait <= 0) { last = performance.now(); setTimeout(() => tellEdits(), 0); } else timer = setTimeout(() => { last = performance.now(); tellEdits(); }, wait);
     };
     for (const type of ["input", "keyup", "change", "click"]) document.addEventListener(type, soon, true);
     // The main window asks before it closes this one.
-    askedEdits = () => { sent = ""; tellEdits(); };
-    setInterval(tellEdits, 1000);
-    window.addEventListener("pagehide", tellEdits);
+    askedEdits = (question) => tellEdits(question ?? "");
+    setInterval(() => tellEdits(), 1000);
+    window.addEventListener("pagehide", () => tellEdits());
   }
   if (windowViews.only) {
     // The channels shown are told to the main window, which draws their rings on the legs: when they change, not at each frame.

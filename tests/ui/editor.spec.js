@@ -68,6 +68,7 @@ describe("The editor of the project sources in the window", () => {
     const opened = [];
     await sf().views.ready;
     sf().views.opener = {async open(name) { opened.push(name); }, async close() {}, onClosed() {}};
+    sf().views.patience = 50;  // No other window answers here, but where the case plays it
     await editor().open("notes.txt");
     const text = editor().text;
     editor().text = `${text}unsaved\n`;
@@ -97,7 +98,15 @@ describe("The editor of the project sources in the window", () => {
     told({id: 11, index: 1, count: 2, part: edits.slice(half)});
     told({id: 10, index: 1, count: 2, part: older.slice(5)});
     sf().side.select("bench");
-    await sf().views.attach("editor");
+    // The window is closed once it answered what it is asked, not before: here it answers with what it had told.
+    sf().views.patience = 60000;
+    const back = sf().views.attach("editor");
+    await until(() => sf().sourcesAsked !== null, "the window of the sources asked");
+    await sleep(150);
+    expect(sf().views.isDetached("editor")).toBe(true);
+    told({id: 12, index: 0, count: 1, answer: sf().sourcesAsked, part: edits});
+    await back;
+    sf().views.patience = 50;
     await until(() => sf().side.selected === "editor" && !panel().hidden, "the sources back in the column");
     await until(() => editor().text === typed, "the text of the other window back");
     expect(editor().state.path).toBe("notes.txt");

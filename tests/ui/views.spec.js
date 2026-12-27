@@ -34,6 +34,7 @@ describe("Views in a window of their own", () => {
     await views().ready;
     await window.SiliconForgePrefs.ready;
     views().opener = opener;
+    views().patience = 50;  // No other window answers here
   });
 
   it("offers each view from a button of its panel and from the View menu", () => {
