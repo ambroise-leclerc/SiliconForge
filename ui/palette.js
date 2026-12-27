@@ -611,6 +611,7 @@ window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) =>
         const at = rows.findIndex((row) => row.id === category);
         category = rows[(at + (event.shiftKey ? -1 : 1) + rows.length) % rows.length].id;
         refresh();
+        categories.querySelector(".current")?.scrollIntoView({block: "nearest", inline: "nearest"});
         return;
       }
       const items = focusables();
