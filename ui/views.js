@@ -8,7 +8,7 @@
 // The views detached are kept with the preferences: the next window opens them again.
 "use strict";
 
-window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownTab}) => {
+window.SiliconForgeWindows = ({prefs, service, onChange, before, shownTab}) => {
   const storage = "siliconforge.detached";
   const known = {
     instruments: {title: "Instruments", width: 1100, height: 560, button: "detach-instruments"},
@@ -112,8 +112,6 @@ window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownT
     async attach(name) {
       if (!detached.has(name)) return false;
       await ready;
-      // What the page has to say first: a refusal (sources unsaved in that window) is thrown, and the window stays.
-      await leaving?.(name);
       try { await opener.close(name); } catch (error) { console.warn(error.message ?? error); }
       attachedBack(name);
       return true;

@@ -84,8 +84,29 @@ describe("The editor of the project sources in the window", () => {
     await sf().views.detach("editor");
     expect(opened).toEqual(["editor"]);
     expect(document.getElementById("editor-toggle").hasAttribute("data-away")).toBe(true);
+    // What that window typed and did not save comes back with it, in two parts here, kept beside the file.
+    const edits = JSON.stringify([{path: "notes.txt", text: `${text}typed in the other window\n`}]);
+    const half = Math.ceil(edits.length / 2);
+    const told = (value) => sf().onTold("sources.edits", JSON.stringify({owner: sf().views.owner, value}));
+    told({id: "a", index: 0, count: 2, part: edits.slice(0, half)});
+    told({id: "a", index: 1, count: 2, part: edits.slice(half)});
+    sf().side.select("bench");
     await sf().views.attach("editor");
     await until(() => sf().side.selected === "editor" && !panel().hidden, "the sources back in the column");
+    await until(() => editor().state.recovered === `${text}typed in the other window\n`, "the text of the other window kept");
+    expect(editor().state.path).toBe("notes.txt");
+    expect(editor().text).toBe(text);  // Nothing replaced
+    expect(editor().unsaved).toBe(false);
+    expect(editor().restore()).toBe(true);
+    expect(editor().text).toBe(`${text}typed in the other window\n`);
+    editor().text = text;
+    // A part that arrives just after the window closed (closed by hand) still counts.
+    await sf().views.detach("editor");
+    await sf().views.attach("editor");
+    told({id: "b", index: 0, count: 1, part: JSON.stringify([{path: "notes.txt", text: `${text}late\n`}])});
+    await until(() => editor().state.recovered === `${text}late\n`, "the late text kept");
+    editor().discardRecovered();
+    expect(editor().unsaved).toBe(false);
   });
 
   it("opens, edits and saves a file", async () => {

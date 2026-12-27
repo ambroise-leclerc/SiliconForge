@@ -28,7 +28,7 @@
   let side = null;
   let debug = null;
   let windowViews = null;
-  const told = {channels: [], channelName: "", settings: null, side: null, unsaved: false};  // What the window of the detached instruments tells: its channels, its settings
+  const told = {channels: [], channelName: "", settings: null, side: null, edits: [], parts: null, until: 0};  // What the window of the detached instruments tells: its channels, its settings
   let settingsTaken = false;  // In the window of the instruments: the settings of the main window are applied
   let toldSettings = "";
   /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
@@ -50,6 +50,13 @@
     if (!always && text === toldChannels) return;
     toldChannels = text;
     tell("channels", value);
+  };
+  /** The unsaved edits the window of the sources had are kept beside their files in this one. */
+  const takeEdits = () => {
+    const edits = told.edits;
+    told.edits = [];
+    if (!edits.length || !editor) return;
+    editor.adopt(edits).then((kept) => { if (kept) side.select("editor"); }).catch((error) => console.warn(error.message ?? error));
   };
   let agent = null;
   let menu = null;  // The application menu of the native window (ui/menu.js)
@@ -322,8 +329,20 @@
         if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) { tell("settings", instrumentSettings()); tell("selection", selectedPins); } return; }
         // What the window of the instruments has now: taken back with the panel when that window closes.
         // Heard only by the window that has the view detached: another main page of this simulation has its own panels.
-        // The window that has the sources says whether a file holds unsaved edits: it is not closed over them.
-        if (topic === "sources.unsaved") { if (windowViews?.isDetached("side") || windowViews?.isDetached("editor")) told.unsaved = Boolean(value); return; }
+        // The window that has the sources hands its unsaved edits, in parts (sf.tell carries 16 KiB): they come back
+        // with the panel when that window closes, however it is closed.
+        if (topic === "sources.edits") {
+          const theirs = windowViews?.isDetached("side") || windowViews?.isDetached("editor");
+          if (!theirs && performance.now() > told.until) return;  // A late part, just after the window closed, still counts
+          if (!value || !Number.isInteger(value.index) || !Number.isInteger(value.count) || typeof value.part !== "string") return;
+          if (!told.parts || told.parts.id !== value.id) told.parts = {id: value.id, list: []};
+          told.parts.list[value.index] = value.part;
+          if (told.parts.list.filter((part) => typeof part === "string").length !== value.count) return;
+          try { told.edits = JSON.parse(told.parts.list.join("")); } catch { told.edits = []; }
+          told.parts = null;
+          if (!theirs) takeEdits();
+          return;
+        }
         if (topic === "side.selected") { if (typeof value === "string" && windowViews?.isDetached("side")) told.side = value; return; }
         if (!windowViews?.isDetached("instruments")) return;
         if (topic === "settings" && value && typeof value === "object") { told.settings = value; return; }
@@ -1290,16 +1309,11 @@
         throw new Error("The sources hold unsaved edits");
       }
     },
-    // The window of the sources is not closed over edits it has not saved: they would be lost with it.
-    leaving: (name) => {
-      if ((name === "editor" || name === "side") && told.unsaved) {
-        showCircuitError(new Error("The sources hold unsaved edits in their window: save them there first."));
-        setTimeout(() => showCircuitError(null), 8000);
-        throw new Error("The sources hold unsaved edits in their window");
-      }
-    },
     onChange: (name, away) => {
-      if (name === "editor" || name === "side") told.unsaved = false;
+      if (name === "editor" || name === "side") {
+        if (away) { told.edits = []; told.parts = null; }
+        else { told.until = performance.now() + 3000; setTimeout(takeEdits, 0); }
+      }
       // The board has another size, and the instruments back in this window draw their own channels again.
       window.dispatchEvent(new Event("resize"));
       // In focus, the drawer of a panel is offered while this window has the panel: it goes with it, and comes back with it.
@@ -1333,12 +1347,21 @@
     },
   });
   if (windowViews.only === "side") {
-    // The window that has the sources tells the main window whether a file holds unsaved edits, when that changes.
-    let toldUnsaved = null;
-    setInterval(() => {
-      const unsaved = Boolean(editor?.unsaved);
-      if (unsaved !== toldUnsaved) { toldUnsaved = unsaved; tell("sources.unsaved", unsaved); }
-    }, 300);
+    // The window that has the sources hands the main window its unsaved edits, shortly after each change and when it
+    // goes away: they come back with the panel.
+    let sent = "[]", batch = 0, timer = null;
+    const tellEdits = () => {
+      const text = JSON.stringify(editor?.edits ?? []);
+      if (text === sent) return;
+      sent = text;
+      const size = 4000, count = Math.max(1, Math.ceil(text.length / size)), id = `${Date.now()}-${++batch}`;
+      for (let index = 0; index < count; ++index) tell("sources.edits", {id, index, count, part: text.slice(index * size, (index + 1) * size)});
+    };
+    for (const type of ["input", "keyup", "change", "click"]) {
+      document.addEventListener(type, () => { clearTimeout(timer); timer = setTimeout(tellEdits, 250); }, true);
+    }
+    setInterval(tellEdits, 1000);
+    window.addEventListener("pagehide", tellEdits);
   }
   if (windowViews.only) {
     // The channels shown are told to the main window, which draws their rings on the legs: when they change, not at each frame.

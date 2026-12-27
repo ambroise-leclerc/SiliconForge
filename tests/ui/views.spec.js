@@ -234,21 +234,6 @@ describe("Views in a window of their own", () => {
     sf().side.select("bench");
   });
 
-  it("does not close the window of the sources over edits it has not saved", async () => {
-    if (document.getElementById("editor-toggle").hidden) { pending("this session has no sources"); return; }
-    await views().detach("editor");
-    told("sources.unsaved", true);
-    await expectAsync(views().attach("editor")).toBeRejected();
-    await expectAsync(views().detach("side")).toBeRejected();  // Which would close it too
-    expect(views().detached).toEqual(["editor"]);
-    expect(windows.open).toEqual(["editor"]);
-    expect(document.getElementById("circuit-error").textContent).toContain("unsaved edits");
-    told("sources.unsaved", false);
-    await views().attach("editor");
-    expect(views().detached).toEqual([]);
-    sf().side.select("bench");
-  });
-
   it("shows one tab and no other in the page asked for it", async () => {
     const root = document.documentElement;
     root.dataset.only = "side";

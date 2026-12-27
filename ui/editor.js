@@ -87,6 +87,28 @@ window.SiliconForgeEditor = (root, host) => {
     },
     /** Whether a file opened in this page holds edits that are not saved. */
     get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
+    /** The unsaved edits of this page: [{path, text}], what another window of the sources is handed. */
+    get edits() { return [...buffers.values()].filter((buffer) => dirty(buffer)).map(({path, text}) => ({path, text})); },
+    /**
+     * Takes the unsaved edits another window had ([{path, text}]): each is kept beside its file as the local text that
+     * Restore brings back, so that nothing typed there is lost and nothing here is replaced. Shows the last one.
+     */
+    adopt: (edits) => enqueue(async () => {
+      let last = null;
+      for (const edit of Array.isArray(edits) ? edits : []) {
+        if (!edit || typeof edit.path !== "string" || typeof edit.text !== "string") continue;
+        await host.ready;
+        if (!listing.root) await refreshList();
+        let buffer = buffers.get(edit.path);
+        if (!buffer) { buffer = await load(edit.path); buffers.set(edit.path, buffer); }
+        if (buffer.text === edit.text) continue;  // Already what this page has
+        buffer.recovered = edit.text;
+        storeRecovery(edit.path, edit.text);
+        last = buffer;
+      }
+      if (last) { syncBuffer(); current = last; conflict = null; render(); }
+      return Boolean(last);
+    }),
     /** Says something in the notice of the editor, until the next click or key in it. */
     say(text) { said = String(text ?? ""); renderBar(); },
     get text() { return current ? current.text : ""; },
