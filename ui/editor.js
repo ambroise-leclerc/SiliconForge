@@ -87,6 +87,8 @@ window.SiliconForgeEditor = (root, host) => {
     },
     /** Whether a file opened in this page holds edits that are not saved. */
     get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
+    /** Whether a file opened in this page keeps a local text beside it, which Restore or Discard settles. */
+    get keeping() { return [...buffers.values()].some((buffer) => Boolean(buffer.recovered)); },
     /** The unsaved edits of this page: [{path, text}], what another window of the sources is handed. */
     get edits() { return [...buffers.values()].filter((buffer) => dirty(buffer)).map(({path, text}) => ({path, text})); },
     /**

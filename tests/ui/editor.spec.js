@@ -100,6 +100,9 @@ describe("The editor of the project sources in the window", () => {
     await until(() => editor().state.recovered === `${text}typed in the other window\n`, "the text of the other window kept");
     expect(editor().state.path).toBe("notes.txt");
     expect(editor().text).toBe(text);  // Nothing replaced
+    // A text kept beside a file is settled first: another return would have nowhere else to keep its own.
+    await rejection(sf().views.detach("editor"));
+    expect(editor().state.notice).toContain("Restore or discard");
     expect(editor().unsaved).toBe(false);
     expect(editor().restore()).toBe(true);
     expect(editor().text).toBe(`${text}typed in the other window\n`);

@@ -1322,10 +1322,11 @@
       const brought = switched ? await adopting : false;
       adopting = Promise.resolve(false);
       if (brought) throw new Error("The sources brought back unsaved text");
-      if (editor?.unsaved) {
+      if (editor?.unsaved || editor?.keeping) {
         side.select("editor");
-        editor.say("Save the sources before giving them a window of their own: unsaved edits would stay in this window.");
-        throw new Error("The sources hold unsaved edits");
+        editor.say(editor.unsaved ? "Save the sources before giving them a window of their own: unsaved edits would stay in this window."
+          : "Restore or discard the text kept beside a file before giving the sources a window of their own.");
+        throw new Error("The sources hold unsaved text");
       }
     },
     // Before this window closes the window of the sources, that window hands what it has not saved.
