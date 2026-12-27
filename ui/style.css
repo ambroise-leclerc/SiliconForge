@@ -104,6 +104,10 @@ body {
   flex-direction: column;
 }
 .muted { color: var(--muted); font-weight: normal; }
+/* The scroll bars of the whole window, always drawn where macOS hides its own until one scrolls: what overflows says so. */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: var(--muted); background-clip: padding-box; border: 2px solid transparent; border-radius: 5px; }
+::-webkit-scrollbar-corner { background: transparent; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [hidden] { display: none !important; }
 
@@ -1197,9 +1201,6 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .pal-esc, .pal-foot kbd { font: var(--text-xs) var(--mono); padding: 1px 5px; border: 1px solid var(--panel-edge); border-radius: 4px; color: var(--muted); }
 .pal-body { display: grid; grid-template-columns: 160px minmax(0, 1fr) 240px; min-height: 0; flex: 1; }
 .pal-categories { overflow-y: auto; padding: 6px; border-right: 1px solid var(--panel-edge); display: flex; flex-direction: column; gap: 1px; }
-/* A bar always drawn, where macOS hides its own until one scrolls: the column says that it goes on below. */
-.pal-body > ::-webkit-scrollbar { width: 9px; height: 9px; }
-.pal-body > ::-webkit-scrollbar-thumb { background: var(--muted); background-clip: padding-box; border: 2px solid transparent; border-radius: 5px; }
 .pal-body > * { overscroll-behavior: contain; }
 .pal-category { flex: none; display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pal-category.sub { padding-left: 20px; }
@@ -1423,7 +1424,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   .ins-switch::after { background: CanvasText; }
   .ins-switch:checked::after { background: HighlightText; }
   .ins-switch:checked { background: Highlight; }
-  .pal-body > ::-webkit-scrollbar-thumb { background: CanvasText; }
+  ::-webkit-scrollbar-thumb { background: CanvasText; }
 }
 
 /* A finger: 44 px for every control, as the charter of the editor asks (#116, #200). Last, to prevail over the sizes above. */
