@@ -146,10 +146,15 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   /** One instruction; a call runs to the instruction after it, through a breakpoint of its own that is removed there. */
   const stepOver = async () => {
     if (stepping || !state) return false;
+    // While the emulation runs, the program counter shown is already behind: one step, as Step does, which stops it.
+    if (state.arch !== "avr" || state.running) { await call("sf.step"); return true; }
     const pc = pcOf(state);
-    const line = lines.find((candidate) => candidate.address === pc);
-    if (state.arch !== "avr" || !isCall(line)) { await call("sf.step"); return true; }
+    // The instruction at the program counter, read now: the listing may be of another instant.
+    const line = window.SiliconForgeAvr.disassemble([...await call("sf.debug.read", "program", pc, 4)], pc)[0];
+    if (!isCall(line)) { await call("sf.step"); return true; }
     const next = pc + 2 * line.words.length;
+    // A breakpoint the person has there stays theirs: the set is read now, not taken from the listing.
+    breakpoints = new Set([...await call("sf.breakpoints")]);
     const added = !breakpoints.has(next);
     if (added) await call("sf.addBreakpoint", next);
     stepping = {next, added, cycles: state.cycles, started: performance.now()};

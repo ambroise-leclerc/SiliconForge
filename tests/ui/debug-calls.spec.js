@@ -53,6 +53,21 @@ describe("Debug view, calls and watchpoints", () => {
     // The function ran: more than the few cycles of the call instruction alone.
     expect(sf().state.cycles - cycles).toBeGreaterThan(8);
     expect([...await cpp("sf.breakpoints")]).toEqual([]);
+    // A breakpoint the person has at the return address stays: set behind the back of the view, it is still theirs.
+    await runTo(call.address);
+    await cpp("sf.addBreakpoint", call.address + 4);
+    await debug().stepOver();
+    await sf().waitFor((state) => !state.running && state.pc === call.address + 4, 10000);
+    await until(() => !debug().stepping, "the step over done");
+    expect([...await cpp("sf.breakpoints")]).toEqual([call.address + 4]);
+    await cpp("sf.clearBreakpoints");
+    // While the emulation runs, it is one step that stops it, as Step does.
+    await sf().run();
+    await sf().waitFor((state) => state.running, 5000);
+    await debug().stepOver();
+    await sf().waitFor((state) => !state.running, 5000);
+    expect(debug().stepping).toBe(false);
+    expect([...await cpp("sf.breakpoints")]).toEqual([]);
     // An instruction that calls nothing is one step.
     const before = sf().state.pc;
     await debug().stepOver();
