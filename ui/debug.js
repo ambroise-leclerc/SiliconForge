@@ -176,7 +176,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     return offset + 1 < bytes.length ? bytes[offset] | (bytes[offset + 1] << 8) : null;
   };
   const readStack = async () => {
-    const list = registers.length ? registers : JSON.parse(await call("sf.debug.registers"));
+    const list = JSON.parse(await call("sf.debug.registers"));  // Read now: the stack pointer moves at each call
     const value = (name) => list.find(([other]) => other === name)?.[2];
     // The stack pointer: the registers the description names, else where every classic AVR has it.
     let low = value("SPL"), high = value("SPH") ?? 0;
@@ -223,6 +223,14 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     $("[data-debug=stack-count]").textContent = frames.length ? `${frames.length} call${frames.length === 1 ? "" : "s"}` : "no call found";
   };
 
+  /** Where the program is, and what stopped it when a watchpoint did. */
+  const renderWhere = () => {
+    if (!state || !supported) return;
+    const stoppedOn = state.stop === "watchpoint" && !state.running ? `stopped: ${hex(watched.hit, 4)}${nameOf(watched.hit) ? ` ${nameOf(watched.hit)}` : ""} was accessed` : "";
+    where.textContent = state.arch !== "avr" ? `no listing for ${state.arch}` : [state.symbol ? `in ${state.symbol}` : "", stoppedOn].filter(Boolean).join(" · ");
+    // The row of the watchpoint that stopped it says so with the same frame as the message.
+    for (const row of watchList.children) row.classList.toggle("current", Boolean(stoppedOn) && Number(row.dataset.address) === watched.hit);
+  };
   const accessText = {write: "written", read: "read", access: "read or written"};
   const nameOf = (address) => registers.find(([, at]) => at === address)?.[0] ?? "";
   const renderWatch = () => {
@@ -251,6 +259,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     if (!registers.length) registers = JSON.parse(await call("sf.debug.registers"));
     watched = JSON.parse(await call("sf.watchpoints"));
     renderWatch();
+    renderWhere();
   };
   /** Watches a register (by name) or an address of the data space: the emulation stops when it is `access`ed. */
   const addWatch = async (text, access = "write") => {
@@ -278,8 +287,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     if (!force && state.running && now - lastRead < 250) return;
     const key = `${pc}:${state.firmware ?? ""}:${state.chipRevision ?? ""}:${state.serialRevision ?? ""}`;
     // The function of the firmware the program counter is in, when the firmware came with its symbols.
-    const stoppedOn = state.stop === "watchpoint" && !state.running ? `stopped: ${hex(watched.hit, 4)}${nameOf(watched.hit) ? ` ${nameOf(watched.hit)}` : ""} was accessed` : "";
-    where.textContent = state.arch !== "avr" ? `no listing for ${state.arch}` : [state.symbol ? `in ${state.symbol}` : "", stoppedOn].filter(Boolean).join(" · ");
+    renderWhere();
     if (state.arch !== "avr") { if (lines.length) { lines = []; code.replaceChildren(); } shownAt = null; }
     busy = true;
     try {

@@ -123,8 +123,11 @@ describe("Debug view, calls and watchpoints", () => {
     // Removed from its row: the emulation runs on.
     root().querySelector("[data-debug=watch-list] button").click();
     await until(() => debug().watchpoints.list.length === 0, "no watchpoint");
+    const cycles = sf().state.cycles;
     await sf().run();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // Far beyond the next write of the register: nothing stops it.
+    await sf().waitFor((state) => state.cycles > cycles + 4000000 || (!state.running && state.cycles > cycles), 15000);
+    expect(sf().state.stop).withContext("what stopped the emulation").toBeNull();
     expect(sf().state.running).toBe(true);
     await sf().pause();
     await expectAsync(cpp("sf.addWatchpoint", 0x100, "sometimes")).toBeRejected();
