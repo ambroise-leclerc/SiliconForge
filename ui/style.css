@@ -296,6 +296,13 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 .side > .detach { position: absolute; top: 0; right: 0; z-index: 1; }
 .side > .side-tabs { padding-right: 34px; }
 .side-tabs [data-away] { display: none; }
+/* The serial monitor in a window of its own leaves the Bench tab; in that window it is the only section, unfolded. */
+.workspace.detached-serial .side-pane > [data-fold="serial"] { display: none; }
+:root[data-part="serial"] .side-pane > :not([data-fold="serial"]) { display: none !important; }
+:root[data-part="serial"] .side-pane > [data-fold="serial"] { flex: 1; min-height: 0; }
+:root[data-part="serial"] .side-pane > [data-fold="serial"].collapsed > pre { display: block; }
+:root[data-part="serial"] .side-pane > [data-fold="serial"].collapsed > form { display: flex; }
+:root[data-part="serial"] .side-pane > [data-fold="serial"] .section-toggle { display: none; }
 :root[data-tab] .side > .side-tabs { display: none; }
 /* The page of a detached view: that view and nothing else, in the whole window. */
 :root[data-only] :is(.appbar, .statusbar, .board, .splitter, .detach, #shorts, .session-bar) { display: none !important; }

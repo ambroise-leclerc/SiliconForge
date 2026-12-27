@@ -324,7 +324,9 @@
 
       <section class="panel serial" data-fold="serial" aria-label="Serial monitor">
         <h2 class="panel-header">Serial monitor <span class="muted">USART0</span>
-          <button id="serial-clear" class="small end">Clear</button></h2>
+          <button id="serial-clear" class="small end">Clear</button>
+          <button type="button" class="small toggle icon detach" id="detach-serial" aria-pressed="false" aria-label="Serial monitor in a window of its own"
+            title="Open the serial monitor in a window of its own; closing it brings it back"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h-3v9h9v-3M9.5 2.5h4v4M13.5 2.5L8 8"/></svg></button></h2>
         <pre id="serial-output" tabindex="0" role="log" aria-label="Serial output" aria-live="off"></pre>
         <form id="serial-form" class="serial-input">
           <input id="serial-text" autocomplete="off" placeholder="Send to the MCU…" aria-label="Text to send">
