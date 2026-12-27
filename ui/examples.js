@@ -92,7 +92,9 @@ window.SiliconForgeExamples = ({api, showError}) => {
     field.value = "";
     field.focus();
     try {
-      if (!examples.length) [examples, catalog] = [await api.examples(), await api.catalog().catch(() => null)];
+      if (!examples.length) examples = await api.examples();
+      // The catalog draws the cards: asked again at the next opening when it did not come, and the drawings made without it go.
+      if (!catalog) { catalog = await api.catalog().catch(() => null); if (catalog) arts.clear(); }
     } catch (error) { examples = []; console.warn(error.message ?? error); }
     if (opened) render();
   };
@@ -103,6 +105,8 @@ window.SiliconForgeExamples = ({api, showError}) => {
   field.addEventListener("input", render);
   body.addEventListener("click", (event) => { const card = event.target.closest(".ex-card"); if (card) choose(card.dataset.example); });
   panel.addEventListener("keydown", (event) => {
+    // The keys of the dialog are its own: none of them reaches the shortcuts of the application (R resets, S steps...).
+    event.stopPropagation();
     const list = cards(), at = list.indexOf(document.activeElement);
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (field.value) { field.value = ""; render(); field.focus(); } else close(); return; }
     // The focus stays in the dialog: after the last card comes the field, and before the field the last card.

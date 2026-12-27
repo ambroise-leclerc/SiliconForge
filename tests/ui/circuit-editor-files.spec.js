@@ -116,6 +116,11 @@ describe("Circuit editor, new circuit and files", () => {
     expect(gallery.shown.length).toBe(examples.length);
     press("ArrowDown");
     expect(document.activeElement).toBe(gallery.element.querySelector(".ex-card"));
+    // A key on a card is not a shortcut of the application: R does not reset the microcontroller.
+    const cycles = sf().state.cycles;
+    press("r");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(sf().state.cycles).toBeGreaterThanOrEqual(cycles);
     press("Tab");
     expect(gallery.element.contains(document.activeElement)).toBe(true);
     press("Escape");
