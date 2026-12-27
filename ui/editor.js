@@ -116,17 +116,15 @@ window.SiliconForgeEditor = (root, host) => {
         if (!buffer) { buffer = await load(edit.path); buffers.set(edit.path, buffer); }
         if (buffer.error || buffer.deleted) {
           // The file is gone or is no longer text: what was typed is kept beside it, where Restore finds it.
-          // Both, one after the other, when that window had both: there is one place to keep a text.
-          const texts = [edit.text, edit.kept].filter((text) => typeof text === "string");
-          const text = texts.length === 2 ? `${texts[0]}\n======= kept beside the file =======\n${texts[1]}` : texts[0];
+          const text = both(edit);
           if (typeof text === "string") { buffer.recovered = text; storeRecovery(edit.path, text); last = buffer; }
           continue;
         }
         // What was typed here since the sources came back stays: a late message of their window is kept beside the file.
         const typedHere = dirty(buffer) && buffer.text !== buffer.adopted;
         if (typeof edit.text === "string" && edit.text !== buffer.text && typedHere) {
-          buffer.recovered = edit.text;
-          storeRecovery(edit.path, edit.text);
+          buffer.recovered = both(edit);
+          storeRecovery(edit.path, buffer.recovered);
           last = buffer;
           continue;
         }
@@ -310,6 +308,11 @@ window.SiliconForgeEditor = (root, host) => {
     renderList();
   }
 
+  /** The texts another window held for a file, as one text to keep: there is one place to keep a text beside a file. */
+  const both = (edit) => {
+    const texts = [edit.text, edit.kept].filter((text) => typeof text === "string");
+    return texts.length === 2 ? `${texts[0]}\n======= kept beside the file =======\n${texts[1]}` : texts[0];
+  };
   const storedRecovery = (path) => {
     try { return localStorage.getItem(storageKey(path)); } catch { return null; }
   };
