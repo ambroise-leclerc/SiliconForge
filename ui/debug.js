@@ -342,7 +342,9 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     if (!stop) return;
     const address = Number(stop.closest(".debug-line").dataset.address);
     try {
-      await call(breakpoints.has(address) ? "sf.removeBreakpoint" : "sf.addBreakpoint", address);
+      // Where a step over has its own breakpoint, the breakpoint asked for is that one, which becomes the person's.
+      if (stepping?.added && stepping.next === address) stepping.added = false;
+      else await call(breakpoints.has(address) ? "sf.removeBreakpoint" : "sf.addBreakpoint", address);
       breakpoints = new Set([...await call("sf.breakpoints")]);
       renderCode(pcOf(state));
       code.querySelector(`.debug-line[data-address="${address}"] .debug-break`)?.focus();
