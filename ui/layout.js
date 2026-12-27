@@ -118,8 +118,9 @@ window.SiliconForgeLayout = (workspace) => {
   };
   // The arrangement of the panels: the one of a laptop ("compact": lower instruments, a narrower column), the usual one
   // ("standard"), and the one of a large screen ("wide": the column at the left of the board, the devices of the bench
-  // side by side under it). "auto" takes the one of a large screen in a wide window and the usual one otherwise; the
-  // person may choose any of the three, and the choice is kept.
+  // side by side under it, the inspector in a column of its own at the right of the board). "auto" takes the one of a
+  // large screen in a wide window, the one of a laptop in a narrow one and the usual one between; the person may
+  // choose any of the three, and the choice is kept.
   const arrangementKey = "siliconforge.arrangement";
   const arrangements = ["compact", "standard", "wide"];
   const listeners = new Set();
@@ -127,9 +128,9 @@ window.SiliconForgeLayout = (workspace) => {
     choice: "auto",
     mode: "standard",
     /** The arrangement the width of the window calls for. */
-    // A large screen is told from the width of the window. The arrangement of a laptop is a choice of the person: the
-    // usual one is made for the small windows too, and stays theirs until they choose.
-    fitting: () => (window.innerWidth >= 1800 ? "wide" : "standard"),
+    // Told from the width of the window: a large screen from 1800 px, a laptop under 1200 px (a window shrunk, or
+    // beside another one: the default window, 1480 px, and one of 1280 px keep the usual arrangement).
+    fitting: (width = window.innerWidth) => (width >= 1800 ? "wide" : width < 1200 ? "compact" : "standard"),
     /** The arrangement to show: the window of a detached view (ui/views.js) has one panel and nothing to arrange. */
     wanted: () => (document.documentElement.dataset.only ? "standard" : arrangement.choice === "auto" ? arrangement.fitting() : arrangement.choice),
     refresh() {
@@ -184,6 +185,8 @@ window.SiliconForgeLayout = (workspace) => {
       get mode() { return arrangement.mode; },
       get choice() { return arrangement.choice; },
       choose: arrangement.choose,
+      /** The arrangement a window of `width` pixels calls for when the choice is "auto". */
+      fitting: (width) => arrangement.fitting(width),
       /** `listener(mode)` is called when the arrangement changes. */
       onChange(listener) { listeners.add(listener); },
     },

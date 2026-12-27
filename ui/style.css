@@ -122,7 +122,7 @@ button, .button, select { cursor: pointer; }
 button:hover, .button:hover, select:hover { border-color: var(--accent); }
 :is(button, .button, select, input, [tabindex], summary):focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; min-width: 5.4em; }
-button.small, .button.small { padding: 2px 9px; font-size: var(--text-s); height: 28px; }
+button.small, .button.small { padding: 2px 9px; font-size: var(--text-s); height: 28px; min-width: 28px; }
 button.icon { padding: 5px 7px; display: inline-flex; color: var(--muted); }
 /* The accent is for the main action only (Run, Save). A state that is on takes the colour of the selection, and a
    chosen tab is a raised surface; a warning has a colour of its own (--warn). */
@@ -327,6 +327,24 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
   .workspace[data-arrangement="wide"].detached-side { grid-template-columns: minmax(0, 1fr); grid-template-areas: "board" "instruments"; }
   .workspace[data-arrangement="wide"].detached-side.detached-instruments { grid-template-areas: "board"; }
   .workspace[data-arrangement].focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "board"; }
+  /* A large screen has a column for the inspector at the right of the board: the card stays there, the board keeps its
+     size whatever is selected, and what floats at the right of the board stays at the right of the plate. */
+  .workspace[data-arrangement="wide"] #breadboard { --inspector-room: 288px; padding-right: var(--inspector-room); }
+  .workspace[data-arrangement="wide"] #breadboard::before {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: var(--inspector-room); background: var(--panel); border-left: 1px solid var(--panel-edge); z-index: 2;
+  }
+  .workspace[data-arrangement="wide"] #breadboard:not(.ce-inspecting)::after {
+    content: "Select a part to see its properties"; position: absolute; top: 16px; right: 12px; width: calc(var(--inspector-room) - 24px); z-index: 2;
+    color: var(--muted); font: var(--text-s) var(--sans); text-align: center; pointer-events: none;
+  }
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-inspector, .ce-inspector.ins-left) {
+    top: 8px; right: 8px; left: auto; width: calc(var(--inspector-room) - 16px); max-height: calc(100% - 16px); animation: none; box-shadow: none;
+  }
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-history, .ce-zoom) { right: calc(var(--inspector-room) + 8px); }
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-diag-count, .ce-diag-list) { right: calc(var(--inspector-room) + 84px); }
+  /* What is centred under the board is centred under the plate. */
+  .workspace[data-arrangement="wide"] #breadboard :is(.ce-dock, .ce-toast:not(.ce-toast-at)) { left: calc(50% - var(--inspector-room) / 2); }
+  .workspace[data-arrangement="wide"] #breadboard .ce-dock { max-width: calc(100% - var(--inspector-room) - 24px); }
 }
 /* The separators (ui/layout.js) lie in the gaps of the grid: 10 px to take, a line of 2 px while they are used. */
 .splitter { position: relative; z-index: 2; touch-action: none; }
@@ -1368,6 +1386,8 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
   /* What is a colour of its own: the wires, the choices of a colour and the level of a pin. */
   .ce-swatch, .ins-dot, .pin .level { forced-color-adjust: none; }
   .lamp { border: 1px solid CanvasText; }
+  /* The legend of the pinout is written on the page, which the system paints: in its colour of text, whatever the theme. */
+  .po-legend-text { fill: CanvasText; }
   /* The thumb of a switch is a background, which the system paints as the page. */
   .ins-switch::after { background: CanvasText; }
   .ins-switch:checked::after { background: HighlightText; }

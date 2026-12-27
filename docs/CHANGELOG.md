@@ -41,7 +41,8 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Fixed
-- Lancée depuis le terminal d’un éditeur Snap (VS Code, VSCodium), la fenêtre répare l’environnement hérité que WebKit ne supporte pas : elle est construite avant le thread de la simulation, comme WebFront l’exige (#255).
+
+- Sous un thème à contraste élevé de Windows, la légende du brochage se lit aussi avec le thème clair ; un petit bouton garde 28 px de large dans une fenêtre étroite.- Lancée depuis le terminal d’un éditeur Snap (VS Code, VSCodium), la fenêtre répare l’environnement hérité que WebKit ne supporte pas : elle est construite avant le thread de la simulation, comme WebFront l’exige (#255).
 - Une session du service reprise depuis le disque garde les modifications non enregistrées de son circuit : en choisir un autre les met en brouillon (#233).
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
@@ -49,6 +50,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - En mode focus, les instruments et la colonne latérale reviennent chacun par-dessus la plaque, en tiroir, depuis un bouton de l’en-tête de la carte ; `Échap` ou le même bouton les retire.
 - Dans la fenêtre native, « Export… » ouvre le dialogue d’enregistrement du système, qui propose le nom du circuit, au lieu d’un téléchargement ; dans un navigateur, le téléchargement reste.
 - La palette des commandes (`>`, `Ctrl+Maj+P`) trouve aussi les circuits du projet et les brouillons, sous « File › Open Circuit ».
+- En disposition grand écran, l’inspecteur a sa colonne à droite de la plaque, qui garde sa taille quelle que soit la sélection. Sous 1200 px de large, la fenêtre prend d’elle-même la disposition portable (menu **View › Arrangement** pour en choisir une autre).
 - Chaque onglet de la colonne latérale (Bench, Terminal, Sources) prend sa propre fenêtre : bouton de la colonne pour l’onglet affiché, menu **View** pour chacun et pour la colonne entière. La colonne garde ses autres onglets ; les sources restent dans la fenêtre tant qu’un fichier a des modifications non enregistrées, et ce que leur fenêtre n’a pas enregistré revient avec elle quand elle se ferme.
 - Sélectionner une pièce sur la plaque marque, dans l’analyseur et l’oscilloscope, les voies des pattes câblées à cette pièce, aussi quand les instruments sont dans leur propre fenêtre ; les curseurs A et B suivent le panneau d’une fenêtre à l’autre.
 - Pointer une voie de l’analyseur ou de l’oscilloscope éclaire, avec l’anneau de sa patte, tout le réseau de cette patte sur la plaque.
