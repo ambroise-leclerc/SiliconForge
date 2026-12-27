@@ -157,9 +157,28 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     breakpoints = new Set([...await call("sf.breakpoints")]);
     const added = !breakpoints.has(next);
     if (added) await call("sf.addBreakpoint", next);
-    stepping = {next, added, cycles: state.cycles, started: performance.now()};
+    // The stack as it is before the call: the call is back when the program is at the next instruction with the stack
+    // as it was, not when a deeper call of a recursive function comes back to the same place.
+    const {sp} = await readSp();
+    stepping = {next, added, sp, cycles: state.cycles, started: performance.now()};
     try { await call("sf.run"); } catch (error) { await endStep(); throw error; }
     return true;
+  };
+  /** The emulation stopped during a step over: at the return of a deeper call it runs on, anywhere else the step is done. */
+  const landed = async (at) => {
+    const step = stepping;
+    step.checking = true;
+    try {
+      if (at.stop === "breakpoint" && at.pc === step.next && (await readSp()).sp < step.sp) {
+        step.cycles = at.cycles;
+        step.started = performance.now();
+        await call("sf.run");
+        return;
+      }
+    } catch (error) { console.warn(`debug: ${error.message ?? error}`); }
+    finally { step.checking = false; }
+    await endStep();
+    refresh(true);
   };
   const endStep = async () => {
     const done = stepping;
@@ -175,13 +194,17 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     const bytes = program.get(chunk), offset = address - chunk * 1024;
     return offset + 1 < bytes.length ? bytes[offset] | (bytes[offset + 1] << 8) : null;
   };
-  const readStack = async () => {
-    const list = JSON.parse(await call("sf.debug.registers"));  // Read now: the stack pointer moves at each call
+  /** The stack pointer, read now (it moves at each call), and the registers it was read from. */
+  const readSp = async () => {
+    const list = JSON.parse(await call("sf.debug.registers"));
     const value = (name) => list.find(([other]) => other === name)?.[2];
-    // The stack pointer: the registers the description names, else where every classic AVR has it.
+    // The registers the description names, else where every classic AVR has it.
     let low = value("SPL"), high = value("SPH") ?? 0;
     if (low === undefined) [low, high] = [...await call("sf.debug.read", "data", 0x5D, 2)];
-    const sp = (high << 8) | low;
+    return {sp: (high << 8) | low, list};
+  };
+  const readStack = async () => {
+    const {sp, list} = await readSp();
     const size = list.some(([name]) => name === "EIND") ? 3 : 2;  // Bytes of a return address: three beyond 128 KiB of program
     const bytes = [...await call("sf.debug.read", "data", sp + 1, 256)];
     const found = [];
@@ -353,7 +376,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
       if (next.firmware !== state?.firmware || next.chipRevision !== state?.chipRevision) { seen.clear(); program.clear(); }  // Another program
       state = next;
       // The call stepped over came back (or the emulation stopped elsewhere): its breakpoint goes.
-      if (stepping && !next.running && (next.cycles !== stepping.cycles || performance.now() - stepping.started > 500)) endStep().then(() => refresh(true));
+      if (stepping && !stepping.checking && !next.running && (next.cycles !== stepping.cycles || performance.now() - stepping.started > 500)) landed(next);
       if (Number.isFinite(next.pc)) { if (seen.size > 4096) seen.clear(); seen.add(next.pc); }
       refresh();
     },
