@@ -23,7 +23,8 @@ window.SiliconForgeExamples = ({api, showError}) => {
   field.setAttribute("aria-label", "Search the examples");
   head.append(field, make("kbd", "pal-esc", "Esc"));
   const body = make("div", "ex-body");
-  body.setAttribute("role", "list");
+  body.setAttribute("role", "group");
+  body.setAttribute("aria-label", "Examples");
   panel.append(head, body);
   veil.append(panel);
   let opened = false, opener = null;
@@ -65,7 +66,6 @@ window.SiliconForgeExamples = ({api, showError}) => {
       const card = make("button", "ex-card");
       card.type = "button";
       card.dataset.example = example.id;
-      card.setAttribute("role", "listitem");
       card.setAttribute("aria-label", `${example.title}: ${example.description}`);
       card.append(draw(example), make("span", "ex-title", example.title), make("span", "ex-text", example.description), make("span", "ex-file", example.firmware));
       return card;
