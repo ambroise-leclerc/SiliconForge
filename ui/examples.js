@@ -31,6 +31,11 @@ window.SiliconForgeExamples = ({api, showError}) => {
   let examples = [], catalog = null;
   const arts = new Map();  // id of an example -> the element that holds its drawing, made once
   const starts = new Map();  // That element -> what draws it, until it has been in sight
+  // Where the drawings wait while their card is not shown (a search, the gallery closed): still in the page, since a
+  // board leaves out the parts that load once it is out of it.
+  const stash = make("div", "ex-stash");
+  stash.hidden = true;
+  const keepDrawings = () => { if (!stash.isConnected) document.body.append(stash); stash.append(...arts.values()); };
   const inSight = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
@@ -97,6 +102,7 @@ window.SiliconForgeExamples = ({api, showError}) => {
   const cards = () => [...body.querySelectorAll(".ex-card")];
   const render = () => {
     const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    keepDrawings();
     const kept = examples.filter((example) => words.every((word) => `${example.title} ${example.description} ${example.firmware} ${example.circuit}`.toLowerCase().includes(word)));
     body.replaceChildren(...kept.map((example) => {
       const card = make("button", "ex-card");
@@ -113,6 +119,7 @@ window.SiliconForgeExamples = ({api, showError}) => {
     if (!opened) return;
     opened = false;
     veil.hidden = true;
+    keepDrawings();
     veil.remove();
     if (opener?.isConnected) opener.focus({preventScroll: true});
   };
@@ -131,7 +138,7 @@ window.SiliconForgeExamples = ({api, showError}) => {
     try {
       if (!examples.length) examples = await api.examples();
       // The catalog draws the cards: asked again at the next opening when it did not come, and the drawings made without it go.
-      if (!catalog) { catalog = await api.catalog().catch(() => null); if (catalog) { arts.clear(); starts.clear(); } }
+      if (!catalog) { catalog = await api.catalog().catch(() => null); if (catalog) { stash.replaceChildren(); arts.clear(); starts.clear(); } }
     } catch (error) { examples = []; console.warn(error.message ?? error); }
     if (opened) render();
   };
