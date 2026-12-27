@@ -252,6 +252,15 @@ window.SiliconForgeInstruments = (root, host) => {
     if (tell) onHover?.(hovered >= 0 ? host.state?.pins[hovered]?.name ?? null : null);
   };
 
+  // The channels of the pins on the nets of what is selected on the board: marked, in this window or in another.
+  let marked = new Set();
+  const mark = (names) => {
+    marked = new Set(Array.isArray(names) ? names.filter((name) => typeof name === "string") : []);
+    listChips();
+    draw();
+  };
+  const isMarked = (index) => marked.has(host.state?.pins[index]?.name);
+
   /** The chips of the channels, above the trace: number and colour as on the legs of the board; a click folds a lane. */
   let chipped = "";
   function listChips() {
@@ -282,6 +291,7 @@ window.SiliconForgeInstruments = (root, host) => {
       chip.setAttribute("aria-pressed", String(visible));
       chip.title = `Channel ${all.indexOf(index) + 1}: ${pinName(index)} (click to ${visible ? "hide" : "show"} its lane)`;
       chip.classList.toggle("lit", index === hovered);
+      chip.classList.toggle("picked", isMarked(index));
     }
   }
 
@@ -396,6 +406,10 @@ window.SiliconForgeInstruments = (root, host) => {
       if (index === hovered) {  // The channel pointed at, here or on the board
         g.fillStyle = colours.hover;
         g.fillRect(0, top, width, lane);
+      }
+      if (isMarked(index)) {  // A pin on the net of what is selected on the board: a bar along its lane
+        g.fillStyle = colours.strong;
+        g.fillRect(0, top + 2, 3, lane - 4);
       }
       const decoding = view.uart.source === index;
       const signalBottom = top + lane - (decoding ? Math.min(20, lane * 0.45) : 0) - 5;
@@ -776,6 +790,10 @@ window.SiliconForgeInstruments = (root, host) => {
     toggleChannel,
     /** The board points at a channel (a pin name, or null): its lane and its chip light up. */
     hover: (name) => setHover(name === null ? -1 : shown().find((index) => host.state?.pins[index]?.name === name) ?? -1, false),
+    /** Marks the channels of these pins (names): those on the nets of the selection of the board. */
+    mark,
+    /** The pins marked that the instrument shows, by name. */
+    get marked() { return shown().filter(isMarked).map((index) => host.state.pins[index].name); },
     /** Called with the pin name of the channel pointed at in the instrument, or null. */
     set onHover(callback) { onHover = callback; },
     /** What the cursors read, as written on the trace: "" without a cursor. */

@@ -149,6 +149,42 @@ describe("Views in a window of their own", () => {
     await until(() => marks().join() === pin, "the channels the other window had");
   });
 
+  it("marks among the channels the pins on the nets of what is selected on the board, in this window or in the other", async () => {
+    const editor = sf().circuitEditor, instruments = sf().instruments;
+    // A part wired to a pin the analyser shows.
+    const shownPins = instruments.channels().map((channel) => channel.pin);
+    const circuit = await sf().circuit();
+    const part = [...circuit.components, ...(circuit.wires ?? [])].map((component) => component.id).find((id) => {
+      editor.select([id]);
+      return editor.selectionPins.some((pin) => shownPins.includes(pin));
+    });
+    expect(part).withContext("a part on the net of a channel").toBeDefined();
+    const pins = editor.selectionPins.filter((pin) => shownPins.includes(pin));
+    await until(() => instruments.marked.join() === pins.join(), "the channels of the selection marked");
+    expect(document.querySelectorAll("#instruments .channel-chip.picked").length).toBe(pins.length);
+    editor.select([]);
+    await until(() => instruments.marked.length === 0, "no channel marked without a selection");
+    // Detached: the other window marks what it is told, and the panel marks the selection again when it is back.
+    editor.select([part]);
+    await views().detach("instruments");
+    expect(instruments.marked).toEqual([]);
+    await views().attach("instruments");
+    await until(() => instruments.marked.join() === pins.join(), "the selection marked again in the panel back");
+    editor.select([]);
+  });
+
+  it("hands the cursors with the panel, from a window to the other", async () => {
+    const instruments = sf().instruments;
+    const pin = instruments.channels()[0].pin;
+    await views().detach("instruments");
+    told("settings", ({devices: ["logic"], cursors: [0.001, 0.003], instruments: {mode: "logic", auto: false, span: 0.5, channels: [pin],
+                       trigger: {source: null, rising: true, single: false}, uart: {source: null, baud: 0}}}));
+    await views().attach("instruments");
+    await until(() => instruments.view.cursors.join() === "0.001,0.003", "the cursors the other window had");
+    expect(sf().settings().cursors).toBeUndefined();  // Not kept by the session
+    instruments.set({cursors: [null, null]});
+  });
+
   it("shows one view and nothing else in the page asked for it", async () => {
     const root = document.documentElement;
     const window = () => ({width: root.clientWidth, height: root.clientHeight});

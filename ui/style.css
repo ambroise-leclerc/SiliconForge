@@ -496,6 +496,7 @@ small { font-size: var(--text-xs); }
 .channel-chip b { font-weight: 700; }
 .channel-chip[aria-pressed="false"] { background: transparent; color: var(--muted); text-decoration: line-through; }
 .channel-chip[aria-pressed="false"] i { opacity: .45; }
+.channel-chip.picked { border-color: var(--text); background: var(--panel); }
 .channel-chip.lit { border-color: var(--info); box-shadow: 0 0 0 1px var(--info); }
 .channels { position: relative; }
 .channels summary { list-style: none; display: inline-block; }
