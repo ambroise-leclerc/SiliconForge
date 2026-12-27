@@ -337,6 +337,24 @@ const Scenario stoppingInstructions{"Stopping instructions", {"avr", "debug"}, [
             checkEqual(avr.core.r(16), 1);
         });
     });
+    when("a byte of the data space is watched for writes", [&] {
+        AvrFixture avr{AvrAssembler{}.ldi(16, 0x12).lds(17, 0x0300).sts(0x0300, 16).nop().sts(0x0300, 16).rjmp(-1)};
+        auto& debugger = avr.mcu.debugger();
+        debugger.addWatchpoint(0x0300, Access::Write);
+        const auto first = avr.mcu.run(1000);
+        then("the run stops after the write, not at the read, and tells the address", [&] {
+            checkEqual(first.reason, StopReason::Watchpoint);
+            checkEqual(debugger.lastWatchHit(), Address{0x0300});
+            checkEqual(avr.mcu.readMemory(MemorySpace::Data, 0x0300, 1).front(), 0x12);
+            checkEqual(avr.mcu.programCounter(), 10);  // After ldi, lds (two words) and the first sts (two words)
+            checkEqual(debugger.watched().size(), std::size_t{1});
+        });
+        then("removed, it stops nothing any more", [&] {
+            debugger.removeWatchpoint(0x0300);
+            checkEqual(debugger.watched().size(), std::size_t{0});
+            checkEqual(avr.mcu.run(1000).reason, StopReason::BudgetReached);
+        });
+    });
 }};
 
 const Scenario everyOpcodeDecodesToAMnemonic{"Every opcode decodes to a mnemonic", {"avr", "decoder"}, [] {

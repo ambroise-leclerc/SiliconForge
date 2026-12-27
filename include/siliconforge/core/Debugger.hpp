@@ -36,7 +36,16 @@ public:
     [[nodiscard]] bool isBreakpoint(Address address) const noexcept { return address < breakpointMap.size() && breakpointMap[address]; }
     [[nodiscard]] const std::set<Address>& breakpoints() const noexcept { return breakpointSet; }
 
+    struct Watchpoint {
+        Address address;
+        Access  access;
+    };
     void addWatchpoint(Address address, Access access = Access::Write) { watchpoints.push_back({address, access}); }
+    /// Removes every watchpoint of `address`.
+    void removeWatchpoint(Address address) {
+        std::erase_if(watchpoints, [address](const Watchpoint& watch) { return watch.address == address; });
+    }
+    [[nodiscard]] const std::vector<Watchpoint>& watched() const noexcept { return watchpoints; }
     void clearWatchpoints() { watchpoints.clear(); }
     [[nodiscard]] bool hasWatchpoints() const noexcept { return !watchpoints.empty(); }
 
@@ -62,11 +71,6 @@ public:
     [[nodiscard]] bool stopRequested() const noexcept { return stopFlag.load(std::memory_order_relaxed); }
 
 private:
-    struct Watchpoint {
-        Address address;
-        Access  access;
-    };
-
     std::set<Address>       breakpointSet;
     std::vector<bool>       breakpointMap;
     std::vector<Watchpoint> watchpoints;

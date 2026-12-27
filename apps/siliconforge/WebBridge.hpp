@@ -2191,6 +2191,47 @@ private:
                 return addresses;
             });
         });
+        // A watchpoint stops the emulation when the firmware reads or writes a byte of the data space: `access` is
+        // "write", "read" or "access" (either). One per address, the last one asked; 64 at most, since each access of
+        // the firmware to its memory is compared with all of them.
+        app.cppFunction("sf.addWatchpoint", [this](double address, std::string access) {
+            const auto which = access == "write" ? Access::Write : access == "read" ? Access::Read : access == "access" ? Access::ReadWrite : std::optional<Access>{};
+            if (!(address >= 0) || address > 0xFFFFFFFF || !which)
+                throw webfront::BridgeError{"siliconforge.invalidArgument", "An address of the data space, and \"write\", \"read\" or \"access\""};
+            simulation.access([&](Mcu& mcu) {
+                auto& debugger = mcu.debugger();
+                debugger.removeWatchpoint(static_cast<Address>(address));
+                if (debugger.watched().size() >= 64)
+                    throw webfront::BridgeError{std::string{error_code::overLimit}, "64 watchpoints at most"};
+                debugger.addWatchpoint(static_cast<Address>(address), *which);
+            });
+        });
+        app.cppFunction("sf.removeWatchpoint", [this](double address) {
+            simulation.access([&](Mcu& mcu) { mcu.debugger().removeWatchpoint(static_cast<Address>(address)); });
+        });
+        app.cppFunction("sf.clearWatchpoints", [this] { simulation.access([](Mcu& mcu) { mcu.debugger().clearWatchpoints(); }); });
+        // The watchpoints, as JSON: {"list": [[address, access]...], "hit": the address of the last one that stopped
+        // the emulation}.
+        app.cppFunction("sf.watchpoints", [this] {
+            return simulation.access([](Mcu& mcu) {
+                auto list = nlohmann::json::array();
+                for (const auto& watch : mcu.debugger().watched())
+                    list.push_back(nlohmann::json::array({watch.address, watch.access == Access::Write ? "write" : watch.access == Access::Read ? "read" : "access"}));
+                return nlohmann::json{{"list", std::move(list)}, {"hit", mcu.debugger().lastWatchHit()}}.dump();
+            });
+        });
+        // The functions of the firmware a list of program addresses are in, as JSON: one name an address, "" without
+        // symbols. At most 64 addresses a call.
+        app.cppFunction("sf.debug.symbols", [this](std::vector<double> addresses) {
+            if (addresses.size() > 64)
+                throw webfront::BridgeError{"siliconforge.invalidArgument", "At most 64 addresses"};
+            return simulation.access([&](Mcu& mcu) {
+                auto names = nlohmann::json::array();
+                for (const auto address : addresses)
+                    names.push_back(address >= 0 && address <= 0xFFFFFFFF ? mcu.symbolAt(static_cast<Address>(address)) : std::string{});
+                return names.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+            });
+        });
         // What the Debug view reads (ui/debug.js). Reading has no effect on the emulation: a register read here is not
         // read by the firmware. `space` is "program", "data" or "eeprom"; at most 1024 bytes a call.
         app.cppFunction("sf.debug.read", [this](std::string space, double address, double size) {
