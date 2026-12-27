@@ -381,7 +381,9 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   return {
     /** Called on every state frame. */
     update(next) {
-      if (next.firmware !== state?.firmware || next.chipRevision !== state?.chipRevision) { seen.clear(); program.clear(); }  // Another program
+      if (next.firmware !== state?.firmware || next.chipRevision !== state?.chipRevision) seen.clear();  // Another program
+      // The program read for the call stack is read again after a reset too: a firmware built again keeps its name.
+      if (next.firmware !== state?.firmware || next.chipRevision !== state?.chipRevision || next.serialRevision !== state?.serialRevision) program.clear();
       if (next.chipRevision !== state?.chipRevision || next.mcuId !== state?.mcuId) { registers = []; previous = new Map(); }  // Another chip: other registers
       state = next;
       // The call stepped over came back (or the emulation stopped elsewhere): its breakpoint goes.
