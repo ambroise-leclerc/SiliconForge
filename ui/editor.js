@@ -89,30 +89,42 @@ window.SiliconForgeEditor = (root, host) => {
     get unsaved() { return [...buffers.values()].some((buffer) => dirty(buffer)); },
     /** Whether a file opened in this page keeps a local text beside it, which Restore or Discard settles. */
     get keeping() { return [...buffers.values()].some((buffer) => typeof buffer.recovered === "string"); },
-    /** The unsaved texts of this page: [{path, text}], what another window of the sources is handed. */
+    /**
+     * What this page holds that the disk does not: [{path, version, text?, kept?}], the text typed and not saved over
+     * that version of the file, and the local text kept beside it after a conflict. Handed to another window of the sources.
+     */
     get edits() {
-      // The text typed and not saved; else the local text kept beside the file after a conflict.
-      return [...buffers.values()].filter((buffer) => dirty(buffer) || typeof buffer.recovered === "string")
-        .map((buffer) => ({path: buffer.path, text: dirty(buffer) ? buffer.text : buffer.recovered}));
+      return [...buffers.values()].filter((buffer) => dirty(buffer) || typeof buffer.recovered === "string").map((buffer) => ({
+        path: buffer.path, version: buffer.version,
+        ...(dirty(buffer) ? {text: buffer.text} : {}), ...(typeof buffer.recovered === "string" ? {kept: buffer.recovered} : {}),
+      }));
     },
     /**
-     * Takes the unsaved edits another window had ([{path, text}]): each is kept beside its file as the local text that
-     * Restore brings back, so that nothing typed there is lost and nothing here is replaced. Shows the last one.
+     * Takes what another window of the sources held (see `edits`): each file is as it was there, with its unsaved text
+     * and the text kept beside it. A file that changed on the disk since is marked: saving shows both versions first.
+     * Shows the last one. The files of this page are clean then: the sources leave a window only once they are.
      */
     adopt: (edits) => enqueue(async () => {
       let last = null;
       for (const edit of Array.isArray(edits) ? edits : []) {
-        if (!edit || typeof edit.path !== "string" || typeof edit.text !== "string") continue;
+        if (!edit || typeof edit.path !== "string") continue;
         await host.ready;
         if (!listing.root) await refreshList();
         let buffer = buffers.get(edit.path);
         if (!buffer) { buffer = await load(edit.path); buffers.set(edit.path, buffer); }
-        if (buffer.text === edit.text) continue;  // Already what this page has
-        buffer.recovered = edit.text;
-        storeRecovery(edit.path, edit.text);
-        last = buffer;
+        if (buffer.error || buffer.deleted) continue;
+        if (typeof edit.text === "string" && edit.text !== buffer.text) {
+          if (edit.version && edit.version !== buffer.version) { buffer.version = edit.version; buffer.stale = true; }
+          buffer.text = edit.text;
+          last = buffer;
+        }
+        if (typeof edit.kept === "string" && edit.kept !== buffer.recovered) {
+          buffer.recovered = edit.kept;
+          storeRecovery(edit.path, edit.kept);
+          last = buffer;
+        }
       }
-      if (last) { syncBuffer(); current = last; conflict = null; render(); }
+      if (last) { current = last; conflict = null; mode = "edit"; render(); }
       return Boolean(last);
     }),
     /** Says something in the notice of the editor, until the next click or key in it. */

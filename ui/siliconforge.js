@@ -51,7 +51,7 @@
     toldChannels = text;
     tell("channels", value);
   };
-  /** The unsaved edits the window of the sources had are kept beside their files in this one. */
+  /** What the window of the sources had not saved is put back in the files of this one, as it was there. */
   const takeEdits = () => {
     const edits = told.edits;
     told.edits = [];
@@ -59,7 +59,7 @@
     adopting = editor.adopt(edits).then((kept) => {
       if (!kept) return false;
       side.select("editor");
-      editor.say("Unsaved text of the other window is kept beside its file: Restore brings it back.");
+      editor.say("The sources are back with what their window had not saved.");
       return true;
     }).catch((error) => { console.warn(error.message ?? error); return false; });
   };
