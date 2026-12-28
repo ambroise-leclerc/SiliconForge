@@ -303,12 +303,24 @@ window.SiliconForgeCamera = (() => {
     };
 
     const onPart = (target) => Boolean(target.closest?.("[data-id], .bb-chip, .bb-handle, .bb-handle-hit, [data-plate]"));
+    /** What scrolls by itself under the pointer, over the board: a list of the palette, the inspector, the issues; or null. */
+    const scrollerAt = (target) => {
+      for (let element = target; element && element !== board.container; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        const scrolls = (overflow) => overflow === "auto" || overflow === "scroll";
+        if (scrolls(style.overflowY) && element.scrollHeight > element.clientHeight) return element;
+        if (scrolls(style.overflowX) && element.scrollWidth > element.clientWidth) return element;
+      }
+      return null;
+    };
     const bindEvents = () => {
       abort?.abort();
       abort = new AbortController();
       const options = {signal: abort.signal, capture: true};
       const host = board.container;
       host.addEventListener("wheel", (event) => {
+        if (!event.ctrlKey && scrollerAt(event.target)) return;  // The wheel is for what scrolls under the pointer, not for the board beneath it
+        if (event.target.closest?.(".pal-veil")) { event.preventDefault(); return; }  // A dialog covers the board, which stays still
         if (event.ctrlKey) {
           wheeled = performance.now();
           // Ctrl + wheel, or a pinch on a trackpad (which the browser sends as Ctrl + wheel): zoom under the pointer.

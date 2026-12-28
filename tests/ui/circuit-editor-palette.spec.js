@@ -304,6 +304,50 @@ describe("Circuit editor, palette", () => {
     palette().useCatalog(original);
   }, 30000);
 
+  it("scrolls the categories: the wheel is theirs and not the board's, Tab keeps the current one in sight, the bar shows", async () => {
+    const camera = editor().camera;
+    const before = {...camera.state};
+    camera.set({x: 0, y: 0, scale: 3});  // The board does not fit: over it, the wheel moves the view
+    try {
+      await palette().open();
+      const column = dialog().querySelector(".pal-categories");
+      const list = dialog().querySelector(".pal-list");
+      const wheel = (target, more = {}) => {
+        const event = new WheelEvent("wheel", {bubbles: true, cancelable: true, deltaY: 60, ...more});
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const view = JSON.stringify(camera.state);
+      expect(column.scrollHeight).withContext("more categories than the column shows").toBeGreaterThan(column.clientHeight);
+      expect(column.getBoundingClientRect().bottom).withContext("the column ends above the foot").toBeLessThanOrEqual(dialog().querySelector(".pal-foot").getBoundingClientRect().top + 1);
+      expect(wheel(column.children[1])).withContext("the wheel left to the categories").toBe(false);
+      expect(wheel(list.querySelector(".pal-row"))).withContext("the wheel left to the list").toBe(false);
+      wheel(dialog().querySelector(".pal-head"));
+      wheel(dialog().parentElement);
+      wheel(column, {ctrlKey: true, deltaY: -100});
+      expect(JSON.stringify(camera.state)).withContext("the view of the board").toBe(view);
+      expect(column.offsetWidth - column.clientWidth).withContext("the width of the scroll bar, with the border").toBeGreaterThan(5);
+      // Once around the categories with Tab: the current one is always whole in the column.
+      const inSight = () => {
+        const box = column.getBoundingClientRect(), item = column.querySelector(".current").getBoundingClientRect();
+        return item.top >= box.top - 1 && item.bottom <= box.bottom + 1;
+      };
+      for (let step = 0; step < column.children.length; ++step) {
+        key("Tab", {}, field());
+        expect(inSight()).withContext(`Tab to ${column.querySelector(".current").dataset.category || "All"}`).toBe(true);
+      }
+      key("Tab", {shiftKey: true}, field());  // From All to the last one
+      expect(inSight()).withContext("Shift+Tab to the last category").toBe(true);
+      expect(column.scrollTop).toBeGreaterThan(0);
+      palette().close();
+      wheel(board());
+      expect(JSON.stringify(camera.state)).withContext("the wheel over the board, the palette closed").not.toBe(view);
+    } finally {
+      palette().close();
+      camera.set(before);
+    }
+  }, 30000);
+
   it("is captured in both themes", async () => {
     const theme = document.documentElement.dataset.theme;
     await palette().open();

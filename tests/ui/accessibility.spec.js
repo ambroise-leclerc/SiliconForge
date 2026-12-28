@@ -88,6 +88,50 @@ describe("Accessibility of the window", () => {
     return () => { for (const [rule, text] of blocks) rule.media.mediaText = text; };
   };
 
+  // Scroll bars ---------------------------------------------------------------------------------------------------
+  it("shows a scroll bar on whatever overflows, where macOS hides its own", async () => {
+    await sf().selectCircuit("arduino-demo");
+    await editor().settled();
+    await until(() => document.querySelector('#breadboard [data-id="r-d13"]'), "the board");
+    const bars = new Map();   // What overflows and scrolls -> whether each of its bars takes its room
+    const scan = (surface) => {
+      for (const element of document.querySelectorAll("body *")) {
+        if (!element.clientHeight || element.closest("svg, .xterm, .visually-hidden")) continue;
+        const style = getComputedStyle(element);
+        const scrolls = (overflow) => overflow === "auto" || overflow === "scroll";
+        const borders = (a, b) => Number.parseFloat(style[a]) + Number.parseFloat(style[b]);
+        const name = element.id ? `#${element.id}` : `${element.localName}.${[...element.classList].join(".")}`;
+        if (scrolls(style.overflowY) && element.scrollHeight > element.clientHeight + 1) {
+          bars.set(`${name}, down (${surface})`, element.offsetWidth - element.clientWidth - borders("borderLeftWidth", "borderRightWidth") > 5);
+        }
+        if (scrolls(style.overflowX) && element.scrollWidth > element.clientWidth + 1) {
+          bars.set(`${name}, across (${surface})`, element.offsetHeight - element.clientHeight - borders("borderTopWidth", "borderBottomWidth") > 5);
+        }
+      }
+    };
+    const lines = document.createTextNode("line\n".repeat(200));
+    document.querySelector("#serial-output").append(lines);
+    try {
+      for (const [name, open, close] of [...surfaces,
+        ["the menus of the bar", () => document.querySelectorAll(".appbar details").forEach((menu) => { menu.open = true; }),
+          () => document.querySelectorAll(".appbar details").forEach((menu) => { menu.open = false; })],
+        ["the catalog", () => editor().palette.open(), () => editor().palette.close()],
+        ["the examples", () => sf().exampleGallery.open(), () => sf().exampleGallery.close()]]) {
+        await open();
+        await settle();
+        scan(name);
+        await close();
+        await settle();
+      }
+    } finally {
+      lines.remove();
+    }
+    for (const known of ["#serial-output", "#circuit-list", ".pal-categories"]) {
+      expect([...bars.keys()].some((name) => name.includes(known))).withContext(`${known} overflows`).toBe(true);
+    }
+    expect([...bars].filter(([, shown]) => !shown).map(([name]) => name)).withContext("without a bar").toEqual([]);
+  });
+
   // Forced colours ------------------------------------------------------------------------------------------------
   // The system paints the backgrounds: a state shown by one alone is lost. UI-ForcedColors replays this file in a Windows
   // window under a high contrast theme; elsewhere the rules are applied by hand, in the colours of the page.
