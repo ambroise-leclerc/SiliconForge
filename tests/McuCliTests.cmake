@@ -45,7 +45,7 @@ foreach(order IN ITEMS help-first path-first)
     else()
         run(0 --mcu-path "${WORK}" --help)
     endif()
-    expect_contains("${stdout}" "atmega328p attiny424 atmega2560 atmega168" "--help (${order})")
+    expect_contains("${stdout}" "atmega328p atmega2560 attiny424 atmega168" "--help (${order})")
     expect_contains("${stdout}" "--mcu-file" "--help (${order})")
 endforeach()
 
@@ -104,11 +104,11 @@ run(0 --headless --circuit "${SOURCE}/tests/data/saved-blink.json" --duration 0.
 
 # An unknown target is named, with where it comes from and the chips of the catalog.
 run(1 --headless --mcu attiny9999 --duration 0.01 "${firmware}")
-expect_contains("${stderr}" "Unknown microcontroller 'attiny9999' (available: atmega328p, attiny424, atmega2560)" "--mcu attiny9999")
+expect_contains("${stderr}" "Unknown microcontroller 'attiny9999' (available: atmega328p, atmega2560, attiny424)" "--mcu attiny9999")
 file(READ "${SOURCE}/circuits/attiny424-demo.json" saved)
 string(JSON saved SET "${saved}" chip mcu "\"attiny9999\"")
 file(WRITE "${WORK}/project/unknown.json" "${saved}")
 run(1 --headless --circuit "${WORK}/project/unknown.json" --duration 0.01 "${firmware}")
-expect_contains("${stderr}" "${WORK}/project/unknown.json/chip/mcu: Unknown microcontroller 'attiny9999' (available: atmega328p, attiny424, atmega2560)"
+expect_contains("${stderr}" "${WORK}/project/unknown.json/chip/mcu: Unknown microcontroller 'attiny9999' (available: atmega328p, atmega2560, attiny424)"
                 "a circuit that names an unknown chip")
 file(REMOVE_RECURSE "${WORK}")

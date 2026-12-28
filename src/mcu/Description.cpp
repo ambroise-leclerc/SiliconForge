@@ -14,9 +14,37 @@ using detail::child;
 using detail::fail;
 using detail::Json;
 using Errors = detail::SchemaErrors;
-}  // namespace
 
-std::expected<void, LoadError> validate(const Json& d) {
+std::expected<void, LoadError> validateAvr(const Json& d);
+
+/// A family as the table keeps it: with a name of its own, whatever became of the one it was registered with.
+struct KnownFamily {
+    std::string architecture;
+    std::expected<void, LoadError> (*validate)(const Json& description);
+    std::unique_ptr<core::Device> (*make)(Json description);
+};
+
+std::vector<KnownFamily>& familyTable() {
+    static std::vector<KnownFamily> table{{"avr", &validateAvr, [](Json description) -> std::unique_ptr<core::Device> {
+                                               return std::make_unique<avr::Device>(std::move(description));
+                                           }}};
+    return table;
+}
+
+/// The family a description names, as a copy: the table may grow while it validates. One that names none is an AVR one for the schema to refuse; an architecture no
+/// family has is an error at "/architecture".
+std::expected<KnownFamily, LoadError> familyOf(const Json& d) {
+    auto& table = familyTable();
+    if (!d.is_object() || !d.contains("architecture") || !d.at("architecture").is_string())
+        return table.front();
+    const auto name = d.at("architecture").get<std::string>();
+    for (const auto& family : table)
+        if (family.architecture == name)
+            return family;
+    return std::unexpected(LoadError{"/architecture", "Unknown architecture: " + name});
+}
+
+std::expected<void, LoadError> validateAvr(const Json& d) {
     try {
         if (d.contains("peripherals") && d.at("peripherals").is_array())
             for (std::size_t i = 0; i < d.at("peripherals").size(); ++i) {
@@ -226,24 +254,69 @@ std::expected<void, LoadError> validate(const Json& d) {
     }
 }
 
+}  // namespace
+
+bool addFamily(const Family& family) {
+    auto& table = familyTable();
+    if (!family.validate || !family.make || std::ranges::any_of(table, [&](const KnownFamily& known) { return known.architecture == family.architecture; }))
+        return false;
+    table.push_back({std::string{family.architecture}, family.validate, family.make});
+    return true;
+}
+
+std::vector<std::string> families() {
+    std::vector<std::string> names;
+    for (const auto& family : familyTable())
+        names.push_back(family.architecture);
+    return names;
+}
+
+std::expected<void, LoadError> validate(const Json& d) {
+    const auto family = familyOf(d);
+    if (!family)
+        return std::unexpected(family.error());
+    return family->validate(d);
+}
+
+std::vector<std::string_view> builtinNames() {
+    std::vector<std::string_view> names;
+    for (const auto& [name, text] : embedded::descriptions)
+        names.push_back(name);
+    return names;
+}
+
 nlohmann::json builtinDescription(std::string_view name) {
-    if (name == "atmega328p")
-        return Json::parse(embedded::atmega328p);
-    if (name == "attiny424")
-        return Json::parse(embedded::attiny424);
-    if (name == "atmega2560")
-        return Json::parse(embedded::atmega2560);
+    for (const auto& [known, text] : embedded::descriptions)
+        if (known == name)
+            return Json::parse(text);
     throw std::invalid_argument("Unknown built-in MCU");
 }
-std::expected<std::unique_ptr<Mcu>, LoadError> loadJson(std::string_view text) {
+std::expected<std::unique_ptr<core::Device>, LoadError> loadDevice(std::string_view text) {
     try {
-        auto d = Json::parse(text);
-        if (auto result = validate(d); !result)
+        auto       d      = Json::parse(text);
+        const auto family = familyOf(d);
+        if (!family)
+            return std::unexpected(family.error());
+        if (auto result = family->validate(d); !result)
             return std::unexpected(result.error());
-        return std::make_unique<avr::Device>(std::move(d));
+        auto device = family->make(std::move(d));
+        if (!device)
+            return std::unexpected(LoadError{"/architecture", "This family built no device"});
+        return device;
     } catch (const std::exception& e) {
         return std::unexpected(LoadError{"", e.what()});
     }
+}
+std::expected<std::unique_ptr<Mcu>, LoadError> loadJson(std::string_view text) {
+    auto device = loadDevice(text);
+    if (!device)
+        return std::unexpected(device.error());
+    // A microcontroller is a device with a processor (core/Mcu.hpp): what the callers of this function load.
+    if (auto* chip = dynamic_cast<Mcu*>(device->get())) {
+        (void)device->release();
+        return std::unique_ptr<Mcu>{chip};
+    }
+    return std::unexpected(LoadError{"/architecture", "This description is not that of a microcontroller"});
 }
 std::expected<std::unique_ptr<Mcu>, LoadError> load(const std::filesystem::path& path) {
     std::ifstream input{path};
