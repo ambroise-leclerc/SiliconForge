@@ -313,6 +313,32 @@ const Scenario whatIsNotDrivenReadsZero{"What nothing drives, and what is undefi
     check(!built->level(*built->findPort("y"), 0));
 }};
 
+const Scenario bitsOfOneCellThatFeedOneAnother{"A bit of a cell that comes back to another bit of the same cell is no loop", {"fpga", "design"}, [] {
+    // y = ~{y[0] & b, a}: the bit 0 of the inverter reaches its bit 1 through a gate. No bit depends on itself.
+    const std::string ports = R"("a": {"direction": "input", "bits": [2]}, "b": {"direction": "input", "bits": [3]}, "y": {"direction": "output", "bits": [4, 5]},
+                                "z": {"direction": "output", "bits": [7, 8]})";
+    auto built = Design::parse(netlist(ports, R"("not": {"type": "$not", "connections": {"A": [2, 6], "Y": [4, 5]}},
+                                                 "and": {"type": "$_AND_", "connections": {"A": [4], "B": [3], "Y": [6]}},
+                                                 "mux": {"type": "$mux", "connections": {"A": [2, 7], "B": [3, 3], "S": [2], "Y": [7, 8]}})"));
+    const auto note = info(built ? std::string{} : built.error().message);
+    require(built);
+    const auto a = *built->findPort("a"), b = *built->findPort("b"), y = *built->findPort("y"), z = *built->findPort("z");
+    for (u64 inputs = 0; inputs < 4; ++inputs) {
+        const bool av = (inputs & 1) != 0, bv = (inputs & 2) != 0;
+        built->drive(a, 0, av);
+        built->drive(b, 0, bv);
+        require(built->settle());
+        const bool y0 = !av, y1 = !(y0 && bv);
+        checkEqual(built->value(y), u64{y0} | u64{y1} << 1);
+        // The multiplexer too: its bit 1 is its bit 0 when a is low.
+        const bool z0 = av ? bv : av, z1 = av ? bv : z0;
+        checkEqual(built->value(z), u64{z0} | u64{z1} << 1);
+    }
+    // A cycle that goes through one bit is still one.
+    check(!Design::parse(netlist(ports, R"("not": {"type": "$not", "connections": {"A": [6, 2], "Y": [4, 5]}},
+                                           "and": {"type": "$_AND_", "connections": {"A": [4], "B": [3], "Y": [6]}})")));
+}};
+
 const Scenario aResetReachesTheLogicBeforeTheClock{"A reset and a clock edge at one instant: the reset is seen by what is clocked", {"fpga", "design"}, [] {
     // first is set by the clock and cleared by rst, without a clock; second takes NOT first at each edge.
     auto built = Design::parse(netlist(R"("clk": {"direction": "input", "bits": [2]}, "rst": {"direction": "input", "bits": [3]},
