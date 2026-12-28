@@ -108,6 +108,8 @@
     },
     chip: async () => JSON.parse(await call("sf.chip")),
     mcus: () => call("sf.mcus"),
+    /** What each chip of the catalogue is (#312): `[{id, name, environment, architecture, package, pins, clockHz}]`, in the order of `mcus()`. */
+    targets: async () => JSON.parse(await call("sf.targets")),
     // The functions that load or select something reject with an Error whose `code` is one of the siliconforge.* codes
     // of WebBridge.hpp; for a description the message starts with the JSON path of the fault.
     loadMcu: (text) => call("sf.loadMcu", text),
