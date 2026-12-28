@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -386,6 +387,45 @@ const Scenario aLatchStartsWithItsValue{"A latch starts with the value of its so
     built->reset();
     require(built->settle());
     check(built->level(q, 0));
+}};
+
+const Scenario aLongRippleSettles{"A long chain of registers, each clocked by the one before, settles", {"fpga", "design"}, [] {
+    // 1500 stages that all fall together: the edge crosses one stage per round.
+    constexpr int stages = 1500;
+    std::string   cells;
+    for (int stage = 0; stage < stages; ++stage) {
+        const auto q = 10 + stage, clock = stage == 0 ? 2 : 10 + stage - 1, d = 2000 + stage;
+        cells += (stage ? "," : "") + std::string{"\"n"} + std::to_string(stage) + R"(": {"type": "$_NOT_", "connections": {"A": [)" + std::to_string(q) + R"(], "Y": [)" +
+                 std::to_string(d) + "]}}," + "\"f" + std::to_string(stage) + R"(": {"type": "$_DFF_N_", "connections": {"C": [)" + std::to_string(clock) + R"(], "D": [)" +
+                 std::to_string(d) + R"(], "Q": [)" + std::to_string(q) + "]}}";
+    }
+    auto built = Design::parse(netlist(R"("clk": {"direction": "input", "bits": [2]}, "last": {"direction": "output", "bits": [)" + std::to_string(10 + stages - 1) + "]}", cells));
+    require(built);
+    const auto clk = *built->findPort("clk"), last = *built->findPort("last");
+    built->drive(clk, 0, true);
+    require(built->settle());
+    // Every stage holds 0: the first falling edge sets the first, which does not fall. The second clears it: it falls,
+    // and sets the next... After 2^k edges the stage k changes; the whole chain moves only when all were set.
+    for (int edge = 0; edge < 2; ++edge) {
+        built->drive(clk, 0, false);
+        require(built->settle());
+        built->drive(clk, 0, true);
+        require(built->settle());
+    }
+    check(!built->level(last, 0));
+    built->reset();
+    // All set at once would need every stage to hold 1: start them so, through their initial values.
+    std::string names;
+    for (int stage = 0; stage < stages; ++stage)
+        names += (stage ? "," : "") + std::string{"\"q"} + std::to_string(stage) + R"(": {"bits": [)" + std::to_string(10 + stage) + R"(], "attributes": {"init": "1"}})";
+    auto set = Design::parse(netlist(R"("clk": {"direction": "input", "bits": [2]}, "last": {"direction": "output", "bits": [)" + std::to_string(10 + stages - 1) + "]}", cells, names));
+    require(set);
+    set->drive(clk, 0, true);
+    require(set->settle());
+    check(set->level(last, 0));
+    set->drive(clk, 0, false);
+    require(set->settle());  // The edge runs down the 1500 stages
+    check(!set->level(last, 0));
 }};
 
 const Scenario aDesignThatOscillates{"A design that never settles says so", {"fpga", "design"}, [] {
