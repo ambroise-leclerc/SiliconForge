@@ -1,0 +1,141 @@
+# ADR 0015 — L’interface : environnements, registre de panneaux, état par sujets
+
+- Statut : proposée
+- Date : 2026-12-28
+- Épiques : [#295](https://github.com/ambroise-leclerc/SiliconForge/issues/295) (socle, stories #307 à #311),
+  [#296](https://github.com/ambroise-leclerc/SiliconForge/issues/296) (environnements, stories #312 à #315),
+  [#300](https://github.com/ambroise-leclerc/SiliconForge/issues/300) (interface FPGA)
+
+## Contexte
+
+Avec les FPGA ([ADR 0014](0014-cibles-programmables-et-fpga.md)), la fenêtre ne montre plus toujours la même chose :
+un projet de microcontrôleur a un firmware, des registres et un désassembleur ; un projet FPGA a des sources HDL, un
+rapport de synthèse et des signaux internes. D’autres environnements suivront (RISC-V).
+
+L’interface actuelle, relue dans les sources :
+
+- **Une racine qui fait tout.** `ui/siliconforge.js` (1 478 lignes) construit chaque module à la main. Il n’y a pas de
+  registre de panneaux : un onglet de plus touche `index.html`, `platform.js`, la table `known` de `views.js`,
+  `menu.js`, `sideTabs`, la feuille de style et les titres de `circuit-files.js`.
+- **Des globales et un ordre de chargement.** 47 balises de script classiques, environ 25 noms `window.SiliconForge*`.
+  Deux `import()` dynamiques existent déjà : les modules ES fonctionnent dans la page embarquée.
+- **Une trame, onze consommateurs.** L’état complet arrive en JSON toutes les 33 ms ; `render()` appelle tout le
+  monde, de façon synchrone, visible ou non. Les registres sont reconstruits en `innerHTML` même repliés.
+- **Deux sources de vérité.** Le menu natif clique des boutons du DOM ; l’aide des raccourcis recopie ce que font
+  neuf écouteurs `keydown`.
+- **Pas d’accueil.** L’application s’ouvre sur le circuit courant ; « New » crée un circuit ; le microcontrôleur se
+  choisit dans une liste d’identifiants.
+- **Des hypothèses AVR dans la page** : `D13`, `R\d+`, `SREG`, « USART0 », un boîtier à deux rangées.
+- **Un style sans échelle** : pas de jetons d’espacement, de rayons ni de plans ; aucune requête de conteneur alors
+  que les panneaux se redimensionnent et se détachent.
+- **Aucune mesure du rendu** : les benchmarks du dépôt sont en C++.
+
+WebFront 1.7 fournit `webfront::Stream` et `@webfront/store`, que l’application n’emploie pas encore.
+
+## Décision
+
+### 1. Un environnement est un descripteur
+
+```js
+environments.register({
+    id: "fpga-gowin",
+    title: "FPGA",
+    panels: ["board", "pinout", "sources", "synthesis", "waveforms", "terminal", "bench"],
+    commands: ["build", "design.load", "waveforms.export"],
+    examples: (example) => example.environment === "fpga",
+    fileTypes: {".v": "verilog", ".sv": "verilog", ".vhd": "vhdl", ".json": "design"},
+});
+```
+
+`mcu-avr` est la première instance et reproduit la fenêtre actuelle. La trame d’état porte `environment`, donné par le
+manifeste du projet. Changer de projet recompose la fenêtre sans la recharger ; la disposition est mémorisée par
+environnement.
+
+### 2. Un registre de panneaux et de commandes
+
+```js
+panels.register({id, title, region, mount, unmount, detachable, holds});
+commands.register({id, title, group, shortcut, enabled, run});
+```
+
+- Du registre de panneaux découlent les onglets, les fenêtres détachées, leurs titres et la restauration de la
+  disposition. `mount` n’est appelé qu’au premier affichage : le code d’un panneau se charge alors.
+- Du registre de commandes découlent le menu natif, les menus contextuels, la palette `>`, l’aide des raccourcis et
+  l’unique écouteur clavier.
+- Les régions restent celles d’aujourd’hui (carte, instruments, colonne latérale) : pas d’ancrage libre des panneaux,
+  que personne n’a demandé.
+
+### 3. L’état par sujets
+
+- L’état est découpé en sujets : statut, broches, composants, processeur, série, diagnostics, design.
+- Une vue s’abonne à un sujet. Elle n’est appelée que si le sujet a changé **et** qu’elle est visible, au plus une
+  fois par image (`requestAnimationFrame`).
+- Côté C++, `pushState` ne renvoie que les sujets qui ont changé. Le flux série quitte la trame pour un
+  `webfront::Stream`, ce qui lève l’obstacle à une trame partagée entre clients.
+- `@webfront/store` est adopté si la mesure le justifie ; sinon la raison est ajoutée ici.
+- `window.siliconForge.state` reste l’état complet, lisible par les specs.
+
+Une spec, `UI-RenderCost`, mesure le temps de traitement d’une trame avant tout changement, puis à chaque étape. Ses
+chiffres vont dans `docs/benchmarks/`.
+
+### 4. Des modules ES
+
+Les fichiers de `ui/` deviennent des modules importés depuis une racine. Les globales disparaissent, sauf
+`window.siliconForge`, qui reste l’API d’automatisation. Les aides recopiées (fabrique d’éléments, annonces, boîtes de
+dialogue, `until` des specs) n’existent plus qu’une fois. Toujours aucune étape de construction ni dépendance Node.
+
+### 5. L’accueil et le choix de l’environnement
+
+« Nouveau projet », et le lancement sans projet, proposent trois temps, en cartes illustrées :
+
+1. l’environnement : microcontrôleur, FPGA, et ceux à venir montrés comme tels ;
+2. la puce ou la carte, avec un nom lisible, son boîtier, sa tension et ses ressources ;
+3. le point de départ : support nu, circuit de départ ou exemple, dessiné dans sa carte.
+
+Les projets récents sont sur le même écran. Tout se fait au clavier.
+
+### 6. Ce qui dépend de la puce vient de la puce
+
+- Le brochage dessine le boîtier réel (deux rangées, quatre côtés), avec ses broches d’alimentation et ses banques.
+- Les vues d’un processeur (registres, désassembleur, pile) sont fournies par architecture ; sans processeur, elles
+  n’existent pas dans la fenêtre.
+- La LED de carte et les ports série sont nommés par la description, plus par la page.
+
+### 7. L’interface FPGA
+
+- **Éditeur** : coloration VHDL et Verilog, numéros de ligne, marqueurs des diagnostics de code. L’éditeur reste la
+  zone de texte actuelle, augmentée d’une gouttière.
+- **Synthèse** : un panneau sur le modèle de Bench — verdict, ressources utilisées sur celles de la puce, messages
+  menant à la ligne.
+- **Chronogrammes** : l’axe du temps, les curseurs, le déclenchement et la peinture sont extraits de
+  `ui/instruments.js` en un cœur que partagent l’analyseur logique et un visualiseur de signaux (bus, hiérarchie,
+  bases d’affichage, recherche, défilement des voies).
+
+### 8. Un système visuel
+
+Jetons d’espacement, de rayons, de plans, d’élévation et de mouvement ; requêtes de conteneur pour les panneaux ;
+listes cohérentes à la place des sélecteurs natifs. L’ambre reste réservé à l’action principale. La fenêtre native est
+le cas nominal : les conventions sont celles d’une application de bureau, l’affichage web une option. Thème clair,
+thème sombre, couleurs forcées et mouvement réduit sont vérifiés à chaque étape.
+
+## Conséquences
+
+- Les trois premières décisions ne changent rien de visible : les 58 specs existantes les protègent, et elles peuvent
+  être livrées avant le moteur FPGA.
+- Un environnement de plus est une déclaration et ses panneaux, plus une modification de la racine.
+- Les textes de l’interface restent en anglais, sans mécanisme de traduction : hors de cet ADR.
+- `docs/EDITOR.md` dit encore qu’une fenêtre d’éditeur séparée est impossible : à corriger avec la story des
+  panneaux.
+
+## Alternatives écartées
+
+- **Adopter un cadriciel (React, Vue, Svelte, Lit).** Il apporterait le rendu réactif, mais aussi une étape de
+  construction et Node, que le dépôt a choisi de ne pas avoir, et une réécriture des 13 000 lignes d’un coup. Le gain
+  visé (ne rendre que ce qui change et se voit) s’obtient par les sujets.
+- **Un éditeur de code complet (CodeMirror, Monaco).** Apporterait complétion et pliage, au prix d’une grosse
+  dépendance embarquée. La gouttière et les marqueurs suffisent à lire une erreur de synthèse ; à reconsidérer si
+  l’édition HDL devient le cœur de l’usage.
+- **Deux applications, une par environnement.** Le circuit, les instruments, le banc, le terminal et l’agent sont
+  communs : c’est la plus grande part de la fenêtre.
+- **Ancrage libre des panneaux.** Coûteux, et sans demande ; les arrangements et les fenêtres détachées couvrent le
+  besoin.
