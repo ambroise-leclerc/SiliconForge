@@ -57,6 +57,7 @@ public:
         std::unordered_map<u32, u32> bound;
         instantiate(*top, "", bound, 0);
         inputs(*top, bound);
+        findSplits();
         for (auto& cell : cells)
             outputs(cell);
         for (auto& cell : cells)
@@ -81,7 +82,8 @@ private:
         std::string                           path;     ///< "uart.tx.$add$12"
         std::string                           pointer;  ///< JSON Pointer of the cell in the netlist
         std::vector<std::pair<std::string_view, Nets>> connections;
-        std::vector<u32>                      outSlots; ///< One word per 64 bits of its output
+        std::vector<u32>                      outSlots; ///< One word per 64 bits of its output, or per bit when it is split
+        bool                                  split{false};  ///< Its bits are ordered one by one: see findSplits()
     };
     struct Named {
         std::string name;
@@ -193,15 +195,15 @@ private:
         return static_cast<u32>(design.slots.size() - 1);
     }
     /// Gives the nets words to live in, 64 a word; a net that has one already has two drivers.
-    std::vector<u32> allocate(const Nets& nets, const std::string& pointer) {
+    std::vector<u32> allocate(const Nets& nets, const std::string& pointer, std::size_t per = 64) {
         std::vector<u32> result;
         for (std::size_t index = 0; index < nets.size(); ++index) {
-            if (index % 64 == 0)
+            if (index % per == 0)
                 result.push_back(newSlot());
             const auto net = root(nets[index]);
             if (net == constZero || net == constOne || net == undefinedNet)
                 continue;  // An output left unconnected in the netlist
-            if (!driver.try_emplace(net, Source{result.back(), static_cast<u8>(index % 64)}).second)
+            if (!driver.try_emplace(net, Source{result.back(), static_cast<u8>(index % per)}).second)
                 fail(pointer, "A net has two drivers");
         }
         return result;
@@ -302,7 +304,83 @@ private:
         const auto* nets = find(flat, outputOf(flat.cell->type));
         if (!nets || nets->empty())
             unsupported(flat, "Cell type not supported: " + flat.cell->type);
-        flat.outSlots = allocate(*nets, flat.pointer);
+        flat.outSlots = allocate(*nets, flat.pointer, per(flat));
+    }
+
+    /// The bits of an output that share a word.
+    static std::size_t per(const Flat& flat) { return flat.split ? 1 : 64; }
+    static bool        isLatch(std::string_view type) { return type == "$dlatch" || type.starts_with("$_DLATCH"); }
+
+    /// A cell that works bit by bit is one node per word, and a node is ordered as a whole: when a bit of its output
+    /// comes back to another bit of its input through other cells, the words go round though no bit does. Such cells
+    /// are found here, before any word is given: those that are in a cycle of cells get one word per bit, and their bits
+    /// are then ordered one by one. A cycle that remains after that is a real one.
+    void findSplits() {
+        constexpr auto                 none  = std::numeric_limits<u32>::max();
+        const auto                     count = static_cast<u32>(cells.size());
+        const auto                     combinational = [](const Flat& flat) { return outputOf(flat.cell->type) == "Y" || isLatch(flat.cell->type); };
+        std::unordered_map<u32, u32>   writer;  // The cell that drives a net
+        for (u32 index = 0; index < count; ++index)
+            if (combinational(cells[index]))
+                if (const auto* nets = find(cells[index], outputOf(cells[index].cell->type)))
+                    for (const auto net : *nets)
+                        writer.emplace(root(net), index);
+        std::vector<std::vector<u32>> readers(count);
+        for (u32 index = 0; index < count; ++index) {
+            if (!combinational(cells[index]))
+                continue;  // A register reads at an edge
+            const auto output = outputOf(cells[index].cell->type);
+            for (const auto& [name, nets] : cells[index].connections)
+                if (name != output)
+                    for (const auto net : nets)
+                        if (const auto found = writer.find(root(net)); found != writer.end())
+                            readers[found->second].push_back(index);
+        }
+        // The strongly connected components of the cells (Tarjan), without recursion: a design can be deep.
+        std::vector<u32>                         order(count, none), low(count, 0), stack;
+        std::vector<u8>                          stacked(count, 0);
+        std::vector<std::pair<u32, std::size_t>> frames;
+        u32                                      next = 0;
+        const auto enter = [&](u32 cell) {
+            order[cell] = low[cell] = next++;
+            stack.push_back(cell);
+            stacked[cell] = 1;
+            frames.emplace_back(cell, 0);
+        };
+        static constexpr std::string_view bitwise[]{"$not", "$pos", "$buf", "$and", "$or", "$xor", "$xnor", "$mux", "$pmux", "$concat", "$slice"};
+        for (u32 start = 0; start < count; ++start) {
+            if (order[start] != none)
+                continue;
+            enter(start);
+            while (!frames.empty()) {
+                const auto cell = frames.back().first;
+                if (frames.back().second < readers[cell].size()) {
+                    const auto to = readers[cell][frames.back().second++];
+                    if (order[to] == none)
+                        enter(to);
+                    else if (stacked[to])
+                        low[cell] = std::min(low[cell], order[to]);
+                    continue;
+                }
+                frames.pop_back();
+                if (!frames.empty())
+                    low[frames.back().first] = std::min(low[frames.back().first], low[cell]);
+                if (low[cell] != order[cell])
+                    continue;
+                std::vector<u32> component;
+                for (u32 member = none; member != cell;) {
+                    member = stack.back();
+                    stack.pop_back();
+                    stacked[member] = 0;
+                    component.push_back(member);
+                }
+                if (component.size() == 1 && std::ranges::find(readers[cell], cell) == readers[cell].end())
+                    continue;  // Not in a cycle
+                for (const auto member : component)
+                    if (std::ranges::find(bitwise, std::string_view{cells[member].cell->type}) != std::end(bitwise))
+                        cells[member].split = true;
+            }
+        }
     }
 
     void inputs(const Module& top, std::unordered_map<u32, u32>& bound) {
@@ -341,9 +419,10 @@ private:
         result.resize(width, fill);
         return result;
     }
-    static std::span<const u32> chunk(const Nets& nets, std::size_t index) {
-        const auto from = index * 64;
-        return std::span{nets}.subspan(from, std::min<std::size_t>(64, nets.size() - from));
+    /// The bits of `nets` that go in the word `index`, of `size` bits.
+    static std::span<const u32> chunk(const Nets& nets, std::size_t index, std::size_t size = 64) {
+        const auto from = index * size;
+        return std::span{nets}.subspan(from, std::min<std::size_t>(size, nets.size() - from));
     }
     void requireNarrow(const Flat& flat, std::initializer_list<const Nets*> ports) {
         for (const auto* nets : ports)
@@ -355,11 +434,11 @@ private:
     void bitwise(const Flat& flat, Op op, std::initializer_list<Nets> operands) {
         const auto& y = port(flat, "Y");
         for (std::size_t index = 0; index < flat.outSlots.size(); ++index) {
-            auto& made         = node(op, flat.outSlots[index], maskOf(chunk(y, index).size()));
+            auto& made         = node(op, flat.outSlots[index], maskOf(chunk(y, index, per(flat)).size()));
             Design::Operand* to[]{&made.a, &made.b, &made.c, &made.d};
             std::size_t      n = 0;
             for (const auto& nets : operands)
-                *to[n++] = operand(chunk(nets, index));
+                *to[n++] = operand(chunk(nets, index, per(flat)));
             done();
         }
     }
@@ -418,9 +497,9 @@ private:
                 unsupported(flat, "The choice of a $mux is one bit");
             const auto a = extend(get("A"), y.size(), false), b = extend(get("B"), y.size(), false);
             for (std::size_t index = 0; index < flat.outSlots.size(); ++index) {
-                auto& made  = node(Op::Mux, flat.outSlots[index], maskOf(chunk(y, index).size()));
-                made.a      = operand(chunk(a, index));
-                made.b      = operand(chunk(b, index));
+                auto& made  = node(Op::Mux, flat.outSlots[index], maskOf(chunk(y, index, per(flat)).size()));
+                made.a      = operand(chunk(a, index, per(flat)));
+                made.b      = operand(chunk(b, index, per(flat)));
                 made.select = reads(s.front());
                 done();
             }
@@ -433,13 +512,13 @@ private:
             if (b.size() != y.size() * s.size())
                 unsupported(flat, "The choices of a $pmux are as wide as its output, one per bit of its selection");
             for (std::size_t index = 0; index < flat.outSlots.size(); ++index) {
-                const auto width = chunk(y, index).size();
+                const auto width = chunk(y, index, per(flat)).size();
                 auto&      made  = node(Op::Pmux, flat.outSlots[index], maskOf(width));
-                made.a           = operand(chunk(a, index));
+                made.a           = operand(chunk(a, index, per(flat)));
                 made.extra       = static_cast<u32>(design.choices.size());
                 made.extraCount  = static_cast<u32>(s.size());
                 for (std::size_t choice = 0; choice < s.size(); ++choice) {
-                    const auto from = choice * y.size() + index * 64;
+                    const auto from = choice * y.size() + index * per(flat);
                     design.choices.push_back({reads(s[choice]), operand(std::span{b}.subspan(from, width))});
                 }
                 done();
