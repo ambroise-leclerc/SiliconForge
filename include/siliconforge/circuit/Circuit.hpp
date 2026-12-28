@@ -5,7 +5,7 @@
 #include <siliconforge/circuit/Diagnostics.hpp>
 #include <siliconforge/circuit/Hd44780.hpp>
 #include <siliconforge/circuit/Tft.hpp>
-#include <siliconforge/core/Mcu.hpp>
+#include <siliconforge/core/Device.hpp>
 
 #include <expected>
 #include <functional>
@@ -50,13 +50,14 @@ public:
     Circuit(const Circuit&)            = delete;
     Circuit& operator=(const Circuit&) = delete;
 
-    /// Plugs the chip of `mcu` at `chip.column`: its package pins are connected to their holes. The MCU must outlive
+    /// Plugs the chip of `mcu` at `chip.column`: its package pins are connected to their holes. Any device will do, with
+    /// or without a processor (ADR 0014): the circuit asks it for its package, its pins and its clock. It must outlive
     /// the circuit or be detached. Fails ("/chip/column") when the package does not fit on the board.
     ///
     /// A signal generator set while there was no clock (set() cannot check its steps then) is checked here: one that
     /// this MCU cannot step (steps closer than 16 cycles, an arbitrary wave without samples) fails with
     /// "/components/<index>", and nothing is attached.
-    std::expected<void, LoadError> attach(Mcu& mcu);
+    std::expected<void, LoadError> attach(core::Device& mcu);
     /// Releases the inputs the circuit was driving and forgets the MCU.
     void detach();
 
