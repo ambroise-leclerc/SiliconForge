@@ -1,15 +1,34 @@
-# Netlists for the tests of the FPGA engine
+# Netlists and reference traces for the tests of the FPGA engine
 
 Each `<name>.json` here is what Yosys wrote for `<name>.v`, committed so that the tests need no Yosys. They were made
-with Yosys 0.72 (OSS CAD Suite of 2026-12-28), from this directory:
+with Yosys 0.72 and Icarus Verilog 14.0 (OSS CAD Suite of 2026-12-28). With `yosys`, `iverilog` and `vvp` on the PATH:
 
 ```sh
-yosys -q -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
-yosys -q -p "read_verilog hierarchy.v; hierarchy -check -top hierarchy; proc; opt; write_json hierarchy.json"
+node regenerate.js            # every design; or: node regenerate.js alu wide
 yosys -q -p "read_verilog values.v; proc; write_json values.json"
 ```
 
-`proc; opt; memory -nomap; opt` stops at the generic cells of Yosys (`$add`, `$mux`, `$dff`…), word by word, before any
-mapping to the cells of a vendor: what the engine runs (ADR 0014).
+`regenerate.js` lists the designs and the Yosys commands of each netlist. The nominal one, `proc; opt; memory -nomap;
+opt`, stops at the generic cells of Yosys (`$add`, `$mux`, `$dff`…), word by word, before any mapping to the cells of
+a vendor: what the engine runs (ADR 0014). `alu` is also mapped to gates (`alu.gates.json`) and to lookup tables
+(`alu.lut.json`).
 
 `values.json` is written before the memories are collected: it shows how Yosys writes texts, ranges and a memory.
+
+## Traces
+
+`<name>.trace` is what Icarus Verilog computes for `<name>.v`, the reference the engine is compared with
+(`tests/unit/FpgaDesignTests.cpp`). Its inputs are drawn by `regenerate.js`, from a generator of its own:
+
+```text
+clock clk                  the port that is the clock, or -
+inputs button:1 d:8        the other inputs and their widths
+outputs led:1 count:4
+> 1 00101100               a step: the value of each input, most significant bit first
+A 0 0000                   the outputs once the inputs are applied
+R 0 0001                   after the rising edge of the clock
+F 0 0001                   after its falling edge
+```
+
+A design without a clock has only the `A` lines. An `x` in an output is a bit the reference does not define (a
+division by zero, a register before its first edge): it is not compared.

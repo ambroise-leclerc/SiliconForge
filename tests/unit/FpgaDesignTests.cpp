@@ -1,0 +1,313 @@
+// A netlist made runnable (ADR 0014, #325). The engine is checked against a reference: each design of tests/data/fpga
+// was simulated by Icarus Verilog from its source, and the engine, given the netlist Yosys made of the same source and
+// the same inputs, must read the same outputs after each change (tests/data/fpga/README.md).
+
+#include <siliconforge/arch/fpga/Design.hpp>
+
+#include <webfront/testing/Bdd.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace webfront::bdd;
+
+using namespace siliconforge;
+using fpga::Design;
+
+namespace {
+std::string dataFile(const std::string& name) {
+    std::ifstream file{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / "tests" / "data" / "fpga" / name, std::ios::binary};
+    return {std::istreambuf_iterator<char>{file}, {}};
+}
+
+std::vector<std::string> words(const std::string& line) {
+    std::istringstream       stream{line};
+    std::vector<std::string> result;
+    for (std::string word; stream >> word;)
+        result.push_back(word);
+    return result;
+}
+
+Design designOf(const std::string& netlist) {
+    auto built = Design::parse(dataFile(netlist));
+    const auto note = info(built ? std::string{} : built.error().path + ": " + built.error().message);
+    require(built);
+    return std::move(*built);
+}
+
+/// Replays the trace of a design on one of its netlists. Returns the number of bits compared; a bit the reference gives
+/// as undefined is not compared.
+std::size_t replay(const std::string& netlist, const std::string& trace) {
+    auto               design = designOf(netlist);
+    std::istringstream lines{dataFile(trace)};
+    std::string        line;
+    std::optional<std::size_t> clock;
+    std::vector<std::size_t>   inputs, outputs;
+    const auto                 declared = [&](const std::string& word) {
+        const auto port = design.findPort(word.substr(0, word.find(':')));
+        require(port);
+        checkEqual(design.ports()[*port].width, static_cast<u32>(std::stoul(word.substr(word.find(':') + 1))));
+        return *port;
+    };
+    std::size_t compared = 0, step = 0, wrong = 0;
+    std::string first;  // The first differences say where to look; the count says how far it goes
+    while (std::getline(lines, line)) {
+        const auto parts = words(line);
+        if (parts.empty())
+            continue;
+        if (parts[0] == "clock") {
+            if (parts.at(1) != "-")
+                clock = design.findPort(parts[1]);
+        } else if (parts[0] == "inputs") {
+            for (std::size_t index = 1; index < parts.size(); ++index)
+                inputs.push_back(declared(parts[index]));
+        } else if (parts[0] == "outputs") {
+            for (std::size_t index = 1; index < parts.size(); ++index)
+                outputs.push_back(declared(parts[index]));
+        } else if (parts[0] == ">") {
+            ++step;
+            require(parts.size() == inputs.size() + 1);
+            for (std::size_t index = 0; index < inputs.size(); ++index) {
+                const auto& bits = parts[index + 1];
+                for (std::size_t bit = 0; bit < bits.size(); ++bit)
+                    design.drive(inputs[index], static_cast<u32>(bit), bits[bits.size() - 1 - bit] == '1');
+            }
+        } else {
+            // "A" after the inputs, "R" after the rising edge of the clock, "F" after its falling edge.
+            if (parts[0] != "A") {
+                require(clock.has_value());
+                design.drive(*clock, 0, parts[0] == "R");
+            }
+            require(design.settle());
+            require(parts.size() == outputs.size() + 1);
+            for (std::size_t index = 0; index < outputs.size(); ++index) {
+                const auto& bits = parts[index + 1];
+                for (std::size_t bit = 0; bit < bits.size(); ++bit) {
+                    const auto expected = bits[bits.size() - 1 - bit];
+                    if (expected != '0' && expected != '1')
+                        continue;
+                    ++compared;
+                    if (design.level(outputs[index], static_cast<u32>(bit)) == (expected == '1'))
+                        continue;
+                    if (++wrong <= 5)
+                        first += netlist + ", step " + std::to_string(step) + " " + parts[0] + ": " + design.ports()[outputs[index]].name + "[" + std::to_string(bit) +
+                                 "] reads " + (expected == '1' ? "0" : "1") + "; ";
+                }
+            }
+        }
+    }
+    const auto note = info(first);
+    checkEqual(wrong, std::size_t{0});
+    return compared;
+}
+
+/// A netlist of one module "top", from its ports, cells and netnames as JSON members.
+std::string netlist(const std::string& ports, const std::string& cells, const std::string& netnames = "") {
+    return R"({"modules": {"top": {"ports": {)" + ports + R"(}, "cells": {)" + cells + R"(}, "netnames": {)" + netnames + "}}}}";
+}
+
+DescriptionError refusal(const std::string& text) {
+    const auto built = Design::parse(text);
+    require(!built);
+    return built.error();
+}
+}  // namespace
+
+const Scenario theOperatorsAgreeWithTheReference{"The operators of Verilog compute what the reference simulator computes", {"fpga", "design"}, [] {
+    // 55 outputs, 200 draws of the inputs: arithmetic and comparisons of both signs, shifts, reductions, selections.
+    check(replay("comb_ops.json", "comb_ops.trace") > 50000);
+}};
+
+const Scenario theRegistersAgreeWithTheReference{"The registers behave as the reference simulator says", {"fpga", "design"}, [] {
+    // Enables, resets of both kinds, both edges, a ripple counter clocked by its own bits, a latch, a state machine.
+    check(replay("registers.json", "registers.trace") > 50000);
+}};
+
+const Scenario valuesWiderThanAWord{"Values wider than a machine word are computed by pieces", {"fpga", "design"}, [] {
+    check(replay("wide.json", "wide.trace") > 50000);
+}};
+
+const Scenario oneSourceThreeNetlists{"One source mapped three ways gives one behaviour", {"fpga", "design"}, [] {
+    const auto word = replay("alu.json", "alu.trace");
+    check(word > 10000);
+    section("mapped to the gates of Yosys", [&] { checkEqual(replay("alu.gates.json", "alu.trace"), word); });
+    section("mapped to lookup tables", [&] { checkEqual(replay("alu.lut.json", "alu.trace"), word); });
+}};
+
+const Scenario aHierarchyIsInstantiated{"A hierarchy is instantiated: each instance has its own nets, named by its path", {"fpga", "design"}, [] {
+    check(replay("hierarchy.json", "hierarchy.trace") > 300);
+    auto design = designOf("hierarchy.json");
+    checkEqual(design.name(), std::string_view{"hierarchy"});
+    // Three instances of one module: each has its `sum`.
+    const auto low = design.findSignal("low.sum"), high = design.findSignal("high.sum"), carry = design.findSignal("carry.sum");
+    require(low && high && carry);
+    check(!design.findSignal("sum"));
+    const auto a = *design.findPort("a"), b = *design.findPort("b");
+    design.set(a, 0b01);
+    design.set(b, 0b10);
+    require(design.settle());
+    check(design.signalLevel(*low, 0));
+    check(design.signalLevel(*high, 0));
+    checkEqual(design.value(*design.findPort("y")), u64{0b011});
+    // An output that is an input under another name, and one tied to a constant.
+    const auto through = *design.findPort("through"), passed = *design.findPort("passed");
+    design.drive(through, 0, true);
+    require(design.settle());
+    check(design.level(passed, 0));
+    check(design.level(*design.findPort("tied"), 0));
+    checkEqual(design.statistics().cells, std::size_t{7});  // Three half adders of two cells, and the OR of the top
+}};
+
+const Scenario aDesignStartsAndRestarts{"A design starts with the values of its source, and restarts with them", {"fpga", "design"}, [] {
+    check(replay("blink.json", "blink.trace") > 200);
+    auto       design = designOf("blink.json");
+    const auto clk = *design.findPort("clk"), button = *design.findPort("button"), count = *design.findPort("count"), led = *design.findPort("led");
+    checkEqual(design.statistics().registers, std::size_t{4});
+    checkEqual(design.statistics().latches, std::size_t{0});
+    checkEqual(design.statistics().undrivenBits, std::size_t{0});
+    const auto tick = [&] {
+        design.drive(clk, 0, true);
+        require(design.settle());
+        design.drive(clk, 0, false);
+        require(design.settle());
+    };
+    design.drive(button, 0, true);
+    require(design.settle());  // Power-on, the clock low
+    for (int index = 0; index < 9; ++index)
+        tick();
+    checkEqual(design.value(count), u64{9});
+    check(design.level(led, 0));  // The top bit of the counter
+    checkEqual(design.signalValue(*design.findSignal("counter")), u64{9});
+
+    section("driving an output changes nothing", [&] {
+        design.drive(count, 0, false);
+        require(design.settle());
+        checkEqual(design.value(count), u64{9});
+    });
+
+    section("a watched port reports its changes, once", [&] {
+        design.watch(led);
+        check(!design.takeChange());
+        tick();  // 10: the LED stays on
+        check(!design.takeChange());
+        for (int index = 0; index < 6; ++index)
+            tick();  // 16 wraps to 0: the LED goes off
+        check(design.takeChange());
+        check(!design.takeChange());
+        check(!design.level(led, 0));
+    });
+
+    section("a clock that is high at power-on clocks nothing", [&] {
+        design.reset();
+        check(!design.level(button, 0));  // The inputs read 0 again
+        design.drive(button, 0, true);
+        design.drive(clk, 0, true);  // The board holds the clock high when the design starts
+        require(design.settle());
+        checkEqual(design.value(count), u64{0});  // A level is no edge
+        design.drive(clk, 0, false);
+        require(design.settle());
+        design.drive(clk, 0, true);
+        require(design.settle());
+        checkEqual(design.value(count), u64{1});
+    });
+
+    section("a watched port that restarts with another level has changed", [&] {
+        design.watch(led);
+        check(!design.takeChange());
+        design.reset();
+        require(design.settle());
+        check(design.takeChange());  // It was on
+        check(!design.level(led, 0));
+    });
+}};
+
+const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the cell that is in the way", {"fpga", "design"}, [] {
+    const std::string in = R"("a": {"direction": "input", "bits": [2]}, "y": {"direction": "output", "bits": [3]})";
+    const auto        gate = [](const char* name, const char* type, const char* a, const char* b, const char* y) {
+        return std::string{"\""} + name + R"(": {"type": ")" + type + R"(", "connections": {"A": [)" + a + R"(], "B": [)" + b + R"(], "Y": [)" + y + "]}}";
+    };
+
+    section("a combinational loop", [&] {
+        const auto error = refusal(netlist(in, gate("first", "$_AND_", "2", "4", "3") + "," + gate("second", "$_OR_", "3", "2", "4")));
+        checkEqual(error.path, std::string{"/modules/top"});
+        check(error.message.find("loop") != std::string::npos);
+    });
+    section("a net two cells drive", [&] {
+        const auto error = refusal(netlist(in, gate("first", "$_AND_", "2", "2", "3") + "," + gate("second", "$_OR_", "2", "2", "3")));
+        checkEqual(error.path, std::string{"/modules/top/cells/second"});
+        check(error.message.find("two drivers") != std::string::npos);
+    });
+    section("a cell that drives an input of the top", [&] {
+        checkEqual(refusal(netlist(in, gate("back", "$_AND_", "3", "3", "2"))).path, std::string{"/modules/top/cells/back"});
+    });
+    section("a type that is not modelled", [&] {
+        const auto error = refusal(netlist(in, R"("ram": {"type": "$mem_v2", "connections": {"RD_DATA": [3], "RD_ADDR": [2]}})"));
+        checkEqual(error.path, std::string{"/modules/top/cells/ram"});
+        check(error.message.find("$mem_v2") != std::string::npos);
+        check(!Design::parse(netlist(in, gate("t", "$_TBUF_", "2", "2", "3"))));
+        check(!Design::parse(netlist(in, R"("f": {"type": "$_DFFSR_PPP_", "connections": {"C": [2], "S": [2], "R": [2], "D": [2], "Q": [3]}})")));
+    });
+    section("a primitive of a vendor, or a module the netlist does not have", [&] {
+        const auto error = refusal(netlist(in, R"("osc": {"type": "OSC", "connections": {"OSCOUT": [3]}})"));
+        checkEqual(error.path, std::string{"/modules/top/cells/osc"});
+        check(error.message.find("OSC") != std::string::npos);
+    });
+    section("arithmetic wider than a word", [&] {
+        std::string a, y;
+        for (int bit = 0; bit < 65; ++bit) {
+            a += (bit ? "," : "") + std::to_string(10 + bit);
+            y += (bit ? "," : "") + std::to_string(100 + bit);
+        }
+        const auto error = refusal(netlist(R"("a": {"direction": "input", "bits": [)" + a + R"(]}, "y": {"direction": "output", "bits": [)" + y + "]}",
+                                           R"("sum": {"type": "$add", "attributes": {"src": "top.v:3.5-3.10"}, "connections": {"A": [)" + a + R"(], "B": ["1"], "Y": [)" + y + "]}}"));
+        checkEqual(error.path, std::string{"/modules/top/cells/sum"});
+        check(error.message.find("64 bits") != std::string::npos);
+        check(error.message.find("top.v:3.5-3.10") != std::string::npos);  // Where the source has it
+    });
+    section("a top that is not there, or that cannot be told", [&] {
+        const auto parsed = fpga::Netlist::parse(netlist(in, ""));
+        require(parsed);
+        check(!Design::build(*parsed, "missing"));
+        checkEqual(refusal(R"({"modules": {"a": {}, "b": {}}})").path, std::string{"/modules"});
+        check(Design::parse(R"({"modules": {"a": {}, "b": {}}})", "b").has_value());
+    });
+    section("a netlist that is not one", [&] { checkEqual(refusal("{}").path, std::string{"/modules"}); });
+}};
+
+const Scenario whatIsNotDrivenReadsZero{"What nothing drives, and what is undefined, reads 0 and is counted", {"fpga", "design"}, [] {
+    // y = a | floating, z = a ^ x
+    auto built = Design::parse(netlist(R"("a": {"direction": "input", "bits": [2]}, "y": {"direction": "output", "bits": [3]}, "z": {"direction": "output", "bits": [5]})",
+                                       R"("or": {"type": "$_OR_", "connections": {"A": [2], "B": [4], "Y": [3]}},
+                                          "xor": {"type": "$_XOR_", "connections": {"A": [2], "B": ["x"], "Y": [5]}})",
+                                       R"("floating": {"bits": [4]})"));
+    require(built);
+    checkEqual(built->statistics().undrivenBits, std::size_t{1});
+    checkEqual(built->statistics().undefinedBits, std::size_t{1});
+    built->drive(*built->findPort("a"), 0, true);
+    require(built->settle());
+    check(built->level(*built->findPort("y"), 0));
+    check(built->level(*built->findPort("z"), 0));
+    built->drive(*built->findPort("a"), 0, false);
+    require(built->settle());
+    check(!built->level(*built->findPort("y"), 0));
+}};
+
+const Scenario aDesignThatOscillates{"A design that never settles says so", {"fpga", "design"}, [] {
+    // Two registers on the two edges of one clock, which is high when they hold the same value: once `go` is high,
+    // each edge makes the next.
+    auto built = Design::parse(netlist(R"("go": {"direction": "input", "bits": [2]}, "q": {"direction": "output", "bits": [3]})",
+                                       R"("same": {"type": "$_XNOR_", "connections": {"A": [3], "B": [4], "Y": [5]}},
+                                          "clock": {"type": "$_AND_", "connections": {"A": [5], "B": [2], "Y": [6]}},
+                                          "n1": {"type": "$_NOT_", "connections": {"A": [3], "Y": [7]}},
+                                          "n2": {"type": "$_NOT_", "connections": {"A": [4], "Y": [8]}},
+                                          "rise": {"type": "$_DFF_P_", "connections": {"C": [6], "D": [7], "Q": [3]}},
+                                          "fall": {"type": "$_DFF_N_", "connections": {"C": [6], "D": [8], "Q": [4]}})"));
+    require(built);
+    check(built->settle());  // Held by `go`
+    built->drive(*built->findPort("go"), 0, true);
+    check(!built->settle());
+}};
