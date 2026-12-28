@@ -36,6 +36,7 @@ add_executable(siliconforge_tests
     unit/CatalogTests.cpp
     unit/CircuitModelTests.cpp
     unit/DeviceTests.cpp
+    unit/FpgaNetlistTests.cpp
     unit/CircuitTransientTests.cpp
     unit/CircuitNonlinearTests.cpp
     unit/CircuitBoardTests.cpp
@@ -63,7 +64,7 @@ add_executable(siliconforge_tests
     unit/GifTests.cpp
     unit/ScenarioTests.cpp
     integration/FirmwareTests.cpp)
-target_link_libraries(siliconforge_tests PRIVATE SiliconForge::mcu SiliconForge::circuit SiliconForge::scenario SiliconForge::atdf
+target_link_libraries(siliconforge_tests PRIVATE SiliconForge::mcu SiliconForge::circuit SiliconForge::scenario SiliconForge::atdf SiliconForge::fpga
     SiliconForge::gif SiliconForge_options WebFront::Bdd)
 # The unit tests of the scenario engine reach its SHA-256.
 target_include_directories(siliconforge_tests PRIVATE ${PROJECT_SOURCE_DIR}/src)

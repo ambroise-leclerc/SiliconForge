@@ -1,0 +1,129 @@
+{
+  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
+  "modules": {
+    "blink": {
+      "attributes": {
+        "src": "blink.v:2.1-14.10",
+        "dynports": "00000000000000000000000000000001",
+        "top": "00000000000000000000000000000001"
+      },
+      "parameter_default_values": {
+        "WIDTH": "00000000000000000000000000000100"
+      },
+      "ports": {
+        "clk": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "button": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "led": {
+          "direction": "output",
+          "bits": [ 4 ]
+        },
+        "count": {
+          "direction": "output",
+          "bits": [ 5, 6, 7, 4 ]
+        }
+      },
+      "cells": {
+        "$auto$ff.cc:338:slice$9": {
+          "hide_name": 1,
+          "type": "$sdff",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "SRST_POLARITY": "00000000000000000000000000000000",
+            "SRST_VALUE": "0000",
+            "WIDTH": "00000000000000000000000000000100"
+          },
+          "attributes": {
+            "src": "blink.v:8.21-8.28|blink.v:9.5-11.40"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output",
+            "SRST": "input"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 8, 9, 10, 11 ],
+            "Q": [ 5, 6, 7, 4 ],
+            "SRST": [ 3 ]
+          }
+        },
+        "$blink.v:11$add$3": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000100"
+          },
+          "attributes": {
+            "src": "blink.v:11.25-11.39"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 5, 6, 7, 4 ],
+            "B": [ "1" ],
+            "Y": [ 8, 9, 10, 11 ]
+          }
+        }
+      },
+      "netnames": {
+        "$blink.v:11$add$3_Y": {
+          "hide_name": 1,
+          "bits": [ 8, 9, 10, 11 ],
+          "attributes": {
+            "src": "blink.v:11.25-11.39"
+          }
+        },
+        "button": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "blink.v:4.17-4.23"
+          }
+        },
+        "clk": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "blink.v:3.17-3.20"
+          }
+        },
+        "count": {
+          "hide_name": 0,
+          "bits": [ 5, 6, 7, 4 ],
+          "attributes": {
+            "src": "blink.v:6.29-6.34"
+          }
+        },
+        "counter": {
+          "hide_name": 0,
+          "bits": [ 5, 6, 7, 4 ],
+          "attributes": {
+            "src": "blink.v:8.21-8.28",
+            "init": "0000"
+          }
+        },
+        "led": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "blink.v:5.17-5.20"
+          }
+        }
+      }
+    }
+  }
+}

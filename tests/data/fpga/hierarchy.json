@@ -1,0 +1,304 @@
+{
+  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
+  "modules": {
+    "half_adder": {
+      "attributes": {
+        "src": "hierarchy.v:2.1-5.10"
+      },
+      "ports": {
+        "a": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "b": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "sum": {
+          "direction": "output",
+          "bits": [ 4 ]
+        },
+        "carry": {
+          "direction": "output",
+          "bits": [ 5 ]
+        }
+      },
+      "cells": {
+        "$hierarchy.v:3$xor$1": {
+          "hide_name": 1,
+          "type": "$xor",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "hierarchy.v:3.18-3.23"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 2 ],
+            "B": [ 3 ],
+            "Y": [ 4 ]
+          }
+        },
+        "$hierarchy.v:4$and$2": {
+          "hide_name": 1,
+          "type": "$and",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "hierarchy.v:4.20-4.25"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 2 ],
+            "B": [ 3 ],
+            "Y": [ 5 ]
+          }
+        }
+      },
+      "netnames": {
+        "a": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "hierarchy.v:2.30-2.31"
+          }
+        },
+        "b": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "hierarchy.v:2.44-2.45"
+          }
+        },
+        "carry": {
+          "hide_name": 0,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "hierarchy.v:2.76-2.81"
+          }
+        },
+        "sum": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "hierarchy.v:2.59-2.62"
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "attributes": {
+        "src": "hierarchy.v:7.1-15.10",
+        "top": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "a": {
+          "direction": "input",
+          "bits": [ 2, 3 ]
+        },
+        "b": {
+          "direction": "input",
+          "bits": [ 4, 5 ]
+        },
+        "y": {
+          "direction": "output",
+          "bits": [ 6, 7, 8 ]
+        },
+        "through": {
+          "direction": "input",
+          "bits": [ 9 ]
+        },
+        "passed": {
+          "direction": "output",
+          "bits": [ 9 ]
+        },
+        "tied": {
+          "direction": "output",
+          "bits": [ "1" ]
+        }
+      },
+      "cells": {
+        "$hierarchy.v:12$or$3": {
+          "hide_name": 1,
+          "type": "$or",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "hierarchy.v:12.19-12.26"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 10 ],
+            "B": [ 11 ],
+            "Y": [ 8 ]
+          }
+        },
+        "carry": {
+          "hide_name": 0,
+          "type": "half_adder",
+          "parameters": {
+          },
+          "attributes": {
+            "src": "hierarchy.v:11.16-11.62",
+            "module_not_derived": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "a": "input",
+            "b": "input",
+            "carry": "output",
+            "sum": "output"
+          },
+          "connections": {
+            "a": [ 12 ],
+            "b": [ 13 ],
+            "carry": [ 11 ],
+            "sum": [ 7 ]
+          }
+        },
+        "high": {
+          "hide_name": 0,
+          "type": "half_adder",
+          "parameters": {
+          },
+          "attributes": {
+            "src": "hierarchy.v:10.16-10.63",
+            "module_not_derived": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "a": "input",
+            "b": "input",
+            "carry": "output",
+            "sum": "output"
+          },
+          "connections": {
+            "a": [ 3 ],
+            "b": [ 5 ],
+            "carry": [ 10 ],
+            "sum": [ 12 ]
+          }
+        },
+        "low": {
+          "hide_name": 0,
+          "type": "half_adder",
+          "parameters": {
+          },
+          "attributes": {
+            "src": "hierarchy.v:9.16-9.64",
+            "module_not_derived": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "a": "input",
+            "b": "input",
+            "carry": "output",
+            "sum": "output"
+          },
+          "connections": {
+            "a": [ 2 ],
+            "b": [ 4 ],
+            "carry": [ 13 ],
+            "sum": [ 6 ]
+          }
+        }
+      },
+      "netnames": {
+        "a": {
+          "hide_name": 0,
+          "bits": [ 2, 3 ],
+          "attributes": {
+            "src": "hierarchy.v:7.35-7.36"
+          }
+        },
+        "b": {
+          "hide_name": 0,
+          "bits": [ 4, 5 ],
+          "attributes": {
+            "src": "hierarchy.v:7.55-7.56"
+          }
+        },
+        "c0": {
+          "hide_name": 0,
+          "bits": [ 13 ],
+          "attributes": {
+            "src": "hierarchy.v:8.10-8.12"
+          }
+        },
+        "c1": {
+          "hide_name": 0,
+          "bits": [ 10 ],
+          "attributes": {
+            "src": "hierarchy.v:8.18-8.20"
+          }
+        },
+        "c2": {
+          "hide_name": 0,
+          "bits": [ 11 ],
+          "attributes": {
+            "src": "hierarchy.v:8.22-8.24"
+          }
+        },
+        "passed": {
+          "hide_name": 0,
+          "bits": [ 9 ],
+          "attributes": {
+            "src": "hierarchy.v:7.111-7.117"
+          }
+        },
+        "s1": {
+          "hide_name": 0,
+          "bits": [ 12 ],
+          "attributes": {
+            "src": "hierarchy.v:8.14-8.16"
+          }
+        },
+        "through": {
+          "hide_name": 0,
+          "bits": [ 9 ],
+          "attributes": {
+            "src": "hierarchy.v:7.90-7.97"
+          }
+        },
+        "tied": {
+          "hide_name": 0,
+          "bits": [ "1" ],
+          "attributes": {
+            "src": "hierarchy.v:7.131-7.135"
+          }
+        },
+        "y": {
+          "hide_name": 0,
+          "bits": [ 6, 7, 8 ],
+          "attributes": {
+            "src": "hierarchy.v:7.76-7.77"
+          }
+        }
+      }
+    }
+  }
+}

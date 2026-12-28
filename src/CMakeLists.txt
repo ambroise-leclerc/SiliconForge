@@ -153,6 +153,13 @@ add_library(SiliconForge_avr STATIC
 add_library(SiliconForge::avr ALIAS SiliconForge_avr)
 target_link_libraries(SiliconForge_avr PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options)
 
+# FPGA family (ADR 0014): the netlist Yosys writes is read here; nothing of a vendor.
+add_library(SiliconForge_fpga STATIC
+    arch/fpga/Netlist.cpp)
+add_library(SiliconForge::fpga ALIAS SiliconForge_fpga)
+target_link_libraries(SiliconForge_fpga PUBLIC SiliconForge::core PRIVATE SiliconForge_options nlohmann_json::nlohmann_json nlohmann_json_schema_validator)
+target_include_directories(SiliconForge_fpga PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
 # Concrete microcontrollers and the registry that creates them by name.
 add_library(SiliconForge_mcu STATIC
     mcu/Atmega328p.cpp
