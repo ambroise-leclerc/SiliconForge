@@ -5,6 +5,7 @@
 
 #include <webfront/testing/Bdd.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
