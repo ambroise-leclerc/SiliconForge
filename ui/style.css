@@ -1393,7 +1393,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 
 /* The choices of the New card shown as tiles (#312): the environment, in a row, and the chips, one under the other. */
 /* The card stays in the window, whatever the number of chips: what does not fit is scrolled to. It opens under the bar. */
-.sf-card:has(.sf-choices) { width: 360px; max-height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; }
+.sf-card:has(.sf-choices) { width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 56px); overflow-y: auto; overscroll-behavior: contain; }
 .sf-choices { gap: 6px; }
 .sf-choice {
   position: relative; flex: 1 1 100%; gap: 8px; padding: 6px 8px; border: 1px solid var(--panel-edge); border-radius: 6px;
