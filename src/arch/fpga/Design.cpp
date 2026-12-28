@@ -691,6 +691,7 @@ private:
             made.a           = operand(chunk(d, index));
             made.select      = reads(enable);
             made.polarity    = polarity;
+            design.latchInitial.emplace_back(made.out, 0);
             design.stats.latches += width;
             done();
         }
@@ -814,8 +815,12 @@ private:
             const auto found = driver.find(root(net));
             if (found == driver.end())
                 continue;
-            if (const auto owner = registerSlot.find(found->second.slot); owner != registerSlot.end() && value)
+            if (!value)
+                continue;
+            if (const auto owner = registerSlot.find(found->second.slot); owner != registerSlot.end())
                 design.registers[owner->second].initial |= u64{1} << found->second.bit;
+            else if (const auto latch = std::ranges::find(design.latchInitial, found->second.slot, &std::pair<u32, u64>::first); latch != design.latchInitial.end())
+                latch->second |= u64{1} << found->second.bit;
         }
     }
 
@@ -831,8 +836,9 @@ private:
             reads.erase(std::unique(reads.begin(), reads.end()), reads.end());
             for (const auto slot : reads) {
                 readers[slot].push_back(index);
-                // A latch that reads its own output keeps it: no order there.
-                if (const auto writer = slotNode[slot]; writer != noNode && writer != index)
+                // A latch whose data is its own output keeps it: no order there. Any other cell that reads what it writes
+                // waits for itself, and is a loop.
+                if (const auto writer = slotNode[slot]; writer != noNode && (writer != index || design.nodes[index].op != Op::Latch))
                     ++waiting[index];
             }
         }
@@ -942,8 +948,9 @@ bool Design::write(u32 slot, u64 value) noexcept {
 void Design::drive(std::size_t port, u32 index, bool level) noexcept {
     if (port >= portBits.size() || index >= portBits[port].bits.size())
         return;
+    // An output that is an input under another name lives in the word of that input: the direction tells them apart.
     const auto source = portBits[port].bits[index];
-    if (!inputSlot[source.slot])
+    if (portList[port].direction == Direction::Output || !inputSlot[source.slot])
         return;
     const auto mask = u64{1} << source.bit;
     (void)write(source.slot, level ? slots[source.slot] | mask : slots[source.slot] & ~mask);
@@ -1106,6 +1113,8 @@ void Design::reset() {
     slots[0] = 0b10;
     for (const auto& one : registers)
         slots[one.q] = one.initial;
+    for (const auto& [slot, value] : latchInitial)
+        slots[slot] = value;
     std::ranges::fill(dirty, u8{1});
     dirtyFrom  = 0;
     dirtyTo    = static_cast<u32>(nodes.size());
@@ -1129,6 +1138,10 @@ bool Design::settle(bool clocked) {
             for (const auto id : domain.registers)
                 moved |= write(registers[id].q, registers[id].asyncResetValue);
         }
+        // What a reset changed reaches the logic before any register is clocked: one that takes its data at this
+        // instant takes it from the registers as they are reset.
+        if (moved)
+            continue;
         triggered.clear();
         for (auto& domain : clockDomains) {
             const auto now = bit(domain.clock);

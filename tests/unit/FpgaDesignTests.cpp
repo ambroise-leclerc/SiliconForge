@@ -159,6 +159,11 @@ const Scenario aHierarchyIsInstantiated{"A hierarchy is instantiated: each insta
     require(design.settle());
     check(design.level(passed, 0));
     check(design.level(*design.findPort("tied"), 0));
+    // Driving that output does not drive the input it is.
+    design.drive(passed, 0, false);
+    design.set(passed, 0);
+    require(design.settle());
+    check(design.level(through, 0));
     checkEqual(design.statistics().cells, std::size_t{7});  // Three half adders of two cells, and the OR of the top
 }};
 
@@ -236,6 +241,11 @@ const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the c
         checkEqual(error.path, std::string{"/modules/top"});
         check(error.message.find("loop") != std::string::npos);
     });
+    section("a cell that reads its own output", [&] {
+        const auto error = refusal(netlist(in, R"("self": {"type": "$_NOT_", "connections": {"A": [3], "Y": [3]}})"));
+        checkEqual(error.path, std::string{"/modules/top"});
+        check(error.message.find("loop") != std::string::npos);
+    });
     section("a net two cells drive", [&] {
         const auto error = refusal(netlist(in, gate("first", "$_AND_", "2", "2", "3") + "," + gate("second", "$_OR_", "2", "2", "3")));
         checkEqual(error.path, std::string{"/modules/top/cells/second"});
@@ -294,6 +304,55 @@ const Scenario whatIsNotDrivenReadsZero{"What nothing drives, and what is undefi
     built->drive(*built->findPort("a"), 0, false);
     require(built->settle());
     check(!built->level(*built->findPort("y"), 0));
+}};
+
+const Scenario aResetReachesTheLogicBeforeTheClock{"A reset and a clock edge at one instant: the reset is seen by what is clocked", {"fpga", "design"}, [] {
+    // first is set by the clock and cleared by rst, without a clock; second takes NOT first at each edge.
+    auto built = Design::parse(netlist(R"("clk": {"direction": "input", "bits": [2]}, "rst": {"direction": "input", "bits": [3]},
+                                          "first": {"direction": "output", "bits": [4]}, "second": {"direction": "output", "bits": [6]})",
+                                       R"("r1": {"type": "$_DFF_PP0_", "connections": {"C": [2], "R": [3], "D": ["1"], "Q": [4]}},
+                                          "not": {"type": "$_NOT_", "connections": {"A": [4], "Y": [5]}},
+                                          "r2": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [5], "Q": [6]}})"));
+    require(built);
+    auto&      design = *built;
+    const auto clk = *design.findPort("clk"), rst = *design.findPort("rst"), first = *design.findPort("first"), second = *design.findPort("second");
+    require(design.settle());
+    for (int edge = 0; edge < 2; ++edge) {
+        design.drive(clk, 0, true);
+        require(design.settle());
+        design.drive(clk, 0, false);
+        require(design.settle());
+    }
+    check(design.level(first, 0));
+    check(!design.level(second, 0));  // NOT first, taken at the second edge
+    design.drive(rst, 0, true);
+    design.drive(clk, 0, true);
+    require(design.settle());
+    check(!design.level(first, 0));
+    check(design.level(second, 0));  // It took NOT first as the reset left it
+}};
+
+const Scenario aLatchStartsWithItsValue{"A latch starts with the value of its source, and keeps it while it is closed", {"fpga", "design"}, [] {
+    auto built = Design::parse(netlist(R"("en": {"direction": "input", "bits": [2]}, "d": {"direction": "input", "bits": [3]}, "q": {"direction": "output", "bits": [4]})",
+                                       R"("latch": {"type": "$_DLATCH_P_", "connections": {"E": [2], "D": [3], "Q": [4]}})",
+                                       R"("q": {"bits": [4], "attributes": {"init": "1"}})"));
+    require(built);
+    const auto en = *built->findPort("en"), d = *built->findPort("d"), q = *built->findPort("q");
+    checkEqual(built->statistics().latches, std::size_t{1});
+    require(built->settle());
+    check(built->level(q, 0));  // Closed: what it started with
+    built->drive(en, 0, true);
+    require(built->settle());
+    check(!built->level(q, 0));  // Open: its data
+    built->drive(d, 0, true);
+    require(built->settle());
+    built->drive(en, 0, false);
+    built->drive(d, 0, false);
+    require(built->settle());
+    check(built->level(q, 0));  // Closed again: what it held
+    built->reset();
+    require(built->settle());
+    check(built->level(q, 0));
 }};
 
 const Scenario aDesignThatOscillates{"A design that never settles says so", {"fpga", "design"}, [] {

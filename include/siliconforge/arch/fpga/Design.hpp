@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace siliconforge::fpga {
@@ -185,6 +186,7 @@ private:
     std::vector<Choice>      choices;
     std::vector<u64>         tables;
     std::vector<Register>    registers;
+    std::vector<std::pair<u32, u64>> latchInitial;  ///< The word of each latch, and the value it starts with
     std::vector<ClockDomain> clockDomains;
     std::vector<AsyncDomain> asyncDomains;
     std::vector<u8>          dirty;       ///< Per node
