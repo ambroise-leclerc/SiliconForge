@@ -836,9 +836,9 @@ private:
             reads.erase(std::unique(reads.begin(), reads.end()), reads.end());
             for (const auto slot : reads) {
                 readers[slot].push_back(index);
-                // A latch whose data is its own output keeps it: no order there. Any other cell that reads what it writes
-                // waits for itself, and is a loop.
-                if (const auto writer = slotNode[slot]; writer != noNode && (writer != index || design.nodes[index].op != Op::Latch))
+                // A cell that reads what it writes waits for itself, and is a loop: so is a latch whose data is its own
+                // output, which goes round while it is open. (A latch keeps its value without reading it as an operand.)
+                if (slotNode[slot] != noNode)
                     ++waiting[index];
             }
         }
@@ -1101,7 +1101,7 @@ void Design::propagate() noexcept {
             continue;
         dirty[index]     = 0;
         const auto& node = nodes[index];
-        // What reads this word comes later in the order, a latch that keeps its own output aside.
+        // What reads this word comes later in the order.
         (void)write(node.out, evaluate(node) & node.mask);
     }
     dirtyFrom = static_cast<u32>(nodes.size());

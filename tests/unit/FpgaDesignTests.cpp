@@ -246,6 +246,13 @@ const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the c
         checkEqual(error.path, std::string{"/modules/top"});
         check(error.message.find("loop") != std::string::npos);
     });
+    section("a latch whose data is its own output", [&] {
+        // Two bits that swap while the latch is open would never settle.
+        const auto error = refusal(netlist(R"("en": {"direction": "input", "bits": [2]}, "q": {"direction": "output", "bits": [3, 4]})",
+                                           R"("latch": {"type": "$dlatch", "parameters": {"EN_POLARITY": "1", "WIDTH": "10"}, "connections": {"EN": [2], "D": [4, 3], "Q": [3, 4]}})"));
+        checkEqual(error.path, std::string{"/modules/top"});
+        check(error.message.find("loop") != std::string::npos);
+    });
     section("a net two cells drive", [&] {
         const auto error = refusal(netlist(in, gate("first", "$_AND_", "2", "2", "3") + "," + gate("second", "$_OR_", "2", "2", "3")));
         checkEqual(error.path, std::string{"/modules/top/cells/second"});
