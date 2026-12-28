@@ -38,6 +38,7 @@ add_executable(siliconforge_tests
     unit/DeviceTests.cpp
     unit/FpgaNetlistTests.cpp
     unit/FpgaDesignTests.cpp
+    unit/FpgaDeviceTests.cpp
     unit/CircuitTransientTests.cpp
     unit/CircuitNonlinearTests.cpp
     unit/CircuitBoardTests.cpp

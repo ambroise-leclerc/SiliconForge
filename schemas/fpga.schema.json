@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://siliconforge.dev/schemas/fpga.schema.json",
+  "title": "SiliconForge FPGA description",
+  "description": "A chip of the family `fpga` (ADR 0014): its package and what the simulation of a design needs. The design itself is a netlist, loaded apart.",
+  "type": "object",
+  "required": ["formatVersion", "name", "architecture", "clockHz", "supplyVoltage", "package"],
+  "additionalProperties": false,
+  "properties": {
+    "formatVersion": {"const": 1},
+    "name": {"type": "string", "minLength": 1},
+    "architecture": {"const": "fpga"},
+    "family": {
+      "description": "The family of the vendor, which names its primitives: \"gowin.gw1ns-4\".",
+      "type": "string",
+      "minLength": 1
+    },
+    "clockHz": {
+      "description": "The time base of the simulation: the device counts its time in cycles of this frequency. The half period of every oscillator is a whole number of them.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2000000000
+    },
+    "supplyVoltage": {"type": "number", "exclusiveMinimum": 0, "maximum": 100},
+    "electrical": {
+      "description": "The electrical behaviour of the pins, for the circuit model: as in mcu.schema.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outputResistanceHigh": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+        "outputResistanceLow": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000},
+        "pinCurrentLimit": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+      }
+    },
+    "inputThresholds": {
+      "description": "Input thresholds as fractions of the supply voltage: as in mcu.schema.json.",
+      "type": "object",
+      "required": ["low", "high"],
+      "additionalProperties": false,
+      "properties": {
+        "low": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "high": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1}
+      }
+    },
+    "resources": {
+      "description": "What the chip holds, for the reports of a synthesis. Not used by the simulation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "luts": {"type": "integer", "minimum": 0},
+        "registers": {"type": "integer", "minimum": 0},
+        "blockRams": {"type": "integer", "minimum": 0},
+        "plls": {"type": "integer", "minimum": 0}
+      }
+    },
+    "oscillators": {
+      "description": "Clocks fed to pins when nothing else says: what the reference board of the chip wires. A board that carries the chip gives its own.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["pin", "hz"],
+        "additionalProperties": false,
+        "properties": {
+          "pin": {"description": "The number of the pin, or its name.", "type": "string", "minLength": 1},
+          "hz": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": ["name", "pins", "slotKinds"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "pins": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2048,
+          "items": {
+            "type": "object",
+            "required": ["n", "port", "label", "labels"],
+            "additionalProperties": false,
+            "properties": {
+              "n": {"type": "integer", "minimum": 1, "maximum": 2048},
+              "port": {"description": "The name of the I/O in the data sheet (\"IOT7A\"); null for a pin that is not a user I/O.", "type": ["string", "null"], "minLength": 1},
+              "label": {"description": "The name the reference board prints, or empty.", "type": "string"},
+              "labels": {"type": "array", "items": {"type": ["string", "null"]}, "minItems": 1, "maxItems": 8},
+              "functions": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+              "bank": {"description": "The I/O bank of the pin: the pins of a bank share a supply.", "type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "slotKinds": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "maxItems": 8}
+      }
+    }
+  }
+}

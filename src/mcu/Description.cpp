@@ -1,6 +1,7 @@
 #include "EmbeddedDescriptions.hpp"
 #include "common/JsonErrors.hpp"
 #include <siliconforge/arch/avr/Device.hpp>
+#include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/mcu/Description.hpp>
 
 #include <algorithm>
@@ -25,9 +26,17 @@ struct KnownFamily {
 };
 
 std::vector<KnownFamily>& familyTable() {
-    static std::vector<KnownFamily> table{{"avr", &validateAvr, [](Json description) -> std::unique_ptr<core::Device> {
-                                               return std::make_unique<avr::Device>(std::move(description));
-                                           }}};
+    static std::vector<KnownFamily> table = [] {
+        std::vector<KnownFamily> families;
+        families.push_back({"avr", &validateAvr, [](Json description) -> std::unique_ptr<core::Device> {
+                                return std::make_unique<avr::Device>(std::move(description));
+                            }});
+        // A chip without a processor (ADR 0014): loadDevice() builds it, loadJson() refuses it as a microcontroller.
+        families.push_back({"fpga", &fpga::validate, [](Json description) -> std::unique_ptr<core::Device> {
+                                return std::make_unique<fpga::Device>(std::move(description));
+                            }});
+        return families;
+    }();
     return table;
 }
 

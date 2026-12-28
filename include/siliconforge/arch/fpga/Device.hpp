@@ -1,0 +1,111 @@
+#pragma once
+
+#include <nlohmann/json_fwd.hpp>
+#include <siliconforge/arch/fpga/Constraints.hpp>
+#include <siliconforge/arch/fpga/Design.hpp>
+#include <siliconforge/core/Device.hpp>
+
+#include <atomic>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace siliconforge::fpga {
+
+/// An FPGA: a chip without a processor (ADR 0014, #326). Its pins are those of its package; what they do is the design
+/// it was configured with, a netlist whose ports the constraints place on the pins.
+///
+/// Time is counted in cycles of the time base of the description (`clockHz`). The design itself knows no time: an
+/// oscillator of the board, on a pin, is what makes it advance. An input changes when the circuit changes its pin; an
+/// output is driven on its pin when the design changes it.
+class Device final : public core::Device {
+public:
+    /// Builds the chip of a description that validate() accepted.
+    explicit Device(nlohmann::json description);
+    ~Device() override;
+
+    [[nodiscard]] std::string_view name() const noexcept override { return deviceName; }
+    [[nodiscard]] std::string_view architecture() const noexcept override { return "fpga"; }
+    [[nodiscard]] u64              clockHz() const noexcept override { return timeBase; }
+    [[nodiscard]] std::string_view chipJson() const noexcept override { return chip; }
+    [[nodiscard]] double           supplyVoltage() const noexcept { return supply; }
+
+    /// Power-on: the design restarts with its initial values, the oscillators with a low level, and time from zero. The
+    /// design stays configured and the pins keep the levels the circuit gives them.
+    void      reset() override;
+    RunResult run(Cycles budget) override;
+    void      requestStop() noexcept override { stop.store(true, std::memory_order_relaxed); }
+
+    Scheduler::EventId schedule(Cycles at, Scheduler::Callback callback) override { return scheduler.schedule(at, std::move(callback)); }
+    void               cancel(Scheduler::EventId id) override { scheduler.cancel(id); }
+    [[nodiscard]] Cycles cycles() const noexcept override { return clock; }
+
+    [[nodiscard]] std::span<Pin>        pins() noexcept override { return pinList; }
+    [[nodiscard]] std::span<SerialPort> serialPorts() noexcept override { return {}; }
+
+    /// Configures the chip with a design: each constraint places a bit of a port on a pin, by its number ("10") or its
+    /// name ("IOT7A"). The design it had is replaced, and the chip restarts. A constraint that names no port of the
+    /// design, a pin the package does not have or that another bit has, or a bidirectional port, is refused at the line
+    /// of its constraint ("/3"); the chip then keeps the design it had. A port without a constraint is left unconnected.
+    [[nodiscard]] std::expected<void, DescriptionError> configure(Design design, const Constraints& constraints);
+    /// Removes the design: every pin is an input again.
+    void unconfigure();
+    /// The design the chip runs, or null.
+    [[nodiscard]] const Design* design() const noexcept { return loaded ? &*loaded : nullptr; }
+
+    /// Feeds a clock of `hz` to a pin, as an oscillator of the board does; 0 removes it. Its half period must be a whole
+    /// number of cycles of the time base. The clock reaches the design without going through the pin: an instrument on
+    /// that pin does not see it.
+    [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
+
+    /// False once the design did not settle (it oscillates): its outputs then stay as they were.
+    [[nodiscard]] bool settled() const noexcept { return stable; }
+
+private:
+    struct Binding {
+        std::size_t port{0};
+        u32         bit{0};
+        bool        output{false};
+        bool        pullUp{false};
+        bool        level{false};  ///< What an output last drove
+    };
+    struct Oscillator {
+        std::size_t pin{0};
+        Cycles      half{1};
+        Cycles      next{0};
+        bool        level{false};
+    };
+
+    [[nodiscard]] std::optional<std::size_t> findPin(std::string_view numberOrName) const noexcept;
+    void                                     start();
+    void                                     settle();
+    void                                     onPin(std::size_t index);
+
+    std::string                         deviceName;
+    std::string                         chip;
+    u64                                 timeBase{1};
+    double                              supply{3.3};
+    Cycles                              clock{0};
+    Scheduler                           scheduler;
+    std::vector<Pin>                    pinList;
+    std::vector<unsigned>               pinNumbers;  ///< The number of each pin of pinList on the package
+    std::optional<Design>               loaded;
+    std::vector<std::optional<Binding>> bindings;    ///< Per pin
+    std::vector<Oscillator>             oscillators;
+    std::atomic<bool>                   stop{false};
+    bool                                pending{false};  ///< An input changed since the design last settled
+    bool                                stable{true};
+};
+
+/// Validates the description of an FPGA against schemas/fpga.schema.json and the rules a schema cannot say.
+[[nodiscard]] std::expected<void, DescriptionError> validate(const nlohmann::json& description);
+/// The names of the built-in descriptions (fpgas/<name>.json), in order.
+[[nodiscard]] std::vector<std::string_view> builtinNames();
+[[nodiscard]] nlohmann::json                builtinDescription(std::string_view name);
+/// Creates a built-in FPGA by name, case-insensitively ("gw1nsr-4c"). Null for an unknown name.
+[[nodiscard]] std::unique_ptr<Device> create(std::string_view name);
+
+}  // namespace siliconforge::fpga
