@@ -1,0 +1,18 @@
+{
+ "description": "Cost of a frame in the page (#308): tests/ui/render-cost.spec.js (UI-RenderCost), 60 frames per case, simulation running blink.hex. Milliseconds of JavaScript per frame, by consumer of ui/siliconforge.js `render`, plus the reading of the frame (parse). Style, layout and painting done by the engine after the script are not in these figures. One run, on a machine doing nothing else; timer resolution of the engine applies. Reference taken before the state by topics (#309).",
+ "machine": "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz",
+ "system": "Windows 11, native window (WebView2), Release build with MSVC",
+ "date": "2026-12-28",
+ "frame_period_ms": 33,
+ "cases": [
+  {"case": "demonstration circuit, breadboard view", "per_frame_ms": 1.62,
+   "by_consumer_ms": {"parse": 0.08, "status": 0.128, "pins": 0.493, "views": 0.535, "cpu": 0.222, "serial": 0.01, "diagnostics": 0.002, "agent": 0.01, "shorts": 0.005, "instruments": 0.105, "devices": 0.032, "files": 0.002}},
+  {"case": "demonstration circuit, pinout view", "per_frame_ms": 1.42,
+   "by_consumer_ms": {"parse": 0.078, "status": 0.117, "pins": 0.452, "views": 0.428, "cpu": 0.2, "serial": 0.01, "diagnostics": 0.002, "agent": 0.008, "shorts": 0.01, "instruments": 0.087, "devices": 0.028, "files": 0.003}},
+  {"case": "demonstration circuit, pins view", "per_frame_ms": 1.52,
+   "by_consumer_ms": {"parse": 0.072, "status": 0.127, "pins": 0.518, "views": 0.447, "cpu": 0.2, "serial": 0.012, "diagnostics": 0, "agent": 0.008, "shorts": 0.003, "instruments": 0.11, "devices": 0.022, "files": 0.002}},
+  {"case": "200 parts and 300 wires, breadboard view", "per_frame_ms": 1.42,
+   "by_consumer_ms": {"parse": 0.07, "status": 0.137, "pins": 0.49, "views": 0.357, "cpu": 0.202, "serial": 0.013, "diagnostics": 0.002, "agent": 0.003, "shorts": 0.005, "instruments": 0.117, "devices": 0.02, "files": 0.002}}
+ ],
+ "reading": "A frame costs about 1.5 ms of script out of 33 ms. The pins (0.5 ms) and the CPU registers (0.2 ms) cost the same whether their view is shown or not; the views of the board cost 0.4 to 0.5 ms. What rendering only the visible views can save in script is therefore below 1 ms per frame on this machine: the case for #309 rests on the frames built and sent by the application and on chips with many more pins, to be measured there."
+}

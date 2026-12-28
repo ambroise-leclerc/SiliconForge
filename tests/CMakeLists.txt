@@ -280,6 +280,9 @@ if(SILICONFORGE_BUILD_APP)
         # The application menu of the native window (ui/menu.js): installed by the page, chosen through the window itself.
         webfront_add_jasmine_test(NAME UI-Menu TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/menu.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        # The cost of a frame, by consumer of the page (#308): the reference of docs/benchmarks/ui-render-cost.json.
+        webfront_add_jasmine_test(NAME UI-RenderCost TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/render-cost.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
         # The registry of the page (ui/registry.js): the views and the menu are drawn from the panels and commands it holds.
         webfront_add_jasmine_test(NAME UI-Registry TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/registry.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
