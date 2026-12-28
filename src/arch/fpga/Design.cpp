@@ -550,7 +550,7 @@ private:
         if (type == "$slice") {
             const auto& a      = get("A");
             const auto  offset = parameter(flat, "OFFSET", 0);
-            if (offset + y.size() > a.size())
+            if (offset > a.size() || y.size() > a.size() - offset)
                 unsupported(flat, "The slice goes beyond its input");
             return bitwise(flat, Op::Buf, {Nets{a.begin() + static_cast<std::ptrdiff_t>(offset), a.begin() + static_cast<std::ptrdiff_t>(offset + y.size())}});
         }
