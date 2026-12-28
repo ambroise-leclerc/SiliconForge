@@ -80,6 +80,7 @@
   const waiters = new Set();
 
   let latestRevision = 0;  // The newest circuit revision an edit, an undo or a redo returned
+  let probe = null;  // The measure of the cost of the frames being taken (api.renderCost), or null
   const known = (result) => { latestRevision = Math.max(latestRevision, result?.revision ?? 0); return result; };
 
   const clearSerial = () => { serial = ""; $("serial-output").textContent = ""; };
@@ -95,7 +96,9 @@
     get state() { return state; },
     get output() { return serial; },
     onState(json) {
+      const started = probe ? performance.now() : 0;
       const next = JSON.parse(json);
+      if (probe) probe.cost.parse += performance.now() - started;
       // The stream started again (reset, new firmware, new chip): what a frame sent before left here goes.
       if (state && (state.chipRevision !== next.chipRevision || state.serialRevision !== next.serialRevision)) clearSerial();
       state = next;
@@ -215,6 +218,23 @@
       get shortcuts() { return shortcuts; },
     },
     get instruments() { return instruments; },
+    /**
+     * The cost of the frames (#308): `start()` begins a measure, `frames` counts the frames rendered since, `stop()` ends it and returns `{frames, cost, perFrame}`,
+     * `cost` being the milliseconds spent since `start()` in the reading of the frames (`parse`) and in each consumer
+     * (`consumers`), and `perFrame` their sum for one frame. Nothing is measured outside a measure.
+     */
+    renderCost: {
+      get consumers() { return consumers.map(([name]) => name); },
+      /** The frames rendered since `start()`; 0 outside a measure. */
+      get frames() { return probe?.frames ?? 0; },
+      start() { probe = {frames: 0, cost: Object.fromEntries([["parse", 0], ...consumers.map(([name]) => [name, 0])])}; },
+      stop() {
+        const measured = probe ?? {frames: 0, cost: {}};
+        probe = null;
+        const total = Object.values(measured.cost).reduce((sum, value) => sum + value, 0);
+        return {frames: measured.frames, cost: measured.cost, perFrame: measured.frames ? total / measured.frames : 0};
+      },
+    },
     /** The registry of the page (ui/registry.js, #307): `panels` and `commands`, each with `all`, `ids`, `get(id)`, `has(id)` and `register(entry)`. */
     get registry() { return window.SiliconForgeRegistry; },
     /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
@@ -778,19 +798,30 @@
     if (atBottom) output.scrollTop = output.scrollHeight;
   }
 
-  function render(s) {
-    renderStatus(s);
-    renderPins(s.pins);
-    renderViews(s);
-    renderCpu(s);
-    renderSerial(s.serial);
-    diagnostics?.update(s);
-    agent?.revision(s.circuitRevision);
+  // What a frame is given to, in this order. Each has a name: the cost of a frame is measured by consumer (#308).
+  const consumers = [
+    ["status", (s) => renderStatus(s)],
+    ["pins", (s) => renderPins(s.pins)],
+    ["views", (s) => renderViews(s)],
+    ["cpu", (s) => renderCpu(s)],
+    ["serial", (s) => renderSerial(s.serial)],
+    ["diagnostics", (s) => diagnostics?.update(s)],
+    ["agent", (s) => agent?.revision(s.circuitRevision)],
     // A short circuit is announced as before, by role="alert", from the diagnostics when they carry it: they name the wire.
-    showShorts(s.diagnostics ? s.diagnostics.filter((item) => item.rule === "short-circuit").map((item) => item.message) : s.shorts);
-    instruments?.update();
-    devices?.update();
-    circuitFiles.update(s);
+    ["shorts", (s) => showShorts(s.diagnostics ? s.diagnostics.filter((item) => item.rule === "short-circuit").map((item) => item.message) : s.shorts)],
+    ["instruments", () => instruments?.update()],
+    ["devices", () => devices?.update()],
+    ["files", (s) => circuitFiles.update(s)],
+  ];
+
+  function render(s) {
+    if (!probe) { for (const [, consume] of consumers) consume(s); return; }
+    ++probe.frames;
+    for (const [name, consume] of consumers) {
+      const started = performance.now();
+      consume(s);
+      probe.cost[name] += performance.now() - started;
+    }
   }
 
   // Controls ------------------------------------------------------------------------------------------------------
