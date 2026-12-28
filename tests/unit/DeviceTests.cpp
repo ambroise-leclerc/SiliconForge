@@ -151,7 +151,14 @@ const Scenario theArchitectureOfADescriptionChoosesItsFamily{"The architecture o
                                     return {};
                                 },
                                 [](Json) -> std::unique_ptr<core::Device> { return std::make_unique<PlainDevice>(); }};
-        check(mcu::addFamily(plain) || has("plain"));  // Added once for the process, whichever scenario runs first
+        {
+            // The name is copied: the family is still found once the text it was registered with is gone.
+            std::string name{"plain"};
+            auto        named         = plain;
+            named.architecture        = name;
+            check(mcu::addFamily(named) || has("plain"));  // Added once for the process, whichever scenario runs first
+            name.assign("gone!");
+        }
         check(!mcu::addFamily(plain));
         check(has("plain"));
 

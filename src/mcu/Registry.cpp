@@ -28,7 +28,15 @@ std::vector<Entry>& entries() {
         std::vector<Entry> built{{defaultName, [] { return std::make_unique<Atmega328p>(); }}};
         for (const auto name : builtinNames())
             if (name != defaultName)
-                built.push_back({name, [name] { return std::make_unique<BuiltinDevice>(name); }});
+                built.push_back({name, [name]() -> std::unique_ptr<Mcu> {
+                                     // An AVR chip is built as a built-in target; a chip of another family by the family
+                                     // its description names, as a description loaded from a file is.
+                                     const auto description = builtinDescription(name);
+                                     if (description.value("architecture", std::string{"avr"}) == "avr")
+                                         return std::make_unique<BuiltinDevice>(name);
+                                     auto loaded = loadJson(description.dump());
+                                     return loaded ? std::move(*loaded) : nullptr;
+                                 }});
         return built;
     }();
     return list;

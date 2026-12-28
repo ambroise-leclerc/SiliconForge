@@ -22,10 +22,11 @@ struct Family {
     /// Builds the device of a description this family validated.
     std::unique_ptr<core::Device> (*make)(nlohmann::json description);
 };
-/// Adds a family; false when one already has this architecture. "avr" is there from the start.
+/// Adds a family; false when one already has this architecture. "avr" is there from the start. The name is copied:
+/// it need not outlive the call.
 bool addFamily(const Family& family);
 /// The architectures a description can name.
-[[nodiscard]] std::vector<std::string_view> families();
+[[nodiscard]] std::vector<std::string> families();
 
 /// Validates a description with the family its `architecture` names; an architecture no family has is refused at
 /// "/architecture". A description that names none is checked as an AVR one, whose schema requires it.

@@ -17,16 +17,23 @@ using Errors = detail::SchemaErrors;
 
 std::expected<void, LoadError> validateAvr(const Json& d);
 
-std::vector<Family>& familyTable() {
-    static std::vector<Family> table{{"avr", &validateAvr, [](Json description) -> std::unique_ptr<core::Device> {
-                                          return std::make_unique<avr::Device>(std::move(description));
-                                      }}};
+/// A family as the table keeps it: with a name of its own, whatever became of the one it was registered with.
+struct KnownFamily {
+    std::string architecture;
+    std::expected<void, LoadError> (*validate)(const Json& description);
+    std::unique_ptr<core::Device> (*make)(Json description);
+};
+
+std::vector<KnownFamily>& familyTable() {
+    static std::vector<KnownFamily> table{{"avr", &validateAvr, [](Json description) -> std::unique_ptr<core::Device> {
+                                               return std::make_unique<avr::Device>(std::move(description));
+                                           }}};
     return table;
 }
 
 /// The family a description names. One that names none is an AVR one for the schema to refuse; an architecture no
 /// family has is an error at "/architecture".
-std::expected<const Family*, LoadError> familyOf(const Json& d) {
+std::expected<const KnownFamily*, LoadError> familyOf(const Json& d) {
     auto& table = familyTable();
     if (!d.is_object() || !d.contains("architecture") || !d.at("architecture").is_string())
         return &table.front();
@@ -251,14 +258,14 @@ std::expected<void, LoadError> validateAvr(const Json& d) {
 
 bool addFamily(const Family& family) {
     auto& table = familyTable();
-    if (!family.validate || !family.make || std::ranges::any_of(table, [&](const Family& known) { return known.architecture == family.architecture; }))
+    if (!family.validate || !family.make || std::ranges::any_of(table, [&](const KnownFamily& known) { return known.architecture == family.architecture; }))
         return false;
-    table.push_back(family);
+    table.push_back({std::string{family.architecture}, family.validate, family.make});
     return true;
 }
 
-std::vector<std::string_view> families() {
-    std::vector<std::string_view> names;
+std::vector<std::string> families() {
+    std::vector<std::string> names;
     for (const auto& family : familyTable())
         names.push_back(family.architecture);
     return names;
