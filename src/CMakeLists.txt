@@ -153,13 +153,35 @@ add_library(SiliconForge_avr STATIC
 add_library(SiliconForge::avr ALIAS SiliconForge_avr)
 target_link_libraries(SiliconForge_avr PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options)
 
-# FPGA family (ADR 0014): the netlist Yosys writes is read here, and made a design that runs; nothing of a vendor.
+# FPGA family (ADR 0014): the netlist Yosys writes is read here and made a design that runs, on a chip whose pins
+# are those of its package.
+# Every fpgas/<name>.json is embedded under its file name, with the schema of the family (#326).
+file(GLOB _fpga_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/fpgas/*.json")
+list(SORT _fpga_files)
+set(SILICONFORGE_FPGA_ARRAYS "")
+set(SILICONFORGE_FPGA_VIEWS "")
+set(_fpga_id 0)
+foreach(_fpga_file IN LISTS _fpga_files)
+    get_filename_component(_fpga "${_fpga_file}" NAME_WLE)
+    math(EXPR _fpga_id "${_fpga_id} + 1")
+    siliconforge_embed_bytes("${_fpga_file}" _fpga_bytes)
+    string(APPEND SILICONFORGE_FPGA_ARRAYS
+        "inline constexpr unsigned char description_${_fpga_id}[] = {\n${_fpga_bytes}\n};\n")
+    string(APPEND SILICONFORGE_FPGA_VIEWS "    {\"${_fpga}\", view(description_${_fpga_id})},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_fpga_file}")
+endforeach()
+siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/fpga.schema.json" SILICONFORGE_FPGA_SCHEMA_BYTES)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/schemas/fpga.schema.json")
+configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedFpga.hpp.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedFpga.hpp" @ONLY)
 add_library(SiliconForge_fpga STATIC
     arch/fpga/Netlist.cpp
-    arch/fpga/Design.cpp)
+    arch/fpga/Design.cpp
+    arch/fpga/Constraints.cpp
+    arch/fpga/Device.cpp)
 add_library(SiliconForge::fpga ALIAS SiliconForge_fpga)
-target_link_libraries(SiliconForge_fpga PUBLIC SiliconForge::core PRIVATE SiliconForge_options nlohmann_json::nlohmann_json nlohmann_json_schema_validator)
-target_include_directories(SiliconForge_fpga PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(SiliconForge_fpga PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options nlohmann_json_schema_validator)
+target_include_directories(SiliconForge_fpga PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated" "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Concrete microcontrollers and the registry that creates them by name.
 add_library(SiliconForge_mcu STATIC
@@ -167,7 +189,7 @@ add_library(SiliconForge_mcu STATIC
     mcu/Registry.cpp
     mcu/Description.cpp)
 add_library(SiliconForge::mcu ALIAS SiliconForge_mcu)
-target_link_libraries(SiliconForge_mcu PUBLIC SiliconForge::avr PRIVATE SiliconForge_options nlohmann_json_schema_validator)
+target_link_libraries(SiliconForge_mcu PUBLIC SiliconForge::avr SiliconForge::fpga PRIVATE SiliconForge_options nlohmann_json_schema_validator)
 target_include_directories(SiliconForge_mcu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated" "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Components and circuits described in JSON, checked against the component library.

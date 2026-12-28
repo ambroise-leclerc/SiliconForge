@@ -1,0 +1,18 @@
+#pragma once
+#include <string_view>
+#include <utility>
+namespace siliconforge::fpga::embedded {
+template <std::size_t N>
+[[nodiscard]] constexpr std::string_view view(const unsigned char (&bytes)[N]) noexcept {
+    return {reinterpret_cast<const char*>(bytes), N};
+}
+@SILICONFORGE_FPGA_ARRAYS@
+inline constexpr unsigned char schemaBytes[] = {
+@SILICONFORGE_FPGA_SCHEMA_BYTES@
+};
+/// Every fpgas/<name>.json, by file name, in the order of the names.
+inline const std::pair<std::string_view, std::string_view> descriptions[] = {
+@SILICONFORGE_FPGA_VIEWS@
+};
+inline const std::string_view schema{reinterpret_cast<const char*>(schemaBytes), sizeof(schemaBytes)};
+}

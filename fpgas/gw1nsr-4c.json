@@ -1,0 +1,582 @@
+{
+  "formatVersion": 1,
+  "name": "GW1NSR-4C",
+  "architecture": "fpga",
+  "family": "gowin.gw1ns-4",
+  "clockHz": 54000000,
+  "supplyVoltage": 3.3,
+  "resources": {
+    "luts": 4608,
+    "registers": 3456,
+    "blockRams": 10,
+    "plls": 2
+  },
+  "package": {
+    "name": "QFN48P",
+    "pins": [
+      {
+        "n": 1,
+        "port": "IOT10A",
+        "label": "",
+        "labels": [
+          "IOT10A",
+          "MCLK:function",
+          "D4:function"
+        ],
+        "functions": [
+          "MCLK",
+          "D4"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 2,
+        "port": "IOT10B",
+        "label": "",
+        "labels": [
+          "IOT10B",
+          "MCS_N:function",
+          "D5:function"
+        ],
+        "functions": [
+          "MCS_N",
+          "D5"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 3,
+        "port": "IOT2A",
+        "label": "",
+        "labels": [
+          "IOT2A",
+          "TDI:function"
+        ],
+        "functions": [
+          "TDI"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 4,
+        "port": "IOT2B",
+        "label": "",
+        "labels": [
+          "IOT2B",
+          "TDO:function"
+        ],
+        "functions": [
+          "TDO"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 5,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 6,
+        "port": "IOT3A",
+        "label": "",
+        "labels": [
+          "IOT3A",
+          "TMS:function"
+        ],
+        "functions": [
+          "TMS"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 7,
+        "port": "IOT3B",
+        "label": "",
+        "labels": [
+          "IOT3B",
+          "TCK:function"
+        ],
+        "functions": [
+          "TCK"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 8,
+        "port": "IOT4B",
+        "label": "",
+        "labels": [
+          "IOT4B",
+          "JTAGSEL_N:function"
+        ],
+        "functions": [
+          "JTAGSEL_N"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 9,
+        "port": "IOT5B",
+        "label": "",
+        "labels": [
+          "IOT5B",
+          "DONE:function"
+        ],
+        "functions": [
+          "DONE"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 10,
+        "port": "IOT7A",
+        "label": "",
+        "labels": [
+          "IOT7A",
+          "MODE1:function"
+        ],
+        "functions": [
+          "MODE1"
+        ],
+        "bank": 0
+      },
+      {
+        "n": 11,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 12,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 13,
+        "port": "IOB4A",
+        "label": "",
+        "labels": [
+          "IOB4A"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 14,
+        "port": "IOB4B",
+        "label": "",
+        "labels": [
+          "IOB4B"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 15,
+        "port": "IOB5A",
+        "label": "",
+        "labels": [
+          "IOB5A"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 16,
+        "port": "IOB6A",
+        "label": "",
+        "labels": [
+          "IOB6A"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 17,
+        "port": "IOB6B",
+        "label": "",
+        "labels": [
+          "IOB6B"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 18,
+        "port": "IOB13A",
+        "label": "",
+        "labels": [
+          "IOB13A"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 19,
+        "port": "IOB13B",
+        "label": "",
+        "labels": [
+          "IOB13B"
+        ],
+        "functions": [],
+        "bank": 3
+      },
+      {
+        "n": 20,
+        "port": "IOB16A",
+        "label": "",
+        "labels": [
+          "IOB16A",
+          "GCLKT_5:function"
+        ],
+        "functions": [
+          "GCLKT_5"
+        ],
+        "bank": 3
+      },
+      {
+        "n": 21,
+        "port": "IOB16B",
+        "label": "",
+        "labels": [
+          "IOB16B",
+          "GCLKC_5:function"
+        ],
+        "functions": [
+          "GCLKC_5"
+        ],
+        "bank": 3
+      },
+      {
+        "n": 22,
+        "port": "IOB22A",
+        "label": "",
+        "labels": [
+          "IOB22A",
+          "GCLKT_4:function"
+        ],
+        "functions": [
+          "GCLKT_4"
+        ],
+        "bank": 3
+      },
+      {
+        "n": 23,
+        "port": "IOB22B",
+        "label": "",
+        "labels": [
+          "IOB22B",
+          "GCLKC_4:function"
+        ],
+        "functions": [
+          "GCLKC_4"
+        ],
+        "bank": 3
+      },
+      {
+        "n": 24,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 25,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 26,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 27,
+        "port": "IOR17B",
+        "label": "",
+        "labels": [
+          "IOR17B"
+        ],
+        "functions": [],
+        "bank": 2
+      },
+      {
+        "n": 28,
+        "port": "IOR17A",
+        "label": "",
+        "labels": [
+          "IOR17A"
+        ],
+        "functions": [],
+        "bank": 2
+      },
+      {
+        "n": 29,
+        "port": "IOR15B",
+        "label": "",
+        "labels": [
+          "IOR15B"
+        ],
+        "functions": [],
+        "bank": 2
+      },
+      {
+        "n": 30,
+        "port": "IOR15A",
+        "label": "",
+        "labels": [
+          "IOR15A"
+        ],
+        "functions": [],
+        "bank": 2
+      },
+      {
+        "n": 31,
+        "port": "IOR11B",
+        "label": "",
+        "labels": [
+          "IOR11B",
+          "GCLKC_3:function"
+        ],
+        "functions": [
+          "GCLKC_3"
+        ],
+        "bank": 2
+      },
+      {
+        "n": 32,
+        "port": "IOR11A",
+        "label": "",
+        "labels": [
+          "IOR11A",
+          "GCLKT_3:function"
+        ],
+        "functions": [
+          "GCLKT_3"
+        ],
+        "bank": 2
+      },
+      {
+        "n": 33,
+        "port": "IOR9B",
+        "label": "",
+        "labels": [
+          "IOR9B",
+          "GCLKC_2:function"
+        ],
+        "functions": [
+          "GCLKC_2"
+        ],
+        "bank": 2
+      },
+      {
+        "n": 34,
+        "port": "IOR2B",
+        "label": "",
+        "labels": [
+          "IOR2B",
+          "RPLL_C_IN:function"
+        ],
+        "functions": [
+          "RPLL_C_IN"
+        ],
+        "bank": 2
+      },
+      {
+        "n": 35,
+        "port": "IOR2A",
+        "label": "",
+        "labels": [
+          "IOR2A",
+          "RPLL_T_IN:function"
+        ],
+        "functions": [
+          "RPLL_T_IN"
+        ],
+        "bank": 2
+      },
+      {
+        "n": 36,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 37,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 38,
+        "port": null,
+        "label": "",
+        "labels": [
+          "supply:power"
+        ],
+        "functions": []
+      },
+      {
+        "n": 39,
+        "port": "IOT26A",
+        "label": "",
+        "labels": [
+          "IOT26A"
+        ],
+        "functions": [],
+        "bank": 1
+      },
+      {
+        "n": 40,
+        "port": "IOT26B",
+        "label": "",
+        "labels": [
+          "IOT26B"
+        ],
+        "functions": [],
+        "bank": 1
+      },
+      {
+        "n": 41,
+        "port": "IOT20A",
+        "label": "",
+        "labels": [
+          "IOT20A",
+          "GCLKT_1:function"
+        ],
+        "functions": [
+          "GCLKT_1"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 42,
+        "port": "IOT20B",
+        "label": "",
+        "labels": [
+          "IOT20B",
+          "GCLKC_1:function"
+        ],
+        "functions": [
+          "GCLKC_1"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 43,
+        "port": "IOT17A",
+        "label": "",
+        "labels": [
+          "IOT17A",
+          "GCLKT_0:function"
+        ],
+        "functions": [
+          "GCLKT_0"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 44,
+        "port": "IOT17B",
+        "label": "",
+        "labels": [
+          "IOT17B",
+          "GCLKC_0:function"
+        ],
+        "functions": [
+          "GCLKC_0"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 45,
+        "port": "IOT13A",
+        "label": "",
+        "labels": [
+          "IOT13A",
+          "LPLL_T_IN:function"
+        ],
+        "functions": [
+          "LPLL_T_IN"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 46,
+        "port": "IOT13B",
+        "label": "",
+        "labels": [
+          "IOT13B",
+          "LPLL_C_IN:function"
+        ],
+        "functions": [
+          "LPLL_C_IN"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 47,
+        "port": "IOT11B",
+        "label": "",
+        "labels": [
+          "IOT11B",
+          "MI:function",
+          "D7:function"
+        ],
+        "functions": [
+          "MI",
+          "D7"
+        ],
+        "bank": 1
+      },
+      {
+        "n": 48,
+        "port": "IOT11A",
+        "label": "",
+        "labels": [
+          "IOT11A",
+          "MO:function",
+          "D6:function"
+        ],
+        "functions": [
+          "MO",
+          "D6"
+        ],
+        "bank": 1
+      }
+    ],
+    "slotKinds": [
+      "port",
+      "function",
+      "function",
+      "function"
+    ]
+  }
+}

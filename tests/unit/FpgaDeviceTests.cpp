@@ -1,0 +1,314 @@
+// An FPGA as a chip (ADR 0014, #326): a device without a processor, whose pins do what the design it is configured
+// with says. The descriptions of fpgas/ come from the chip database of Project Apicula (tools/apicula2json).
+
+#include <siliconforge/arch/fpga/Device.hpp>
+#include <siliconforge/mcu/Description.hpp>
+
+#include <nlohmann/json.hpp>
+#include <webfront/testing/Bdd.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+using namespace webfront::bdd;
+
+using namespace siliconforge;
+using Json = nlohmann::json;
+
+namespace {
+std::string sourceFile(const std::filesystem::path& relative) {
+    std::ifstream file{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / relative, std::ios::binary};
+    return {std::istreambuf_iterator<char>{file}, {}};
+}
+
+fpga::Design blink() {
+    auto design = fpga::Design::parse(sourceFile("tests/data/fpga/blink.json"));
+    require(design);
+    return std::move(*design);
+}
+
+/// The blinker of tests/data/fpga on a Tang Nano 4K: its 27 MHz clock on the pin 45, its LED on the pin 10.
+constexpr const char* tangNano4k = R"(// Tang Nano 4K
+IO_LOC "clk" 45;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "button" 15;
+IO_PORT "button" PULL_MODE=UP;
+IO_LOC "led" 10;
+IO_LOC "count[0]" 13;
+IO_LOC "count[1]" 14;
+IO_LOC "count[2]" 16;
+)";
+
+fpga::Constraints constraints(std::string_view text) {
+    auto parsed = fpga::Constraints::parseCst(text);
+    require(parsed);
+    return std::move(*parsed);
+}
+}  // namespace
+
+const Scenario theBuiltInFpgas{"The built-in FPGAs are described from the chip database of Apicula", {"fpga", "device"}, [] {
+    const auto names = fpga::builtinNames();
+    check(std::ranges::find(names, std::string_view{"gw1nsr-4c"}) != names.end());
+    check(std::ranges::find(names, std::string_view{"gw1nr-9"}) != names.end());
+    for (const auto name : names) {
+        const auto note = info(std::string{name});
+        const auto valid = fpga::validate(fpga::builtinDescription(name));
+        const auto why   = info(valid ? std::string{} : valid.error().path + ": " + valid.error().message);
+        check(valid.has_value());
+    }
+    check(fpga::create("no-such-chip") == nullptr);
+
+    const auto nano4k = fpga::create("GW1NSR-4C");  // Whatever the case
+    require(nano4k != nullptr);
+    checkEqual(nano4k->name(), std::string_view{"GW1NSR-4C"});
+    checkEqual(nano4k->architecture(), std::string_view{"fpga"});
+    checkEqual(nano4k->clockHz(), u64{54'000'000});
+    check(nano4k->supplyVoltage() == approx(3.3));
+    check(nano4k->processor() == nullptr);  // Nothing to step, no registers
+    check(nano4k->serialPorts().empty());
+    checkEqual(nano4k->pins().size(), std::size_t{39});  // The user I/O of the QFN48
+    const auto chip = Json::parse(nano4k->chipJson());
+    checkEqual(chip.at("package").get<std::string>(), std::string{"QFN48P"});
+    checkEqual(chip.at("pins").size(), std::size_t{48});
+    // A pin is found by its name, as any device finds it.
+    require(nano4k->pin("IOT7A") != nullptr);
+    check(nano4k->pin("IOT7A")->state() == PinState::Floating);
+
+    const auto nano9k = fpga::create("gw1nr-9");
+    require(nano9k != nullptr);
+    checkEqual(nano9k->pins().size(), std::size_t{71});
+    checkEqual(Json::parse(nano9k->chipJson()).at("pins").size(), std::size_t{88});
+}};
+
+const Scenario anFpgaIsAFamily{"The family fpga builds a device, which is not a microcontroller", {"fpga", "device", "description"}, [] {
+    check(std::ranges::contains(mcu::families(), std::string{"fpga"}));
+    const auto text   = fpga::builtinDescription("gw1nsr-4c").dump();
+    auto       device = mcu::loadDevice(text);
+    require(device);
+    checkEqual((*device)->architecture(), std::string_view{"fpga"});
+    check((*device)->processor() == nullptr);
+    const auto asMcu = mcu::loadJson(text);
+    require(!asMcu);
+    checkEqual(asMcu.error().path, std::string{"/architecture"});
+
+    section("a description is checked by the schema of its family, and beyond", [&] {
+        const auto refused = [&](auto change) {
+            auto description = fpga::builtinDescription("gw1nsr-4c");
+            change(description);
+            const auto result = mcu::validate(description);
+            require(!result);
+            return result.error().path;
+        };
+        checkEqual(refused([](Json& d) { d["cpu"] = Json::object(); }), std::string{""});  // Not a property of an FPGA
+        checkEqual(refused([](Json& d) { d.erase("clockHz"); }), std::string{"/clockHz"});
+        checkEqual(refused([](Json& d) { d["package"]["pins"][1]["n"] = 1; }), std::string{"/package/pins/1/n"});
+        checkEqual(refused([](Json& d) { d["package"]["pins"][1]["port"] = "IOT10A"; }), std::string{"/package/pins/1/port"});
+        checkEqual(refused([](Json& d) { d["package"]["pins"][1]["port"] = "12"; }), std::string{"/package/pins/1/port"});
+        checkEqual(refused([](Json& d) { d["package"]["pins"].erase(47); d["package"]["pins"][0]["n"] = 49; }), std::string{"/package/pins"});
+        checkEqual(refused([](Json& d) { d["oscillators"] = Json::array({{{"pin", "5"}, {"hz", 27'000'000}}}); }), std::string{"/oscillators/0/pin"});  // A supply
+        checkEqual(refused([](Json& d) { d["oscillators"] = Json::array({{{"pin", "45"}, {"hz", 10'000'000}}}); }), std::string{"/oscillators/0/hz"});
+        checkEqual(refused([](Json& d) { d["inputThresholds"] = {{"low", 0.7}, {"high", 0.3}}; }), std::string{"/inputThresholds/low"});
+    });
+
+    section("the oscillators of a description clock its pins from the start", [&] {
+        auto description           = fpga::builtinDescription("gw1nsr-4c");
+        description["oscillators"] = Json::array({{{"pin", "45"}, {"hz", 27'000'000}}});
+        require(mcu::validate(description));
+        fpga::Device chip{description};
+        require(chip.configure(blink(), constraints(tangNano4k)));
+        chip.pin("IOB5A")->setExternal(true);
+        chip.run(40);
+        check(chip.design()->value(*chip.design()->findPort("count")) > 0);
+    });
+}};
+
+const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clock gives it", {"fpga", "device"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    require(chip->configure(blink(), constraints(tangNano4k)));
+    require(chip->setOscillator("45", 27'000'000));
+    check(chip->design() != nullptr);
+    auto* led    = chip->pin("IOT7A");   // The pin 10
+    auto* button = chip->pin("IOB5A");   // The pin 15
+    require(led != nullptr && button != nullptr);
+    check(led->isOutput());
+    check(!button->isOutput());
+    check(button->hasPullUp());  // PULL_MODE=UP: released, the button reads high
+    check(button->level());
+
+    std::vector<Cycles> changes;
+    std::vector<bool>   levels;
+    led->subscribe([&](const Pin& pin, Cycles at) {
+        changes.push_back(at);
+        levels.push_back(pin.level());
+    });
+    // The time base is 54 MHz: the clock rises at the cycles 1, 3, 5... The LED is the bit 3 of a 4-bit counter: it
+    // comes on at the 8th rising edge and goes off at the 16th.
+    const auto ran = chip->run(100);
+    checkEqual(ran.reason, StopReason::BudgetReached);
+    checkEqual(ran.elapsed, Cycles{100});
+    checkEqual(chip->cycles(), Cycles{100});
+    check(changes == std::vector<Cycles>{15, 31, 47, 63, 79, 95});
+    check(levels == std::vector<bool>{true, false, true, false, true, false});
+    check(chip->settled());
+    // One second of the board: 27 000 000 edges, 1 687 500 periods of the LED.
+    checkEqual(chip->cyclesFor(std::chrono::seconds{1}), Cycles{54'000'000});
+
+    section("an input follows its pin, between two runs and during one", [&] {
+        const auto count = *chip->design()->findPort("count");
+        button->setExternal(false);  // Pressed: the counter is held at zero from the next edge
+        chip->run(4);
+        checkEqual(chip->design()->value(count), u64{0});
+        chip->run(40);
+        checkEqual(chip->design()->value(count), u64{0});
+        check(!led->level());
+        // Released at an exact instant, by an event of the circuit: the clock rises at 145, 147...
+        checkEqual(chip->cycles(), Cycles{144});
+        (void)chip->schedule(146, [&](Cycles) { button->setExternal(true); });
+        chip->run(3);  // To 147: one edge counted
+        checkEqual(chip->design()->value(count), u64{1});
+    });
+
+    section("the other outputs are driven too, and an unplaced one is not", [&] {
+        // count[0] on the pin 13 toggles at each rising edge; count[3] has no constraint.
+        auto* bit0 = chip->pin("IOB4A");
+        require(bit0 != nullptr);
+        check(bit0->isOutput());
+        const auto before = bit0->level();
+        chip->run(2);
+        check(bit0->level() != before);
+        check(!chip->pin("IOB6B")->isOutput());  // The pin 17: nothing placed there
+    });
+
+    section("a reset restarts the design, the clock and the time", [&] {
+        chip->reset();
+        checkEqual(chip->cycles(), Cycles{0});
+        check(!led->level());
+        changes.clear();
+        chip->run(32);
+        check(changes == std::vector<Cycles>{15, 31});
+    });
+
+    section("a stop can be asked for", [&] {
+        chip->requestStop();
+        checkEqual(chip->run(10).reason, StopReason::Requested);
+        (void)chip->schedule(chip->cycles() + 5, [&](Cycles) { chip->requestStop(); });
+        const auto stopped = chip->run(100);
+        checkEqual(stopped.reason, StopReason::Requested);
+        checkEqual(stopped.elapsed, Cycles{5});
+    });
+
+    section("without its design, every pin is an input again", [&] {
+        chip->unconfigure();
+        check(chip->design() == nullptr);
+        check(!led->isOutput());
+        check(!button->hasPullUp());
+        checkEqual(chip->run(10).elapsed, Cycles{10});  // Time still advances
+    });
+
+    section("the oscillator can be removed, and must fit the time base", [&] {
+        require(chip->setOscillator("45", 0));
+        changes.clear();
+        chip->run(100);
+        check(changes.empty());
+        check(!chip->setOscillator("45", 10'000'000));  // 2.7 cycles a half period
+        check(!chip->setOscillator("99", 27'000'000));
+        require(chip->setOscillator("IOT13A", 13'500'000));  // By the name of the pin: half the speed
+        chip->run(100);
+        require(changes.size() >= 2);
+        checkEqual(changes[1] - changes[0], Cycles{32});  // Eight periods of four cycles
+    });
+}};
+
+const Scenario aDesignIsPlacedByItsConstraints{"The constraints place the ports of a design, or say what does not fit", {"fpga", "device"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    const auto refusedAt = [&](std::string_view text) {
+        const auto result = chip->configure(blink(), constraints(text));
+        require(!result);
+        return result.error().path;
+    };
+    checkEqual(refusedAt("IO_LOC \"clk\" 45;\nIO_LOC \"nothing\" 10;"), std::string{"/2"});
+    checkEqual(refusedAt("IO_LOC \"led\" 5;"), std::string{"/1"});               // A supply pin
+    checkEqual(refusedAt("IO_LOC \"led\" 99;"), std::string{"/1"});
+    checkEqual(refusedAt("IO_LOC \"led\" 10;\n\nIO_LOC \"clk\" 10;"), std::string{"/3"});  // One pin, two bits
+    checkEqual(refusedAt("IO_LOC \"count\" 13;"), std::string{"/1"});            // Four bits: which one?
+    checkEqual(refusedAt("IO_LOC \"count[4]\" 13;"), std::string{"/1"});
+    checkEqual(refusedAt("IO_LOC \"led[1]\" 13;"), std::string{"/1"});
+    // What was refused changed nothing.
+    check(chip->design() == nullptr);
+    require(chip->configure(blink(), constraints("IO_LOC \"led\" IOT7A;")));  // By the name of the pin
+    check(chip->pin("IOT7A")->isOutput());
+    check(refusedAt("IO_LOC \"led\" 99;") == "/1");
+    check(chip->design() != nullptr);
+    check(chip->pin("IOT7A")->isOutput());
+
+    section("a bidirectional port is refused", [&] {
+        auto design = fpga::Design::parse(R"({"modules": {"top": {"ports": {"io": {"direction": "inout", "bits": [2]}}, "cells": {}, "netnames": {}}}})");
+        require(design);
+        const auto result = chip->configure(std::move(*design), constraints("IO_LOC \"io\" 10;"));
+        require(!result);
+        check(result.error().message.find("bidirectional") != std::string::npos);
+    });
+
+    section("a design that does not settle stops driving its pins", [&] {
+        auto design = fpga::Design::parse(sourceFile("tests/data/fpga/oscillator.json"));
+        require(design);
+        require(chip->configure(std::move(*design), constraints("IO_LOC \"go\" 13;\nIO_LOC \"q\" 10;")));
+        check(chip->settled());
+        chip->pin("IOB4A")->setExternal(true);
+        chip->run(1);
+        check(!chip->settled());
+        // Restarted with the pin still high, the clock of its registers is high from the start: a level is no edge, and
+        // nothing moves.
+        chip->reset();
+        check(chip->settled());
+    });
+}};
+
+const Scenario aConstraintsFile{"A Gowin constraints file gives the pin and the pull of each bit", {"fpga", "constraints"}, [] {
+    const auto parsed = fpga::Constraints::parseCst(R"(// A comment
+IO_PORT "key" PULL_MODE=UP IO_TYPE=LVCMOS18;   # its attributes before its place
+IO_LOC  "key" 14;
+IO_LOC led[2] IOT7A; IO_LOC "down" 16;
+IO_PORT "down" IO_TYPE=LVCMOS33
+        PULL_MODE=DOWN DRIVE=8;
+IO_PORT "floating" PULL_MODE=UP;
+CLOCK_LOC "clk" BUFG;
+)");
+    require(parsed);
+    checkEqual(parsed->pins.size(), std::size_t{3});  // "floating" has no place
+    const auto& key = parsed->pins[0];
+    checkEqual(key.port, std::string{"key"});
+    checkEqual(key.pin, std::string{"14"});
+    check(!key.indexed);
+    checkEqual(key.pull, fpga::Constraint::Pull::Up);
+    checkEqual(key.line, 3);
+    const auto& led = parsed->pins[1];
+    checkEqual(led.port, std::string{"led"});
+    check(led.indexed);
+    checkEqual(led.bit, u32{2});
+    checkEqual(led.pin, std::string{"IOT7A"});
+    checkEqual(led.pull, fpga::Constraint::Pull::None);
+    checkEqual(led.line, 4);
+    checkEqual(parsed->pins[2].pull, fpga::Constraint::Pull::Down);
+    checkEqual(parsed->pins[2].line, 4);
+
+    const auto refusedAt = [](std::string_view text) {
+        const auto result = fpga::Constraints::parseCst(text);
+        require(!result);
+        return result.error().path;
+    };
+    checkEqual(refusedAt("IO_LOC \"a\" 1;\nIO_LOC \"b\";"), std::string{"/2"});
+    checkEqual(refusedAt("\n\nIO_LOC \"a\" 1"), std::string{"/3"});                    // No semicolon
+    checkEqual(refusedAt("IO_LOC \"a 1;"), std::string{"/1"});                         // A quote left open
+    checkEqual(refusedAt("IO_LOC \"a[x]\" 1;"), std::string{"/1"});
+    checkEqual(refusedAt("IO_LOC \"a\" 1;\nIO_LOC \"a\" 2;"), std::string{"/2"});       // Placed twice
+    checkEqual(refusedAt("IO_LOC \"p\" 1,2;"), std::string{"/1"});                     // A differential pair
+    checkEqual(refusedAt("IO_PORT \"a\" PULL_MODE=SIDEWAYS;"), std::string{"/1"});
+    check(fpga::Constraints::parseCst("").has_value());
+}};
