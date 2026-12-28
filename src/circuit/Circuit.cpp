@@ -451,7 +451,7 @@ struct Circuit::Model {
     std::vector<std::pair<int, int>> wires;
     std::vector<ChipPin>             chip;
     Json                             types = Json::object();  ///< Name, description and footprint of the types in use.
-    Mcu*                             mcu{nullptr};
+    core::Device*                    mcu{nullptr};
 
     std::vector<int>                          netOf;
     std::size_t                               netCount{0};
@@ -576,8 +576,8 @@ struct Circuit::Model {
     }
 
     /// Why a generator cannot step as asked, for the clock of the MCU: the steps would be closer than the minimum.
-    [[nodiscard]] std::optional<std::string> spacing(std::string_view id, int waveform, double frequency, double duty, double period, std::size_t count, const Mcu* on = nullptr) const {
-        const Mcu* target = on ? on : mcu;  // The MCU to be attached, when it is not yet.
+    [[nodiscard]] std::optional<std::string> spacing(std::string_view id, int waveform, double frequency, double duty, double period, std::size_t count, const core::Device* on = nullptr) const {
+        const core::Device* target = on ? on : mcu;  // The MCU to be attached, when it is not yet.
         if (!target)
             return std::nullopt;
         const auto clock = static_cast<double>(target->clockHz());
@@ -2800,7 +2800,7 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
     return circuit;
 }
 
-std::expected<void, LoadError> Circuit::attach(Mcu& mcu) {
+std::expected<void, LoadError> Circuit::attach(core::Device& mcu) {
     detach();
     model->privateNodes = 0;
     const auto package  = Json::parse(mcu.chipJson(), nullptr, false);

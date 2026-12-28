@@ -35,6 +35,7 @@ add_executable(siliconforge_tests
     unit/CircuitFileTests.cpp
     unit/CatalogTests.cpp
     unit/CircuitModelTests.cpp
+    unit/DeviceTests.cpp
     unit/CircuitTransientTests.cpp
     unit/CircuitNonlinearTests.cpp
     unit/CircuitBoardTests.cpp

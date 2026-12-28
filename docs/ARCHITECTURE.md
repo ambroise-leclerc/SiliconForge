@@ -21,9 +21,13 @@ SiliconForge is organised in layers that only depend on the layers below them.
 
 ## core: what every architecture shares
 
-- **`Mcu`** (`core/Mcu.hpp`) is the only interface the application, the web interface and the test bench know:
-  load, reset, `run(cycles)`, `step()`, pins, serial ports, registers, memories, debugger, symbols. It is a virtual
-  interface because it is crossed a few times per simulated millisecond, never per instruction.
+- **`core::Device`** (`core/Device.hpp`) is what every chip offers, whatever it is made of: name, clock, reset,
+  `run(cycles)`, scheduled calls, pins, serial ports, a stop request. The circuit relies on it only. **`core::Processor`**
+  (`core/Processor.hpp`) is what a chip that executes a program adds: load, `step()`, program counter, registers,
+  memories, debugger, symbols; `Device::processor()` gives it, or null. **`Mcu`** (`core/Mcu.hpp`) is a device with a
+  processor, and what the application, the web interface and the test bench still know
+  ([ADR 0014](adr/0014-cibles-programmables-et-fpga.md)). These interfaces are virtual because they are crossed a few
+  times per simulated millisecond, never per instruction.
 - **`Scheduler`** is a time-ordered queue of events expressed in clock cycles. Peripherals never tick on every
   cycle: they schedule their next observable change (compare match, end of a serial frame, end of an ADC conversion)
   and bring their state up to date lazily when firmware reads a register. See [ADR 0002](adr/0002-modele-temporel.md).
