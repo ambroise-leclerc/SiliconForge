@@ -219,12 +219,14 @@
     },
     get instruments() { return instruments; },
     /**
-     * The cost of the frames (#308): `start()` begins a measure, `stop()` ends it and returns `{frames, cost, perFrame}`,
+     * The cost of the frames (#308): `start()` begins a measure, `frames` counts the frames rendered since, `stop()` ends it and returns `{frames, cost, perFrame}`,
      * `cost` being the milliseconds spent since `start()` in the reading of the frames (`parse`) and in each consumer
      * (`consumers`), and `perFrame` their sum for one frame. Nothing is measured outside a measure.
      */
     renderCost: {
       get consumers() { return consumers.map(([name]) => name); },
+      /** The frames rendered since `start()`; 0 outside a measure. */
+      get frames() { return probe?.frames ?? 0; },
       start() { probe = {frames: 0, cost: Object.fromEntries([["parse", 0], ...consumers.map(([name]) => [name, 0])])}; },
       stop() {
         const measured = probe ?? {frames: 0, cost: {}};
