@@ -18,9 +18,11 @@ file(GLOB _mcu_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/mcus/*.json")
 list(SORT _mcu_files)
 set(SILICONFORGE_DESCRIPTION_ARRAYS "")
 set(SILICONFORGE_DESCRIPTION_VIEWS "")
+set(_mcu_id 0)
 foreach(_mcu_file IN LISTS _mcu_files)
-    get_filename_component(_mcu "${_mcu_file}" NAME_WE)
-    string(MAKE_C_IDENTIFIER "${_mcu}" _mcu_id)
+    # The name is the file name less its last extension; the array is numbered, so that two names never give one identifier.
+    get_filename_component(_mcu "${_mcu_file}" NAME_WLE)
+    math(EXPR _mcu_id "${_mcu_id} + 1")
     siliconforge_embed_bytes("${_mcu_file}" _mcu_bytes)
     string(APPEND SILICONFORGE_DESCRIPTION_ARRAYS
         "inline constexpr unsigned char description_${_mcu_id}[] = {\n${_mcu_bytes}\n};\n")

@@ -31,16 +31,16 @@ std::vector<KnownFamily>& familyTable() {
     return table;
 }
 
-/// The family a description names. One that names none is an AVR one for the schema to refuse; an architecture no
+/// The family a description names, as a copy: the table may grow while it validates. One that names none is an AVR one for the schema to refuse; an architecture no
 /// family has is an error at "/architecture".
-std::expected<const KnownFamily*, LoadError> familyOf(const Json& d) {
+std::expected<KnownFamily, LoadError> familyOf(const Json& d) {
     auto& table = familyTable();
     if (!d.is_object() || !d.contains("architecture") || !d.at("architecture").is_string())
-        return &table.front();
+        return table.front();
     const auto name = d.at("architecture").get<std::string>();
     for (const auto& family : table)
         if (family.architecture == name)
-            return &family;
+            return family;
     return std::unexpected(LoadError{"/architecture", "Unknown architecture: " + name});
 }
 
@@ -275,7 +275,7 @@ std::expected<void, LoadError> validate(const Json& d) {
     const auto family = familyOf(d);
     if (!family)
         return std::unexpected(family.error());
-    return (*family)->validate(d);
+    return family->validate(d);
 }
 
 std::vector<std::string_view> builtinNames() {
@@ -297,9 +297,9 @@ std::expected<std::unique_ptr<core::Device>, LoadError> loadDevice(std::string_v
         const auto family = familyOf(d);
         if (!family)
             return std::unexpected(family.error());
-        if (auto result = (*family)->validate(d); !result)
+        if (auto result = family->validate(d); !result)
             return std::unexpected(result.error());
-        auto device = (*family)->make(std::move(d));
+        auto device = family->make(std::move(d));
         if (!device)
             return std::unexpected(LoadError{"/architecture", "This family built no device"});
         return device;
