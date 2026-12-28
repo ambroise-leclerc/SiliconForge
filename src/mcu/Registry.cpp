@@ -23,11 +23,14 @@ public:
 
 // Integrated descriptions and the additional descriptions discovered at startup.
 std::vector<Entry>& entries() {
-    static std::vector<Entry> list{
-        {defaultName, [] { return std::make_unique<Atmega328p>(); }},
-        {"attiny424", [] { return std::make_unique<BuiltinDevice>("attiny424"); }},
-        {"atmega2560", [] { return std::make_unique<BuiltinDevice>("atmega2560"); }},
-    };
+    // The default chip first, then every other mcus/<name>.json that was embedded, by name (#303).
+    static std::vector<Entry> list = [] {
+        std::vector<Entry> built{{defaultName, [] { return std::make_unique<Atmega328p>(); }}};
+        for (const auto name : builtinNames())
+            if (name != defaultName)
+                built.push_back({name, [name] { return std::make_unique<BuiltinDevice>(name); }});
+        return built;
+    }();
     return list;
 }
 
