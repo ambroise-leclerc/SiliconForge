@@ -61,6 +61,9 @@ describe("New card by environment", () => {
       const title = tileOf(radio).querySelector(".sf-choice-title");
       expect(title.scrollWidth).withContext(`${radio.value}: its name is not cut`).toBeLessThanOrEqual(title.clientWidth + 1);
     }
+    // The card stays in the window: what would not fit is scrolled to, the button that creates included.
+    expect(card().getBoundingClientRect().bottom).withContext("the card ends in the window").toBeLessThanOrEqual(window.innerHeight + 0.5);
+    expect(getComputedStyle(card()).overflowY).toBe("auto");
     // The name is still the first field: typing a name is what the person does first.
     expect(document.activeElement).toBe(card().querySelector("input[name=name]"));
     // What the card is told in one line, under the tiles, is what the environment chosen is.
