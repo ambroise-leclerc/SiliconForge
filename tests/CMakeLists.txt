@@ -280,6 +280,9 @@ if(SILICONFORGE_BUILD_APP)
         # The application menu of the native window (ui/menu.js): installed by the page, chosen through the window itself.
         webfront_add_jasmine_test(NAME UI-Menu TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/menu.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        # The environments and the chips of the New card (#312): tiles, the list of the microcontrollers as their model.
+        webfront_add_jasmine_test(NAME UI-Environments TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/environments.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         # The cost of a frame, by consumer of the page (#308): the reference of docs/benchmarks/ui-render-cost.json.
         webfront_add_jasmine_test(NAME UI-RenderCost TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/render-cost.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)

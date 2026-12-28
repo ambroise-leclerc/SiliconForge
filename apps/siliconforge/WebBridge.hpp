@@ -1834,6 +1834,26 @@ private:
                 names.emplace_back(name);
             return names;
         });
+        // What each chip of the catalogue is, for the cards that offer it (#312): its name, its environment, its family,
+        // its package and its clock. A JSON array, in the order of sf.mcus.
+        app.cppFunction("sf.targets", [] {
+            auto targets = nlohmann::json::array();
+            for (auto id : mcu::available()) {
+                const auto device = mcu::create(id);
+                if (!device)
+                    continue;
+                const auto chip = nlohmann::json::parse(device->chipJson(), nullptr, false);
+                const bool described = chip.is_object();
+                targets.push_back({{"id", std::string{id}},
+                                   {"name", std::string{device->name()}},
+                                   {"environment", "mcu"},
+                                   {"architecture", std::string{device->architecture()}},
+                                   {"package", described ? chip.value("package", std::string{}) : std::string{}},
+                                   {"pins", described && chip.contains("pins") ? chip.at("pins").size() : std::size_t{0}},
+                                   {"clockHz", device->clockHz()}});
+            }
+            return targets.dump();
+        });
         // The three functions below reject with a webfront::BridgeError (see error_code) and return nothing on success.
         app.cppFunction("sf.selectMcu", [this](std::string name) {
             auto device = mcu::create(name);

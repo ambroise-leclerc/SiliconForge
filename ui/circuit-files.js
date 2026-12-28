@@ -269,8 +269,63 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     refreshList();
   };
 
+  // The environments a project is made for (#312, ADR 0015). The microcontroller is the one there is today; the others
+  // are shown as what is coming, and cannot be chosen yet.
+  const environments = [
+    {id: "mcu", title: "Microcontroller", detail: "A chip, its firmware and the circuit around them.",
+     glyph: `<rect x="9" y="5" width="14" height="22" rx="2"/><path d="M9 9H5M9 14H5M9 19H5M9 24H5M23 9h4M23 14h4M23 19h4M23 24h4"/>`},
+    {id: "fpga", title: "FPGA", detail: "Gowin on a Tang Nano 4K or 9K, described in Verilog or VHDL.", soon: "With the FPGA engine",
+     glyph: `<rect x="5" y="5" width="22" height="22" rx="2"/><path d="M12.3 5v22M19.7 5v22M5 12.3h22M5 19.7h22"/>`},
+    {id: "riscv", title: "RISC-V", detail: "A 32-bit core and its peripherals.", soon: "Planned",
+     glyph: `<rect x="8" y="8" width="16" height="16" rx="2"/><rect x="13" y="13" width="6" height="6"/><path d="M12 8V4M20 8V4M12 28v-4M20 28v-4M8 12H4M8 20H4M28 12h-4M28 20h-4"/>`},
+  ];
+  /** The drawing of a package, from its name: pins on two sides, or on four for a flat pack. */
+  const packageGlyph = (name) => (/QF[PN]|LCC/i.test(name ?? "")
+    ? `<rect x="8" y="8" width="16" height="16" rx="1.5"/><path d="M11 8V4M16 8V4M21 8V4M11 28v-4M16 28v-4M21 28v-4M8 11H4M8 16H4M8 21H4M28 11h-4M28 16h-4M28 21h-4"/>`
+    : `<rect x="10" y="4" width="12" height="24" rx="1.5"/><path d="M10 8H6M10 13H6M10 18H6M10 23H6M22 8h4M22 13h4M22 18h4M22 23h4"/>`);
+  const megahertz = (hertz) => `${Number((hertz / 1e6).toFixed(hertz % 1e6 ? 2 : 0))} MHz`;
+  /**
+   * A choice shown as a tile: a radio button, a drawing, a title and, under it, `caption` when there is one. A choice that
+   * is `soon` to come says so in place of the caption, and cannot be made; `detail` is then what it will be.
+   */
+  const choiceTile = (group, value, {title, caption = "", detail = "", glyph, checked = false, soon = null}) => {
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = group;
+    radio.value = value;
+    radio.checked = checked;
+    radio.disabled = soon !== null;
+    const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    drawing.setAttribute("viewBox", "0 0 32 32");
+    drawing.setAttribute("aria-hidden", "true");
+    drawing.classList.add("sf-choice-glyph");
+    drawing.innerHTML = glyph;
+    const text = document.createElement("span");
+    text.className = "sf-choice-text";
+    const name = document.createElement("span");
+    name.className = "sf-choice-title";
+    name.textContent = title;
+    const under = document.createElement("span");
+    under.className = "sf-choice-detail";
+    under.textContent = soon ?? caption;
+    text.append(name, ...(under.textContent ? [under] : []));
+    const label = document.createElement("label");
+    label.className = "sf-choice sf-support-tile";
+    if (soon !== null) { label.classList.add("sf-choice-soon"); label.title = `${detail} ${soon}.`; }
+    label.append(radio, drawing, text);
+    return label;
+  };
+  const choiceGroup = (className, legendText, tiles) => {
+    const group = document.createElement("fieldset");
+    group.className = `sf-card-lengths sf-choices ${className}`;
+    const legend = document.createElement("legend");
+    legend.textContent = legendText;
+    group.append(legend, ...tiles);
+    return group;
+  };
+
   const openNew = async () => {
-    const mcus = await api.mcus().catch(() => []);
+    const [mcus, targets] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => [])]);
     openCard($("circuit-new"), "New circuit", (form) => {
       const name = document.createElement("input");
       name.name = "name";
@@ -341,8 +396,29 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       };
       mcu.addEventListener("change", () => { filling = fillSupport(); });
       filling = fillSupport();
+      // The environment, then its chips (#312). The list of the microcontrollers stays the model: a tile chooses in it, and
+      // a choice made in the list checks its tile. Without what the chips are (an older application), the list is shown.
+      const environment = choiceGroup("sf-choices-environment", "Environment", environments.map((entry) => choiceTile("environment", entry.id, {...entry, soon: entry.soon ?? null, checked: entry.id === "mcu"})));
+      const about = document.createElement("p");
+      about.className = "sf-choice-about";
+      about.textContent = environments[0].detail;
+      const described = [...mcu.options].map((option) => ({option, target: targets.find((target) => target.id === option.value) ?? null}));
+      const tiled = targets.length > 0;
+      const chips = choiceGroup("sf-choices-chip", "Microcontroller", described.map(({option, target}) => choiceTile("chip", option.value, {
+        title: target?.name ?? option.textContent,
+        caption: target ? [target.package, `${target.pins} pins`, megahertz(target.clockHz)].filter(Boolean).join(" · ") : "A description loaded from a file",
+        glyph: packageGlyph(target?.package), checked: option.value === mcu.value})));
+      chips.addEventListener("change", (event) => {
+        if (event.target.name !== "chip" || mcu.value === event.target.value) return;
+        mcu.value = event.target.value;
+        mcu.dispatchEvent(new Event("change", {bubbles: true}));
+      });
+      mcu.addEventListener("change", () => { for (const radio of chips.querySelectorAll("input[name=chip]")) radio.checked = radio.value === mcu.value; });
+      const list = field("Microcontroller", mcu);
+      list.hidden = tiled;
+      chips.hidden = !tiled;
       const error = errorLine();
-      form.append(field("Name", name), field("Microcontroller", mcu), support, lengths, error, actions(button("Create", {primary: true, type: "submit"})));
+      form.append(field("Name", name), environment, about, chips, list, support, lengths, error, actions(button("Create", {primary: true, type: "submit"})));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         // The supports of the microcontroller chosen, not those of the one before, even when it changes during the wait.
