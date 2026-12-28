@@ -215,6 +215,8 @@
       get shortcuts() { return shortcuts; },
     },
     get instruments() { return instruments; },
+    /** The registry of the page (ui/registry.js, #307): `panels` and `commands`, each with `all`, `ids`, `get(id)`, `has(id)` and `register(entry)`. */
+    get registry() { return window.SiliconForgeRegistry; },
     /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
     get menu() { return menu; },
     /** The native context menu of the window (ui/menu.js): the id chosen, null when dismissed, undefined without one. */
