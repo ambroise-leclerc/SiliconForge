@@ -14,88 +14,65 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, det
   /** Chooses in a list of the page, as the person does. */
   const pick = (id, value) => () => { const select = $(id); select.value = value; select.dispatchEvent(new Event("change", {bubbles: true})); };
   const speeds = [...$("speed").options].map((option) => ({value: option.value, label: option.textContent.trim()}));
-  /** id -> what choosing it does. The ids are stable: the specs and the agents choose by id. */
-  const actions = new Map([
-    ["file.new", click("circuit-new")],
-    ["file.openFirmware", () => openFile?.("firmware")],
-    ["file.openCircuit", () => openFile?.("circuit")],
-    ["file.openMcu", () => openFile?.("mcu")],
-    ["file.save", click("circuit-save")],
-    ["file.saveAs", click("circuit-save-as")],
-    ["file.export", click("circuit-export")],
-    ["view.breadboard", click("tab-breadboard")],
-    ["view.pinout", click("tab-pinout")],
-    ["view.pins", click("tab-pins")],
-    ["view.bench", click("bench-tab")],
-    ["view.terminal", click("terminal-toggle")],
-    ["view.sources", click("editor-toggle")],
-    ["view.focus", click("focus-toggle")],
-    ["view.detachInstruments", click("detach-instruments")],
-    ...["auto", "compact", "standard", "wide"].map((choice) => [`view.arrangement.${choice}`, () => arrange?.(choice)]),
-    ["view.detachSide", () => detach?.("side")],
-    ["view.detachBench", () => detach?.("bench")],
-    ["view.detachTerminal", () => detach?.("terminal")],
-    ["view.detachSources", () => detach?.("editor")],
-    ["view.detachSerial", () => detach?.("serial")],
-    ["view.theme", click("theme")],
-    ["simulation.run", click("run")],
-    ["simulation.step", click("step")],
-    ["simulation.reset", click("reset")],
-    ["help.shortcuts", () => openShortcuts?.()],
-    ...examples.map((example) => [`file.example.${example.id}`, pick("example-select", example.id)]),
-    ...speeds.map((speed) => [`simulation.speed.${speed.value}`, pick("speed", speed.value)]),
-  ]);
   const shown = (id) => { const element = $(id); return Boolean(element) && !element.hidden; };
+  const registry = window.SiliconForgeRegistry;
+  /**
+   * Declares a command (ui/registry.js): what choosing it does and where the menu shows it. The ids are stable: the
+   * specs and the agents choose by id. The order of the declarations is the order of the entries.
+   */
+  const command = (id, label, run, menu, more = {}) => registry.commands.register({id, label, run, menu, ...more});
+  command("file.new", "New Circuit…", click("circuit-new"), ["File"], {shortcut: "CmdOrCtrl+N"});
+  for (const example of examples) command(`file.example.${example.id}`, example.title, pick("example-select", example.id), ["File", "Open Example"]);
+  command("file.openFirmware", "Open Firmware…", () => openFile?.("firmware"), ["File"], {shortcut: "CmdOrCtrl+O", separator: true});
+  command("file.openCircuit", "Open Circuit…", () => openFile?.("circuit"), ["File"]);
+  command("file.openMcu", "Open MCU Description…", () => openFile?.("mcu"), ["File"]);
+  command("file.save", "Save", click("circuit-save"), ["File"], {separator: true});
+  command("file.saveAs", "Save As…", click("circuit-save-as"), ["File"]);
+  command("file.export", "Export…", click("circuit-export"), ["File"]);
+  command("view.breadboard", "Breadboard", click("tab-breadboard"), ["View"], {shortcut: "CmdOrCtrl+1"});
+  command("view.pinout", "Pinout", click("tab-pinout"), ["View"], {shortcut: "CmdOrCtrl+2"});
+  command("view.pins", "Pins", click("tab-pins"), ["View"], {shortcut: "CmdOrCtrl+3"});
+  // The panels of the registry: an entry that shows each tab this session has, and one that gives each a window.
+  const tabbed = registry.panels.all.filter((panel) => panel.show);
+  tabbed.forEach((panel, index) => command(panel.show.command, panel.show.label, click(panel.tab), ["View"],
+                                           {separator: index === 0, when: index === 0 ? undefined : () => shown(panel.tab)}));
+  command("view.focus", "Focus on the Board", click("focus-toggle"), ["View"], {shortcut: "CmdOrCtrl+Shift+M", separator: true});
+  for (const [choice, label] of [["auto", "From the Width of the Window"], ["compact", "Laptop"], ["standard", "Standard"], ["wide", "Large Screen"]]) {
+    command(`view.arrangement.${choice}`, label, () => arrange?.(choice), ["View", "Arrangement"]);
+  }
+  for (const panel of registry.panels.all.filter((candidate) => candidate.detach)) {
+    command(panel.detach.command, panel.detach.label, panel.id === "instruments" ? click(panel.button) : () => detach?.(panel.id), ["View"]);
+  }
+  command("view.theme", "Light / Dark Theme", click("theme"), ["View"]);
+  command("simulation.run", "Run / Pause", click("run"), ["Simulation"]);
+  command("simulation.step", "Step", click("step"), ["Simulation"]);
+  command("simulation.reset", "Reset", click("reset"), ["Simulation"]);
+  speeds.forEach((speed, index) => command(`simulation.speed.${speed.value}`, speed.label, pick("speed", speed.value), ["Simulation", "Speed"], {lead: index === 0}));
+  command("help.shortcuts", "Keyboard Shortcuts", () => openShortcuts?.(), ["Help"]);
+
   const separator = {separator: true};
-  const items = [
-    {label: "File", items: [
-      {id: "file.new", label: "New Circuit…", shortcut: "CmdOrCtrl+N"},
-      ...(examples.length ? [{label: "Open Example", items: examples.map((example) => ({id: `file.example.${example.id}`, label: example.title}))}] : []),
-      separator,
-      {id: "file.openFirmware", label: "Open Firmware…", shortcut: "CmdOrCtrl+O"},
-      {id: "file.openCircuit", label: "Open Circuit…"},
-      {id: "file.openMcu", label: "Open MCU Description…"},
-      separator,
-      {id: "file.save", label: "Save"},
-      {id: "file.saveAs", label: "Save As…"},
-      {id: "file.export", label: "Export…"},
-    ]},
-    {label: "View", items: [
-      {id: "view.breadboard", label: "Breadboard", shortcut: "CmdOrCtrl+1"},
-      {id: "view.pinout", label: "Pinout", shortcut: "CmdOrCtrl+2"},
-      {id: "view.pins", label: "Pins", shortcut: "CmdOrCtrl+3"},
-      separator,
-      {id: "view.bench", label: "Bench"},
-      ...(shown("terminal-toggle") ? [{id: "view.terminal", label: "Terminal"}] : []),
-      ...(shown("editor-toggle") ? [{id: "view.sources", label: "Sources"}] : []),
-      separator,
-      {id: "view.focus", label: "Focus on the Board", shortcut: "CmdOrCtrl+Shift+M"},
-      {label: "Arrangement", items: [
-        {id: "view.arrangement.auto", label: "From the Width of the Window"},
-        {id: "view.arrangement.compact", label: "Laptop"},
-        {id: "view.arrangement.standard", label: "Standard"},
-        {id: "view.arrangement.wide", label: "Large Screen"},
-      ]},
-      {id: "view.detachInstruments", label: "Instruments in Their Own Window"},
-      {id: "view.detachSide", label: "Side Column in Its Own Window"},
-      {id: "view.detachBench", label: "Bench in Its Own Window"},
-      {id: "view.detachTerminal", label: "Terminal in Its Own Window"},
-      {id: "view.detachSources", label: "Sources in Their Own Window"},
-      {id: "view.detachSerial", label: "Serial Monitor in Its Own Window"},
-      {id: "view.theme", label: "Light / Dark Theme"},
-    ]},
-    {label: "Simulation", items: [
-      {id: "simulation.run", label: "Run / Pause"},
-      {id: "simulation.step", label: "Step"},
-      {id: "simulation.reset", label: "Reset"},
-      separator,
-      {label: "Speed", items: speeds.map((speed) => ({id: `simulation.speed.${speed.value}`, label: speed.label}))},
-    ]},
-    {label: "Help", items: [
-      {id: "help.shortcuts", label: "Keyboard Shortcuts"},
-    ]},
-  ];
-  const choose = (id) => { actions.get(id)?.(); };
+  /** The tree of the application menu, from the commands that say where they are shown. */
+  const tree = () => {
+    const top = [];
+    for (const entry of registry.commands.all) {
+      if (!entry.menu || entry.when?.() === false) continue;
+      let level = top;
+      entry.menu.forEach((label, depth) => {
+        let submenu = level.find((item) => item.items && item.label === label);
+        if (!submenu) {
+          if (entry.lead && depth === entry.menu.length - 1) level.push(separator);
+          submenu = {label, items: []};
+          level.push(submenu);
+        }
+        level = submenu.items;
+      });
+      if (entry.separator) level.push(separator);
+      level.push({id: entry.id, label: entry.label, ...(entry.shortcut ? {shortcut: entry.shortcut} : {})});
+    }
+    return top;
+  };
+  const items = tree();
+  const choose = (id) => { registry.commands.get(id)?.run?.(); };
 
   let service = null;
   /** Resolves with true once the window shows the menu, with false where there is none (a browser, an older WebFront). */
@@ -117,7 +94,7 @@ window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, det
     installed,
     items,
     /** The ids an entry can be chosen by. */
-    get ids() { return [...actions.keys()]; },
+    get ids() { return registry.commands.all.filter((entry) => entry.menu).map((entry) => entry.id); },
     /** Does what the entry does, without the window: what a page in a browser can do. */
     choose,
     /** Gives the window its title, once its service is there; nothing in a browser, whose tab has the title of the page. */

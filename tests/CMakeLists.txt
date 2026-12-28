@@ -280,6 +280,9 @@ if(SILICONFORGE_BUILD_APP)
         # The application menu of the native window (ui/menu.js): installed by the page, chosen through the window itself.
         webfront_add_jasmine_test(NAME UI-Menu TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/menu.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        # The registry of the page (ui/registry.js): the views and the menu are drawn from the panels and commands it holds.
+        webfront_add_jasmine_test(NAME UI-Registry TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/registry.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         # The entries of the File menu that open a file: the variable answers in place of the dialog of the system.
         webfront_add_jasmine_test(NAME UI-OpenFile TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/open-file.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)

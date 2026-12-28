@@ -11,16 +11,11 @@
 
 window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownTab}) => {
   const storage = "siliconforge.detached";
-  const known = {
-    instruments: {title: "Instruments", width: 1100, height: 560, button: "detach-instruments"},
-    side: {title: "Monitor", width: 640, height: 860},
-    bench: {title: "Bench", width: 520, height: 860, tab: "bench-tab"},
-    terminal: {title: "Terminal", width: 900, height: 640, tab: "terminal-toggle"},
-    editor: {title: "Sources", width: 1000, height: 800, tab: "editor-toggle"},
-    serial: {title: "Serial monitor", width: 560, height: 640, button: "detach-serial"},
-  };
+  // The views and what each holds are those the registry of the page declares (ui/registry.js).
+  const declared = window.SiliconForgeRegistry.panels.all.filter((panel) => panel.window);
+  const known = Object.fromEntries(declared.map((panel) => [panel.id, {title: panel.title, ...panel.window, tab: panel.tab, button: panel.button}]));
   // What a view holds of another: the two are not in a window of their own at once.
-  const holds = {side: ["bench", "terminal", "editor", "serial"], bench: ["serial"]};
+  const holds = Object.fromEntries(declared.filter((panel) => panel.holds.length).map((panel) => [panel.id, panel.holds]));
   const heldBy = (name) => Object.keys(holds).filter((other) => holds[other].includes(name));
   const tabNames = Object.keys(known).filter((name) => known[name].tab);
   const tabOf = (name) => document.getElementById(known[name].tab);
