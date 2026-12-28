@@ -269,6 +269,15 @@ const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the c
         check(!Design::parse(netlist(in, gate("t", "$_TBUF_", "2", "2", "3"))));
         check(!Design::parse(netlist(in, R"("f": {"type": "$_DFFSR_PPP_", "connections": {"C": [2], "S": [2], "R": [2], "D": [2], "Q": [3]}})")));
     });
+    section("a slice that goes beyond its input", [&] {
+        const auto slice = [&](const char* offset) {
+            return netlist(in, std::string{R"("cut": {"type": "$slice", "parameters": {"OFFSET": ")"} + offset + R"("}, "connections": {"A": [2, 2], "Y": [3]}})");
+        };
+        check(Design::parse(slice("1")).has_value());
+        checkEqual(refusal(slice("10")).path, std::string{"/modules/top/cells/cut"});
+        // An offset that would wrap when the width is added to it.
+        checkEqual(refusal(slice(std::string(64, '1').c_str())).path, std::string{"/modules/top/cells/cut"});
+    });
     section("a primitive of a vendor, or a module the netlist does not have", [&] {
         const auto error = refusal(netlist(in, R"("osc": {"type": "OSC", "connections": {"OSCOUT": [3]}})"));
         checkEqual(error.path, std::string{"/modules/top/cells/osc"});
