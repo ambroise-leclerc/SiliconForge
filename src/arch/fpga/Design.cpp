@@ -1206,9 +1206,10 @@ bool Design::settle() {
 }
 
 bool Design::settle(bool clocked) {
-    // A design that settles does so in a few rounds: one per register a clock crosses on its way to another.
-    constexpr int rounds = 1000;
-    for (int round = 0; round < rounds; ++round) {
+    // A design that settles does so in a few rounds: one per register a clock crosses on its way to another, so a
+    // ripple counter takes as many as it has stages. Beyond a few rounds per register, it goes round.
+    const auto rounds = 64 + 4 * registers.size();
+    for (std::size_t round = 0; round < rounds; ++round) {
         propagate();
         bool moved = false;
         for (const auto& domain : asyncDomains) {
