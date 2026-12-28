@@ -303,6 +303,11 @@ SiliconForge is a demonstrator. The next developments include:
   levels and voltages.
 - **SaaS mode** ([epic #90](https://github.com/ambroise-leclerc/SiliconForge/issues/90)). SiliconForge online, with
   one session per URL that can be found again and shared, with nothing to install.
+- **FPGAs next to microcontrollers** ([epic #294](https://github.com/ambroise-leclerc/SiliconForge/issues/294),
+  [ADR 0014, French](docs/adr/0014-cibles-programmables-et-fpga.md)). A Gowin chip on a Sipeed Tang Nano 4K or 9K
+  board, described in Verilog or VHDL, synthesised by an open toolchain and plugged into the circuit like a
+  microcontroller. The interface will let you choose your environment
+  ([ADR 0015, French](docs/adr/0015-ihm-environnements.md)).
 - **A first physical target** ([#65](https://github.com/ambroise-leclerc/SiliconForge/issues/65)): extending the
   bench to a real board.
 

@@ -315,6 +315,11 @@ Les prochains développements porteront sur les points suivants.
   logiques et des tensions.
 - **Version en ligne** ([épique #90](https://github.com/ambroise-leclerc/SiliconForge/issues/90)). SiliconForge utilisable
   depuis un navigateur, sans installation ; chaque session a sa propre adresse, que l’on peut conserver et partager.
+- **Des FPGA à côté des microcontrôleurs** ([épique #294](https://github.com/ambroise-leclerc/SiliconForge/issues/294),
+  [ADR 0014](docs/adr/0014-cibles-programmables-et-fpga.md)). Une puce Gowin sur une carte Sipeed Tang Nano 4K ou 9K,
+  décrite en Verilog ou en VHDL, synthétisée par une chaîne ouverte et branchée sur le circuit comme un
+  microcontrôleur. L’interface proposera de choisir son environnement
+  ([ADR 0015](docs/adr/0015-ihm-environnements.md)).
 - **Une première cible physique** ([#65](https://github.com/ambroise-leclerc/SiliconForge/issues/65)) : étendre le
   banc à une vraie carte.
 
