@@ -132,6 +132,15 @@ bool flag(const Json& object, const std::string& path, std::string_view key) {
     return found->is_boolean() ? found->get<bool>() : found->get<std::int64_t>() != 0;
 }
 
+int integer(const Json& object, const std::string& path, std::string_view key, int otherwise) {
+    const auto found = object.find(std::string{key});
+    if (found == object.end())
+        return otherwise;
+    if (!found->is_number_integer())
+        fail(child(path, key), "An integer is expected");
+    return found->get<int>();
+}
+
 Port port(const std::string& name, const Json& value, const std::string& path) {
     if (!value.is_object())
         fail(path, "An object is expected");
@@ -141,11 +150,7 @@ Port port(const std::string& name, const Json& value, const std::string& path) {
     result.bits      = bits(value, path);
     result.isSigned  = flag(value, path, "signed");
     result.upto      = flag(value, path, "upto");
-    if (const auto offset = value.find("offset"); offset != value.end()) {
-        if (!offset->is_number_integer())
-            fail(child(path, "offset"), "An integer is expected");
-        result.offset = offset->get<int>();
-    }
+    result.offset    = integer(value, path, "offset", 0);
     return result;
 }
 
@@ -184,6 +189,27 @@ Signal signal(const std::string& name, const Json& value, const std::string& pat
     result.hidden     = flag(value, path, "hide_name");
     result.bits       = bits(value, path);
     result.attributes = constants(value, path, "attributes");
+    result.offset     = integer(value, path, "offset", 0);
+    result.upto       = flag(value, path, "upto");
+    return result;
+}
+
+Memory memory(const std::string& name, const Json& value, const std::string& path) {
+    if (!value.is_object())
+        fail(path, "An object is expected");
+    Memory result;
+    result.name        = name;
+    result.hidden      = flag(value, path, "hide_name");
+    result.attributes  = constants(value, path, "attributes");
+    result.startOffset = integer(value, path, "start_offset", 0);
+    const auto count   = [&](std::string_view key) {
+        const auto& number = member(value, path, key);
+        if (!number.is_number_unsigned() || number.get<u64>() > std::numeric_limits<u32>::max())
+            fail(child(path, key), "A count is expected");
+        return number.get<u32>();
+    };
+    result.width = count("width");
+    result.size  = count("size");
     return result;
 }
 
@@ -195,6 +221,7 @@ Module readModule(const std::string& name, const Json& value, const std::string&
     result.attributes = constants(value, path, "attributes");
     eachMember(value, path, "ports", [&](const std::string& n, const Json& v, const std::string& at) { result.ports.push_back(port(n, v, at)); });
     eachMember(value, path, "cells", [&](const std::string& n, const Json& v, const std::string& at) { result.cells.push_back(cell(n, v, at)); });
+    eachMember(value, path, "memories", [&](const std::string& n, const Json& v, const std::string& at) { result.memories.push_back(memory(n, v, at)); });
     eachMember(value, path, "netnames", [&](const std::string& n, const Json& v, const std::string& at) { result.signals.push_back(signal(n, v, at)); });
     return result;
 }
@@ -219,6 +246,13 @@ std::optional<u64> Constant::number() const noexcept {
     return value;
 }
 
+std::optional<std::size_t> Port::position(int index) const noexcept {
+    // `[7:4]` lists its bits from 4 up; `[0:3]` lists them from 3 down.
+    const auto width = static_cast<long long>(bits.size());
+    const auto place = upto ? offset + width - 1 - index : static_cast<long long>(index) - offset;
+    return place >= 0 && place < width ? std::optional{static_cast<std::size_t>(place)} : std::nullopt;
+}
+
 const Connection* Cell::connection(std::string_view port) const noexcept {
     const auto found = std::ranges::find(connections, port, &Connection::port);
     return found == connections.end() ? nullptr : &*found;
@@ -235,7 +269,7 @@ const Port* Module::port(std::string_view portName) const noexcept {
 }
 
 bool Module::isBlackbox() const noexcept {
-    return truthy(attributes, "blackbox") || truthy(attributes, "whitebox");
+    return truthy(attributes, "blackbox");
 }
 
 bool Module::isTop() const noexcept {

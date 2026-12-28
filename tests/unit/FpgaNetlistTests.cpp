@@ -141,6 +141,12 @@ const Scenario theTopOfANetlist{"The top of a netlist is the module marked so, o
     require(marked);
     checkEqual(marked->top()->name, std::string{"b"});
 
+    // A whitebox has a body: it can be the top.
+    const auto whitebox = Netlist::parse(R"({"modules": {"w": {"attributes": {"whitebox": "00000000000000000000000000000001"}}}})");
+    require(whitebox);
+    check(!whitebox->modules.front().isBlackbox());
+    require(whitebox->top() != nullptr);
+
     // A primitive of a vendor is declared without a body: it is never the top.
     const auto primitive = Netlist::parse(R"({"modules": {"OSC": {"attributes": {"blackbox": "00000000000000000000000000000001"}}, "b": {}}})");
     require(primitive);
@@ -176,6 +182,66 @@ const Scenario theValuesOfANetlist{"A parameter is a number of any width or a te
     check(cell.source().empty());
 }};
 
+const Scenario whatYosysWritesOfValuesAndMemories{"The texts, the ranges and the memories are read as Yosys writes them", {"fpga", "netlist"}, [] {
+    const auto parsed = Netlist::parse(dataFile("values.json"));
+    require(parsed);
+    const auto& module = parsed->modules.front();
+
+    section("a text that would read as bits has one space more, and no other text has", [&] {
+        const auto text = [&](const char* name) { return module.attributes.at(name).text; };
+        checkEqual(text("t1"), std::string{"hello "});  // Written as it is
+        checkEqual(text("t2"), std::string{"0101"});
+        checkEqual(text("t3"), std::string{"01 "});
+        checkEqual(text("t4"), std::string{"  "});
+        checkEqual(text("t5"), std::string{"x"});
+        checkEqual(text("t6"), std::string{"plain"});
+        check(module.attributes.at("t2").isText);
+    });
+
+    section("a signal keeps how the source indexes it", [&] {
+        const auto offs = std::ranges::find(module.signals, std::string{"offs"}, &fpga::Signal::name);
+        const auto up   = std::ranges::find(module.signals, std::string{"up"}, &fpga::Signal::name);
+        require(offs != module.signals.end());
+        require(up != module.signals.end());
+        checkEqual(offs->offset, 4);  // wire [7:4]
+        check(!offs->upto);
+        checkEqual(up->offset, 0);  // wire [0:3]
+        check(up->upto);
+    });
+
+    section("a memory is declared with its width and its size", [&] {
+        checkEqual(module.memories.size(), std::size_t{1});
+        const auto& mem = module.memories.front();
+        checkEqual(mem.name, std::string{"mem"});
+        checkEqual(mem.width, u32{8});
+        checkEqual(mem.size, u32{16});
+        checkEqual(mem.startOffset, 0);
+        check(!mem.hidden);
+    });
+}};
+
+const Scenario thePositionOfABitOfAPort{"A port says where the bit the source names is", {"fpga", "netlist"}, [] {
+    const auto parsed = Netlist::parse(R"({"modules": {"m": {"ports": {
+        "plain": {"direction": "input", "bits": [2, 3, 4, 5]},
+        "high": {"direction": "input", "bits": [6, 7, 8, 9], "offset": 4},
+        "up": {"direction": "input", "bits": [10, 11, 12, 13], "upto": 1},
+        "up_high": {"direction": "input", "bits": [14, 15, 16, 17], "upto": 1, "offset": 4}}}}})");
+    require(parsed);
+    const auto& m = parsed->modules.front();
+    check(m.port("plain")->position(0) == std::size_t{0});
+    check(m.port("plain")->position(3) == std::size_t{3});
+    check(!m.port("plain")->position(4));
+    check(!m.port("plain")->position(-1));
+    check(m.port("high")->position(4) == std::size_t{0});  // [7:4]
+    check(m.port("high")->position(7) == std::size_t{3});
+    check(!m.port("high")->position(3));
+    check(m.port("up")->position(0) == std::size_t{3});  // [0:3]: the bit 3 is the least significant
+    check(m.port("up")->position(3) == std::size_t{0});
+    check(m.port("up_high")->position(4) == std::size_t{3});  // [4:7]
+    check(m.port("up_high")->position(7) == std::size_t{0});
+    check(!m.port("up_high")->position(8));
+}};
+
 const Scenario aMalformedNetlistIsLocated{"A malformed netlist is refused where it is wrong", {"fpga", "netlist"}, [] {
     checkEqual(refusal("not json").path, std::string{});
     checkEqual(refusal("[]").path, std::string{});
@@ -195,6 +261,8 @@ const Scenario aMalformedNetlistIsLocated{"A malformed netlist is refused where 
                std::string{"/modules/m/cells/c/parameters/W"});
     checkEqual(refusal(R"({"modules": {"m": {"cells": {"c": {"type": "$and", "connections": {}, "port_directions": {"A": "in"}}}}}})").path,
                std::string{"/modules/m/cells/c/port_directions/A"});
+    checkEqual(refusal(R"({"modules": {"m": {"memories": {"ram": {"width": 8}}}}})").path, std::string{"/modules/m/memories/ram/size"});
+    checkEqual(refusal(R"({"modules": {"m": {"netnames": {"n": {"bits": [2], "offset": "4"}}}}})").path, std::string{"/modules/m/netnames/n/offset"});
     checkEqual(refusal(R"({"modules": {"m": {"netnames": {"a/b": {"bits": "x"}}}}})").path, std::string{"/modules/m/netnames/a~1b/bits"});
     check(!refusal(R"({"modules": {"m": {"ports": {"p": {"direction": "input", "bits": [1]}}}}})").message.empty());
 }};

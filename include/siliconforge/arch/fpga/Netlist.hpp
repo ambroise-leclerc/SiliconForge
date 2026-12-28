@@ -45,6 +45,9 @@ struct Port {
     bool             isSigned{false};
     int              offset{0};    ///< The index of the least significant bit in the source (`[7:4]` has 4).
     bool             upto{false};  ///< Declared `[low:high]` in the source.
+
+    /// The position in `bits` of the bit the source calls `[index]`, when it has one.
+    [[nodiscard]] std::optional<std::size_t> position(int index) const noexcept;
 };
 
 struct Connection {
@@ -72,6 +75,18 @@ struct Signal {
     bool             hidden{false};
     std::vector<Bit> bits;
     Constants        attributes;  ///< `init` holds the value a register starts with.
+    int              offset{0};    ///< As for a port: the index of its least significant bit in the source.
+    bool             upto{false};
+};
+
+/// A memory the source declares (`reg [7:0] mem [0:15]`), before Yosys collects its accesses into one cell.
+struct Memory {
+    std::string name;
+    bool        hidden{false};
+    u32         width{0};  ///< Bits of a word
+    u32         size{0};   ///< Words
+    int         startOffset{0};  ///< The address of its first word
+    Constants   attributes;
 };
 
 struct Module {
@@ -80,9 +95,11 @@ struct Module {
     std::vector<Port>   ports;
     std::vector<Cell>   cells;
     std::vector<Signal> signals;
+    std::vector<Memory> memories;
 
     [[nodiscard]] const Port* port(std::string_view name) const noexcept;
-    /// Declared without a body: a primitive of a vendor, a module left to another tool.
+    /// Declared without a body: a primitive of a vendor, a module left to another tool. A whitebox has a body, which
+    /// synthesis leaves as it is: it is a module like another here.
     [[nodiscard]] bool isBlackbox() const noexcept;
     [[nodiscard]] bool isTop() const noexcept;
 };
