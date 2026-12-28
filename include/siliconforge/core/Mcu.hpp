@@ -13,6 +13,7 @@ namespace siliconforge {
 /// memory map of one chip (mcu/<chip>), and implements it.
 class Mcu : public core::Device, public core::Processor {
 public:
+    using core::Device::processor;  // The const overload, which the override below would hide
     [[nodiscard]] core::Processor* processor() noexcept final {
         return this;
     }

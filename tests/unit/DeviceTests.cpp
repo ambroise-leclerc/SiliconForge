@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace webfront::bdd;
@@ -111,6 +112,9 @@ const Scenario aMicrocontrollerIsADeviceWithAProcessor{"A microcontroller is a d
     checkEqual(device.processor(), static_cast<core::Processor*>(chip.get()));
     checkEqual(device.processor()->programCounter(), Address{0});
     check(!device.processor()->registers().empty());
+    const Mcu& constant = *chip;
+    checkEqual(constant.processor(), static_cast<const core::Processor*>(chip.get()));
+    checkEqual(std::as_const(device).processor(), constant.processor());
 
     section("a stop asked of the device is the one its debugger carries", [&] {
         device.requestStop();
