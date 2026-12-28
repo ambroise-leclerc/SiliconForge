@@ -25,10 +25,13 @@ public:
 std::vector<Entry>& entries() {
     // The default chip first, then every other mcus/<name>.json that was embedded, by name (#303).
     static std::vector<Entry> list = [] {
-        std::vector<Entry> built{{defaultName, [] { return std::make_unique<Atmega328p>(); }}};
+        // Each entry is moved in: a list of initializers would copy its function, which GCC 16 then reports as read
+        // before it is set (-Wmaybe-uninitialized).
+        std::vector<Entry> built;
+        built.push_back(Entry{defaultName, [] { return std::make_unique<Atmega328p>(); }});
         for (const auto name : builtinNames())
             if (name != defaultName)
-                built.push_back({name, [name]() -> std::unique_ptr<Mcu> {
+                built.push_back(Entry{name, [name]() -> std::unique_ptr<Mcu> {
                                      // An AVR chip is built as a built-in target; a chip of another family by the family
                                      // its description names, as a description loaded from a file is.
                                      const auto description = builtinDescription(name);
