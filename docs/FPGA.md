@@ -119,8 +119,9 @@ en un document) ; à la réouverture, la puce est configurée de nouveau.
 Dans la fenêtre native, l’entrée du menu qui ouvre un firmware ouvre le design : deux dialogues du système, la
 netlist puis les contraintes.
 
-Limites actuelles dans la fenêtre : les sorties sont modélisées sous 5 V comme celles d’un microcontrôleur, alors que ces puces sont en
-3,3 V (#304).
+La tension vient de la puce (`supplyVoltage`, 3,3 V pour ces deux FPGA) : le rail d’alimentation du circuit, les
+sorties à l’état haut, les tirages et les seuils des entrées sont à cette tension, et l’oscilloscope s’y met à
+l’échelle (#304). Limite : une seule tension pour toute la puce ; les banques d’E/S n’ont pas la leur.
 
 ## Observer les signaux internes
 

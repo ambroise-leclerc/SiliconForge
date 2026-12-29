@@ -2864,6 +2864,9 @@ std::expected<void, LoadError> Circuit::attach(core::Device& mcu) {
         model->chip.push_back(std::move(entry));
     }
     model->mcu = &mcu;
+    // The chip says what feeds it: the supply rail, the outputs driven high, the pull-ups and the protection diodes of
+    // the inputs are at its voltage, 3.3 V for an FPGA as 5 V for an ATmega328P (#304).
+    supply = mcu.supplyVoltage();
     model->resetAverages(mcu.cycles());
     model->topologyDirty = true;
     // The memory starts from this instant; an analog input that samples brings it to its own instant first.

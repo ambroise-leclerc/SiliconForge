@@ -81,6 +81,7 @@ public:
     [[nodiscard]] std::uint64_t scheduledSteps() const noexcept;
 
     [[nodiscard]] const nlohmann::json& description() const noexcept { return source; }
+    /// The voltage of the supply rail: that of the chip the circuit is attached to, 5 V before it is attached to one.
     [[nodiscard]] double                supplyVoltage() const noexcept { return supply; }
     [[nodiscard]] std::vector<std::string> componentIds() const;
     [[nodiscard]] bool                     has(std::string_view id) const noexcept;

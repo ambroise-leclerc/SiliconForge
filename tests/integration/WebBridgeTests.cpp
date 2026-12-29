@@ -416,6 +416,9 @@ const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processo
     checkEqual(state["arch"], "fpga");
     checkEqual(state["mcuId"], "gw1nsr-4c");
     checkEqual(state["processor"], false);
+    check(state["supplyVoltage"].get<double>() == approx(3.3));  // What feeds the chip, not the 5 V of an ATmega328P (#304)
+    for (const auto& pin : state["pins"])
+        check(pin["volts"].get<double>() <= 3.3 + 1e-9);
     check(state["pc"].is_null());
     checkEqual(state["symbol"], "");
     check(state["registers"].empty());

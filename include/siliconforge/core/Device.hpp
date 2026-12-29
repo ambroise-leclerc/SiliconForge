@@ -31,6 +31,12 @@ public:
         return "null";
     }
 
+    /// The voltage that feeds the chip, in volts: what an output driven high gives, what the thresholds of the inputs are
+    /// fractions of, and what the supply rail of its circuit carries. 5 V for a chip that says nothing.
+    [[nodiscard]] virtual double supplyVoltage() const noexcept {
+        return 5.0;
+    }
+
     /// Power-on reset: clears the volatile state, keeps what was loaded and the external pin levels.
     virtual void reset() = 0;
 

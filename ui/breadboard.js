@@ -285,6 +285,8 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const yOf = (row) => holeOf(`${row}1`).y;
   const topRail = yOf("T-");  // Where the vertical positions of a board beside the breadboard are counted from
   const half = chip.pins.length / 2;
+  /** What a positive rail carries: the voltage that feeds the chip, "5 V" or "3.3 V" (#304). */
+  const supplyLabel = `${chip.supplyVoltage ?? 5} V`;
   // Without a circuit the chip sits alone in the middle of a board long enough for it.
   // A circuit may have no breadboard at all, only the board of its chip (#130): then no column, no hole, no rail.
   const columns = circuit ? (circuit.board?.columns ?? 0) : Math.max(30, half + 10);
@@ -363,7 +365,7 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       for (const [x1, x2] of railSplit ? [[16, columnX(splitAfter) + pitch / 2 - 3], [columnX(splitAfter + 1) - pitch / 2 + 3, plateWidth - 16]] : [[16, plateWidth - 16]])
         el("line", {x1, x2, y1: lineY, y2: lineY, class: positive ? "bb-rail-plus" : "bb-rail-minus"}, world);
       el("text", {x: 12, y: y + 4, class: positive ? "bb-rail-label plus" : "bb-rail-label", "text-anchor": "middle"}, world, positive ? "+" : "−");
-      el("title", {}, world.lastChild, positive ? "5 V" : "GND");
+      el("title", {}, world.lastChild, positive ? supplyLabel : "GND");
       el("path", {d: holeRow(y, (column) => (column - 1) % 6 !== 5), class: "bb-hole"}, world);
     }
     for (const row of strips) {
@@ -667,13 +669,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
   const netLabel = (spec) => joined(spec).map((key) => legStrips.get(key)).find(Boolean) ?? null;
   /**
    * The net of the hole `spec`: the holes of every strip joined to its own by the wires ({holes, strips}), and what it
-   * carries (`label`): the chip pin ("D13"), else "5 V" for a positive rail, "GND" for a negative one, else null.
+   * carries (`label`): the chip pin ("D13"), else the supply ("5 V") for a positive rail, "GND" for a negative one, else null.
    */
   const net = (spec) => {
     const strips = joined(spec);
     const rail = strips.find((key) => /^[TB][+-][LR]?$/.test(key));
     const label = strips.map((key) => legStrips.get(key)).find(Boolean) ?? strips.map((key) => supplyStrips.get(key)).find(Boolean)
-      ?? (rail ? (rail[1] === "+" ? "5 V" : "GND") : null);
+      ?? (rail ? (rail[1] === "+" ? supplyLabel : "GND") : null);
     return {holes: strips.flatMap(stripHoles), strips, label};
   };
   /** The colour of a jumper wire, as the wire component draws it. */
