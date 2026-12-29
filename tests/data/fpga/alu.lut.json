@@ -3,7 +3,7 @@
   "modules": {
     "$__ABC9_BARRIER": {
       "attributes": {
-        "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:12.1-18.10",
+        "src": "+/abc9_model.v:12.1-18.10",
         "abc9_box_id": "00000000000000000000000000000011",
         "blackbox": "00000000000000000000000000000001",
         "abc9_box": "00000000000000000000000000000001",
@@ -54,7 +54,7 @@
             "T_RISE_TYP": "00000000000000000000000000000000"
           },
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:15.5-15.18"
+            "src": "+/abc9_model.v:15.5-15.18"
           },
           "port_directions": {
             "DST": "input",
@@ -73,21 +73,21 @@
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:12.31-12.32"
+            "src": "+/abc9_model.v:12.31-12.32"
           }
         },
         "O": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:12.41-12.42"
+            "src": "+/abc9_model.v:12.41-12.42"
           }
         }
       }
     },
     "$__ABC9_DELAY": {
       "attributes": {
-        "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:2.1-9.10",
+        "src": "+/abc9_model.v:2.1-9.10",
         "abc9_box_id": "00000000000000000000000000000100",
         "blackbox": "00000000000000000000000000000001",
         "abc9_box": "00000000000000000000000000000001",
@@ -141,7 +141,7 @@
             "T_RISE_TYP": "00000000000000000000000000000000"
           },
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:6.5-6.22"
+            "src": "+/abc9_model.v:6.5-6.22"
           },
           "port_directions": {
             "DST": "input",
@@ -160,21 +160,21 @@
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:2.29-2.30"
+            "src": "+/abc9_model.v:2.29-2.30"
           }
         },
         "O": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:2.39-2.40"
+            "src": "+/abc9_model.v:2.39-2.40"
           }
         }
       }
     },
     "$__ABC9_SCC_BREAKER": {
       "attributes": {
-        "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:20.1-22.10",
+        "src": "+/abc9_model.v:20.1-22.10",
         "dynports": "00000000000000000000000000000001",
         "blackbox": "00000000000000000000000000000001",
         "cells_not_processed": "00000000000000000000000000000001"
@@ -222,7 +222,7 @@
           "offset": -1,
           "upto": 1,
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:20.47-20.48"
+            "src": "+/abc9_model.v:20.47-20.48"
           }
         },
         "O": {
@@ -231,14 +231,14 @@
           "offset": -1,
           "upto": 1,
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:20.69-20.70"
+            "src": "+/abc9_model.v:20.69-20.70"
           }
         }
       }
     },
     "$__DFF_N__$abc9_flop": {
       "attributes": {
-        "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:25.1-33.10",
+        "src": "+/abc9_model.v:25.1-33.10",
         "abc9_box_id": "00000000000000000000000000000010",
         "whitebox": "00000000000000000000000000000001",
         "abc9_flop": "00000000000000000000000000000001",
@@ -300,7 +300,7 @@
             "T_LIMIT_TYP": "00000000000000000000000000000000"
           },
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:29.5-29.29"
+            "src": "+/abc9_model.v:29.5-29.29"
           },
           "port_directions": {
             "DST": "input",
@@ -336,7 +336,7 @@
             "T_RISE_TYP": "00000000000000000000000000000000"
           },
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:30.5-30.31"
+            "src": "+/abc9_model.v:30.5-30.31"
           },
           "port_directions": {
             "DAT": "input",
@@ -357,35 +357,35 @@
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:25.36-25.37"
+            "src": "+/abc9_model.v:25.36-25.37"
           }
         },
         "D": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:25.39-25.40"
+            "src": "+/abc9_model.v:25.39-25.40"
           }
         },
         "Q": {
           "hide_name": 0,
           "bits": [ 4 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:25.42-25.43"
+            "src": "+/abc9_model.v:25.42-25.43"
           }
         },
         "n1": {
           "hide_name": 0,
           "bits": [ 5 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:25.52-25.54"
+            "src": "+/abc9_model.v:25.52-25.54"
           }
         }
       }
     },
     "$__DFF_P__$abc9_flop": {
       "attributes": {
-        "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:36.1-44.10",
+        "src": "+/abc9_model.v:36.1-44.10",
         "abc9_box_id": "00000000000000000000000000000001",
         "whitebox": "00000000000000000000000000000001",
         "abc9_flop": "00000000000000000000000000000001",
@@ -447,7 +447,7 @@
             "T_LIMIT_TYP": "00000000000000000000000000000000"
           },
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:40.5-40.29"
+            "src": "+/abc9_model.v:40.5-40.29"
           },
           "port_directions": {
             "DST": "input",
@@ -483,7 +483,7 @@
             "T_RISE_TYP": "00000000000000000000000000000000"
           },
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:41.5-41.31"
+            "src": "+/abc9_model.v:41.5-41.31"
           },
           "port_directions": {
             "DAT": "input",
@@ -504,28 +504,28 @@
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:36.36-36.37"
+            "src": "+/abc9_model.v:36.36-36.37"
           }
         },
         "D": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:36.39-36.40"
+            "src": "+/abc9_model.v:36.39-36.40"
           }
         },
         "Q": {
           "hide_name": 0,
           "bits": [ 4 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:36.42-36.43"
+            "src": "+/abc9_model.v:36.42-36.43"
           }
         },
         "n1": {
           "hide_name": 0,
           "bits": [ 5 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/abc9_model.v:36.52-36.54"
+            "src": "+/abc9_model.v:36.52-36.54"
           }
         }
       }

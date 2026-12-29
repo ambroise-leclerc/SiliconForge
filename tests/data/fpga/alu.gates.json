@@ -2673,7 +2673,7 @@
           "hide_name": 1,
           "bits": [ 121, 130, 131, 132 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:287.21-287.22|alu.v:33.65-33.74",
+            "src": "+/techmap.v:287.21-287.22|alu.v:33.65-33.74",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2681,7 +2681,7 @@
           "hide_name": 1,
           "bits": [ 121, 124, 127, 120 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:270.26-270.27|alu.v:33.65-33.74",
+            "src": "+/techmap.v:270.26-270.27|alu.v:33.65-33.74",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2689,7 +2689,7 @@
           "hide_name": 1,
           "bits": [ 133, 49, 47, 31, "1" ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:279.21-279.23|alu.v:20.32-20.37",
+            "src": "+/techmap.v:279.21-279.23|alu.v:20.32-20.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2697,7 +2697,7 @@
           "hide_name": 1,
           "bits": [ 51, 53, 134, 135, 135 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:274.23-274.25|alu.v:20.32-20.37",
+            "src": "+/techmap.v:274.23-274.25|alu.v:20.32-20.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2705,7 +2705,7 @@
           "hide_name": 1,
           "bits": [ 136, 50, 54, 56, "1" ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:287.21-287.22|alu.v:20.32-20.37",
+            "src": "+/techmap.v:287.21-287.22|alu.v:20.32-20.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2713,7 +2713,7 @@
           "hide_name": 1,
           "bits": [ 137, 138, 139, 140, 58 ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:270.26-270.27|alu.v:20.32-20.37",
+            "src": "+/techmap.v:270.26-270.27|alu.v:20.32-20.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2721,7 +2721,7 @@
           "hide_name": 1,
           "bits": [ 141, 142, 48, 143, "0" ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:200.21-200.22|C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:292.26-292.70|alu.v:20.32-20.37",
+            "src": "+/techmap.v:200.21-200.22|+/techmap.v:292.26-292.70|alu.v:20.32-20.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2729,7 +2729,7 @@
           "hide_name": 1,
           "bits": [ 144, 37, 145, 146, "0" ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:274.23-274.25|alu.v:19.32-19.37",
+            "src": "+/techmap.v:274.23-274.25|alu.v:19.32-19.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2737,7 +2737,7 @@
           "hide_name": 1,
           "bits": [ 147, 148, 38, 41, "0" ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:287.21-287.22|alu.v:19.32-19.37",
+            "src": "+/techmap.v:287.21-287.22|alu.v:19.32-19.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
@@ -2745,7 +2745,7 @@
           "hide_name": 1,
           "bits": [ 144, 149, 39, 36, "0" ],
           "attributes": {
-            "src": "C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:200.21-200.22|C:\\Users\\Leclerc\\AppData\\Local\\Temp\\claude\\s\\820848788606\\scratchpad\\oss\\oss-cad-suite\\bin\\../share/yosys/techmap.v:292.26-292.70|alu.v:19.32-19.37",
+            "src": "+/techmap.v:200.21-200.22|+/techmap.v:292.26-292.70|alu.v:19.32-19.37",
             "force_downto": "00000000000000000000000000000001"
           }
         },
