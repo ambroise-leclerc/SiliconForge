@@ -3844,6 +3844,8 @@ diagnostics::Facts Circuit::facts() const {
         net.pinsVia   = net.pins;
         net.supplyVia = net.supply;
         net.groundVia = net.ground;
+        net.sourceHops = net.pins.empty() && !net.supply ? diagnostics::Net::unreachable : 0;
+        net.groundHops = net.ground ? 0 : diagnostics::Net::unreachable;
     }
     for (bool grown = true; grown;) {
         grown = false;
@@ -3864,6 +3866,8 @@ diagnostics::Facts Circuit::facts() const {
                     }
                 if (pair.first->supplyVia && !to.supplyVia) { to.supplyVia = true; grown = true; }
                 if (pair.first->groundVia && !to.groundVia) { to.groundVia = true; grown = true; }
+                if (pair.first->sourceHops + 1 < to.sourceHops) { to.sourceHops = pair.first->sourceHops + 1; grown = true; }
+                if (pair.first->groundHops + 1 < to.groundHops) { to.groundHops = pair.first->groundHops + 1; grown = true; }
             }
         }
     }

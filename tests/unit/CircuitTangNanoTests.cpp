@@ -408,10 +408,23 @@ const Scenario theLedOfTheBlinkExampleIsNotSeenTurnedRound{"A LED beside the pul
     // the board, 1 kohm holds that pin low: the ground is one resistor away from the pin, and the pin from the ground.
     const auto example = circuit::builtinDescription("fpga-blink");
     check(reported(example).empty());  // Nothing at all: no LED turned round, no terminal left alone
-    then("the same LED turned round is reported, with the correction that turns it back", [&] {
+    then("the same LED turned round is reported", [&] {
         const auto turned = circuit::apply(example, Json::parse(R"({"op":"move","id":"led","holes":{"anode":"d11","cathode":"d10"}})"));
         require(turned);
         const auto rules = reported(turned->circuit);
+        check(std::ranges::find(rules, std::string{"led-reversed"}) != rules.end());
+    });
+    then("turned round with its resistor on the side of the ground, it is reported too", [&] {
+        // The pin 10 straight to the cathode; the anode through the resistor to the GND of the board. The anode is one
+        // resistor from the ground and two from the pin (through the pull-down of the board): on the side of the ground.
+        auto other = example;
+        other["components"] = Json::array({{{"id", "r-led"}, {"type", "resistor"}, {"at", {{"a", "c7"}, {"b", "c11"}}}, {"properties", {{"resistance", 150}}}},
+                                           {{"id", "led"}, {"type", "led"}, {"at", {{"anode", "d7"}, {"cathode", "d6"}}}, {"properties", {{"color", "red"}}}}});
+        other["wires"]      = Json::array({{{"from", "@10"}, {"to", "a6"}, {"color", "yellow"}}, {{"from", "b11"}, {"to", "@GND"}, {"color", "black"}}});
+        const auto valid = circuit::validateCircuit(other);
+        if (!valid)
+            fail(valid.error().path, ": ", valid.error().message);
+        const auto rules = reported(other);
         check(std::ranges::find(rules, std::string{"led-reversed"}) != rules.end());
     });
 }};
