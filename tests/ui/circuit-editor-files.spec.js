@@ -195,8 +195,11 @@ describe("Circuit editor, new circuit and files", () => {
     entry().click();
     expect($("circuit-switch").open).toBe(false);
     await until(() => sf().state.circuitFile === "circuits/night-light.json", "the file opened");
-    ctrlS();
-    await until(async () => (await read("circuits/night-light.json")).version === saved.version && !files().card, "the save again");
+    // The file holds these bytes already, so its version says nothing of when this save ends: the save itself is
+    // awaited, and the next test starts with none in flight (one that ended later closed the card of its conflict).
+    const again = await files().save();
+    expect(again.version).toBe(saved.version);
+    expect(files().card).toBeNull();
     expect((await read("circuits/night-light.json")).content).toBe(saved.content);
   }, 20000);
 
