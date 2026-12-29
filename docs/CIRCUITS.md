@@ -117,8 +117,10 @@ Règles du modèle :
 
 - **Un fil par connecteur** (les connecteurs sont femelles) ; un fil dont une extrémité est un point de carte mesure au
   plus 60 pas. Un second fil sur le même point est refusé : `@D2: one wire per connector`.
-- Les points `5V` et `GND` sont reliés aux rails du modèle (toujours alimentés, même rail coupé en deux) ; `3V3` est un
-  potentiel imposé ; `VIN` n'est pas alimenté. Un point sans broche ni potentiel est un nœud privé.
+- Les points `GND` sont reliés au rail de masse du modèle, et les points au potentiel de la puce à son rail
+  d'alimentation (toujours alimentés, même rail coupé en deux) : `5V` à côté d'un ATmega2560, `3V3` à côté d'un FPGA
+  (#343). L'autre potentiel de la carte (`3V3` de la Mega, `5V` d'une Tang Nano) est imposé sur son point ; `VIN`
+  n'est pas alimenté. Un point sans broche ni potentiel est un nœud privé.
 - Les composants embarqués s'écrivent `board:<id>` : la LED **L** (D13 par 1 kΩ), la LED d'alimentation et le quartz de
   16 MHz (`y-clock`, entre les nœuds internes `XTAL1` et `XTAL2` ; dessiné seulement : l'horloge vient de la description
   du microcontrôleur). La vue sert ces composants dans `chipBoard.components`, que le module de dessin lit. Leurs états
@@ -131,7 +133,8 @@ Règles du modèle :
 1. Créer `boards/<id>/board.json` (le répertoire est l'`id`), avec ses points et leur broche.
 2. Ajouter `boards/<id>/render.js`, qui s'enregistre par `SiliconForge.boards.define(id, {create(ctx, board)})` et dessine
    la carte sous la puce ; `ctx.at` donne la position de chaque point par son nom. Une carte autonome reçoit aussi
-   `ctx.box` (son rectangle) et `ctx.reset()` (le bouton RESET), et rend `{update(state)}` pour ses LED. Les noms de la
+   `ctx.box` (son rectangle), `ctx.reset()` (le bouton RESET) et `ctx.set(id, état, valeur)` pour agir sur un composant
+   soudé (une touche tenue : `set("s1", "pressed", 1)`), et rend `{update(state)}` pour ses LED. Les noms de la
    sérigraphie portent la classe `bb-silk` (masquée de loin, sauf `bb-silk-ten`) ; les couleurs sont des variables CSS.
 3. Relancer CMake : les fichiers sont embarqués et la carte validée au premier usage de la bibliothèque (`[board]`).
 

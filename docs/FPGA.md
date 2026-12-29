@@ -70,6 +70,32 @@ référence de la puce amène sur une broche : 27 MHz sur la broche 45 du GW1NSR
 GW1NR-9 (Tang Nano 9K). La puce seule n’a pas d’horloge : c’est le circuit qui la lui donne (`chip.oscillators`,
 `{"pin": 45, "hz": 27000000}`), et un circuit créé pour cette puce commence avec celle de sa carte de référence.
 
+## La carte Tang Nano 4K
+
+`boards/tang-nano-4k` est la carte de Sipeed, posée à côté de la plaque comme la Mega 2560 (voir
+[CIRCUITS](CIRCUITS.md)) et reliée par des fils depuis ses deux rangées de 22 broches. La table vient du schéma de
+Sipeed (`Tang_Nano_4K_3603_Schematic`, connecteurs P6 et P7) ; `tools/boards/tang_nano.py` l’écrit, et
+`tests/unit/CircuitTangNanoTests.cpp` la vérifie contre une seconde copie.
+
+![Une Tang Nano 4K à côté d’une plaque : la touche S2 tenue allume la LED de la carte](images/tang-nano-4k.png)
+
+| Sur la carte | Broche | Comportement |
+| --- | --- | --- |
+| Oscillateur de 27 MHz | 45 | L’horloge du circuit (`chip.oscillators`) |
+| LED | 10 | Allumée quand la broche est haute (330 Ω vers la masse, et 1 kΩ qui tient la broche basse) |
+| Touche S1 | 14 | Basse quand la touche est tenue ; tirée à 1,8 V par 100 kΩ |
+| Touche S2 | 15 | Idem |
+
+- Un point porte le numéro de la broche du boîtier, comme le brochage publié par Sipeed : `@10`, `@15`. Les
+  alimentations sont `@3V3`, `@5V`, `@2V5`, `@1V8`, `@GND` et `@GND-2`.
+- `@3V3` est le rail d’alimentation du circuit (la puce est à 3,3 V) ; les autres potentiels sont imposés sur leur
+  point.
+- Les touches se tiennent au pointeur ou au clavier, comme un bouton poussoir de la plaque ; leurs identifiants sont
+  `board:s1` et `board:s2`, celui de la LED `board:led`.
+- Non modélisé : les condensateurs des touches, le pont USB (JTAG seulement sur cette carte), la prise HDMI et ses
+  tirages, la mémoire flash, le Cortex-M3 de la puce. Toutes les broches lisent et pilotent à 3,3 V, alors que la
+  banque 3 de la carte (broches 13 à 23) est à 1,8 V et la banque 2 à 2,5 V. La couleur de la LED n’est pas sourcée.
+
 ## Placer un design
 
 Un fichier de contraintes Gowin (`.cst`) dit où va chaque bit de chaque port :
@@ -93,7 +119,8 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
 
 ## Dans la fenêtre
 
-- **Nouveau projet.** La carte « New » propose l’environnement FPGA et ses puces. Une puce est posée sur la carte
+- **Nouveau projet.** La carte « New » propose l’environnement FPGA et ses puces. Le GW1NSR-4C est proposé d’abord sur
+  sa carte, la Tang Nano 4K (voir plus bas), posée à côté d’une plaque. Une puce peut aussi être posée sur la carte
   d’adaptation de son boîtier (`boards/breakout-qfn48`, `boards/breakout-qfn88`) : deux rangées de broches au pas de la
   plaque, chaque broche du boîtier sur la broche de même numéro. La QFN-88 occupe 44 colonnes et demande la plaque
   de 60.

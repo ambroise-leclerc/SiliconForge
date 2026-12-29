@@ -64,8 +64,11 @@ describe("An FPGA project in the window", () => {
     // Its support is the adapter of its package; the QFN-88 one is 44 columns long, and asks for the long board.
     await until(() => support("breakout-qfn88")?.checked, "the adapter of the QFN-88");
     expect(radios("board-length").find((radio) => radio.checked).value).toBe("60");
+    // The GW1NSR-4C comes on a board of its own, the Tang Nano 4K, which is chosen before the adapter of its package (#343).
     radios("chip").find((radio) => radio.value === "gw1nsr-4c").click();
-    await until(() => support("breakout-qfn48")?.checked, "the adapter of the QFN-48");
+    await until(() => support("tang-nano-4k")?.checked, "the Tang Nano 4K");
+    expect(tileOf(support("tang-nano-4k")).textContent).toContain("Tang Nano 4K");
+    expect(support("breakout-qfn48")).not.toBeNull();
     await Promise.all(card().getAnimations().map((animation) => animation.finished.catch(() => {})));
     if (window.webFrontCapture) await webFrontCapture.screenshot("new-card-fpga");
     // Back to the microcontrollers: its chips again, and one of them chosen.
@@ -74,10 +77,17 @@ describe("An FPGA project in the window", () => {
     expect(["atmega328p", "atmega2560", "attiny424"]).toContain(radios("chip").find((radio) => radio.checked).value);
     radios("environment").find((radio) => radio.value === "fpga").click();
     radios("chip").find((radio) => radio.value === "gw1nsr-4c").click();
-    await until(() => support("breakout-qfn48")?.checked, "the adapter of the QFN-48 again");
+    await until(() => support("tang-nano-4k")?.checked, "the Tang Nano 4K again");
   });
 
   it("creates the circuit of an FPGA: the chip on its adapter, no design yet", async () => {
+    // The adapter is chosen instead of the board. The supports are filled again after each change of chip: the choice
+    // is made once they have settled, and checked to have stayed.
+    await until(async () => {
+      if (!support("breakout-qfn48")?.checked) support("breakout-qfn48")?.click();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return support("breakout-qfn48")?.checked;
+    }, "the adapter chosen");
     card().querySelector("input[name=name]").value = "My FPGA";
     card().querySelector("button[type=submit]").click();
     await sf().waitFor((state) => state.mcu === "GW1NSR-4C", 20000);
@@ -134,6 +144,63 @@ describe("An FPGA project in the window", () => {
     expect(broken.code).toBe("siliconforge.invalidDesign");
     expect(broken.message).toMatch(/^netlist\/modules: /);
     expect(sf().state.design.top).toBe("inverter");
+  });
+
+  it("creates the circuit of a Tang Nano 4K: the board beside a breadboard, its LED and its keys alive", async () => {
+    $("circuit-new").click();
+    await until(() => card()?.querySelector("input[name=chip]"), "the New card");
+    radios("environment").find((radio) => radio.value === "fpga").click();
+    radios("chip").find((radio) => radio.value === "gw1nsr-4c").click();
+    await until(() => support("tang-nano-4k")?.checked, "the Tang Nano 4K");
+    card().querySelector("input[name=name]").value = "My Tang Nano";
+    card().querySelector("button[type=submit]").click();
+    await until(() => !card(), "the card closed");
+    await until(async () => (await sf().circuit()).name === "My Tang Nano", "the circuit");
+    const text = JSON.parse(await call("sf.circuit.text"));
+    expect(text.chip).toEqual({mcu: "gw1nsr-4c", board: "tang-nano-4k", oscillators: [{pin: 45, hz: 27000000}]});
+    expect(text.board).toEqual(jasmine.objectContaining({layout: "half"}));
+    const board = () => document.querySelector('#breadboard .bb-chip-board[data-board="tang-nano-4k"]');
+    await until(() => board()?.querySelector(".tang-pcb"), "the board drawn");
+    expect(board().querySelectorAll(".tang-pad").length).toBe(44);
+    // The board lies above the breadboard: the view has grown to show it whole, though no part was drawn after it.
+    const within = () => {
+      const pcb = board().querySelector(".tang-pcb").getBoundingClientRect(), view = $("breadboard").getBoundingClientRect();
+      return pcb.height > 20 && pcb.top >= view.top && pcb.bottom <= view.bottom && pcb.left >= view.left && pcb.right <= view.right;
+    };
+    await until(within, "the board in the view");
+    // The help of an empty circuit is below the board, not over it.
+    const help = document.querySelector(".ce-starter-help").getBoundingClientRect();
+    expect(help.top).toBeGreaterThanOrEqual(board().querySelector(".tang-pcb").getBoundingClientRect().bottom);
+    // Its 3V3 is the supply rail of the circuit, at the voltage of the chip.
+    expect(sf().state.supplyVoltage).toBe(3.3);
+    expect(sf().circuitEditor.net("T+5").label).toBe("3.3 V");
+    // out = NOT in, with the key S2 (pin 15) as the input and the LED (pin 10) as the output: the key held lights the LED.
+    await sf().loadDesign("inverter.json", inverter, "IO_LOC \"in\" 15;\nIO_LOC \"out\" 10;\n");
+    await sf().waitFor((state) => state.design?.top === "inverter", 10000);
+    await call("sf.run");
+    await sf().waitFor((state) => state.running, 10000);
+    await until(() => sf().component("board:s2") && (sf().component("board:led")?.brightness ?? 1) < 0.05, "the LED dark, the key released");
+    expect(sf().state.pins.find((pin) => pin.name === "IOB5A").state).toBe(1);  // Held high by the pull-up of the board
+    const key = board().querySelector('.tang-key[data-part="board:s2"]');
+    expect(key.getAttribute("aria-label")).toBe("Key S2 of the board, on pin 15");
+    key.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, pointerId: 1, button: 0}));
+    await until(() => (sf().component("board:led")?.brightness ?? 0) > 0.5, "the LED lit under the key");
+    expect(key.getAttribute("aria-pressed")).toBe("true");
+    await until(() => board().querySelector(".mega-led.on"), "the LED of the board drawn lit");
+    if (window.webFrontCapture) await webFrontCapture.screenshot("tang-nano-4k");
+    key.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, pointerId: 1, button: 0}));
+    await until(() => (sf().component("board:led")?.brightness ?? 1) < 0.05, "the LED dark again");
+    expect(key.getAttribute("aria-pressed")).toBe("false");
+    // The other key, with the keyboard: it is another pin, the LED does not follow it.
+    const other = board().querySelector('.tang-key[data-part="board:s1"]');
+    other.focus();
+    other.dispatchEvent(new KeyboardEvent("keydown", {key: " ", bubbles: true}));
+    await until(() => sf().component("board:s1")?.pressed, "S1 held");
+    expect(sf().component("board:led").brightness).toBeLessThan(0.05);
+    other.dispatchEvent(new KeyboardEvent("keyup", {key: " ", bubbles: true}));
+    await until(() => !sf().component("board:s1")?.pressed, "S1 released");
+    await call("sf.pause");
+    expect(errors).toEqual([]);
   });
 
   it("opens the FPGA example: a LED of the circuit blinks, and its key holds it off", async () => {

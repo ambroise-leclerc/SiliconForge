@@ -112,6 +112,9 @@ private:
 [[nodiscard]] const nlohmann::json* chipBoardOf(const nlohmann::json& circuit);
 /// Whether the chip is on a standalone board, laid beside the breadboard: its points are nodes of their own, wired with jumper wires.
 [[nodiscard]] bool hasStandaloneBoard(const nlohmann::json& circuit);
+/// The voltage the chip of the circuit is fed with (`supplyVoltage` of its description, 5 V for a chip that is not in
+/// the catalog): the supply rail of the model is at it, and so is the point of a board that carries that potential.
+[[nodiscard]] double chipSupplyVoltage(const nlohmann::json& circuit);
 /// `chip.column`, 1 when a standalone board has none.
 [[nodiscard]] unsigned chipColumn(const nlohmann::json& circuit);
 /// Where a standalone board lies, in hole pitches from the top left corner of the breadboard: `chip.at`, else above the

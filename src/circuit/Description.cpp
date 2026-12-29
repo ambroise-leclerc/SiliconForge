@@ -907,6 +907,14 @@ std::string targetMcu(const Json& circuit) {
     return circuit.at("chip").value("mcu", std::string{mcu::defaultName});
 }
 
+double chipSupplyVoltage(const Json& circuit) {
+    try {
+        return mcu::builtinDescription(targetMcu(circuit)).value("supplyVoltage", 5.0);
+    } catch (const std::exception&) {
+        return 5.0;
+    }
+}
+
 std::expected<Json, LoadError> parseDescription(std::string_view text, const Library& library) {
     try {
         auto circuit = Json::parse(text);
