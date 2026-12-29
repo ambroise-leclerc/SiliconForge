@@ -1560,11 +1560,16 @@ struct Circuit::Model {
                 other      = origin[target];
                 otherVolts = *fixed[target];
             }
-            for (std::size_t j = k + 1; j < chip.size() && other.empty(); ++j)
-                if (drivesOutput(pins[j]) && net(chip[j].node) == target && pins[j] != pins[k]) {
+            // Another output at another level: one low and one high, or two high ones of banks at different voltages (#304).
+            for (std::size_t j = k + 1; j < chip.size() && other.empty(); ++j) {
+                if (!drivesOutput(pins[j]) || net(chip[j].node) != target)
+                    continue;
+                const auto drivenTo = pins[j] == 'H' ? chip[j].feed(supplyVolts) : 0.0;
+                if (std::abs(drivenTo - level) > shortTolerance) {
                     other      = name(j);
-                    otherVolts = pins[j] == 'H' ? chip[j].feed(supplyVolts) : 0.0;
+                    otherVolts = drivenTo;
                 }
+            }
             if (!other.empty())
                 result.shorts.push_back(std::format("Short circuit: {} ({:.3g} V) and {} ({:.3g} V) are connected together; {} carries {:.3g} A",
                                                     name(k), level, other, otherVolts, name(k), std::abs(result.pinOut[k])));
