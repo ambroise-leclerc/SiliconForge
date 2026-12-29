@@ -1322,8 +1322,12 @@ public:
         };
         const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
         const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
-        if ((manifest->design.empty() && manifest->firmware.empty()) || manifest->chip.empty())
-            return dump(answer);  // Nothing to load, or no chip to say where: built is all there is to say
+        if (manifest->design.empty() && manifest->firmware.empty())
+            return dump(answer);  // Nothing to load: built is all there is to say
+        // What is named is loaded in the chip the project says it is for: without one, where it goes is not known.
+        if (manifest->chip.empty())
+            return refuse(std::format("The manifest names what to load ({}) but no chip (\"chip\" or \"board\"): nothing was loaded",
+                                      manifest->design.empty() ? manifest->firmware : manifest->design));
         const auto other = [&](const std::string& now) {
             return std::format("The project targets {}, the window shows {}: nothing was loaded", manifest->chip, now.empty() ? "another chip" : now);
         };
