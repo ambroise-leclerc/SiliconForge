@@ -16,6 +16,7 @@
 #include <siliconforge/core/loader/ProgramImage.hpp>
 #include <siliconforge/instruments/SignalRecorder.hpp>
 #include <siliconforge/arch/fpga/Device.hpp>
+#include <siliconforge/arch/fpga/Trace.hpp>
 
 #include "DesignFile.hpp"
 #include <siliconforge/mcu/Registry.hpp>
@@ -74,6 +75,7 @@ inline constexpr std::string_view invalidEdit      = "siliconforge.invalidEdit";
 inline constexpr std::string_view unknownScenario  = "siliconforge.unknownScenario";   ///< sf.bench.run: not in sf.bench.list().scenarios.
 inline constexpr std::string_view unknownRun       = "siliconforge.unknownRun";        ///< sf.bench.open: no evidence of that name in sf.bench.list().runs.
 inline constexpr std::string_view evidenceNotKept  = "siliconforge.evidenceNotKept";   ///< sf.bench.run: the run finished but its files could not be written.
+inline constexpr std::string_view unknownSignal    = "siliconforge.unknownSignal";     ///< sf.design.watch: message is "<name>: <reason>"; nothing is watched differently.
 inline constexpr std::string_view overLimit        = "siliconforge.overLimit";         ///< A limit of the session (Capabilities): the message names it.
 // sf.files.*: see project::code, which holds unknownFile, notText, tooLarge, fileChanged, notEditable and writeFailed.
 }  // namespace error_code
@@ -236,6 +238,11 @@ public:
         }
         if (writer)
             (void)writer->save(savedState());  // The last state, the run state of the moment included.
+        // The FPGA records the watched signals in a trace of this bridge: it stops before the trace is gone.
+        simulation.access([this](core::Device& device) {
+            if (auto* chip = dynamic_cast<fpga::Device*>(&device); chip && chip->recording() == &designTrace)
+                chip->record(nullptr);
+        });
         simulation.shutdown();  // The pin observers refer to this bridge: no instruction may run after it is gone.
     }
 
@@ -385,6 +392,10 @@ public:
     static constexpr std::size_t maxSerialPerFrame = 64 * 1024;
     /// Samples returned by one call of sf.signals; the page calls again while it is behind.
     static constexpr std::size_t maxSignalsPerCall = 32 * 1024;
+    /// The signals of a design the page may watch at once, the changes kept for it, and those one call returns (#347).
+    static constexpr std::size_t maxWatchedSignals    = 64;
+    static constexpr std::size_t maxWatchedChanges    = std::size_t{1} << 18;
+    static constexpr std::size_t maxChangesPerCall    = 16 * 1024;
 
 private:
     using Renames = std::map<std::string, std::string>;  ///< Id of a part -> its id after a rename
@@ -461,7 +472,57 @@ private:
     /// The level a pin driven high is at, and the one a click on a pin applies.
     [[nodiscard]] double feedOf(const core::Device& mcu, const Pin& pin) const noexcept { return circuit ? circuit->pinSupply(pin) : mcu.supplyVoltage(); }
 
+    /// Watches the signals of the design of the FPGA named in `names`, in place of those watched before (#347): they are
+    /// recorded at each edge from now on, and read by sf.design.changes. Refused whole, with what is watched left as
+    /// it is, for a chip that is not an FPGA, a name the design does not have or has twice, or too many names.
+    void watchDesign(core::Device& device, const std::vector<std::string>& names) {
+        auto* chip = dynamic_cast<fpga::Device*>(&device);
+        if (!chip)
+            throw webfront::BridgeError{std::string{error_code::notAnFpga}, std::format("{} is not an FPGA: it has no design to watch", device.name())};
+        if (names.size() > maxWatchedSignals)
+            throw webfront::BridgeError{std::string{error_code::overLimit}, std::format("At most {} signals are watched at once, not {}", maxWatchedSignals, names.size())};
+        const auto* design = chip->design();
+        fpga::Trace next;
+        next.limit(maxWatchedChanges);
+        for (const auto& name : names)
+            if (!design || !next.add(*design, name))
+                throw webfront::BridgeError{std::string{error_code::unknownSignal},
+                                            name + (design ? ": the design has no signal of that name, or it is named twice" : ": no design is loaded")};
+        chip->record(nullptr);
+        designTrace = std::move(next);
+        watched     = names;
+        ++watchGeneration;
+        if (!watched.empty())
+            chip->record(&designTrace);
+    }
+
+    /// Goes on watching after the design, or the chip, was replaced: the signals the new design still has are watched
+    /// again, as a new capture; the others are forgotten. The simulation lock is held.
+    void followDesign(core::Device& device) {
+        if (watched.empty())
+            return;
+        auto* chip = dynamic_cast<fpga::Device*>(&device);
+        if (chip && chip->recording() == &designTrace)
+            return;
+        std::vector<std::string> kept;
+        if (chip && chip->design())
+            for (const auto& name : watched)
+                if (chip->design()->findSignal(name))
+                    kept.push_back(name);
+        if (chip) {
+            watchDesign(device, kept);
+            return;
+        }
+        designTrace = fpga::Trace{};
+        watched.clear();
+        ++watchGeneration;
+    }
+
+    /// The number of the capture of the watched signals: another one after a reset, another design or another choice.
+    [[nodiscard]] double watchEpoch() const noexcept { return static_cast<double>(watchGeneration) * 1048576.0 + static_cast<double>(designTrace.epoch() % 1048576); }
+
     void observe(core::Device& mcu) {
+        followDesign(mcu);
         supplyVoltage = mcu.supplyVoltage();
         std::vector<Activity> prepared(mcu.pins().size());
         for (std::size_t index = 0; index < mcu.pins().size(); ++index) {
@@ -1197,6 +1258,7 @@ private:
         simulation.access([&](core::Device& device) {
             if (auto configured = design::configure(device, netlist, constraints); !configured)
                 throw webfront::BridgeError{std::string{configured.error().notAnFpga ? error_code::notAnFpga : error_code::invalidDesign}, configured.error().message};
+            followDesign(device);  // The signals watched that the new design still has
             if (circuit)
                 circuit->restart();
             restartActivity(device);
@@ -2281,6 +2343,62 @@ private:
                                   static_cast<double>(mcu.cycles()), std::move(at), std::move(channel), std::move(volts), std::move(state)};
             });
         });
+        // The signals of the design of an FPGA (#347). sf.design.signals: {"signals": [{"name", "width", "hidden"}],
+        // "watched": [names]}, the names with their path in the hierarchy ("uart.tx.counter"), `hidden` for those Yosys
+        // named; empty for a chip that is not an FPGA or has no design.
+        app.cppFunction("sf.design.signals", [this] {
+            return simulation.access([&](core::Device& mcu) {
+                followDesign(mcu);
+                nlohmann::json signals = nlohmann::json::array();
+                if (const auto* chip = dynamic_cast<const fpga::Device*>(&mcu); chip && chip->design())
+                    for (const auto& signal : chip->design()->signals())
+                        signals.push_back({{"name", signal.name}, {"width", signal.width}, {"hidden", signal.hidden}});
+                return nlohmann::json{{"signals", std::move(signals)}, {"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            });
+        });
+        // sf.design.watch(JSON array of names): watches these signals in place of those watched before, and returns
+        // what sf.design.signals does. Refused whole with unknownSignal, notAnFpga or overLimit.
+        app.cppFunction("sf.design.watch", [this](std::string text) {
+            checkSize("signal names", text.size(), capabilities.jsonLimit);
+            const auto parsed = nlohmann::json::parse(text, nullptr, false);
+            if (!parsed.is_array() || !std::ranges::all_of(parsed, [](const nlohmann::json& name) { return name.is_string(); }))
+                throw webfront::BridgeError{std::string{error_code::unknownSignal}, "The signals to watch are a JSON array of names"};
+            return simulation.access([&](core::Device& mcu) {
+                watchDesign(mcu, parsed.get<std::vector<std::string>>());
+                return nlohmann::json{{"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            });
+        });
+        // sf.design.changes(JSON {"epoch", "cursor"}): what the watched signals did after the change `cursor` of the
+        // capture `epoch`: {"epoch", "first" (the oldest change held), "next" (the cursor to ask with), "now" (cycles),
+        // "clockHz", "signals": [{"name", "width"}], "changes": [[cycle, index of the signal, value]]}, a value being its
+        // bits, most significant first. Another epoch than the one asked means that the capture started again (a reset,
+        // another design, another choice): the changes are then given from its first one.
+        app.cppFunction("sf.design.changes", [this](std::string text) {
+            const auto asked = nlohmann::json::parse(text, nullptr, false);
+            return simulation.access([&](core::Device& mcu) {
+                followDesign(mcu);
+                const auto epoch   = watchEpoch();
+                const bool current = asked.is_object() && asked.value("epoch", -1.0) == epoch && asked.value("cursor", -1.0) >= 0;
+                nlohmann::json       signals = nlohmann::json::array();
+                for (std::size_t index = 0; index < designTrace.signals(); ++index)
+                    signals.push_back({{"name", designTrace.signal(index).name}, {"width", designTrace.signal(index).width}});
+                nlohmann::json       changes = nlohmann::json::array();
+                const auto next    = designTrace.read(current ? static_cast<u64>(asked.at("cursor").get<double>()) : 0, maxChangesPerCall, [&](const fpga::Trace::Recorded& change) {
+                    changes.push_back(nlohmann::json::array({change.at, change.signal, change.value}));
+                });
+                return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"next", next},
+                            {"now", mcu.cycles()},     {"clockHz", mcu.clockHz()},      {"signals", std::move(signals)},
+                            {"changes", std::move(changes)}}
+                    .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            });
+        });
+        // sf.design.vcd: the changes held of the watched signals as a VCD file, with their hierarchy.
+        app.cppFunction("sf.design.vcd", [this] {
+            return simulation.access([&](core::Device& mcu) {
+                followDesign(mcu);
+                return designTrace.vcd(mcu.clockHz());
+            });
+        });
         // The bench (ADR 0010): the engine of `siliconforge bench` on the scenarios of the project, with its own MCU, so the
         // emulation shown in the window is left as it is. They return JSON text, see Bench.hpp.
         app.cppFunction("sf.bench.list", [this] { return bench::list(benchSpace()).dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); });
@@ -2581,7 +2699,7 @@ private:
                     const auto& counts = design->statistics();
                     state["design"]    = {{"top", design->name()},        {"cells", counts.cells},           {"registers", counts.registers},
                                           {"latches", counts.latches},   {"memoryBits", counts.memoryBits}, {"ports", design->ports().size()},
-                                          {"settled", chip->settled()}};
+                                          {"settled", chip->settled()},  {"watched", watched.size()}};
                 }
             }
             state["stop"] = reason ? nlohmann::json(toString(*reason)) : nlohmann::json(nullptr);
@@ -2680,6 +2798,9 @@ private:
     bool                               modified{false};  // The circuit in use differs from document.clean; simulation lock.
     std::optional<nlohmann::json>      draftNotice;  // The last draft kept, which the page offers to restore; simulation lock.
     instruments::SignalRecorder        recorder;
+    fpga::Trace                        designTrace;         ///< The signals of the design the page watches (#347); the FPGA records in it.
+    std::vector<std::string>           watched;             ///< Their names, to watch them again in the next design.
+    u64                                watchGeneration{0};  ///< Counts the choices of signals: part of the epoch of their capture.
     exec::static_thread_pool           benchWorker{1};  // Runs the scenarios; joined, after the work in flight, with the bridge.
     std::thread::id                    benchThread;     // Its thread, once the MCP of the application is served.
     // The tools that wait (measure, bench_run), off the server context, where the MCP of the application calls its tools.
