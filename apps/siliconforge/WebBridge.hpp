@@ -485,6 +485,10 @@ private:
         circuit.reset();
         circuitView = "null";
         ++circuitRevision;
+        // The clocks of the circuit that is gone go with it.
+        auto* fpga = dynamic_cast<fpga::Device*>(&mcu);
+        if (fpga)
+            fpga->clearOscillators();
         if (!circuitFits(mcu))
             return std::nullopt;
         auto created = circuit::Circuit::create(description);
@@ -492,6 +496,14 @@ private:
             return created.error();
         if (auto attached = (*created)->attach(mcu); !attached)
             return attached.error();
+        // The oscillators of the circuit (`chip.oscillators`): an FPGA takes its clock from them, without an event at each
+        // edge. A chip that has its own clock ignores them.
+        if (fpga && description.at("chip").contains("oscillators")) {
+            const auto& oscillators = description.at("chip").at("oscillators");
+            for (std::size_t index = 0; index < oscillators.size(); ++index)
+                if (auto fed = fpga->setOscillator(std::to_string(oscillators[index].at("pin").get<unsigned>()), oscillators[index].at("hz").get<u64>()); !fed)
+                    return DescriptionError{"/chip/oscillators/" + std::to_string(index), fed.error().message};
+        }
         circuit     = std::move(*created);
         auto view   = circuit->view();
         view["id"]  = circuitName;
@@ -819,12 +831,37 @@ private:
             (*made)["board"]["layout"] = layout.empty() ? std::string{"half"} : layout;
         if (!support.empty())
             (*made)["chip"]["board"] = support;
-        if (!layout.empty() || !support.empty())
+        // A chip whose reference board feeds it a clock (the crystal of a Tang Nano) starts with that clock: the circuit
+        // says so, where it can be read and changed.
+        const auto clocks = referenceOscillators(mcu);
+        if (!clocks.empty())
+            (*made)["chip"]["oscillators"] = clocks;
+        if (!layout.empty() || !support.empty() || !clocks.empty())
             if (auto valid = circuit::validateCircuit(*made); !valid)
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, valid.error().path + ": " + valid.error().message};
         auto clean = *made;
         useCircuit(std::move(*made), std::string{}, Document{"new", {}, {}, std::move(clean)});
         reset();
+    }
+
+    /// The oscillators the description of a built-in chip gives for its reference board, as a circuit writes them
+    /// (`chip.oscillators`: the number of the pin and the frequency); empty for a chip that has none.
+    [[nodiscard]] static nlohmann::json referenceOscillators(std::string_view chip) {
+        auto list = nlohmann::json::array();
+        try {
+            const auto described = mcu::builtinDescription(chip);
+            if (!described.contains("oscillators"))
+                return list;
+            for (const auto& oscillator : described.at("oscillators")) {
+                // A pin is named there by its number or by its name: the circuit keeps the number.
+                const auto wanted = oscillator.at("pin").get<std::string>();
+                for (const auto& pin : described.at("package").at("pins"))
+                    if (std::to_string(pin.at("n").get<unsigned>()) == wanted || (pin.at("port").is_string() && pin.at("port") == wanted))
+                        list.push_back({{"pin", pin.at("n")}, {"hz", oscillator.at("hz")}});
+            }
+        } catch (const std::exception&) {  // Not a built-in chip: a description of the person, which has no reference board
+        }
+        return list;
     }
 
     /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
@@ -2280,6 +2317,8 @@ private:
         app.cppFunction("sf.loadDesign", [this](std::string name, std::string netlist, std::string constraints) {
             checkSize("netlist", netlist.size(), capabilities.firmwareLimit);
             checkSize("constraints", constraints.size(), capabilities.jsonLimit);
+            // What the session keeps is the two files as one: it is read back under the limit of a firmware.
+            checkSize("design", design::pack(netlist, constraints).size(), capabilities.firmwareLimit);
             installDesign(std::move(name), netlist, constraints);
         });
         app.cppFunction("sf.addBreakpoint", [this](double address) {

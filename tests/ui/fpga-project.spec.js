@@ -85,6 +85,8 @@ describe("An FPGA project in the window", () => {
     const circuit = await sf().circuit();
     expect(circuit.name).toBe("My FPGA");
     expect(circuit.chip.board).toBe("breakout-qfn48");
+    // The clock of its reference board, the crystal of a Tang Nano 4K, is in the circuit: there to read, and to change.
+    expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 45, hz: 27000000}]);
     const state = sf().state;
     expect(state.environment).toBe("fpga");
     expect(state.processor).toBe(false);
@@ -140,6 +142,7 @@ describe("An FPGA project in the window", () => {
     const circuit = await sf().circuit();
     expect(circuit.name).toBe("FPGA blink");
     expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nsr-4c", board: "breakout-qfn48"}));
+    expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 45, hz: 27000000}]);
     // The LED of the pin 10 goes on and off: 0.62 s of the board a period.
     await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on", 20000);
     if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-blink");

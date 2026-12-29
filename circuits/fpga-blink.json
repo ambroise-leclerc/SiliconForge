@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
   "name": "FPGA blink",
-  "description": "A GW1NSR-4C on a QFN-48 adapter, wired as a Tang Nano 4K is: a LED on its pin 10, a push button to ground on its pin 15.",
+  "description": "A GW1NSR-4C on a QFN-48 adapter, wired as a Tang Nano 4K is: a 27 MHz oscillator on its pin 45, a LED on its pin 10, a push button to ground on its pin 15.",
   "board": {"type": "breadboard", "columns": 60},
-  "chip": {"mcu": "gw1nsr-4c", "column": 3, "board": "breakout-qfn48"},
+  "chip": {"mcu": "gw1nsr-4c", "column": 3, "board": "breakout-qfn48", "oscillators": [{"pin": 45, "hz": 27000000}]},
   "components": [
     {"id": "r-led", "type": "resistor", "at": {"a": "b30", "b": "b37"}, "properties": {"resistance": 220}},
     {

@@ -301,21 +301,39 @@
       if (!input) throw new Error(`Unknown kind of file: ${kind}`);
       // Without a native window, the chooser of the page, at once: a browser opens it only within the gesture of the person.
       if (!menu?.native) { $(input).click(); return null; }
-      const request = ++fileRequests;
-      const chosen = new Promise((resolve) => filesAwaited.set(request, resolve));
-      try {
-        await call("sf.chooseFile", kind, request);
-      } catch (error) {
-        filesAwaited.delete(request);
-        if (error.code !== "siliconforge.notInWindow") throw error;
-        $(input).click();  // A browser: its own chooser, which a gesture of the person opens
-        return null;
+      /** What the dialog of the system gave for a kind of file; undefined when the chooser of the page opened instead. */
+      const choose = async (wanted) => {
+        const request = ++fileRequests;
+        const chosen = new Promise((resolve) => filesAwaited.set(request, resolve));
+        try {
+          await call("sf.chooseFile", wanted, request);
+        } catch (error) {
+          filesAwaited.delete(request);
+          if (error.code !== "siliconforge.notInWindow") throw error;
+          $(input).click();  // A browser: its own chooser, which a gesture of the person opens
+          return undefined;
+        }
+        return chosen;
+      };
+      const refused = (name, problem) => (kind === "firmware" ? showFirmwareError : kind === "circuit" ? showCircuitError : showMcuError)(new Error(`Cannot load ${name}: ${problem}`));
+      // An FPGA takes a design where a microcontroller takes a firmware: its netlist, then its constraints, each in its
+      // own dialog, since a dialog of the system gives one file.
+      if (kind === "firmware" && state?.processor === false) {
+        const files = [];
+        for (const part of ["netlist", "constraints"]) {
+          const file = await choose(part);
+          if (!file?.name) return null;
+          if (file.problem) { refused(file.name, file.problem); return null; }
+          files.push(new File([file.bytes], file.name));
+        }
+        await fileLoaders.design?.(files);
+        return files[0].name;
       }
-      const {name, bytes, problem} = await chosen;
-      if (!name) return null;
-      if (problem) { (kind === "firmware" ? showFirmwareError : kind === "circuit" ? showCircuitError : showMcuError)(new Error(`Cannot load ${name}: ${problem}`)); return null; }
-      await fileLoaders[kind]?.(new File([bytes], name));
-      return name;
+      const file = await choose(kind);
+      if (!file?.name) return null;
+      if (file.problem) { refused(file.name, file.problem); return null; }
+      await fileLoaders[kind]?.(new File([file.bytes], file.name));
+      return file.name;
     },
     /**
      * Writes `text` where the person says, in a dialog of the system that proposes `name` (sf.saveFile). Resolves with
@@ -1001,6 +1019,7 @@
       if (isCircuit) await loadCircuitFile(file, text); else await loadMcuFile(file);
     });
     Object.assign(fileLoaders, {firmware: loadFirmwareFile, circuit: (file) => loadCircuitFile(file), mcu: loadMcuFile});
+    fileLoaders.design = (files) => loadDesignFiles(files);
     /** A design is two files chosen together: the netlist (.json) and the constraints that place it (.cst). */
     const loadDesignFiles = async (files) => {
       const netlist = files.find((file) => /\.json$/i.test(file.name)), constraints = files.find((file) => /\.cst$/i.test(file.name));

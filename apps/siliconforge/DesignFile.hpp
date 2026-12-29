@@ -35,8 +35,10 @@ struct Problem {
 /// The two files of what pack() made; nothing for anything else.
 [[nodiscard]] inline std::optional<Files> unpack(std::span<const std::uint8_t> bytes) {
     const auto document = nlohmann::json::parse(bytes.begin(), bytes.end(), nullptr, false);
-    if (!document.is_object() || document.value("siliconforgeDesign", 0) != 1 || !document.contains("netlist") || !document.at("netlist").is_string() ||
-        !document.contains("constraints") || !document.at("constraints").is_string())
+    // Every member is checked before it is read: a damaged file gives nothing, and throws nothing.
+    const auto text = [&](const char* key) { return document.contains(key) && document.at(key).is_string(); };
+    if (!document.is_object() || !document.contains("siliconforgeDesign") || !document.at("siliconforgeDesign").is_number_integer() ||
+        document.at("siliconforgeDesign") != 1 || !text("netlist") || !text("constraints"))
         return std::nullopt;
     return Files{document.at("netlist").get<std::string>(), document.at("constraints").get<std::string>()};
 }

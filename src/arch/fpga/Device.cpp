@@ -116,9 +116,8 @@ Device::Device(Json d) : deviceName(d.at("name")), timeBase(d.at("clockHz").get<
     bindings.resize(pinList.size());
     for (std::size_t index = 0; index < pinList.size(); ++index)
         pinList[index].subscribe([this, index](const Pin&, Cycles) { onPin(index); });
-    if (d.contains("oscillators"))
-        for (const auto& oscillator : d.at("oscillators"))
-            (void)setOscillator(oscillator.at("pin").get<std::string>(), oscillator.at("hz").get<u64>());
+    // The `oscillators` of the description are those of the reference board of the chip: a board, or a circuit, that
+    // has them says so (setOscillator). A bare chip has no clock.
 }
 
 Device::~Device() = default;
@@ -203,6 +202,11 @@ void Device::resolve() {
         const auto& bound = bindings[oscillator.pin];
         oscillator.input  = bound ? bound->input : Design::Input{};
     }
+}
+
+void Device::clearOscillators() {
+    while (!oscillators.empty())
+        (void)setOscillator(pinList[oscillators.back().pin].name(), 0);
 }
 
 void Device::record(Trace* next) {
