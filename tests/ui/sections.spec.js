@@ -18,7 +18,7 @@ describe("Sections of the side column", () => {
   beforeAll(async () => {
     await webFront.ready;
     await sf().waitFor((state) => state.mcu === "ATmega328P", 20000);
-    await until(() => sf().sections.size === 4, "the sections", 20000);
+    await until(() => sf().sections.size === 5, "the sections", 20000);
   }, 40000);
 
   it("folds the CPU by default, with the program counter and the status register in its header", async () => {

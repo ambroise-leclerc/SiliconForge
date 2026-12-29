@@ -68,7 +68,7 @@ de ce qui ne va pas, en pointeur JSON :
 
 ## Dans la fenêtre
 
-`sf.project()` rend `{"file", "manifest", "problem"}` pour le dossier de travail :
+`sf.project()` rend `{"file", "manifest", "problem"}` pour le dossier de travail (et, sur le poste de travail, `root` : le chemin de ce dossier) :
 
 - `manifest` est ce que le projet dit de lui-même, avec la puce que sa carte porte ; `declared` vaut `false` pour un
   projet sans fichier ;
@@ -96,8 +96,8 @@ a montrées :
 Une fois les commandes lancées, la réponse est :
 
 ```json
-{"status": "built", "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
- "diagnostics": [{"file": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
+{"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
+ "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
  "toolchain": {"ready": true, "suite": null}, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
 ```
 
@@ -115,14 +115,39 @@ Une fois les commandes lancées, la réponse est :
 - **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
   `Warning: …` de Yosys, `fichier:ligne: error: …` et `syntax error` d’Icarus Verilog, `fichier:ligne:colonne:` de
   GHDL. Un message sans endroit (`ERROR: Module … is not part of the design`) a un fichier vide et la ligne 0.
+  `file` est ce que l’outil a écrit ; `path` est le même fichier nommé depuis le dossier du projet, comme l’éditeur
+  le nomme, ou `null` quand il est hors du projet (une bibliothèque de l’outil).
 - Le chargement se fait dans la puce de la fenêtre si c’est celle du projet ; sinon rien n’est chargé, et la réponse
   le dit.
 - Refusé d’emblée : un manifeste faux (`siliconforge.invalidProject`), un projet sans manifeste ou sans commande
   (`siliconforge.nothingToBuild`).
 
+### Dans la fenêtre
+
+L’onglet Bench a une section **Build** quand le manifeste du projet nomme des commandes (ou quand il est faux : la
+section dit alors où et pourquoi, et n’offre rien à lancer). Le service ne l’a pas.
+
+- **Build** lance la construction. La première fois, et chaque fois que les commandes ont changé, un dialogue les
+  montre telles qu’elles seront lancées ; rien ne tourne sans « Run ». L’accord est gardé par projet (par le chemin de
+  son dossier), avec les préférences de la fenêtre : un autre projet redemande, même avec les mêmes commandes.
+- Le résultat dit si le projet est construit, et ce qui a été chargé ou pourquoi rien ne l’a été. Si le manifeste
+  change ensuite, le résultat reste affiché et dit qu’il est celui du manifeste d’avant, même si le manifeste ne nomme
+  plus de commande.
+- **Messages** : les erreurs et avertissements relevés. Celui qui nomme un fichier l’ouvre dans l’onglet Sources, à
+  sa ligne.
+- **Commands** : la sortie de chaque commande, repliée quand elle a réussi, ouverte quand elle a échoué.
+- Le manifeste est relu quand il est enregistré dans l’onglet Sources, quand l’onglet Bench est montré et quand on
+  revient à la fenêtre : un projet qui gagne des commandes gagne sa section sans être rouvert. **Refresh** le relit à
+  la demande, et Build avant de lancer.
+
+![Le dialogue qui montre les commandes d’un projet avant de les lancer](images/build-approval.png)
+
+![La section Build après une construction qui échoue : l’erreur relevée, et la sortie de la commande en échec](images/build.png)
+
+`siliconForge.build` donne ces gestes à une spec : `refresh()`, `build()`, `project`, `result`, `approval` (le
+dialogue), `forget()` (oublie l’accord du projet).
+
 ## Ce que le manifeste ne fait pas encore
 
-- La fenêtre n’a pas encore de bouton pour construire ni de panneau pour les diagnostics : `sf.project` et
-  `sf.build` les rendent possibles.
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
 - Le rapport d’utilisation de la synthèse (LUT, registres, mémoires) n’est pas comparé aux ressources de la puce.

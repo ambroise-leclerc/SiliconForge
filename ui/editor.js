@@ -151,6 +151,23 @@ window.SiliconForgeEditor = (root, host) => {
     /** The two versions of a refused save: {mine, disk}, or null. */
     get conflict() { return conflict ? {mine: conflict.mine, disk: conflict.disk} : null; },
     open: (path) => enqueue(() => openFile(path)),
+    /** Opens a file and puts the caret on a line of it (from 1), in view: where a message of a build points. */
+    reveal: (path, line) => enqueue(async () => {
+      await openFile(path);
+      const area = $("[data-view=text]");
+      if (!current || current.error || current.deleted || conflict !== null) return api;  // No text to show a line of
+      if (mode !== "edit") await view("edit");  // The changes were shown: the line is one of the text
+      if (!(line >= 1)) return api;
+      const lines = area.value.split("\n");
+      const index = Math.min(line, lines.length) - 1;
+      const start = lines.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0);
+      area.focus({preventScroll: true});
+      area.setSelectionRange(start, start + lines[index].length);
+      const height = parseFloat(getComputedStyle(area).lineHeight) || 16;
+      area.scrollTop = Math.max(0, (index - 3) * height);
+      area.dispatchEvent(new Event("scroll"));
+      return api;
+    }),
     save: () => enqueue(save),
     keepMine: () => enqueue(() => resolve("mine")),
     useDisk: () => enqueue(() => resolve("disk")),
@@ -412,6 +429,7 @@ window.SiliconForgeEditor = (root, host) => {
       buffer.stale = false;
       conflict = null;
       render();
+      host.saved?.(buffer.path);  // What reads this file (the manifest of the project) reads it again
       await refreshList();
       if (mode === "diff") await loadDiff();
       return true;
