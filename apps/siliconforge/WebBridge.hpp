@@ -2386,17 +2386,17 @@ private:
                 nlohmann::json       signals = nlohmann::json::array();
                 for (std::size_t index = 0; index < designTrace.signals(); ++index)
                     signals.push_back({{"name", designTrace.signal(index).name}, {"width", designTrace.signal(index).width}});
-                nlohmann::json       changes = nlohmann::json::array();
+                nlohmann::json       given   = nlohmann::json::array();
                 auto       from    = std::max(current ? static_cast<u64>(asked.at("cursor").get<double>()) : u64{0}, designTrace.first());
                 if (asked.is_object() && asked.value("tail", false) && designTrace.next() > from + maxChangesPerCall)
                     from = designTrace.next() - maxChangesPerCall;
                 const auto next = designTrace.read(from, maxChangesPerCall, [&](const fpga::Trace::Recorded& change) {
-                    changes.push_back(nlohmann::json::array({change.at, change.signal, change.value}));
+                    given.push_back(nlohmann::json::array({change.at, change.signal, change.value}));
                 });
                 return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"from", from}, {"next", next},
                             {"values", designTrace.valuesBefore(from)},
                             {"now", mcu.cycles()},     {"clockHz", mcu.clockHz()},      {"signals", std::move(signals)},
-                            {"changes", std::move(changes)}}
+                            {"changes", std::move(given)}}
                     .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });
