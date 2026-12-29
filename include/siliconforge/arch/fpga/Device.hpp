@@ -50,7 +50,7 @@ public:
     /// Configures the chip with a design: each constraint places a bit of a port on a pin, by its number ("10") or its
     /// name ("IOT7A"). A pull-up of a constraint is that of the pin; a pull-down is not modelled: a pin has none, and
     /// an input nothing drives reads low as it is. The design it had is replaced, and the chip restarts. A constraint that names no port of the
-    /// design, a pin the package does not have or that another bit has, or a bidirectional port, is refused at the line
+    /// design, a pin the package does not have or that another bit has, is refused at the line
     /// of its constraint ("/3"); the chip then keeps the design it had. A port without a constraint is left unconnected.
     [[nodiscard]] std::expected<void, DescriptionError> configure(Design design, const Constraints& constraints);
     /// Removes the design: every pin is an input again.
@@ -88,6 +88,8 @@ private:
         bool        pullUp{false};
         bool        level{false};  ///< What an output last drove
         Design::Input input{};     ///< An input, as the design drives it
+        bool        bidirectional{false};  ///< An output the design also reads: the bit of a bidirectional port (#345)
+        bool        driving{true};         ///< Whether the design last drove the pin, or released it
     };
     struct Oscillator {
         std::size_t pin{0};
@@ -103,6 +105,7 @@ private:
     void                                     resolve();
     void                                     settle();
     void                                     onPin(std::size_t index);
+    void                                     show(std::size_t index, bool always);
 
     std::string                         deviceName;
     std::string                         chip;

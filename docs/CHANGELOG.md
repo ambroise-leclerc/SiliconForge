@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Moteur FPGA : un design pilote ou relâche une broche (tampon à trois états, port bidirectionnel) et relit ce que la broche montre ; une ligne à collecteur ouvert comme en I2C devient possible. La haute impédance reste limitée aux broches (#345).
 - Appareil « Design signals » du banc, pour un FPGA : les signaux du design choisis par leur chemin sont tracés à mesure qu’ils changent, un bus avec sa valeur en hexadécimal, décimal ou binaire, et s’exportent en VCD (#347).
 - Le pont sert les signaux internes d’un design FPGA : leur liste, le choix de ceux à suivre, leurs changements lus par curseur et leur export VCD (`sf.design.signals`, `.watch`, `.changes`, `.vcd`) (#347).
 - Exemple « FPGA 7-segment counter » : une Tang Nano 4K compte de 0 à 9 sur un afficheur 7 segments câblé à son connecteur ; la touche S2 tient le chiffre (#343).

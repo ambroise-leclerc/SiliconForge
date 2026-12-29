@@ -8,6 +8,9 @@ cd blink
 yosys -q -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
 ```
 
+A design that releases a pin (`assign sda = oe ? 1'b0 : 1'bz;`, a bidirectional port) needs the `tribuf` pass, which
+makes a tristate buffer of it: `proc; tribuf; opt; memory -nomap; opt`.
+
 | Design | Board | What it does |
 |---|---|---|
 | `blink` | Sipeed Tang Nano 4K (`tang-nano-4k.cst`) | The LED of the board (pin 10) blinks with a period of 0.62 s; the key S2 (pin 15) holds it off |

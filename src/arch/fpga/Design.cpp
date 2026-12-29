@@ -314,6 +314,20 @@ private:
         }
         if (type.starts_with("$mem"))
             unsupported(flat, "The accesses of a memory are not collected (run `memory -nomap` in Yosys)");
+        if (type == "$tribuf" || type == "$_TBUF_") {
+            // On a bidirectional port its net is the input the pin is read by, and it writes no word. On an output it
+            // writes what the design reads of that output: the level it drives, 0 when it releases (see tribuf()).
+            if (!nets || nets->empty())
+                return;
+            const auto read = static_cast<std::size_t>(std::ranges::count_if(*nets, [&](u32 one) { return driver.contains(root(one)); }));
+            // One buffer over bits of both kinds would write some of its bits and not the others: refused, rather
+            // than read as nothing the bits of the output.
+            if (read != 0 && read != nets->size())
+                unsupported(flat, "A tristate buffer drives bits of a bidirectional port and bits of an output: one buffer for each");
+            if (read == 0)
+                flat.outSlots = allocate(*nets, flat.pointer, per(flat));
+            return;
+        }
         if (!nets || nets->empty())
             unsupported(flat, "Cell type not supported: " + type);
         flat.outSlots = allocate(*nets, flat.pointer, per(flat));
@@ -488,6 +502,8 @@ private:
 
     void compile(Flat& flat) {
         const auto& type = flat.cell->type;
+        if (type == "$_TBUF_")
+            return tribuf(flat);
         if (type.starts_with("$_"))
             return gate(flat);
         const auto out = flat.outSlots.empty() ? 0 : flat.outSlots.front();
@@ -495,6 +511,8 @@ private:
 
         if (type == "$mem_v2")
             return memory(flat);
+        if (type == "$tribuf")
+            return tribuf(flat);
         if (type == "$dlatch")
             return latch(flat, isSet(flat, "EN_POLARITY"));
         if (outputOf(type) == "Q")
@@ -976,6 +994,52 @@ private:
         makeRegisters(flat, controls, [&](std::size_t, std::size_t) { return u64{resetValue}; });
     }
 
+    // Tristate buffers ----------------------------------------------------------------------------------------------
+    /// The output of a tristate buffer is a pin, which the owner of the design drives or releases: what it is given
+    /// and what enables it are remembered for the bit of the port its output is (ports()). On an output port, the
+    /// design itself may read that output: it reads what is driven, and 0 when the pin is released.
+    void tribuf(const Flat& flat) {
+        const auto& a  = port(flat, "A");
+        const auto& en = port(flat, flat.cell->type == "$_TBUF_" ? "E" : "EN");  // The gate Yosys maps it to names it E
+        const auto& y  = port(flat, "Y");
+        if (en.size() != 1 || a.size() != y.size())
+            unsupported(flat, "A tristate buffer has one enable, and an input as wide as its output");
+        for (std::size_t index = 0; index < y.size(); ++index)
+            buffers.push_back({root(y[index]), source(a[index]), source(en.front()), &flat, false, !flat.outSlots.empty()});
+        if (!flat.outSlots.empty())
+            bitwise(flat, Op::And, {a, Nets(y.size(), en.front())});
+    }
+    /// Gives each tristate buffer the bit of the port it drives: a bidirectional port first, else an output that
+    /// nothing else drives. One that drives no port, or a bit another buffer drives, is refused.
+    void tristatePorts(const Module& top, std::unordered_map<u32, u32>& bound) {
+        for (auto& buffer : buffers) {
+            for (const bool bidirectional : {true, false}) {
+                for (std::size_t index = 0; index < top.ports.size() && !buffer.placed; ++index) {
+                    const auto& declared = top.ports[index];
+                    if (declared.direction != (bidirectional ? Direction::Inout : Direction::Output))
+                        continue;
+                    for (std::size_t position = 0; position < declared.bits.size(); ++position) {
+                        const auto where = root(net(declared.bits[position], bound));
+                        // An output that another cell drives is not this buffer's; one that this buffer writes is.
+                        if (where != buffer.net || (!bidirectional && driver.contains(where) && !buffer.written))
+                            continue;
+                        auto& bits = design.portTristates[index];
+                        bits.resize(declared.bits.size(), 0);
+                        if (bits[position] != 0)
+                            unsupported(*buffer.cell, "Two tristate buffers drive the same bit of the port " + declared.name);
+                        design.tristates.push_back({buffer.value, buffer.enable});
+                        bits[position] = static_cast<u32>(design.tristates.size());
+                        ++design.stats.releasableBits;
+                        buffer.placed = true;
+                        break;
+                    }
+                }
+            }
+            if (!buffer.placed)
+                unsupported(*buffer.cell, "A tristate buffer drives a pin: its output is a port of the top, bidirectional or output (high impedance has no meaning inside the design)");
+        }
+    }
+
     // Names ---------------------------------------------------------------------------------------------------------
     Design::Bits bitsOf(const Nets& nets) {
         const auto undriven = design.stats.undrivenBits, undefined = design.stats.undefinedBits;
@@ -995,6 +1059,8 @@ private:
             design.portList.push_back({declared.name, declared.direction, static_cast<u32>(nets.size()), declared.isSigned, declared.offset, declared.upto});
             design.portBits.push_back(bitsOf(nets));
         }
+        design.portTristates.assign(design.portList.size(), {});
+        tristatePorts(top, bound);
     }
     void names() {
         for (const auto& named : signalNames) {
@@ -1076,6 +1142,16 @@ private:
     Design&                          design;
     std::vector<u32>                 parent;         ///< Union of the nets that are one
     std::vector<u32>                 slotNode;       ///< The node that writes each word, or none
+    /// A bit of the output of a tristate buffer: its net, what it is given and what enables it.
+    struct Buffer {
+        u32         net{0};
+        Source      value{};
+        Source      enable{};
+        const Flat* cell{nullptr};
+        bool        placed{false};
+        bool        written{false};  ///< The buffer writes its net itself: an output the design reads (see outputs())
+    };
+    std::vector<Buffer>              buffers;
     std::vector<Flat>                cells;
     std::vector<Named>               signalNames;
     std::vector<std::pair<u32, bool>> initial;       ///< The `init` of the signals, bit by bit
@@ -1176,6 +1252,18 @@ u64 Design::value(std::size_t port) const noexcept {
     return port < portBits.size() ? read(portBits[port]) : 0;
 }
 
+bool Design::releasable(std::size_t port, u32 index) const noexcept {
+    return port < portTristates.size() && index < portTristates[port].size() && portTristates[port][index] != 0;
+}
+
+bool Design::drives(std::size_t port, u32 index) const noexcept {
+    return !releasable(port, index) || bit(tristates[portTristates[port][index] - 1].enable);
+}
+
+bool Design::driven(std::size_t port, u32 index) const noexcept {
+    return releasable(port, index) ? bit(tristates[portTristates[port][index] - 1].value) : level(port, index);
+}
+
 bool Design::signalLevel(std::size_t signal, u32 index) const noexcept {
     return signal < signalBits.size() && index < signalBits[signal].bits.size() && bit(signalBits[signal].bits[index]);
 }
@@ -1193,12 +1281,19 @@ void Design::watch(std::size_t port) {
 void Design::watch(std::size_t port, u32 index) {
     if (port >= portBits.size() || index >= portBits[port].bits.size())
         return;
-    const auto source = portBits[port].bits[index];
-    if (source.slot == 0)
-        return;  // A constant never changes
-    watched[source.slot] = 1;
-    watchedBits.push_back(source);
-    watchedLevels.push_back(bit(source));
+    const auto follow = [&](Source source) {
+        if (source.slot == 0)
+            return;  // A constant never changes
+        watched[source.slot] = 1;
+        watchedBits.push_back(source);
+        watchedLevels.push_back(bit(source));
+    };
+    follow(portBits[port].bits[index]);
+    // A releasable bit changes with what its buffer is given, and with what enables it.
+    if (releasable(port, index)) {
+        follow(tristates[portTristates[port][index] - 1].value);
+        follow(tristates[portTristates[port][index] - 1].enable);
+    }
 }
 
 Design::Input Design::input(std::size_t port, u32 index) const noexcept {
