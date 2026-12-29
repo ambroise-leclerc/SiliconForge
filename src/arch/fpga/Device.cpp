@@ -129,15 +129,21 @@ std::optional<std::size_t> Device::findPin(std::string_view numberOrName) const 
     return std::nullopt;
 }
 
-std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin, u64 hz) {
-    const auto index = findPin(pin);
-    if (!index)
+std::expected<void, DescriptionError> Device::checkOscillator(std::string_view pin, u64 hz) const {
+    if (!findPin(pin))
         return std::unexpected(DescriptionError{"", "Not a user I/O of the package: " + std::string{pin}});
-    // Checked before anything changes: a clock that does not fit leaves the one the pin had.
-    const auto half = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
-    if (!half)
+    if (hz != 0 && !halfPeriod(timeBase, hz))
         return std::unexpected(
             DescriptionError{"", "The half period of a " + std::to_string(hz) + " Hz clock is not a whole number of cycles of the " + std::to_string(timeBase) + " Hz time base"});
+    return {};
+}
+
+std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin, u64 hz) {
+    // Checked before anything changes: a clock that does not fit leaves the one the pin had.
+    if (auto fits = checkOscillator(pin, hz); !fits)
+        return fits;
+    const auto index = findPin(pin);
+    const auto half  = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
     std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
     if (hz != 0)
         oscillators.push_back({*index, *half, clock + *half, false, {}});

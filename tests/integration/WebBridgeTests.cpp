@@ -433,6 +433,20 @@ const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processo
 
     web.select("atmega328p");
     check(simulation.access([](core::Device& chip) { return chip.processor() != nullptr; }));
+
+    // A circuit made for the FPGA whose clock does not fit is refused before it replaces anything: the microcontroller
+    // and its board stay.
+    auto wrong = circuit::builtinDescription("fpga-blink");
+    wrong["chip"]["oscillators"] = nlohmann::json::array({{{"pin", 45}, {"hz", 10'000'000}}});
+    const auto refusedClock = rejection([&] { web.loadCircuit("wrong.json", wrong.dump()); });
+    checkEqual(refusedClock.code(), app::error_code::invalidCircuit);
+    check(std::string{refusedClock.what()}.starts_with("/chip/oscillators/0: "));
+    wrong["chip"]["oscillators"] = nlohmann::json::array({{{"pin", 5}, {"hz", 27'000'000}}});  // A supply pin
+    check(std::string{rejection([&] { web.loadCircuit("wrong.json", wrong.dump()); }).what()}.starts_with("/chip/oscillators/0: "));
+    checkEqual(simulation.access([](core::Device& chip) { return std::string{chip.name()}; }), "ATmega328P");
+    // The circuit as it is shipped is taken, with its chip and its clock.
+    web.loadCircuit("fpga-blink.json", circuit::builtinDescription("fpga-blink").dump());
+    checkEqual(simulation.access([](core::Device& chip) { return std::string{chip.name()}; }), "GW1NSR-4C");
 }};
 
 const Scenario aDescriptionAndAChipLargerThan{"A description and a chip larger than 64 KiB cross the bridge functions", {"app", "bridge"}, [] {

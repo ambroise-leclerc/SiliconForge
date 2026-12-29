@@ -62,6 +62,8 @@ public:
     /// number of cycles of the time base. The clock reaches the design without going through the pin: an instrument on
     /// that pin does not see it.
     [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
+    /// Whether setOscillator() would take this clock on this pin, without changing anything.
+    [[nodiscard]] std::expected<void, DescriptionError> checkOscillator(std::string_view pin, u64 hz) const;
     /// Removes every oscillator: the pins they fed follow the circuit again.
     void clearOscillators();
 

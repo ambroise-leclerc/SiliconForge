@@ -498,12 +498,11 @@ private:
             return attached.error();
         // The oscillators of the circuit (`chip.oscillators`): an FPGA takes its clock from them, without an event at each
         // edge. A chip that has its own clock ignores them.
-        if (fpga && description.at("chip").contains("oscillators")) {
-            const auto& oscillators = description.at("chip").at("oscillators");
-            for (std::size_t index = 0; index < oscillators.size(); ++index)
-                if (auto fed = fpga->setOscillator(std::to_string(oscillators[index].at("pin").get<unsigned>()), oscillators[index].at("hz").get<u64>()); !fed)
-                    return DescriptionError{"/chip/oscillators/" + std::to_string(index), fed.error().message};
-        }
+        if (const auto wrong = oscillatorProblem(mcu, description))
+            return wrong;  // Before any of them is set
+        if (fpga && description.at("chip").contains("oscillators"))
+            for (const auto& oscillator : description.at("chip").at("oscillators"))
+                (void)fpga->setOscillator(std::to_string(oscillator.at("pin").get<unsigned>()), oscillator.at("hz").get<u64>());
         circuit     = std::move(*created);
         auto view   = circuit->view();
         view["id"]  = circuitName;
@@ -606,6 +605,9 @@ private:
                 throw fail({"/chip/mcu", "Unknown MCU: " + wanted});
             if (auto fits = (*trial)->attach(*device); !fits)
                 throw fail(fits.error());
+            // The clocks the circuit gives its chip are checked on the trial too: a circuit that is refused replaces nothing.
+            if (const auto wrong = oscillatorProblem(*device, next))
+                throw fail(*wrong);
             trial->reset();  // It refers to the pins of `device`, which the bridge is about to own.
             replace(std::move(device), catalogId(wanted), std::pair{std::move(next), std::move(name)}, {}, std::move(from), &replaced);
             draft();
@@ -842,6 +844,20 @@ private:
         auto clean = *made;
         useCircuit(std::move(*made), std::string{}, Document{"new", {}, {}, std::move(clean)});
         reset();
+    }
+
+    /// What is wrong with the clocks a circuit gives its chip (`chip.oscillators`), found without changing the chip:
+    /// a pin the package does not have, a frequency the time base of the chip cannot count. Nothing for a chip that takes
+    /// no clock this way.
+    [[nodiscard]] static std::optional<DescriptionError> oscillatorProblem(const core::Device& chip, const nlohmann::json& circuit) {
+        const auto* fpga = dynamic_cast<const fpga::Device*>(&chip);
+        if (!fpga || !circuit.is_object() || !circuit.contains("chip") || !circuit.at("chip").contains("oscillators"))
+            return std::nullopt;
+        const auto& oscillators = circuit.at("chip").at("oscillators");
+        for (std::size_t index = 0; index < oscillators.size(); ++index)
+            if (auto fits = fpga->checkOscillator(std::to_string(oscillators[index].at("pin").get<unsigned>()), oscillators[index].at("hz").get<u64>()); !fits)
+                return DescriptionError{"/chip/oscillators/" + std::to_string(index), fits.error().message};
+        return std::nullopt;
     }
 
     /// The oscillators the description of a built-in chip gives for its reference board, as a circuit writes them
