@@ -125,6 +125,10 @@ inline constexpr Example examples[] = {
     {"fpga_blink", "FPGA blink", "fpga-blink", "blink/blink.json",
      "A GW1NSR-4C wired as a Tang Nano 4K: its 27 MHz clock divided by a counter blinks the LED of the pin 10; the key of the pin 15 holds it off", {},
      "blink/tang-nano-4k.cst"},
+    {"fpga_hello", "FPGA serial hello", "fpga-hello", "hello/hello.json",
+     "A GW1NSR-4C prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the pin 10 changes at each "
+     "message, and the key of the pin 15 holds the next one",
+     R"({"pins": ["IOB13A", "IOT7A"], "trigger": "IOB13A", "rising": false, "span": 0.002})", "hello/tang-nano-4k.cst"},
     {"thermostat", "Thermostat DS18B20 + relay", "thermostat", "thermostat.hex", "A DS18B20 on D4 read over 1-Wire once a second, a relay on D5 that heats below 23.5 degrees, the temperature on the serial port"},
     {"timer0_isr", "Timer interrupt", "arduino-demo", "timer0_isr.hex", "A Timer0 interrupt service routine toggling a pin"},
     {"attiny424_tca", "ATtiny424: TCA0 and USART", "attiny424-demo", "attiny424_tca.hex", "On an ATtiny424, the TCA0 interrupt toggles PA7 at 500 Hz through PORT.OUTTGL; USART0 counts the overflows",

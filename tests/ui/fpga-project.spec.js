@@ -166,6 +166,28 @@ describe("An FPGA project in the window", () => {
     expect(errors).toEqual([]);
   });
 
+  it("opens the serial example: the logic analyser reads what the design prints", async () => {
+    await sf().loadExample("fpga_hello");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "hello" && state.running, 20000);
+    expect((await sf().circuit()).name).toBe("FPGA serial hello");
+    // A ROM of 14 characters of 8 bits, and the registers of the transmitter.
+    expect(sf().state.design).toEqual(jasmine.objectContaining({memoryBits: 112, settled: true}));
+    // The first message is on the line 1.3 ms after the start: 8N1, at the rate the design divides its clock to.
+    await sf().waitFor((state) => state.cycles / state.clockHz > 0.004, 20000);
+    await sf().instruments.sync();
+    const decoded = sf().instruments.decodeUart("IOB13A", 0, 0, 0.002);
+    expect(decoded.text).toBe("Hello, FPGA!\r\n");
+    expect(Math.abs(decoded.baud - 115385)).toBeLessThan(600);
+    // The analyser of the example shows the LED and the line, in the order of the pins, and decodes the line.
+    expect(sf().instruments.channels().map((channel) => channel.pin)).toEqual(["IOT7A", "IOB13A"]);
+    const line = sf().state.pins.findIndex((pin) => pin.name === "IOB13A");
+    sf().instruments.set({uart: {source: line, baud: 0}});
+    await until(() => sf().instruments.view.uart.source === line, "the line decoded");
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-hello");
+    sf().instruments.set({uart: {source: -1, baud: 0}});
+    await webFront.cppFunction("sf.pause")();
+  });
+
   it("goes back to a microcontroller: a firmware is loaded again where the design was", async () => {
     await sf().loadExample("blink");
     await sf().waitFor((state) => state.mcu === "ATmega328P" && state.processor === true, 20000);
