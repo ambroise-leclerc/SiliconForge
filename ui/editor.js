@@ -104,22 +104,65 @@ window.SiliconForgeEditor = (root, host) => {
   }
 
   /**
-   * Keeps the marks of a file on their lines when its text goes from `before` to `after`: those above what changed stay,
-   * those below move with the lines added or removed, those in what changed stay in it.
+   * Where the lines of the text `before` are in the text `after`: a function from a line (from 1) to a line. The lines
+   * above and below what changed are the same lines. Inside what changed, which may hold several edits apart from one
+   * another, the lines that are there once before and once after, in the same order, are the same lines too (the
+   * anchors); a line between two anchors keeps its distance to the one above, within what lies between them.
    */
-  function moveMarks(path, before, after) {
-    const list = marks.get(path);
-    if (!list?.length || before === after) return;
+  function lineMap(before, after) {
     const a = before.split("\n"), b = after.split("\n");
     let top = 0;
     while (top < a.length && top < b.length && a[top] === b[top]) ++top;
     let bottom = 0;
     while (bottom < a.length - top && bottom < b.length - top && a[a.length - 1 - bottom] === b[b.length - 1 - bottom]) ++bottom;
-    for (const mark of list) {
-      if (mark.line <= top) continue;
-      if (mark.line > a.length - bottom) mark.line += b.length - a.length;
-      else mark.line = Math.min(b.length, Math.max(top + 1, Math.min(mark.line, b.length - bottom)));
+    const endA = a.length - bottom, endB = b.length - bottom;  // What changed: [top, endA) before, [top, endB) after
+    const once = (lines, from, to) => {
+      const seen = new Map();
+      for (let index = from; index < to; ++index) seen.set(lines[index], seen.has(lines[index]) ? -1 : index);
+      return seen;
+    };
+    const inA = once(a, top, endA), inB = once(b, top, endB);
+    const pairs = [];
+    for (let index = top; index < endA; ++index) {
+      const other = inB.get(a[index]);
+      if (inA.get(a[index]) === index && other !== undefined && other >= 0) pairs.push([index, other]);
     }
+    // The longest run of those pairs that keeps their order in both texts.
+    const tails = [], previous = new Array(pairs.length).fill(-1);
+    pairs.forEach(([, other], index) => {
+      let low = 0, high = tails.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (pairs[tails[middle]][1] < other) low = middle + 1; else high = middle;
+      }
+      if (low > 0) previous[index] = tails[low - 1];
+      tails[low] = index;
+    });
+    const anchors = [];
+    for (let index = tails.length ? tails[tails.length - 1] : -1; index !== -1; index = previous[index]) anchors.push(pairs[index]);
+    anchors.reverse();
+    return (line) => {
+      const index = line - 1;
+      if (index < top) return line;
+      if (index >= endA) return line + b.length - a.length;
+      let low = 0, high = anchors.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (anchors[middle][0] <= index) low = middle + 1; else high = middle;
+      }
+      const above = low > 0 ? anchors[low - 1] : [top - 1, top - 1];        // The last line that is the same, at or above
+      const below = low < anchors.length ? anchors[low] : [endA, endB];     // The first one below
+      const first = Math.max(above[1], top), last = Math.max(below[1] - 1, first);
+      return Math.min(Math.max(above[1] + index - above[0], first), last, b.length - 1) + 1;
+    };
+  }
+
+  /** Keeps the marks of a file on their lines when its text goes from `before` to `after`. */
+  function moveMarks(path, before, after) {
+    const list = marks.get(path);
+    if (!list?.length || before === after) return;
+    const moved = lineMap(before, after);
+    for (const mark of list) mark.line = moved(mark.line);
     ++marksRevision;
   }
 
@@ -266,6 +309,8 @@ window.SiliconForgeEditor = (root, host) => {
       ++marksRevision;
       drawGutter();
     },
+    /** Where the lines of a text are in another (see lineMap): a function from a line to a line. */
+    lineMap,
     /** The marks of the file shown, one per line: [{line, severity, messages}]. */
     get marks() { return marksShown(); },
     /** Goes to the next marked line after the caret (the first one after the last), and says its messages. */

@@ -157,6 +157,19 @@ describe("The editor for a design", () => {
     expect(editor().state.dirty).toBe(false);
   });
 
+  it("finds the lines of a text in another that was edited in several places", () => {
+    const before = ["a", "b", "", "c", "d", "", "e", "f", "g"].join("\n");
+    // A line added above c, d edited, a line removed below (f), a line added at the end.
+    const after = ["a", "b", "", "new", "c", "D", "", "e", "g", "h"].join("\n");
+    const moved = editor().lineMap(before, after);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(moved)).toEqual([1, 2, 3, 5, 6, 7, 8, 8, 9]);
+    // Nothing in common: a line keeps its number, within the text.
+    expect([1, 2, 3].map(editor().lineMap("x\ny\nz", "p\nq"))).toEqual([1, 2, 2]);
+    // Lines that are all alike: those above and below what changed are still told apart.
+    expect([1, 2, 3, 4].map(editor().lineMap("\n\n\n", "\nnew\n\n\n"))).toEqual([1, 3, 4, 5]);
+    expect([1, 2, 3].map(editor().lineMap("same\nsame\nsame", "same\nsame\nsame"))).toEqual([1, 2, 3]);
+  });
+
   it("puts the marks of a build where the edits not saved yet moved the lines", async () => {
     // The build reads the file as it is saved; the editor holds two lines more above the line it names.
     const before = editor().text;
@@ -165,6 +178,12 @@ describe("The editor for a design", () => {
     const result = await build();
     expect(result.diagnostics.map((entry) => entry.line)).toEqual([9]);
     expect(editor().marks.map((mark) => mark.line)).toEqual([11]);
+    editor().text = before;
+    expect(editor().marks.map((mark) => mark.line)).toEqual([9]);
+    // Edits in several places, above and below the line: a line more above, another one changed below.
+    editor().text = ("// one\n" + before).replace("assign led = counter[23];", "assign led = ~counter[23];");
+    await build();
+    expect(editor().marks.map((mark) => mark.line)).toEqual([10]);
     editor().text = before;
     expect(editor().marks.map((mark) => mark.line)).toEqual([9]);
     await frame();
