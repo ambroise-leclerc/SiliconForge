@@ -1,0 +1,21 @@
+{
+  "description": "Millions of clock periods simulated per second of the host by the FPGA engine (#328): tests/bench/FpgaBench.cpp, Release builds (MSVC) of the branch before and after its optimisations, `--seconds 0.1 --rounds 3` (the best of three runs of 0.1 simulated second), on a machine that also ran a code review. Designs of tests/data/fpga on a GW1NSR-4C clocked at 27 MHz. blink: a 4-bit counter with its LED and three of its bits on pins, which toggle at up to 13.5 MHz; blink-quiet: the same with the LED alone on a pin; registers: 13 registers of every kind, some on the falling edge, and a ripple counter; alu, alu-gates: one source mapped to words and to gates, its inputs still; memories: eight memories, written at each edge. Real time is 27. After: inputs found once, the edges nothing follows skipped (the falling edge of a clock that only clocks on its rising one), only the bits a pin shows are watched.",
+  "machine": "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz, Windows 11, MSVC 14.52",
+  "unit": "MHz of the simulated clock",
+  "before": {
+    "blink": 5.9,
+    "blink-quiet": 7,
+    "registers": 2.4,
+    "alu": 12.9,
+    "alu-gates": 8.5,
+    "memories": 4.4
+  },
+  "after": {
+    "blink": 8.9,
+    "blink-quiet": 16,
+    "registers": 4.4,
+    "alu": 19.2,
+    "alu-gates": 11,
+    "memories": 4.4
+  }
+}

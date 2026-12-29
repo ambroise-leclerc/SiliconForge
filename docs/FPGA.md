@@ -104,9 +104,24 @@ ni de Yosys ni d’Icarus.
 
 ## Vitesse
 
-Mesure du 2026-12-29 sur le poste de développement (Windows, MSVC, Release) : le clignotant de `tests/data/fpga`
-(un compteur de 4 bits, trois sorties sur des broches) cadencé à 27 MHz demande 4,4 s pour une seconde simulée,
-soit environ 12 millions de fronts par seconde. Le moteur n’a pas encore été optimisé (#328).
+`tests/bench/FpgaBench.cpp` mesure le moteur sur les designs de `tests/data/fpga`, placés sur un GW1NSR-4C cadencé
+à 27 MHz ; `docs/benchmarks/fpga-engine.json` garde les chiffres. Mesure du 2026-12-29 (Intel Core i7-8700, Windows,
+MSVC, Release), en millions de périodes d’horloge simulées par seconde ; le temps réel est à 27.
+
+| Design | Avant #328 | Après |
+|---|---:|---:|
+| `blink`, la LED et trois bits du compteur sur des broches | 5,9 | 8,9 |
+| `blink`, la LED seule sur une broche | 7,0 | 16,0 |
+| `registers` (deux fronts, compteur en cascade) | 2,4 | 4,4 |
+| `alu`, entrées immobiles | 12,9 | 19,2 |
+| `alu` en portes | 8,5 | 11,0 |
+| `memories`, écrites à chaque front | 4,4 | 4,4 |
+
+Le moteur est donc encore plus lent que le temps réel à 27 MHz : une seconde du clignotant demande 1,7 s. Ce qui a
+été gagné : les entrées sont trouvées une fois (`Design::input`), le front qu’aucune cellule ne suit n’est pas
+simulé (le front descendant d’une horloge qui ne cadence que sur son front montant), et seuls les bits qu’une broche
+montre sont surveillés. Une sortie qui bascule à chaque période coûte l’appel de ses observateurs, comme pour un
+microcontrôleur.
 
 ## Outils
 
