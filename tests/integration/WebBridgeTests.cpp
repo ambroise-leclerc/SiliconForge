@@ -690,6 +690,17 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         const auto absent = reported("reports/nothing.json");
         checkEqual(absent.at("status"), "notLoaded");
         check(std::filesystem::is_directory(directory / "reports"));  // Made for the command that would write it
+        // Not through a link that leads out of the project: nothing is made there.
+        const auto      elsewhere = std::filesystem::temp_directory_path() / "siliconforge-bridge-build-elsewhere";
+        std::error_code linked;
+        std::filesystem::remove_all(elsewhere);
+        std::filesystem::create_directories(elsewhere);
+        std::filesystem::create_directory_symlink(elsewhere, directory / "out", linked);
+        if (!linked) {  // Windows makes a link only with the right to
+            (void)reported("out/deep/usage.json");
+            check(!std::filesystem::exists(elsewhere / "deep"));
+        }
+        std::filesystem::remove_all(elsewhere);
         check(absent.at("usage").at("cells").is_null());
         check(!absent.at("usage").at("problem").get<std::string>().empty());
         { std::ofstream{directory / "usage.json"} << "{}"; }
