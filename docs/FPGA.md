@@ -108,6 +108,8 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   pilote, comme pour un microcontrôleur.
 - **Design.** Là où sont les registres d’un processeur, le panneau dit ce que le design contient : son module
   sommet, ses cellules, ses bits de registres, de verrous et de mémoires, ses ports, et s’il ne se stabilise pas.
+- **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
+  est désactivé.
 - **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : un GW1NSR-4C câblé comme une Tang Nano 4K, une
   LED sur la broche 10 qui clignote avec une période de 0,62 s, une touche sur la broche 15 qui la retient éteinte.
 
