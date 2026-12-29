@@ -809,12 +809,16 @@ const Scenario theCircuitOfAnExampleIsShownWithoutLoadingIt{"The circuit of an e
     app::WebBridge bridge{web, simulation, ""};
     checkEqual(web.circuit(), "null");
     const auto cycles = simulation.access([](core::Device& mcu) { return mcu.cycles(); });
-    // Every example: the package of its microcontroller and its circuit, with its parts.
+    // Every example: the package of its microcontroller and its circuit, with its parts: those of the breadboard, or
+    // those soldered on the board of the chip (the Tang Nano 9K of fpga_blink_9k has nothing on its breadboard, #343).
     for (const auto& example : nlohmann::json::parse(web.call("sf.examples"))) {
         const auto view = nlohmann::json::parse(web.call("sf.example.view", {example.at("id").get<std::string>()}));
         checkEqual(view.at("circuit").at("id"), example.at("circuit"));
         check(view.at("chip").at("pins").size() > 0);
-        check(view.at("circuit").at("components").size() > 0);
+        const auto& shown    = view.at("circuit");
+        const auto  soldered = shown.contains("chipBoard") && shown.at("chipBoard").is_object() && shown.at("chipBoard").contains("components")
+                                   ? shown.at("chipBoard").at("components").size() : std::size_t{0};
+        check(shown.at("components").size() + soldered > 0);
     }
     // Nothing of the emulation changed: no circuit plugged, no cycle run.
     checkEqual(web.circuit(), "null");

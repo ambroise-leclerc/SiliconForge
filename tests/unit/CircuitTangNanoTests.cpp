@@ -4,6 +4,7 @@
 #include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Description.hpp>
+#include <siliconforge/mcu/Registry.hpp>
 
 #include <nlohmann/json.hpp>
 #include <webfront/testing/Bdd.hpp>
@@ -390,4 +391,65 @@ const Scenario thePartsOfTheTangNano9kFollowTheDesign{"The LEDs of a Tang Nano 9
         require(circuit.set("board:s2", "pressed", 0));
         check(button->level());
     });
+}};
+
+const Scenario theLedOfTheBlinkExampleIsNotSeenTurnedRound{"A LED beside the pull-down of the Tang Nano 4K is not reported turned round, unless it is", {"circuit", "board", "fpga", "tang", "diagnostics"}, [] {
+    const auto reported = [](const Json& description) {
+        auto chip  = fpga::create("gw1nsr-4c");
+        auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+        require(chip != nullptr);
+        require(model);
+        require((*model)->attach(*chip));
+        std::vector<std::string> rules;
+        for (const auto& diagnostic : (*model)->diagnose())
+            rules.push_back(diagnostic.rule);
+        return rules;
+    };
+    // The example: the pin 10 of the board to a resistor and a LED on the breadboard, back to the GND of the board. On
+    // the board, 1 kohm holds that pin low: the ground is one resistor away from the pin, and the pin from the ground.
+    const auto example = circuit::builtinDescription("fpga-blink");
+    check(reported(example).empty());  // Nothing at all: no LED turned round, no terminal left alone
+    then("the same LED turned round is reported", [&] {
+        const auto turned = circuit::apply(example, Json::parse(R"({"op":"move","id":"led","holes":{"anode":"d11","cathode":"d10"}})"));
+        require(turned);
+        const auto rules = reported(turned->circuit);
+        check(std::ranges::find(rules, std::string{"led-reversed"}) != rules.end());
+    });
+    then("turned round with its resistor on the side of the ground, it is reported too", [&] {
+        // The pin 10 straight to the cathode; the anode through the resistor to the GND of the board. The anode is one
+        // resistor from the ground and two from the pin (through the pull-down of the board): on the side of the ground.
+        auto other = example;
+        other["components"] = Json::array({{{"id", "r-led"}, {"type", "resistor"}, {"at", {{"a", "c7"}, {"b", "c11"}}}, {"properties", {{"resistance", 150}}}},
+                                           {{"id", "led"}, {"type", "led"}, {"at", {{"anode", "d7"}, {"cathode", "d6"}}}, {"properties", {{"color", "red"}}}}});
+        other["wires"]      = Json::array({{{"from", "@10"}, {"to", "a6"}, {"color", "yellow"}}, {{"from", "b11"}, {"to", "@GND"}, {"color", "black"}}});
+        const auto valid = circuit::validateCircuit(other);
+        if (!valid)
+            fail(valid.error().path, ": ", valid.error().message);
+        const auto rules = reported(other);
+        check(std::ranges::find(rules, std::string{"led-reversed"}) != rules.end());
+    });
+}};
+
+const Scenario aPinOnTheGroundIsNoSource{"A LED with its anode on a ground that a pin is plugged on is still reported turned round", {"circuit", "diagnostics"}, [] {
+    // An ATmega328P on a breadboard: D2 (the leg e6) wired to the ground rail, the anode of a LED on that rail too, its
+    // cathode through a resistor and a wire to D3 (the leg e7).
+    Json description = {{"formatVersion", 1},
+                        {"name", "Turned"},
+                        {"board", {{"type", "breadboard"}, {"columns", 30}}},
+                        {"chip", {{"mcu", "atmega328p"}, {"column", 3}}},
+                        {"components", Json::array({{{"id", "r-1"}, {"type", "resistor"}, {"at", {{"a", "c20"}, {"b", "c24"}}}, {"properties", {{"resistance", 220}}}},
+                                                    {{"id", "led-1"}, {"type", "led"}, {"at", {{"anode", "b25"}, {"cathode", "b24"}}}}})},
+                        {"wires", Json::array({{{"from", "a6"}, {"to", "B-6"}, {"color", "black"}}, {{"from", "a25"}, {"to", "B-25"}, {"color", "black"}}, {{"from", "b7"}, {"to", "a20"}, {"color", "yellow"}}})}};
+    const auto valid = circuit::validateCircuit(description);
+    if (!valid)
+        fail(valid.error().path, ": ", valid.error().message);
+    auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+    require(model);
+    auto chip = mcu::createDevice("atmega328p");
+    require(chip != nullptr);
+    require((*model)->attach(*chip));
+    bool found = false;
+    for (const auto& diagnostic : (*model)->diagnose())
+        found = found || diagnostic.rule == "led-reversed";
+    check(found);
 }};

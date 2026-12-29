@@ -1,4 +1,5 @@
-// The pins of a Sipeed Tang Nano 9K (GW1NR-9, QFN88): its 27 MHz crystal, one of its LEDs and one of its keys.
+// The pins of a Sipeed Tang Nano 9K (GW1NR-9, QFN88): its 27 MHz oscillator, its LED 1 and its key S2. The LEDs of this
+// board are lit by a low pin, and the bank of the LEDs and of the keys is at 1.8 V.
 IO_LOC "clk" 52;
 IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
 IO_LOC "led" 10;

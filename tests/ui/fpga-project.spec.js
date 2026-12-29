@@ -246,44 +246,55 @@ describe("An FPGA project in the window", () => {
     expect(sf().state.design).toEqual(jasmine.objectContaining({cells: 2, registers: 24, memoryBits: 0, settled: true}));
     const circuit = await sf().circuit();
     expect(circuit.name).toBe("FPGA blink");
-    expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nsr-4c", board: "breakout-qfn48"}));
+    // The chip is on its board, the Tang Nano 4K (#343), beside a breadboard.
+    expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nsr-4c", board: "tang-nano-4k"}));
     expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 45, hz: 27000000}]);
-    // The LED of the pin 10 goes on and off: 0.62 s of the board a period.
-    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on", 20000);
+    // The LED of the board (pin 10) and the one of the breadboard, wired from the same pin, go on and off together:
+    // 0.62 s of the board a period.
+    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5 && (sf().component("board:led")?.brightness ?? 0) > 0.5, "the LEDs on", 20000);
+    // The circuit has no issue: the pull-down of the board on the pin 10 does not make the LED look turned round.
+    expect(sf().circuitEditor.diagnostics.diagnostics).toEqual([]);
     if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-blink");
-    await until(() => (sf().component("led")?.brightness ?? 1) < 0.1, "the LED off", 20000);
+    await until(() => (sf().component("led")?.brightness ?? 1) < 0.1 && (sf().component("board:led")?.brightness ?? 1) < 0.1, "the LEDs off", 20000);
     expect(sf().state.pins.find((pin) => pin.name === "IOT7A").output).toBe(true);
-    // The key pressed pulls the pin 15 low: the counter is held at zero, and the LED stays off.
-    await sf().setComponent("key", "pressed", 1);
+    // The key S2 of the board pulls the pin 15 low: the counter is held at zero, and the LEDs stay off.
+    await sf().setComponent("board:s2", "pressed", 1);
     await new Promise((resolve) => setTimeout(resolve, 600));
     const held = sf().state.cycles;
     await sf().waitFor((state) => state.cycles > held + 54000000 * 0.7, 30000);  // More than a period of the LED
     expect(sf().component("led").brightness).toBeLessThan(0.1);
-    await sf().setComponent("key", "pressed", 0);
+    expect(sf().component("board:led").brightness).toBeLessThan(0.1);
+    await sf().setComponent("board:s2", "pressed", 0);
     await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on again", 20000);
     await call("sf.pause");
     expect(errors).toEqual([]);
   });
 
-  it("opens the blinker on the other chip: a GW1NR-9 on its 88-pin adapter, with the pins of a Tang Nano 9K", async () => {
+  it("opens the blinker on the other board: a Tang Nano 9K, whose LED is lit by a low pin", async () => {
     await sf().loadExample("fpga_blink_9k");
     await sf().waitFor((state) => state.mcu === "GW1NR-9" && state.design?.top === "blink" && state.running, 20000);
     const circuit = await sf().circuit();
     expect(circuit.name).toBe("FPGA blink 9K");
-    expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nr-9", board: "breakout-qfn88"}));
+    expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nr-9", board: "tang-nano-9k"}));
     expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 52, hz: 27000000}]);
     expect(sf().state.pins.length).toBe(71);
     expect(sf().state.supplyVoltage).toBe(3.3);
-    // The same netlist, placed by other constraints: the LED of the pin 10 blinks, the key of the pin 3 holds it off.
-    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on", 20000);
+    // The same netlist, placed by other constraints: the LED 1 of the board (pin 10) blinks. It is lit while its pin is
+    // low: at the start, and again each time the top bit of the counter falls.
+    const led = () => sf().component("board:led1")?.brightness ?? -1;
+    const pin = () => sf().state.pins.find((entry) => entry.name === "IOL15A");
+    await until(() => led() > 0.5 && pin().state === 0, "the LED lit by a low pin", 20000);
     if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-blink-9k");
-    expect(sf().state.pins.find((pin) => pin.name === "IOL15A").output).toBe(true);
-    await sf().setComponent("key", "pressed", 1);
-    await until(() => (sf().component("led")?.brightness ?? 1) < 0.1, "the LED off under the key", 20000);
+    await until(() => led() >= 0 && led() < 0.1 && pin().state === 1, "the LED dark under a high pin", 20000);
+    expect(pin().output).toBe(true);
+    // The key S2 (pin 3) holds the counter at zero: the pin stays low, and the LED stays lit.
+    await sf().setComponent("board:s2", "pressed", 1);
+    await until(() => led() > 0.5, "the LED lit under the key", 20000);
     const held = sf().state.cycles;
     await sf().waitFor((state) => state.cycles > held + 54000000 * 0.7, 30000);  // More than a period of the LED
-    expect(sf().component("led").brightness).toBeLessThan(0.1);
-    await sf().setComponent("key", "pressed", 0);
+    expect(led()).toBeGreaterThan(0.5);
+    expect(pin().state).toBe(0);
+    await sf().setComponent("board:s2", "pressed", 0);
     await call("sf.pause");
   });
 
