@@ -85,9 +85,10 @@ window.SiliconForgeViews.pinout = (container, chip, ctx) => {
     width = right + sideWidth + margin;
     height = bottom + sideWidth + 70;
     svg = el("svg", {viewBox: `0 0 ${width} ${height}`, class: "pinout po-flat", role: "img", "aria-label": `${chip.name} pinout`});
-    // As wide as it is drawn, and no wider: a square of labels fitted to the height of the panel could not be read. The
-    // panel scrolls to what does not fit.
-    svg.style.maxWidth = `${width}px`;
+    // As wide as it is drawn, whatever the panel: a square of labels fitted to the panel could not be read. The panel
+    // scrolls to what does not fit, in both directions.
+    svg.style.width = `${width}px`;
+    svg.style.maxWidth = "none";
     el("rect", {x: left, y: top, width: body, height: body, rx: 6, class: "po-chip"}, svg);
     el("circle", {cx: left + pad + 12, cy: top + pad + 12, r: 5, class: "po-dot"}, svg);
     el("text", {x: (left + right) / 2, y: (top + bottom) / 2 + 6, class: "po-chip-name", "text-anchor": "middle"}, svg, chip.name);

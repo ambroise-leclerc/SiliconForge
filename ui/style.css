@@ -827,7 +827,7 @@ small { font-size: var(--text-xs); }
 
 /* Pinout ------------------------------------------------------------------------------------------------------------ */
 .pinout { font-family: var(--mono); }
-/* A flat pack is drawn at its size, in the middle: its panel scrolls (ui/pinout.js). */
+/* A flat pack is drawn at its size, in the middle: its panel scrolls, sideways too when it is narrower (ui/pinout.js). */
 .view svg.po-flat { max-height: none; margin-inline: auto; }
 .po-chip { fill: #1e1e1e; stroke: #000; }
 .po-notch { fill: var(--panel); }
