@@ -315,6 +315,22 @@ const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the c
         // An offset that would wrap when the width is added to it.
         checkEqual(refusal(slice(std::string(64, '1').c_str())).path, std::string{"/modules/top/cells/cut"});
     });
+    section("a memory the engine does not model", [&] {
+        const auto memory = [&](const char* width, const char* clocked, const char* continuation) {
+            return netlist(R"("clk": {"direction": "input", "bits": [2]}, "q": {"direction": "output", "bits": [3]})",
+                           std::string{R"("ram": {"type": "$mem_v2", "parameters": {"WIDTH": ")"} + width + R"(", "SIZE": "100", "ABITS": "10", "OFFSET": "0", "INIT": "0000",
+                               "RD_PORTS": "1", "RD_CLK_ENABLE": "0", "RD_CLK_POLARITY": "0", "RD_TRANSPARENCY_MASK": "0", "RD_WIDE_CONTINUATION": "0",
+                               "RD_CE_OVER_SRST": "0", "RD_ARST_VALUE": "0", "RD_SRST_VALUE": "0", "RD_INIT_VALUE": "0",
+                               "WR_PORTS": "1", "WR_CLK_ENABLE": ")" + clocked + R"(", "WR_CLK_POLARITY": "1", "WR_WIDE_CONTINUATION": ")" + continuation + R"("},
+                             "connections": {"RD_ADDR": [2, 2], "RD_CLK": ["0"], "RD_EN": ["1"], "RD_SRST": ["0"], "RD_ARST": ["0"], "RD_DATA": [3],
+                                             "WR_ADDR": [2, 2], "WR_DATA": [2], "WR_EN": [2], "WR_CLK": [2]}})");
+        };
+        check(Design::parse(memory("1", "1", "0")).has_value());
+        checkEqual(refusal(memory("1", "0", "0")).path, std::string{"/modules/top/cells/ram"});  // Written without a clock
+        check(!Design::parse(memory("1", "1", "1")));                                           // A wide port
+        check(!Design::parse(memory("10", "1", "0")));                                          // Its ports are one bit wide, not two
+        check(!Design::parse(memory(std::string(7, '0').insert(0, "1").c_str(), "1", "0")));     // Words of 128 bits
+    });
     section("a primitive of a vendor, or a module the netlist does not have", [&] {
         const auto error = refusal(netlist(in, R"("osc": {"type": "OSC", "connections": {"OSCOUT": [3]}})"));
         checkEqual(error.path, std::string{"/modules/top/cells/osc"});
