@@ -132,6 +132,9 @@ inline constexpr Example examples[] = {
      "A Tang Nano 9K counts in binary on its six LEDs, four times a second; a lit LED is a 1. The key S1 holds the count at zero, the key S2 stops it",
      R"({"pins": ["IOL15A", "IOL16B", "IOL21B", "IOL22B", "IOL25B", "IOL26B"], "trigger": "IOL15A", "rising": false, "span": 4})",
      "counter/tang-nano-9k.cst"},
+    {"fpga_pwm", "FPGA PWM", "fpga-pwm", "pwm/pwm.json",
+     "A Tang Nano 4K makes its LED breathe: a pulse repeated 824 times a second, whose width goes up then down in 0.62 s; the key S2 holds the width where it is",
+     R"({"pins": ["IOT7A"], "trigger": "IOT7A", "rising": true, "span": 0.005})", "pwm/tang-nano-4k.cst"},
     {"fpga_hello", "FPGA serial hello", "fpga-hello", "hello/hello.json",
      "A Tang Nano 4K prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the board changes at each "
      "message, and the key S2 holds the next one",

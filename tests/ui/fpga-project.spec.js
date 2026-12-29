@@ -347,6 +347,39 @@ describe("An FPGA project in the window", () => {
     expect(errors).toEqual([]);
   }, 60000);
 
+  it("opens the PWM example: the LED of a Tang Nano 4K breathes, and its key holds the width of the pulse", async () => {
+    await sf().loadExample("fpga_pwm");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "pwm" && state.running, 20000);
+    expect((await sf().circuit()).name).toBe("FPGA PWM");
+    expect(sf().state.design).toEqual(jasmine.objectContaining({registers: 24, settled: true}));
+    const seconds = () => sf().state.cycles / sf().state.clockHz;
+    const duty = () => sf().state.pins.find((pin) => pin.name === "IOT7A").duty;
+    /** The lowest and the highest share of the time the pin 10 is high, frame after frame, over `span` seconds of the board. */
+    const dutyOver = async (span) => {
+      const from = seconds();
+      let low = 1, high = 0;
+      await until(() => { low = Math.min(low, duty()); high = Math.max(high, duty()); return seconds() > from + span; }, `${span} s of the board`, 20000);
+      return {low, high};
+    };
+    // A breath is 0.62 s: over 0.7 s the pulse has been nearly as narrow and nearly as wide as it gets.
+    const breath = await dutyOver(0.7);
+    expect(breath.low).toBeLessThan(0.2);
+    expect(breath.high).toBeGreaterThan(0.8);
+    // The LED of the board and the one of the breadboard glow with it.
+    await until(() => (sf().component("board:led")?.brightness ?? 0) > 0.3 && (sf().component("led")?.brightness ?? 0) > 0.3, "the LEDs glowing", 20000);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-pwm");
+    // The key S2 holds the width where it is: the share of the time the pin is high no longer moves.
+    await sf().setComponent("board:s2", "pressed", 1);
+    await dutyOver(0.1);  // The frames in progress end
+    const held = await dutyOver(0.4);
+    expect(held.high - held.low).toBeLessThan(0.05);
+    await sf().setComponent("board:s2", "pressed", 0);
+    const again = await dutyOver(0.4);
+    expect(again.high - again.low).toBeGreaterThan(0.3);
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  }, 90000);
+
   it("opens the serial example: the logic analyser reads what the design prints", async () => {
     await sf().loadExample("fpga_hello");
     await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "hello" && state.running, 20000);

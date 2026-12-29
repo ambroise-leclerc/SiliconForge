@@ -13,6 +13,7 @@ yosys -q -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memor
 | `blink` | Sipeed Tang Nano 4K (`tang-nano-4k.cst`) | The LED of the board (pin 10) blinks with a period of 0.62 s; the key S2 (pin 15) holds it off |
 | `blink` | Sipeed Tang Nano 9K (`tang-nano-9k.cst`) | The same netlist on a GW1NR-9: the LED 1 (pin 10, lit when the pin is low), the key S2 (pin 3), the 27 MHz clock of the pin 52. The key held leaves the LED lit |
 | `counter` | Sipeed Tang Nano 9K (`tang-nano-9k.cst`) | A binary counter on the six LEDs of the board, four counts a second, a lit LED being a 1; the key S1 (pin 4) holds it at zero, the key S2 (pin 3) stops it |
+| `pwm` | Sipeed Tang Nano 4K (`tang-nano-4k.cst`) | The LED of the board breathes: a pulse 824 times a second whose width goes up then down in 255 steps, 0.62 s a breath; the key S2 holds the width |
 | `hello` | Sipeed Tang Nano 4K (`tang-nano-4k.cst`) | "Hello, FPGA!" at 115200 baud on the pin 18, four times a second, read from a ROM; the LED of the board changes at each message; the key S2 holds the next one |
 
 The pin numbers are those of the schematics of Sipeed (see `boards/tang-nano-4k`, `boards/tang-nano-9k` and
