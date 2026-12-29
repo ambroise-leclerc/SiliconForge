@@ -286,3 +286,108 @@ const Scenario twoHighOutputsOfDifferentBanksAreNotAtTheSameLevel{"Two high outp
     check(bothHigh);
     check(bothLow);
 }};
+
+namespace {
+/// The headers of the Tang Nano 9K as its schematic gives them (Tang_nano_9K_3674_schematics, J6 and J5, from
+/// position 1 at the USB-C end): the second source, not the board file.
+const std::vector<Carried> j6of9k{63U, 86U, 85U, 84U, 83U, 82U, 81U, 80U, 79U, 77U, 76U, 75U, 74U, 73U, 72U, 71U, 70U, "5V", 48U, 49U, 31U, 32U, "GND", "3V3"};
+const std::vector<Carried> j5of9k{38U, 37U, 36U, 39U, 25U, 26U, 27U, 28U, 29U, 30U, 33U, 34U, 40U, 35U, 41U, 42U, 51U, 53U, 54U, 55U, 56U, 57U, 68U, 69U};
+
+/// A Tang Nano 9K alone, without a breadboard, with the oscillator of the board.
+Json onTheTangNano9k() {
+    return {{"formatVersion", 1},
+            {"name", "Tang Nano 9K"},
+            {"chip", {{"mcu", "gw1nr-9"}, {"board", "tang-nano-9k"}, {"oscillators", Json::array({{{"pin", 52}, {"hz", 27'000'000}}})}}},
+            {"components", Json::array()},
+            {"wires", Json::array()}};
+}
+}  // namespace
+
+const Scenario everyPointOfTheTangNano9kIsWiredToItsPin{"Every point of the Tang Nano 9K is wired as its schematic says", {"circuit", "board", "fpga", "tang"}, [] {
+    const auto* board = circuit::BoardLibrary::builtin().find("tang-nano-9k");
+    require(board != nullptr);
+    checkEqual(board->at("mount").get<std::string>(), std::string{"standalone"});
+    check(board->at("mcu") == Json::array({"gw1nr-9"}));
+    check(board->at("banks") == Json({{"3", 1.8}}));  // The LEDs, the keys and the pins 79 to 86 of the upper header
+    // The USB-C socket on the left: the position 1 of both headers is in the column 3, the position 24 in the column 26.
+    for (unsigned position = 1; position <= 24; ++position) {
+        checkPoint(*board, position + 2, 1, j6of9k[position - 1]);
+        checkPoint(*board, position + 2, 10, j5of9k[position - 1]);
+    }
+    then("the LEDs and the keys are on pins that have no header position", [&] {
+        for (const unsigned pin : {10U, 11U, 13U, 14U, 15U, 16U, 3U, 4U}) {
+            const auto point = std::ranges::find_if(board->at("points"), [&](const Json& candidate) { return candidate.value("pin", 0U) == pin; });
+            require(point != board->at("points").end());
+            check(point->value("internal", false));
+        }
+        // 48 header pins, the 1.8 V of the bank, six LED pins and two key pins.
+        checkEqual(board->at("points").size(), std::size_t{57});
+    });
+    then("a wire cannot start from a pin that has no connector", [&] {
+        auto description     = onTheTangNano9k();
+        description["wires"] = Json::array({{{"id", "wire-1"}, {"from", "@10"}, {"to", "@63"}, {"color", "yellow"}}});
+        check(!circuit::validateCircuit(description));
+    });
+}};
+
+const Scenario thePartsOfTheTangNano9kFollowTheDesign{"The LEDs of a Tang Nano 9K are lit by a low pin, and its keys pull their pin low", {"circuit", "board", "fpga", "tang"}, [] {
+    auto chip = fpga::create("gw1nr-9");
+    require(chip != nullptr);
+    auto design = fpga::Design::parse(sourceFile("tests/data/fpga/blink.json"));
+    require(design);
+    // The clock on 52, the LED 1 on 10, the LED 2 on 11 (the bit 0 of the counter), the key S2 on 3.
+    auto constraints = fpga::Constraints::parseCst("IO_LOC \"clk\" 52;\nIO_LOC \"led\" 10;\nIO_LOC \"count[0]\" 11;\nIO_LOC \"button\" 3;\n");
+    require(constraints);
+    require(chip->configure(std::move(*design), *constraints));
+    require(chip->setOscillator("52", 27'000'000));
+    auto description = onTheTangNano9k();
+    require(circuit::validateCircuit(description));
+    auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+    require(model);
+    auto& circuit = **model;
+    require(circuit.attach(*chip));
+    for (auto& pin : chip->pins())
+        pin.subscribeDrive([&](const Pin&, Cycles) { circuit.update(); });
+    circuit.update();
+    const auto package = Json::parse(chip->chipJson());
+    const auto portOf  = [&](unsigned number) {
+        const auto pin = std::ranges::find_if(package.at("pins"), [&](const Json& described) { return described.at("n") == number; });
+        return pin->at("port").get<std::string>();
+    };
+    auto* led    = chip->pin(portOf(10));
+    auto* button = chip->pin(portOf(3));
+    require(led != nullptr && button != nullptr);
+
+    then("the keys released are at 1.8 V and read high; the 3V3 of the header is the rail", [&] {
+        check(circuit.voltageAt("@3V3").value_or(0) == approx(3.3));
+        check(circuit.voltageAt("@5V").value_or(0) == approx(5.0));
+        check(button->level());
+        check(chip->pin(portOf(4))->level());
+    });
+    then("the LED 1 is lit while its pin is low, and dark while it is high at the 1.8 V of its bank", [&] {
+        bool lit = false, dark = false;
+        for (int step = 0; step < 16 && !(lit && dark); ++step) {
+            chip->run(4);
+            const auto current = circuit.state("board:led1", "current").value_or(0);
+            const auto high    = led->level();
+            lit                = lit || (!high && current > 1e-3);
+            dark               = dark || (high && current < 1e-6);
+            check(high != (current > 1e-3));
+        }
+        check(lit);
+        check(dark);
+        // A LED no port drives is dark: its pin floats, and no current flows.
+        check(circuit.state("board:led6", "current").value_or(1) < 1e-6);
+    });
+    then("the key S2 held holds the counter at zero: the LED 1 stays lit, and the other key is not concerned", [&] {
+        require(circuit.set("board:s2", "pressed", 1));
+        check(!button->level());
+        chip->run(64);
+        check(!led->level());
+        check(circuit.state("board:led1", "current").value_or(0) > 1e-3);
+        check(circuit.state("board:led1", "brightness").value_or(0) > 0.5);
+        check(chip->pin(portOf(4))->level());
+        require(circuit.set("board:s2", "pressed", 0));
+        check(button->level());
+    });
+}};
