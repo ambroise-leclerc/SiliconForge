@@ -1579,24 +1579,27 @@ std::expected<void, LoadError> validateBoard(const Json& board) {
             const auto  path  = at("/points", i);
             if (!names.insert(point.at("name").get<std::string>()).second)
                 fail(path + "/name", "Duplicate point name: " + point.at("name").get<std::string>());
-            if (point.value("internal", false)) {
-                if (point.contains("at") || point.contains("pin") || point.contains("net") || point.contains("sameAs"))
-                    fail(path, "An internal point has no place, no pin and no net: it is a node of the parts soldered on the board");
+            // A node of the parts soldered on the board: no connector, so no place. It is a node of its own, a pin of the
+            // package that reaches no connector (the LEDs of a Tang Nano 9K) or a supply of the board (their 1.8 V).
+            const bool internal = point.value("internal", false);
+            if (internal) {
+                if (point.contains("at") || point.contains("sameAs") || (point.contains("pin") && point.contains("net")))
+                    fail(path, "An internal point has no place: it is a node of the parts soldered on the board, a pin without a connector or a supply of the board");
                 if (mounts != "standalone")
                     fail(path + "/internal", "Only a standalone board has parts soldered on it");
-                continue;
+            } else {
+                if (!point.contains("at"))
+                    fail(path + "/at", "A point has a place on the board");
+                const auto x = point.at("at").at(0).get<int>(), y = point.at("at").at(1).get<int>();
+                if (x >= width || y >= height)
+                    fail(path + "/at", "The point is outside the size of the board");
+                if (mounts == "plug-in" && y != 0 && y != 2)
+                    fail(path + "/at", "A point of a plug-in board is on the row of the legs of the chip: y is 0 (row e) or 2 (row f)");
+                if (!places.insert({x, y}).second)
+                    fail(path + "/at", "Two points at the same place");
+                if (static_cast<int>(point.contains("pin")) + static_cast<int>(point.contains("net")) + static_cast<int>(point.contains("sameAs")) != 1)
+                    fail(path, "A point is a pin of the package, a fixed net or the same node as another point, one of the three");
             }
-            if (!point.contains("at"))
-                fail(path + "/at", "A point has a place on the board");
-            const auto x = point.at("at").at(0).get<int>(), y = point.at("at").at(1).get<int>();
-            if (x >= width || y >= height)
-                fail(path + "/at", "The point is outside the size of the board");
-            if (mounts == "plug-in" && y != 0 && y != 2)
-                fail(path + "/at", "A point of a plug-in board is on the row of the legs of the chip: y is 0 (row e) or 2 (row f)");
-            if (!places.insert({x, y}).second)
-                fail(path + "/at", "Two points at the same place");
-            if (static_cast<int>(point.contains("pin")) + static_cast<int>(point.contains("net")) + static_cast<int>(point.contains("sameAs")) != 1)
-                fail(path, "A point is a pin of the package, a fixed net or the same node as another point, one of the three");
             if (point.contains("sameAs")) {
                 const auto target = point.at("sameAs").get<std::string>();
                 const auto other  = std::ranges::find_if(board.at("points"), [&](const Json& candidate) { return candidate.at("name") == target; });

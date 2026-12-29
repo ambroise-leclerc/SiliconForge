@@ -68,3 +68,38 @@ write({
     ],
     "catalog": {"category": "boards", "keywords": ["tang", "nano", "4k", "sipeed", "gowin", "fpga"]},
 })
+
+# Tang Nano 9K: GW1NR-LV9QN88P (Tang_nano_9K_3674_schematics, headers J5 and J6, 2 x 24 pins, the rows 22.86 mm
+# apart). J6 above, J5 below; position 1 at the USB-C end (left), 24 at the HDMI end (right). The back of the board
+# prints the number of the pin beside each position. The LEDs, the keys and the 1.8 V they hang on have no header pin.
+j6 = [63, 86, 85, 84, 83, 82, 81, 80, 79, 77, 76, 75, 74, 73, 72, 71, 70, "5V", 48, 49, 31, 32, "GND", "3V3"]
+j5 = [38, 37, 36, 39, 25, 26, 27, 28, 29, 30, 33, 34, 40, 35, 41, 42, 51, 53, 54, 55, 56, 57, 68, 69]
+points = headers({1: j6, 10: j5}, lambda position: position + 2)
+led_pins = [10, 11, 13, 14, 15, 16]
+key_pins = {"s1": 4, "s2": 3}
+points.append({"name": "1V8", "net": "1V8", "internal": True})
+points += [{"name": str(pin), "pin": pin, "internal": True} for pin in led_pins + sorted(key_pins.values())]
+components = []
+for number, pin in enumerate(led_pins, start=1):
+    # LED1 to LED6: the anode on the 1.8 V of the bank, the cathode on the pin, no resistor on the schematic. Their
+    # colour and their forward voltage are not in it: 1.6 V leaves 8 mA through the 25 ohm of a pin driven low.
+    components.append({"id": f"led{number}", "type": "led", "at": {"anode": "@1V8", "cathode": f"@{pin}"},
+                       "properties": {"color": "yellow", "forwardVoltage": 1.6}})
+for key, pin in key_pins.items():
+    # A key to ground with its pull-up of 10 kohm to 1.8 V.
+    components.append({"id": key, "type": "push-button", "at": {"a": f"@{pin}", "b": "@GND"}})
+    components.append({"id": f"r-{key}", "type": "resistor", "at": {"a": "@1V8", "b": f"@{pin}"}, "properties": {"resistance": 10000}})
+write({
+    "formatVersion": 1,
+    "id": "tang-nano-9k",
+    "name": "Tang Nano 9K",
+    "description": "A GW1NR-9 soldered on a Sipeed Tang Nano 9K (70 x 26 mm), laid beside the breadboard: its two headers of 24 pins are wired to it with jumper wires. A 27 MHz oscillator is on pin 52, six LEDs on pins 10, 11, 13, 14, 15 and 16 (lit when the pin is low), the keys S1 and S2 on pins 4 and 3 (low when pressed).",
+    "mcu": ["gw1nr-9"],
+    "mount": "standalone",
+    "size": [28, 11],
+    # VCCO of the bank 3 (pins 3 to 16 and 79 to 88: the LEDs, the keys and eight header pins); the banks 1 and 2 are at 3.3 V.
+    "banks": {"3": 1.8},
+    "points": points,
+    "components": components,
+    "catalog": {"category": "boards", "keywords": ["tang", "nano", "9k", "sipeed", "gowin", "fpga"]},
+})

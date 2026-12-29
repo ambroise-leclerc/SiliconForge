@@ -100,6 +100,32 @@ Sipeed (`Tang_Nano_4K_3603_Schematic`, connecteurs P6 et P7) ; `tools/boards/tan
   tension de la puce. Une sortie de la banque 3 n’atteint donc pas le seuil haut d’une entrée à 3,3 V ou à 5 V, comme
   sur la carte. Sur un adaptateur, toutes les banques sont à 3,3 V.
 
+## La carte Tang Nano 9K
+
+`boards/tang-nano-9k` porte le GW1NR-9. La table vient des schémas de Sipeed (`Tang_Nano_9k_3672_Schematic` et
+`Tang_nano_9K_3674_schematics`, connecteurs J5 et J6, identiques sur ce point) et de la sérigraphie du dos de la carte,
+qui imprime le numéro de la broche à côté de chaque position.
+
+![Une Tang Nano 9K à côté d’une plaque : la LED 1 allumée par une broche basse](images/tang-nano-9k.png)
+
+| Sur la carte | Broche | Comportement |
+| --- | --- | --- |
+| Oscillateur de 27 MHz | 52 | L’horloge du circuit (`chip.oscillators`) |
+| LED 1 à 6 | 10, 11, 13, 14, 15, 16 | **Allumée quand la broche est basse** : l’anode est au 1,8 V de la carte, sans résistance |
+| Touche S1 | 4 | Basse quand la touche est tenue ; tirée à 1,8 V par 10 kΩ |
+| Touche S2 | 3 | Idem |
+
+- La banque 3 est à 1,8 V (`"banks": {"3": 1.8}`) : les LED, les touches et les broches 79 à 86 du connecteur du haut.
+  Les banques 1 et 2 sont à 3,3 V.
+- Les LED, les touches et le 1,8 V n’ont pas de position sur les connecteurs : ce sont des points internes de la carte
+  (`board:led1` à `board:led6`, `board:s1`, `board:s2`), qu’un fil n’atteint pas.
+- Quelle touche est S1 : les schémas nomment les signaux dans un sens et les composants dans l’autre, avec une note de
+  révision sur la sérigraphie. S1 sur la broche 4 et S2 sur la broche 3 est ce que la carte actuelle imprime, d’après
+  le placement des composants ; c’est une déduction, pas une lecture directe.
+- Non modélisé : la ligne série vers le pont USB (broches 17 et 18), la carte TF, la mémoire flash, les prises HDMI et
+  d’écran et leurs tirages, les condensateurs et les diodes des touches. La couleur et la tension directe des LED ne
+  sont pas dans le schéma (jaune, 1,6 V ici, soit 8 mA à travers la sortie de la broche).
+
 ## Placer un design
 
 Un fichier de contraintes Gowin (`.cst`) dit où va chaque bit de chaque port :
