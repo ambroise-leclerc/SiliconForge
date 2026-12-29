@@ -111,6 +111,20 @@ describe("Building the project from the window", () => {
     expect(readout("usage-problem").hidden).toBe(true);
     expect([...panel().querySelectorAll("[data-list=cells] tr")].map((row) => row.textContent)).toEqual(["ALU24", "DFFR24", "GND1", "IBUF2", "LUT12", "OBUF1", "VCC1"]);
     expect(panel().querySelector(".section-summary").textContent).toContain("26 / 4608 LUT");
+    // What place and route says, from the report the manifest names: the clock reaches 198.6 MHz for the 27 asked.
+    expect(panel().querySelector("[data-section=timing]").hidden).toBe(false);
+    expect(readout("timing-file").textContent).toBe("timing.json");
+    expect(readout("timing-problem").hidden).toBe(true);
+    expect(readout("no-clock").hidden).toBe(true);
+    expect([...panel().querySelectorAll("[data-list=clocks] tr")].map((row) => [...row.children].map((cell) => cell.textContent)))
+      .toEqual([["clk_IBUF_I_O", "198.6 MHz", "27.00 MHz asked", "met"]]);
+    expect(panel().querySelectorAll("[data-list=clocks] .over").length).toBe(0);
+    const placed = [...panel().querySelectorAll("[data-list=placed] tr")].map((row) => row.textContent);
+    expect(placed).toContain("ALU26 / 3456");
+    expect(placed).toContain("DFF24 / 3456");
+    expect(placed).toContain("IOB3 / 39");
+    expect(placed.some((row) => row.startsWith("BSRAM"))).toBe(false);  // None is used
+    expect(panel().querySelector(".section-summary").textContent).toContain("198.6 MHz");
     panel().scrollIntoView({block: "start"});
     if (window.webFrontCapture) await webFrontCapture.screenshot("build-usage");
     const steps = [...panel().querySelectorAll("[data-list=steps] details")];
@@ -156,6 +170,30 @@ describe("Building the project from the window", () => {
     expect(panel().querySelectorAll("[data-list=usage] tr").length).toBe(0);
     expect(panel().querySelector("[data-section=cells]").hidden).toBe(true);
     await write("usage.json", JSON.parse(report).content);
+  });
+
+  it("says which clock does not reach the frequency asked of it, and what is wrong with a report of place and route", async () => {
+    const report = JSON.parse(await webFront.cppFunction("sf.files.read")("timing.json")).content;
+    await write("timing.json", JSON.stringify({fmax: {fast: {achieved: 81.25, constraint: 100}, free: {achieved: 140}}, utilization: {LUT4: {used: 5000, available: 4608}}}));
+    const built = await build().build();
+    expect(built.timing.clocks.map((clock) => clock.met)).toEqual([false, true]);
+    const rows = [...panel().querySelectorAll("[data-list=clocks] tr")];
+    expect([...rows[0].children].map((cell) => cell.textContent)).toEqual(["fast", "81.25 MHz", "100.0 MHz asked", "not met"]);
+    expect(rows[0].classList.contains("over")).toBe(true);
+    expect([...rows[1].children].map((cell) => cell.textContent)).toEqual(["free", "140.0 MHz", "", ""]);
+    expect(rows[1].classList.contains("over")).toBe(false);
+    expect(panel().querySelector("[data-list=placed] tr").classList.contains("over")).toBe(true);
+    expect(panel().querySelector(".section-summary").textContent).toContain("81.25 MHz (not met)");
+    // A design without a clock, then what is not a report of nextpnr.
+    await write("timing.json", JSON.stringify({fmax: {}, utilization: {}}));
+    await build().build();
+    expect(readout("no-clock").hidden).toBe(false);
+    expect(panel().querySelector("[data-section=placed]").hidden).toBe(true);
+    await write("timing.json", "{}");
+    expect((await build().build()).status).toBe("built");
+    expect(readout("timing-problem").textContent).toContain("timing.json: Not a report of nextpnr --report");
+    expect(readout("no-clock").hidden).toBe(true);
+    await write("timing.json", report);
   });
 
   it("asks again when the commands change, stops at the one that fails and shows what it printed", async () => {

@@ -388,6 +388,16 @@
               <table class="build-usage"><tbody data-list="cells"></tbody></table>
             </details>
           </div>
+          <div data-section="timing" hidden>
+            <h3>Timing <span class="muted" data-readout="timing-file"></span></h3>
+            <p class="error" data-readout="timing-problem" hidden></p>
+            <p class="hint" data-readout="no-clock" hidden>The placed design has no clock.</p>
+            <table class="build-usage"><tbody data-list="clocks"></tbody></table>
+            <details class="build-cells" data-section="placed" hidden>
+              <summary>Show what the placed design takes of the chip</summary>
+              <table class="build-usage"><tbody data-list="placed"></tbody></table>
+            </details>
+          </div>
           <h3>Messages</h3>
           <p class="hint" data-readout="no-diagnostics">No error and no warning.</p>
           <ol class="build-diagnostics" data-list="diagnostics" aria-live="polite"></ol>

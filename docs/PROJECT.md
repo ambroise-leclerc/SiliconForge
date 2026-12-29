@@ -51,6 +51,7 @@ Un projet **sans manifeste** reste un projet de microcontrôleur, comme avant qu
 | `firmware` | Ce qu’un projet de microcontrôleur charge : un fichier Intel HEX ou ELF |
 | `design`, `constraints` | Ce qu’un projet FPGA charge : la netliste écrite par Yosys et les contraintes qui la placent. Les deux, ou aucun |
 | `usage` | Ce que le design prend de la puce : le rapport que Yosys écrit avec `stat -json` après la synthèse pour la puce. Lu après une construction (voir « Ce que le design prend de la puce ») |
+| `timing` | Ce que le placement-routage dit du design : le rapport que nextpnr écrit avec `--report`. Lu après une construction (voir « Jusqu’au bitstream ») |
 
 Seuls `formatVersion` et `environment` sont requis.
 
@@ -99,7 +100,7 @@ Une fois les commandes lancées, la réponse est :
 ```json
 {"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
  "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
- "toolchain": {"ready": true, "suite": null}, "usage": null, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
+ "toolchain": {"ready": true, "suite": null}, "usage": null, "timing": null, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
 ```
 
 | `status` | Sens |
@@ -111,7 +112,7 @@ Une fois les commandes lancées, la réponse est :
 - Les commandes sont lues par l’interpréteur du système (`cmd` sous Windows, `sh` ailleurs), l’une après l’autre,
   avec l’environnement de la chaîne trouvée (voir « Outils » dans [FPGA](FPGA.md)) : une suite non activée, désignée
   par `SILICONFORGE_OSS_CAD_SUITE`, y est trouvée par le nom de ses programmes.
-- Les dossiers de ce que le manifeste dit écrit (`design`, `firmware`, `usage`) sont créés avant les commandes : un
+- Les dossiers de ce que le manifeste dit écrit (`design`, `firmware`, `usage`, `timing`) sont créés avant les commandes : un
   outil ne crée pas le dossier de sa sortie, et aucune commande qui le ferait n’est lue de la même façon par `cmd` et
   par `sh`. Une commande qui crée elle-même ce dossier doit tenir quand il existe (`mkdir -p`, `if not exist`) : un
   `mkdir build` nu échoue, comme il échouerait de toute façon à la deuxième construction.
@@ -186,8 +187,8 @@ Après une construction réussie, `sf.build` lit ce rapport et rend `usage` :
   LUT ; une bascule ou un verrou (`DFF…`, `DL…`) pour un registre ; une mémoire en bloc (`SP`, `SDPB`, `DPB`, `pROM`
   et leurs variantes) pour un bloc ; `rPLL` et `PLLVR` pour une PLL. `over` dit qu’il en faut plus que la puce n’en a.
 - **C’est une estimation d’avant placement.** Les multiplexeurs de tranche (`MUX2_LUT5`…) et la mémoire distribuée
-  (`RAM16S…`) sont listés dans `cells` et ne sont pas comptés comme LUT ; le placement-routage (nextpnr) dit ce
-  qu’un bitstream prend vraiment, et SiliconForge ne le lance pas encore.
+  (`RAM16S…`) sont listés dans `cells` et ne sont pas comptés comme LUT ; le placement-routage dit ce qu’un
+  bitstream prend vraiment (voir « Jusqu’au bitstream »).
 - Un rapport absent, illisible ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi, et
   `cells` vaut `null`.
 - Sans puce dans le manifeste, ou pour une famille dont les cellules ne sont pas connues, `resources` est vide.
@@ -197,7 +198,68 @@ donne les cellules par type sur demande.
 
 ![La section Build après une construction : ce que le clignotant prend d’un GW1NSR-4C](images/build-usage.png)
 
+## Jusqu’au bitstream : placement-routage
+
+La chaîne ouverte va jusqu’au fichier qu’on programme dans la puce : après la synthèse pour la puce, nextpnr place et
+route le design, et `gowin_pack` écrit le bitstream. nextpnr écrit aussi un rapport (`--report`) : la fréquence que
+chaque horloge atteint, et ce que le design placé prend de la puce. Le manifeste le nomme (`timing`).
+
+Pour une Tang Nano 4K :
+
+```json
+{
+  "formatVersion": 1,
+  "environment": "fpga",
+  "board": "tang-nano-4k",
+  "sources": ["rtl/top.v"],
+  "top": "top",
+  "build": [
+    "yosys -q -p \"read_verilog rtl/top.v; hierarchy -check -top top; proc; opt; memory -nomap; opt; write_json build/top.json\"",
+    "yosys -q -p \"read_verilog rtl/top.v; synth_gowin -top top -json build/synth.json; tee -q -o build/usage.json stat -json\"",
+    "nextpnr-himbaechel -q --json build/synth.json --write build/pnr.json --device GW1NSR-LV4CQN48PC6/I5 --vopt family=GW1NS-4 --vopt cst=tang-nano-4k.cst --freq 27 --report build/timing.json",
+    "gowin_pack -d GW1NS-4 -o build/top.fs build/pnr.json"
+  ],
+  "design": "build/top.json",
+  "constraints": "tang-nano-4k.cst",
+  "usage": "build/usage.json",
+  "timing": "build/timing.json"
+}
+```
+
+Pour une Tang Nano 9K, les deux dernières commandes nomment sa puce :
+
+```text
+nextpnr-himbaechel -q --json build/synth.json --write build/pnr.json --device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C --vopt cst=tang-nano-9k.cst --freq 27 --report build/timing.json
+gowin_pack -d GW1N-9C -o build/top.fs build/pnr.json
+```
+
+- La première commande écrit ce que SiliconForge exécute ; les trois autres vont au bitstream `build/top.fs`.
+  `--freq` est la fréquence demandée, en MHz : les 27 MHz du quartz de la carte.
+- Après une construction réussie, `sf.build` rend `timing` :
+
+  ```json
+  {"file": "build/timing.json", "problem": null,
+   "clocks": [{"name": "clk_IBUF_I_O", "achieved": 198.57, "constraint": 27.0, "met": true}],
+   "placed": [{"name": "ALU", "used": 26, "available": 3456, "over": false},
+              {"name": "DFF", "used": 24, "available": 3456, "over": false},
+              {"name": "IOB", "used": 3, "available": 39, "over": false}]}
+  ```
+
+  `clocks` : chaque horloge par le nom de son fil après placement, la fréquence qu’elle atteint et celle demandée,
+  en MHz ; `met` est faux quand elle ne l’atteint pas, et `constraint` vaut `null` quand rien n’a été demandé.
+  `placed` : les sortes de cellules dont le design placé prend au moins une, avec ce que la puce en a.
+- La section Build montre ces fréquences, signale une horloge qui ne tient pas la sienne, et donne l’occupation sur
+  demande ; son en-tête replié dit l’horloge la plus proche de sa limite.
+- Un rapport absent ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi.
+- **Le rapport de nextpnr nomme les sources par leur chemin sur la machine** (dans ses chemins critiques, que
+  SiliconForge ne lit pas) : comme le reste de `build/`, il ne se commite pas.
+- Programmer la carte (`openFPGALoader -b tangnano4k build/top.fs`) n’est pas lancé par SiliconForge ni vérifié ici :
+  il faut une carte branchée.
+
+Ces commandes ont été lancées avec l’OSS CAD Suite du 2026-12-28 (Yosys 0.72, nextpnr-himbaechel, Apicula) sur le
+clignotant de `designs/blink`, pour les deux cartes.
+
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
-- Le placement-routage n’est pas lancé : la fréquence maximale et l’occupation réelle d’un bitstream ne sont pas dites.
+- La carte n’est pas programmée depuis la fenêtre.
