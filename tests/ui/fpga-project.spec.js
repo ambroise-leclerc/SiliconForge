@@ -1,0 +1,174 @@
+// An FPGA project in the window (#337, ADR 0014 and 0015): the FPGA is an environment of the New card, its chips sit on an
+// adapter of their package, a design is loaded in place of a firmware, and an example blinks a LED of the circuit.
+jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
+
+describe("An FPGA project in the window", () => {
+  const sf = () => window.siliconForge;
+  const $ = (id) => document.getElementById(id);
+  const call = (name, ...args) => webFront.cppFunction(name)(...args);
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const card = () => document.querySelector(".sf-card");
+  const radios = (name) => [...card().querySelectorAll(`input[name=${name}]`)];
+  const tileOf = (radio) => radio.closest("label");
+  const support = (board) => card().querySelector(`input[name=support][value="board:${board}"]`);
+  const refusal = async (promise) => {
+    try { await promise; } catch (error) { return error; }
+    return null;
+  };
+  /** Gives the input of the firmware files, as the chooser would. */
+  const choose = (files) => {
+    const transfer = new DataTransfer();
+    for (const [name, text] of files) transfer.items.add(new File([text], name));
+    $("firmware-file").files = transfer.files;
+    $("firmware-file").dispatchEvent(new Event("change", {bubbles: true}));
+  };
+  // out = NOT in, as Yosys writes it; placed on two pins of the QFN48.
+  const inverter = JSON.stringify({modules: {inverter: {attributes: {top: "00000000000000000000000000000001"},
+    ports: {in: {direction: "input", bits: [2]}, out: {direction: "output", bits: [3]}},
+    cells: {not: {type: "$not", parameters: {A_SIGNED: "0", A_WIDTH: "1", Y_WIDTH: "1"}, connections: {A: [2], Y: [3]}}}, netnames: {}}}});
+  const placement = "IO_LOC \"in\" 13;\nIO_LOC \"out\" 14;\n";
+
+  const errors = [];
+  const onError = (event) => errors.push(event.message ?? String(event.reason));
+  beforeAll(async () => {
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onError);
+    await webFront.ready;
+    await sf().waitFor((state) => state.mcu === "ATmega328P", 20000);
+  }, 40000);
+  afterAll(() => {
+    window.removeEventListener("error", onError);
+    window.removeEventListener("unhandledrejection", onError);
+  });
+
+  it("offers the FPGA as an environment of the New card, with its chips", async () => {
+    $("circuit-new").click();
+    await until(() => card()?.querySelector("input[name=chip]"), "the New card");
+    const fpga = radios("environment").find((radio) => radio.value === "fpga");
+    expect(fpga.disabled).toBe(false);
+    fpga.click();
+    // The chips shown are those of the environment, and the first one is chosen.
+    const shown = radios("chip").filter((radio) => !tileOf(radio).hidden).map((radio) => radio.value);
+    expect(shown).toEqual(["gw1nr-9", "gw1nsr-4c"]);
+    expect(card().querySelector(".sf-choices-chip legend").textContent).toBe("FPGA");
+    expect(card().querySelector(".sf-choice-about").textContent).toMatch(/design/);
+    expect(radios("chip").find((radio) => radio.checked).value).toBe("gw1nr-9");
+    expect(tileOf(radios("chip").find((radio) => radio.value === "gw1nsr-4c")).textContent).toContain("QFN48P · 48 pins");
+    // Its support is the adapter of its package; the QFN-88 one is 44 columns long, and asks for the long board.
+    await until(() => support("breakout-qfn88")?.checked, "the adapter of the QFN-88");
+    expect(radios("board-length").find((radio) => radio.checked).value).toBe("60");
+    radios("chip").find((radio) => radio.value === "gw1nsr-4c").click();
+    await until(() => support("breakout-qfn48")?.checked, "the adapter of the QFN-48");
+    await Promise.all(card().getAnimations().map((animation) => animation.finished.catch(() => {})));
+    if (window.webFrontCapture) await webFrontCapture.screenshot("new-card-fpga");
+    // Back to the microcontrollers: its chips again, and one of them chosen.
+    radios("environment").find((radio) => radio.value === "mcu").click();
+    expect(radios("chip").filter((radio) => !tileOf(radio).hidden).map((radio) => radio.value)).toContain("atmega328p");
+    expect(["atmega328p", "atmega2560", "attiny424"]).toContain(radios("chip").find((radio) => radio.checked).value);
+    radios("environment").find((radio) => radio.value === "fpga").click();
+    radios("chip").find((radio) => radio.value === "gw1nsr-4c").click();
+    await until(() => support("breakout-qfn48")?.checked, "the adapter of the QFN-48 again");
+  });
+
+  it("creates the circuit of an FPGA: the chip on its adapter, no design yet", async () => {
+    card().querySelector("input[name=name]").value = "My FPGA";
+    card().querySelector("button[type=submit]").click();
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C", 20000);
+    await until(() => !card(), "the card closed");
+    const circuit = await sf().circuit();
+    expect(circuit.name).toBe("My FPGA");
+    expect(circuit.chip.board).toBe("breakout-qfn48");
+    // The clock of its reference board, the crystal of a Tang Nano 4K, is in the circuit: there to read, and to change.
+    expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 45, hz: 27000000}]);
+    const state = sf().state;
+    expect(state.environment).toBe("fpga");
+    expect(state.processor).toBe(false);
+    expect(state.design).toBeNull();
+    expect(state.pins.length).toBe(39);
+    await until(() => document.querySelector("#breadboard svg.breadboard .bb-board-pcb") !== null, "the adapter drawn");
+    // The place of the firmware is the place of the design, and there is nothing to step.
+    await until(() => $("firmware").textContent === "no design", "the design named in the bar");
+    expect($("chip").textContent).toBe("GW1NSR-4C");  // No frequency: its clock is that of its board
+    expect($("firmware-file").accept).toBe(".json,.cst");
+    expect($("firmware-file").multiple).toBe(true);
+    expect($("firmware-file").parentElement.textContent.trim()).toBe("Load design…");
+    expect($("step").disabled).toBe(true);
+  });
+
+  it("loads a design from its two files, and says what does not fit", async () => {
+    choose([["inverter.json", inverter], ["pins.cst", placement]]);
+    await sf().waitFor((state) => state.design?.top === "inverter", 10000);
+    expect(sf().state.firmware).toBe("inverter.json");
+    expect(sf().state.design).toEqual(jasmine.objectContaining({top: "inverter", cells: 1, registers: 0, ports: 2, settled: true}));
+    // The design drives its pin: NOT of an input left floating is high.
+    await sf().waitFor((state) => state.pins.find((pin) => pin.name === "IOB4B")?.output === true, 10000);
+    expect(sf().state.pins.find((pin) => pin.name === "IOB4B").state).toBe(1);
+    await call("sf.pause");
+
+    // One file is not a design: the page says what is missing, and the design in use stays.
+    choose([["inverter.json", inverter]]);
+    await until(() => /chosen together/.test(document.body.textContent), "what a design is made of");
+    expect(sf().state.design.top).toBe("inverter");
+    // The two files again: the message goes.
+    choose([["pins.cst", placement], ["inverter.json", inverter]]);  // In either order
+    await until(() => !/chosen together/.test(document.body.textContent), "the message gone");
+    await call("sf.pause");
+    // What the bridge refuses says where: a constraint on a port the design does not have, at its line.
+    const unknownPort = await refusal(sf().loadDesign("inverter.json", inverter, "IO_LOC \"in\" 13;\nIO_LOC \"nothing\" 14;\n"));
+    expect(unknownPort.code).toBe("siliconforge.invalidDesign");
+    expect(unknownPort.message).toMatch(/^constraints\/2: /);
+    const broken = await refusal(sf().loadDesign("broken.json", "{}", placement));
+    expect(broken.code).toBe("siliconforge.invalidDesign");
+    expect(broken.message).toMatch(/^netlist\/modules: /);
+    expect(sf().state.design.top).toBe("inverter");
+  });
+
+  it("opens the FPGA example: a LED of the circuit blinks, and its key holds it off", async () => {
+    const examples = await sf().examples();
+    const example = examples.find((entry) => entry.id === "fpga_blink");
+    expect(example).toEqual(jasmine.objectContaining({environment: "fpga", circuit: "fpga-blink"}));
+    expect(examples.find((entry) => entry.id === "blink").environment).toBe("mcu");
+    await sf().loadExample("fpga_blink");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "blink" && state.running, 20000);
+    expect(sf().state.firmware).toBe("blink.json");
+    expect(sf().state.design).toEqual(jasmine.objectContaining({cells: 2, registers: 24, memoryBits: 0, settled: true}));
+    const circuit = await sf().circuit();
+    expect(circuit.name).toBe("FPGA blink");
+    expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nsr-4c", board: "breakout-qfn48"}));
+    expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 45, hz: 27000000}]);
+    // The LED of the pin 10 goes on and off: 0.62 s of the board a period.
+    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on", 20000);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-blink");
+    await until(() => (sf().component("led")?.brightness ?? 1) < 0.1, "the LED off", 20000);
+    expect(sf().state.pins.find((pin) => pin.name === "IOT7A").output).toBe(true);
+    // The key pressed pulls the pin 15 low: the counter is held at zero, and the LED stays off.
+    await sf().setComponent("key", "pressed", 1);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const held = sf().state.cycles;
+    await sf().waitFor((state) => state.cycles > held + 54000000 * 0.7, 30000);  // More than a period of the LED
+    expect(sf().component("led").brightness).toBeLessThan(0.1);
+    await sf().setComponent("key", "pressed", 0);
+    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on again", 20000);
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  });
+
+  it("goes back to a microcontroller: a firmware is loaded again where the design was", async () => {
+    await sf().loadExample("blink");
+    await sf().waitFor((state) => state.mcu === "ATmega328P" && state.processor === true, 20000);
+    await until(() => $("firmware-file").accept === ".hex,.ihx,.elf", "the firmware files again");
+    expect($("firmware-file").multiple).toBe(false);
+    expect($("firmware-file").parentElement.textContent.trim()).toBe("Load firmware…");
+    expect($("step").disabled).toBe(false);
+    expect(sf().state.design).toBeUndefined();
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  });
+});

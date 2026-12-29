@@ -116,9 +116,8 @@ Device::Device(Json d) : deviceName(d.at("name")), timeBase(d.at("clockHz").get<
     bindings.resize(pinList.size());
     for (std::size_t index = 0; index < pinList.size(); ++index)
         pinList[index].subscribe([this, index](const Pin&, Cycles) { onPin(index); });
-    if (d.contains("oscillators"))
-        for (const auto& oscillator : d.at("oscillators"))
-            (void)setOscillator(oscillator.at("pin").get<std::string>(), oscillator.at("hz").get<u64>());
+    // The `oscillators` of the description are those of the reference board of the chip: a board, or a circuit, that
+    // has them says so (setOscillator). A bare chip has no clock.
 }
 
 Device::~Device() = default;
@@ -130,15 +129,24 @@ std::optional<std::size_t> Device::findPin(std::string_view numberOrName) const 
     return std::nullopt;
 }
 
-std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin, u64 hz) {
-    const auto index = findPin(pin);
-    if (!index)
+std::expected<void, DescriptionError> Device::checkOscillator(std::string_view pin, u64 hz) const {
+    if (!findPin(pin))
         return std::unexpected(DescriptionError{"", "Not a user I/O of the package: " + std::string{pin}});
-    // Checked before anything changes: a clock that does not fit leaves the one the pin had.
-    const auto half = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
-    if (!half)
+    if (hz != 0 && !halfPeriod(timeBase, hz))
         return std::unexpected(
             DescriptionError{"", "The half period of a " + std::to_string(hz) + " Hz clock is not a whole number of cycles of the " + std::to_string(timeBase) + " Hz time base"});
+    return {};
+}
+
+std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin, u64 hz) {
+    // Checked before anything changes: a clock that does not fit leaves the one the pin had.
+    if (auto fits = checkOscillator(pin, hz); !fits)
+        return fits;
+    const auto index = findPin(pin);
+    const auto half  = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
+    // The clock the pin already has goes on as it is: asking for it again does not start its phase again.
+    if (hz != 0 && std::ranges::any_of(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index && oscillator.half == *half; }))
+        return {};
     std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
     if (hz != 0)
         oscillators.push_back({*index, *half, clock + *half, false, {}});
@@ -202,6 +210,27 @@ void Device::resolve() {
     for (auto& oscillator : oscillators) {
         const auto& bound = bindings[oscillator.pin];
         oscillator.input  = bound ? bound->input : Design::Input{};
+    }
+}
+
+void Device::clearOscillators() {
+    keepOscillators({});
+}
+
+void Device::keepOscillators(std::span<const std::string> pins) {
+    std::vector<std::size_t> kept;
+    for (const auto& pin : pins)
+        if (const auto index = findPin(pin))
+            kept.push_back(*index);
+    // Removed one by one through setOscillator(), which gives each pin back to the circuit.
+    for (bool removed = true; removed;) {
+        removed = false;
+        for (const auto& oscillator : oscillators)
+            if (std::ranges::find(kept, oscillator.pin) == kept.end()) {
+                (void)setOscillator(pinList[oscillator.pin].name(), 0);
+                removed = true;
+                break;  // The list changed
+            }
     }
 }
 

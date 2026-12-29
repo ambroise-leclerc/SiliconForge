@@ -1,8 +1,10 @@
 // The sessions of the service (ADR 0012, decision 3, #93): their identifiers, the sessions handed out and never opened,
 // the directories of the opened ones and their purge. The pages of /s/<id>/ are tested by tests/ui/sessions.spec.js.
 
+#include "../../apps/siliconforge/DesignFile.hpp"
 #include "../../apps/siliconforge/SessionStore.hpp"
 
+#include <siliconforge/mcu/Registry.hpp>
 #include <webfront/testing/Bdd.hpp>
 
 #include <chrono>
@@ -245,6 +247,51 @@ const Scenario aSavedStateIsReadBack{"The state a session saves is read back as 
     const auto none = session::read(directory.path);
     require(none.state.firmware.has_value());
     check(none.state.firmware->bytes.empty());
+}};
+
+const Scenario theDesignOfAnFpgaIsKeptWithItsSession{"The design of an FPGA is kept with its session, in a file of its own kind", {"app", "session", "persistence", "fpga"}, [] {
+    Directory directory;
+    fs::create_directories(directory.path);
+    const std::string netlist     = R"({"modules": {"top": {"ports": {"in": {"direction": "input", "bits": [2]}, "out": {"direction": "output", "bits": [2]}}}}})";
+    const std::string constraints = "IO_LOC \"in\" 13;\nIO_LOC \"out\" 14;\n";
+    auto              state       = fullState();
+    state.mcu                     = session::SavedMcu{"gw1nsr-4c", {}};
+    state.firmware                = session::SavedFirmware{"through.json", design::pack(netlist, constraints)};
+    check(state.firmware->design());
+    check(!state.firmware->elf());
+    check(!fullState().firmware->design());  // An Intel HEX text is not one
+    session::Writer writer{directory.path, "2026-12-29T00:00:00Z"};
+    require(writer.save(state));
+    check(fs::is_regular_file(directory.path / ".session" / "design.json"));
+    check(!fs::exists(directory.path / ".session" / "firmware.hex"));
+
+    const auto read = session::read(directory.path);
+    check(read.warnings.empty());
+    checkEqual(read.state.mcu->catalog.value_or(""), "gw1nsr-4c");
+    checkEqual(read.state.firmware->name, "through.json");
+    require(read.state.firmware->design());
+    const auto files = design::unpack(read.state.firmware->bytes);
+    require(files.has_value());
+    checkEqual(files->netlist, netlist);
+    checkEqual(files->constraints, constraints);
+
+    // What was kept configures the chip the session comes back to.
+    auto chip = siliconforge::mcu::createDevice(*read.state.mcu->catalog);
+    require(chip != nullptr);
+    require(design::configure(*chip, files->netlist, files->constraints).has_value());
+    check(chip->pin("IOB4B")->isOutput());
+    // On a microcontroller it is refused, and said to be so; a document that is not a design gives nothing.
+    auto       avr     = siliconforge::mcu::createDevice("atmega328p");
+    const auto refused = design::configure(*avr, files->netlist, files->constraints);
+    require(!refused);
+    check(refused.error().notAnFpga);
+    const std::string other = R"({"name": "not a design"})";
+    check(!design::unpack(std::vector<std::uint8_t>{other.begin(), other.end()}));
+
+    // A firmware saved after it takes the place of its own kind, and the design file goes.
+    require(writer.save(fullState()));
+    check(!fs::exists(directory.path / ".session" / "design.json"));
+    check(fs::is_regular_file(directory.path / ".session" / "firmware.hex"));
 }};
 
 const Scenario aDamagedStateNeverPreventsTheSessionFromOpening{"A damaged or older saved state opens the session with what could be read, and says so",

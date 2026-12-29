@@ -578,5 +578,11 @@
       "function",
       "function"
     ]
-  }
+  },
+  "oscillators": [
+    {
+      "pin": "45",
+      "hz": 27000000
+    }
+  ]
 }

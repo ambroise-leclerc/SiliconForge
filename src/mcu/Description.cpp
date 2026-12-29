@@ -298,6 +298,11 @@ nlohmann::json builtinDescription(std::string_view name) {
     for (const auto& [known, text] : embedded::descriptions)
         if (known == name)
             return Json::parse(text);
+    // A built-in chip of another family: its package is described as that of a microcontroller is, which is what the
+    // circuit and the boards read of a description.
+    for (const auto known : fpga::builtinNames())
+        if (known == name)
+            return fpga::builtinDescription(name);
     throw std::invalid_argument("Unknown built-in MCU");
 }
 std::expected<std::unique_ptr<core::Device>, LoadError> loadDevice(std::string_view text) {

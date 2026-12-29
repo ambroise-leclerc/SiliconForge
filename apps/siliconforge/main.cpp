@@ -19,6 +19,7 @@
 #include <webfront/testing/Jasmine.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <charconv>
 #include <csignal>
@@ -640,6 +641,13 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
         } else if (kind == "mcu") {
             dialog.title   = "Open MCU Description";
             dialog.filters = {{"MCU description", {"json"}}};
+        } else if (kind == "netlist") {  // The two files of a design for an FPGA, asked one after the other
+            dialog.title   = "Open Design: Netlist";
+            dialog.filters = {{"Netlist written by Yosys", {"json"}}};
+            limit          = limits.firmwareLimit;
+        } else if (kind == "constraints") {
+            dialog.title   = "Open Design: Constraints";
+            dialog.filters = {{"Constraints", {"cst"}}};
         } else {
             throw webfront::BridgeError("siliconforge.invalidArgument", "Unknown kind of file: " + kind);
         }
@@ -670,11 +678,15 @@ int serve(App& web, app::Simulation& simulation, const Options& options, const s
             }
             caller.jsFunction("siliconForge.onFileChosen")(request, name, bytes, problem);
         };
-        // For the specs: a path that answers in place of the dialog, which no spec can choose in.
-        if (const auto* chosen = std::getenv("SILICONFORGE_TEST_CHOSEN_FILE"); chosen && *chosen) {
-            answer({std::filesystem::path(chosen)});
-            co_return;
-        }
+        // For the specs: a path that answers in place of the dialog, which no spec can choose in. One for a kind of file
+        // (SILICONFORGE_TEST_CHOSEN_NETLIST) comes before the one for every kind.
+        std::string specific = "SILICONFORGE_TEST_CHOSEN_" + kind;
+        std::ranges::transform(specific, specific.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        for (const auto& variable : {specific, std::string{"SILICONFORGE_TEST_CHOSEN_FILE"}})
+            if (const auto* chosen = std::getenv(variable.c_str()); chosen && *chosen) {
+                answer({std::filesystem::path(chosen)});
+                co_return;
+            }
         co_await (web.uiExecutor().schedule() | webfront::networking::ex::then([caller, dialog = std::move(dialog), answer] {
             const auto window = caller.windowControl().get();
             if (!window || !(*window)->showFileDialog(dialog, answer))
