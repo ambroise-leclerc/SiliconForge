@@ -485,12 +485,14 @@ private:
         circuit.reset();
         circuitView = "null";
         ++circuitRevision;
-        // The clocks of the circuit that is gone go with it.
+        // The clocks of the circuit that is gone go with it; those the new circuit gives on the same pins go on as they
+        // run: editing a part does not start the clock of the design again.
         auto* fpga = dynamic_cast<fpga::Device*>(&mcu);
-        if (fpga)
-            fpga->clearOscillators();
-        if (!circuitFits(mcu))
+        if (!circuitFits(mcu)) {
+            if (fpga)
+                fpga->clearOscillators();
             return std::nullopt;
+        }
         auto created = circuit::Circuit::create(description);
         if (!created)
             return created.error();
@@ -500,9 +502,15 @@ private:
         // edge. A chip that has its own clock ignores them.
         if (const auto wrong = oscillatorProblem(mcu, description))
             return wrong;  // Before any of them is set
-        if (fpga && description.at("chip").contains("oscillators"))
-            for (const auto& oscillator : description.at("chip").at("oscillators"))
-                (void)fpga->setOscillator(std::to_string(oscillator.at("pin").get<unsigned>()), oscillator.at("hz").get<u64>());
+        if (fpga) {
+            std::vector<std::string> pins;
+            const auto oscillators = description.at("chip").value("oscillators", nlohmann::json::array());
+            for (const auto& oscillator : oscillators)
+                pins.push_back(std::to_string(oscillator.at("pin").get<unsigned>()));
+            fpga->keepOscillators(pins);
+            for (std::size_t index = 0; index < pins.size(); ++index)
+                (void)fpga->setOscillator(pins[index], oscillators[index].at("hz").get<u64>());
+        }
         circuit     = std::move(*created);
         auto view   = circuit->view();
         view["id"]  = circuitName;
