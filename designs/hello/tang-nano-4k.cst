@@ -1,5 +1,5 @@
-// The pins of a Sipeed Tang Nano 4K (GW1NSR-4C, QFN48): its 27 MHz crystal, its LED, one of its keys, and the pin 18
-// as the serial line.
+// The pins of a Sipeed Tang Nano 4K (GW1NSR-4C, QFN48): its 27 MHz oscillator, its LED, its key S2, and the pin 18 of
+// its lower header as the serial line (the board has no serial line to its USB bridge).
 IO_LOC "clk" 45;
 IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
 IO_LOC "led" 10;

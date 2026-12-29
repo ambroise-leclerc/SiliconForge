@@ -69,6 +69,7 @@
   },
   "definitions": {
     "identifier": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "component": {"description": "The id of a component of the circuit, or board:<id> for a part soldered on the board of the chip (board:s2, a key of a Tang Nano).", "type": "string", "pattern": "^(board:)?[a-z][a-z0-9-]*$"},
     "duration": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)? ?(ns|us|ms|s|cycles)$",
@@ -80,13 +81,13 @@
       "oneOf": [
         {
           "required": ["component", "state", "value"],
-          "properties": {"component": {"$ref": "#/definitions/identifier"}, "state": {"type": "string", "minLength": 1}, "value": {"$ref": "#/definitions/value"}},
+          "properties": {"component": {"$ref": "#/definitions/component"}, "state": {"type": "string", "minLength": 1}, "value": {"$ref": "#/definitions/value"}},
           "additionalProperties": false
         },
         {
           "required": ["component", "samples", "period"],
           "properties": {
-            "component": {"$ref": "#/definitions/identifier"},
+            "component": {"$ref": "#/definitions/component"},
             "samples": {"type": "array", "minItems": 2, "maxItems": 4096, "items": {"type": "number"}, "description": "The arbitrary wave of a signal generator, in volts. It is selected, and each sample is held for period / count."},
             "period": {"$ref": "#/definitions/duration", "description": "The time the samples repeat over."}
           },
@@ -116,7 +117,7 @@
           "required": ["component", "state"],
           "anyOf": [{"required": ["above"]}, {"required": ["below"]}],
           "properties": {
-            "component": {"$ref": "#/definitions/identifier"},
+            "component": {"$ref": "#/definitions/component"},
             "state": {"type": "string", "minLength": 1},
             "above": {"type": "number"},
             "below": {"type": "number"}
@@ -132,7 +133,7 @@
       "additionalProperties": false,
       "description": "Compares what a display module shows with what is expected, at the instant of the step: the pixels of a tft component with a picture, or the characters of a character LCD with text.",
       "properties": {
-        "component": {"$ref": "#/definitions/identifier"},
+        "component": {"$ref": "#/definitions/component"},
         "text": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2, "description": "A character LCD: the rows it is expected to show, from the top. Spaces at the end of a row do not count, and a row not given is expected blank. The characters of the ROM are written as they look (\u00a5 for 0x5C, half-width katakana for 0xA1-0xDF), a character of CGRAM as \u0000 to \u0007. The cursor is left out."},
         "image": {"type": "string", "minLength": 1, "description": "A tft component: the expected picture, a portable pixmap (P3 or P6, 8 bits per channel) of exactly the size of the screen, relative to the scenario file. Colours are compared as the controller stores them: 5 bits of red, 6 of green, 5 of blue."},
         "tolerance": {"type": "integer", "minimum": 0, "description": "Pixels allowed to differ; 0 by default."}
