@@ -1,5 +1,6 @@
 #include <siliconforge/mcu/Registry.hpp>
 #include <nlohmann/json.hpp>
+#include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/mcu/atmega328p/Atmega328p.hpp>
 
 #include <algorithm>
@@ -114,6 +115,19 @@ std::unique_ptr<Mcu> create(std::string_view name) {
         if (equalsIgnoringCase(entry.name, name))
             return entry.factory();
     return nullptr;
+}
+
+std::unique_ptr<core::Device> createDevice(std::string_view name) {
+    if (auto chip = create(name))
+        return chip;
+    return fpga::create(name);
+}
+
+std::vector<std::string_view> availableDevices() {
+    auto names = available();
+    for (const auto name : fpga::builtinNames())
+        names.push_back(name);
+    return names;
 }
 
 std::vector<std::string_view> available() {

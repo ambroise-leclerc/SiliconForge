@@ -1,6 +1,7 @@
 #pragma once
 
-#include <siliconforge/core/Mcu.hpp>
+#include <siliconforge/core/Device.hpp>
+#include <siliconforge/core/Processor.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -12,13 +13,14 @@
 
 namespace siliconforge::app {
 
-/// Runs an MCU on its own thread, paced against the wall clock (real time or a multiple of it) or as fast as possible.
+/// Runs a chip on its own thread, paced against the wall clock (real time or a multiple of it) or as fast as possible.
+/// The chip is any core::Device (ADR 0014): a microcontroller, or a chip without a processor such as an FPGA.
 ///
-/// Every access to the MCU from other threads goes through access(), which holds the simulation lock: the emulation
+/// Every access to the chip from other threads goes through access(), which holds the simulation lock: the emulation
 /// advances by slices of one simulated millisecond, so the UI and the controls never wait long.
 class Simulation {
 public:
-    explicit Simulation(std::unique_ptr<Mcu> device) : device(std::move(device)), worker([this](std::stop_token stop) { loop(stop); }) {}
+    explicit Simulation(std::unique_ptr<core::Device> device) : device(std::move(device)), worker([this](std::stop_token stop) { loop(stop); }) {}
 
     ~Simulation() { shutdown(); }
 
@@ -30,14 +32,14 @@ public:
             worker.join();
     }
 
-    /// Runs `function(Mcu&)` under the simulation lock and returns its result.
+    /// Runs `function(core::Device&)` under the simulation lock and returns its result.
     template <typename Function>
     decltype(auto) access(Function&& function) {
         const Turn lock{*this};
         return std::forward<Function>(function)(*device);
     }
 
-    /// Runs function(Mcu&, optional<StopReason>) with both values protected by the simulation lock.
+    /// Runs function(core::Device&, optional<StopReason>) with both values protected by the simulation lock.
     template <typename Function>
     decltype(auto) snapshot(Function&& function) {
         const Turn lock{*this};
@@ -47,7 +49,7 @@ public:
     /// Prepares next under the lock, then commits it. A failed initializer keeps the current MCU and run state.
     /// The initializer must prepare any external state before publishing it.
     template <typename Initialize>
-    void replace(std::unique_ptr<Mcu> next, Initialize&& initialize) {
+    void replace(std::unique_ptr<core::Device> next, Initialize&& initialize) {
         const Turn lock{*this};
         initialize(*next);
         running = false;
@@ -71,14 +73,15 @@ public:
         running = false;
     }
 
-    /// Executes one instruction while paused.
+    /// Executes one instruction while paused. A chip without a processor has none to execute: it stays where it is.
     void step() {
         const Turn lock{*this};
-        running  = false;
-        lastStop = device->step().reason;
+        running = false;
+        if (auto* processor = device->processor())
+            lastStop = processor->step().reason;
     }
 
-    /// Resets the MCU, then calls afterReset(Mcu&) while still holding the simulation lock, so that observers can drop
+    /// Resets the chip, then calls afterReset(core::Device&) while still holding the simulation lock, so that observers can drop
     /// what they accumulated before the reset without the simulation running in between.
     template <typename Function>
     void reset(Function&& afterReset) {
@@ -167,7 +170,7 @@ private:
         }
     }
 
-    std::unique_ptr<Mcu>                  device;
+    std::unique_ptr<core::Device>                  device;
     mutable std::mutex                    mutex;
     mutable std::atomic<int>              waiting{0};  // Threads blocked on the lock, see Turn
     std::condition_variable_any           wakeUp;

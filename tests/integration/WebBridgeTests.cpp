@@ -254,7 +254,7 @@ const Scenario mcuReplacementKeepsFrameMetadataCoherentAnd{"MCU replacement keep
         replaced = true;
         // Replace while the old frame is in flight, with its previous offset equal to zero.
         web.select("ATMEGA328P");
-        simulation.access([](Mcu& mcu) {
+        simulation.access([](core::Device& mcu) {
             for (const unsigned char c : std::string_view{"replacement"})
                 mcu.serial()->transmit(c, 0);
         });
@@ -283,7 +283,7 @@ const Scenario aResetDropsTheEdgesCountedBefore{"A reset drops the edges counted
     app::WebBridge bridge{web, simulation, ""};
     // Before any frame the activity window starts at cycle 0 and the reset leaves the cycle counter at 0: only an
     // explicit reset of the activity can tell the two runs apart.
-    simulation.access([](Mcu& mcu) {
+    simulation.access([](core::Device& mcu) {
         auto* pin = mcu.pin("PB0");
         pin->setExternal(true);
         pin->setExternal(false);
@@ -335,11 +335,11 @@ const Scenario aFailedMcuInitializerPreservesTheCurrent{"A failed MCU initialize
     app::Simulation simulation{std::move(device)};
     simulation.step();
     const auto previousStop = simulation.stopReason();
-    const auto previousCycles = simulation.access([](Mcu& mcu) { return mcu.cycles(); });
-    checkThrows<std::runtime_error>([&] { simulation.replace(mcu::create("atmega328p"), [](Mcu&) {
+    const auto previousCycles = simulation.access([](core::Device& mcu) { return mcu.cycles(); });
+    checkThrows<std::runtime_error>([&] { simulation.replace(mcu::create("atmega328p"), [](core::Device&) {
         throw std::runtime_error("initializer failed");
     }); });
-    simulation.snapshot([&](Mcu& mcu, std::optional<StopReason> reason) {
+    simulation.snapshot([&](core::Device& mcu, std::optional<StopReason> reason) {
         checkEqual(&mcu, original);
         checkEqual(mcu.cycles(), previousCycles);
         checkEqual(reason, previousStop);
@@ -389,7 +389,50 @@ const Scenario mcuAndFirmwareLoadingErrorsCarryA{"MCU and firmware loading error
     check(std::string{invalidFirmware.what()}.contains("(line 1)"));
 
     // A rejected load leaves the simulation as it was.
-    checkEqual(simulation.access([](Mcu& mcu) { return std::string{mcu.name()}; }), "ATmega328P");
+    checkEqual(simulation.access([](core::Device& mcu) { return std::string{mcu.name()}; }), "ATmega328P");
+}};
+
+const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processor is selected through the bridge, which refuses what only a processor does",
+                                                     {"app", "bridge", "fpga"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    auto            frames = std::make_shared<Frames>();
+    app::WebBridge  bridge{web, simulation, ""};
+    web.started(TestUI{frames});
+    web.select("GW1NSR-4C");  // Whatever the case, as for a microcontroller
+    checkEqual(simulation.access([](core::Device& chip) { return std::string{chip.name()}; }), "GW1NSR-4C");
+    check(simulation.access([](core::Device& chip) { return chip.processor() == nullptr; }));
+
+    // Its frames say so: no program counter, no register, and its pins.
+    auto        state = nlohmann::json::object();
+    std::size_t seen  = 0;
+    for (int attempt = 0; attempt < 100 && state.value("mcu", std::string{}) != "GW1NSR-4C"; ++attempt) {
+        const auto values = frames->waitFor(seen + 1);
+        require(!values.empty());
+        seen  = values.size();
+        state = nlohmann::json::parse(values.back());
+    }
+    checkEqual(state["mcu"], "GW1NSR-4C");
+    checkEqual(state["arch"], "fpga");
+    checkEqual(state["mcuId"], "gw1nsr-4c");
+    checkEqual(state["processor"], false);
+    check(state["pc"].is_null());
+    checkEqual(state["symbol"], "");
+    check(state["registers"].empty());
+    checkEqual(state["pins"].size(), std::size_t{39});
+
+    // A firmware a processor would take has nowhere to go: the code says why, and it is not a firmware refused.
+    const std::string hex = ":020000000C945E\n:00000001FF\n";
+    const auto refused = rejection([&] { web.loadFirmware("one.hex", {hex.begin(), hex.end()}); });
+    checkEqual(refused.code(), app::error_code::noProcessor);
+
+    // A step has nothing to execute: it leaves the chip where it is, and the simulation paused.
+    simulation.step();
+    check(!simulation.isRunning());
+    checkEqual(simulation.access([](core::Device& chip) { return chip.cycles(); }), Cycles{0});
+
+    web.select("atmega328p");
+    check(simulation.access([](core::Device& chip) { return chip.processor() != nullptr; }));
 }};
 
 const Scenario aDescriptionAndAChipLargerThan{"A description and a chip larger than 64 KiB cross the bridge functions", {"app", "bridge"}, [] {
@@ -426,9 +469,9 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
 
     webfront::bdd::section("an interaction goes through the electrical model", [&] {
         web.setComponent("button-d2", "pressed", 1);
-        checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
+        checkEqual(simulation.access([](core::Device& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
         web.setComponent("pot-a0", "position", 0.5);
-        check(simulation.access([](Mcu& mcu) { return mcu.pin("A0")->voltage(5.0); }) == approx(2.5).margin(1e-3));
+        check(simulation.access([](core::Device& mcu) { return mcu.pin("A0")->voltage(5.0); }) == approx(2.5).margin(1e-3));
 
         checkEqual(rejection([&] { web.setComponent("no-such-part", "pressed", 1); }).code(), app::error_code::unknownComponent);
         checkEqual(rejection([&] { web.setComponent("button-d2", "depth", 1); }).code(), app::error_code::unknownComponent);
@@ -447,7 +490,7 @@ const Scenario theBridgePlugsTheChipInA{"The bridge plugs the chip in a circuit 
         checkEqual(moved.at("wires")[6].at("from"), "b10");
         checkEqual(moved.at("types").at("resistor").at("footprint").at("maximum"), 12);
         checkEqual(moved.at("types").at("wire").at("footprint").at("maximum"), 24);
-        check(simulation.access([](Mcu& mcu) { return mcu.pin("A0")->voltage(5.0); }) == approx(2.5).margin(1e-3));
+        check(simulation.access([](core::Device& mcu) { return mcu.pin("A0")->voltage(5.0); }) == approx(2.5).margin(1e-3));
         const auto count = frames->waitFor(0).size();
         check(nlohmann::json::parse(frames->waitFor(count + 2).back()).at("circuitRevision").get<unsigned>() > revision);
 
@@ -507,7 +550,7 @@ const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are
     // A firmware that drives D13 (PB5) high and stays: sbi DDRB,5; sbi PORTB,5; rjmp .-2
     const std::string high = ":06000000259A2D9AFFCFA6\n:00000001FF\n";
     web.loadFirmware("high.hex", {high.begin(), high.end()});
-    const auto runSome = [&] { simulation.access([](Mcu& mcu) { mcu.run(1000); }); };
+    const auto runSome = [&] { simulation.access([](core::Device& mcu) { mcu.run(1000); }); };
 
     given("a button held down and no LED on D13", [&] {
         web.setComponent("button-d2", "pressed", 1);
@@ -531,13 +574,13 @@ const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are
                 checkEqual(state.at("components").at("button-d2").at("pressed"), true);
                 checkEqual(state.at("canUndo"), true);
                 checkEqual(state.at("canRedo"), false);
-                checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
+                checkEqual(simulation.access([](core::Device& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
             });
             then("two undos give the circuit and the button of before, and two redos the LED again", [&] {
                 (void)web.circuitUndo();
                 (void)web.circuitUndo();
                 checkEqual(web.circuit(), before);
-                checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
+                checkEqual(simulation.access([](core::Device& mcu) { return mcu.pin("D2")->state(); }), PinState::Low);
                 state = lastFrame();
                 checkEqual(state.at("components").at("button-d2").at("pressed"), true);
                 check(!state.at("components").contains("led-1"));
@@ -579,7 +622,7 @@ const Scenario editsOfTheCircuitAreAppliedHotAndUndone{"Edits of the circuit are
         const auto epoch = lastFrame().at("circuitEpoch");
         (void)web.circuitEdit(R"({"op":"setProperty","id":"r-d9","name":"resistance","value":470})");
         then("the probe is still there, and the page is told to keep its own (same circuit epoch)", [&] {
-            checkEqual(simulation.access([](Mcu& mcu) { return mcu.pin("D7")->state(); }), PinState::High);
+            checkEqual(simulation.access([](core::Device& mcu) { return mcu.pin("D7")->state(); }), PinState::High);
             checkEqual(lastFrame().at("circuitEpoch"), epoch);
         });
         then("another circuit chosen starts a new epoch, and the page forgets its probes", [&] {
@@ -748,7 +791,7 @@ const Scenario theCircuitOfAnExampleIsShownWithoutLoadingIt{"The circuit of an e
     TestApp web;
     app::WebBridge bridge{web, simulation, ""};
     checkEqual(web.circuit(), "null");
-    const auto cycles = simulation.access([](Mcu& mcu) { return mcu.cycles(); });
+    const auto cycles = simulation.access([](core::Device& mcu) { return mcu.cycles(); });
     // Every example: the package of its microcontroller and its circuit, with its parts.
     for (const auto& example : nlohmann::json::parse(web.call("sf.examples"))) {
         const auto view = nlohmann::json::parse(web.call("sf.example.view", {example.at("id").get<std::string>()}));
@@ -758,7 +801,7 @@ const Scenario theCircuitOfAnExampleIsShownWithoutLoadingIt{"The circuit of an e
     }
     // Nothing of the emulation changed: no circuit plugged, no cycle run.
     checkEqual(web.circuit(), "null");
-    checkEqual(simulation.access([](Mcu& mcu) { return mcu.cycles(); }), cycles);
+    checkEqual(simulation.access([](core::Device& mcu) { return mcu.cycles(); }), cycles);
     checkEqual(rejection([&] { (void)web.call("sf.example.view", {"no-such-example"}); }).code(), app::error_code::unknownExample);
 }};
 
@@ -776,13 +819,13 @@ const Scenario anExampleLoadsItsCircuitAndIts{"An example loads its circuit and 
     checkEqual(nlohmann::json::parse(web.circuit()).at("id"), "arduino-demo");
 
     // 1.6 simulated seconds of blink: D13 rises at once, falls after 0.5 s, rises after 1 s, falls after 1.5 s.
-    simulation.access([](Mcu& mcu) { mcu.run(mcu.cyclesFor(std::chrono::milliseconds{1600}) - mcu.cycles()); });
+    simulation.access([](core::Device& mcu) { mcu.run(mcu.cyclesFor(std::chrono::milliseconds{1600}) - mcu.cycles()); });
     const auto [epoch, first, next, now, at, channel, volts, state] = web.signals(-1, 0);
     check(epoch > before);
     checkEqual(first, 0);
     checkEqual(next, static_cast<double>(at.size()));
     check(now >= 1.6 * 16e6);
-    const auto d13 = simulation.access([](Mcu& mcu) { return static_cast<std::uint16_t>(mcu.pin("D13") - mcu.pins().data()); });
+    const auto d13 = simulation.access([](core::Device& mcu) { return static_cast<std::uint16_t>(mcu.pin("D13") - mcu.pins().data()); });
     std::vector<double> rises, falls;
     for (std::size_t i = 0; i < at.size(); ++i)
         if (channel[i] == d13 && at[i] > 0)
@@ -804,7 +847,7 @@ const Scenario anExampleLoadsItsCircuitAndIts{"An example loads its circuit and 
         const auto restarted = web.signals(epoch, next);
         checkEqual(std::get<0>(restarted), epoch + 1);
         checkEqual(std::get<3>(restarted), 0);
-        checkEqual(std::get<4>(restarted).size(), simulation.access([](Mcu& mcu) { return mcu.pins().size(); }));  // One starting point per pin
+        checkEqual(std::get<4>(restarted).size(), simulation.access([](core::Device& mcu) { return mcu.pins().size(); }));  // One starting point per pin
     });
 }};
 
@@ -815,8 +858,8 @@ const Scenario theSpiDisplayExampleLoadsThe{"The SPI display example loads the I
     web.loadExample("tft_spi");
     simulation.pause();
     checkEqual(nlohmann::json::parse(web.circuit()).at("id"), "tft-spi-demo");
-    simulation.access([](Mcu& mcu) { mcu.run(mcu.cyclesFor(std::chrono::milliseconds{1500}) - mcu.cycles()); });
-    check(simulation.access([](Mcu& mcu) { return mcu.pin("D12")->level(); }));  // The firmware raises D12 once the window is painted
+    simulation.access([](core::Device& mcu) { mcu.run(mcu.cyclesFor(std::chrono::milliseconds{1500}) - mcu.cycles()); });
+    check(simulation.access([](core::Device& mcu) { return mcu.pin("D12")->level(); }));  // The firmware raises D12 once the window is painted
 }};
 
 namespace {
@@ -1646,7 +1689,7 @@ const Scenario aFirmwareLoadedByTheToolAndByThePageIsTheSame{"load_firmware and 
         load(bridge, web);
         simulation.pause();
         data(tool(bridge, "reset"));
-        simulation.access([](Mcu& mcu) { mcu.run(100000); });
+        simulation.access([](core::Device& mcu) { mcu.run(100000); });
         return std::pair{data(tool(bridge, "status")).at("firmware"), data(tool(bridge, "read_pins"))};
     };
     const auto byTool = loaded([](auto& bridge, auto&) { data(tool(bridge, "load_firmware", {{"path", "firmware/blink.hex"}, {"run", false}})); });

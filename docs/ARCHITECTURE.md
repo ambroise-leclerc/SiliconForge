@@ -75,8 +75,10 @@ checked against Icarus Verilog on recorded traces (`tests/data/fpga`).
 1. A megaAVR chip: a JSON description loaded through `--mcu-file`, `--mcu-path`, or the interface, reusing `arch/avr`.
 2. A new architecture: `arch/<family>/` with its core and peripherals, then a chip in `mcu/`. The intent is that
    nothing changes in `core/`, the application, the bench or the interface, which only see `Mcu`. This does not hold
-   yet: the supply is fixed at 5 V, the state frame assumes a processor, and the application, the bench and the
-   scenarios only load a microcontroller: an FPGA runs in the library and its tests, not in the window yet. [ADR 0014](adr/0014-cibles-programmables-et-fpga.md) (epic #294) removes these assumptions and adds
+   yet: the supply is fixed at 5 V, and the bench and the scenarios only load a microcontroller. The window runs any
+   `core::Device` (`Simulation`, `WebBridge`): its state frame says `processor: false` for a chip that executes no
+   program, and what only a processor does (a firmware, a step, breakpoints) is refused with
+   `siliconforge.noProcessor`. An FPGA can be selected there; loading a design in it is not in the window yet. [ADR 0014](adr/0014-cibles-programmables-et-fpga.md) (epic #294) removes these assumptions and adds
    FPGAs; [ADR 0015](adr/0015-ihm-environnements.md) does the same for the interface.
 
 ## circuit: components and circuits
