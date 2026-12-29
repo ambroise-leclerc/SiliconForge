@@ -486,12 +486,13 @@ const Scenario aDesignIsPlacedByItsConstraints{"The constraints place the ports 
     check(chip->design() != nullptr);
     check(chip->pin("IOT7A")->isOutput());
 
-    section("a bidirectional port is refused", [&] {
+    section("a bidirectional port that no tristate buffer drives is an input", [&] {
         auto design = fpga::Design::parse(R"({"modules": {"top": {"ports": {"io": {"direction": "inout", "bits": [2]}}, "cells": {}, "netnames": {}}}})");
         require(design);
-        const auto result = chip->configure(std::move(*design), constraints("IO_LOC \"io\" 10;"));
-        require(!result);
-        check(result.error().message.find("bidirectional") != std::string::npos);
+        require(chip->configure(std::move(*design), constraints("IO_LOC \"io\" 10;\nIO_PORT \"io\" PULL_MODE=UP;")));
+        check(!chip->pin("IOT7A")->isOutput());
+        check(chip->pin("IOT7A")->hasPullUp());
+        check(chip->design()->level(*chip->design()->findPort("io"), 0));  // The pull-up, read by the design
     });
 
     section("a design that does not settle stops driving its pins", [&] {
@@ -542,6 +543,212 @@ const Scenario anOutputThatComesBackToAnInput{"An output wired back to an input 
     chip->run(2);  // The next rising edge, at 3: d is low by then
     check(!q->level());
     check(chip->settled());
+}};
+
+const Scenario aDesignDrivesOrReleasesAPort{"A tristate buffer drives a bit of a port or releases it, and the design reads what its pin shows", {"fpga", "design", "tristate"}, [] {
+    auto built = fpga::Design::parse(sourceFile("tests/data/fpga/tristate.json"));
+    require(built);
+    auto& design = *built;
+    const auto port = [&](std::string_view name) {
+        const auto found = design.findPort(name);
+        require(found);
+        return *found;
+    };
+    const auto oe = port("oe"), d = port("d"), sda = port("sda"), seen = port("seen"), q = port("q"), bus = port("bus"), busOe = port("bus_oe");
+    checkEqual(design.statistics().releasableBits, std::size_t{4});  // sda, q and the two bits of the bus
+    check(design.releasable(sda, 0));
+    check(design.releasable(q, 0));
+    check(design.releasable(bus, 0) && design.releasable(bus, 1));
+    check(!design.releasable(seen, 0));  // The same net as sda, under the name of an output: what the pin shows
+    check(!design.releasable(oe, 0));
+    check(!design.releasable(sda, 7));   // No such bit
+    check(design.drives(seen, 0));       // A bit that is not releasable is always driven
+    check(!design.releasable(port("q_seen"), 0));  // The net of q, under another name: what the design reads of it
+    checkEqual(design.ports()[sda].direction, fpga::Direction::Inout);
+
+    design.drive(oe, 0, false);
+    design.drive(sda, 0, true);  // What the pin shows, released: the pull-up of the board
+    require(design.settle());
+    then("released, the bits are not driven, and the design reads its pin", [&] {
+        check(!design.drives(sda, 0));
+        check(!design.drives(q, 0));
+        check(!design.level(port("q_seen"), 0));  // A released output reads 0 inside the design
+        check(!design.drives(bus, 0) && !design.drives(bus, 1));
+        check(design.level(seen, 0));
+        design.drive(sda, 0, false);  // Another device pulls the line low
+        require(design.settle());
+        check(!design.level(seen, 0));
+        check(!design.drives(sda, 0));
+    });
+    then("enabled, each bit is driven with what its buffer is given, whatever the pin shows", [&] {
+        design.drive(oe, 0, true);
+        design.drive(d, 0, false);
+        design.drive(busOe, 0, true);
+        require(design.settle());
+        check(design.drives(sda, 0));
+        check(!design.driven(sda, 0));
+        check(design.level(sda, 0));    // The pin still shows the level it was given: its owner has not followed yet
+        check(design.drives(q, 0));
+        check(design.driven(q, 0));     // A constant 1
+        check(design.level(port("q_seen"), 0));  // The design reads the level it drives on its output
+        check(design.drives(bus, 0) && design.drives(bus, 1));
+        check(design.driven(bus, 0));   // ~d
+        check(!design.driven(bus, 1));  // d
+        design.drive(d, 0, true);
+        require(design.settle());
+        check(design.driven(sda, 0));
+        check(!design.driven(bus, 0));
+        check(design.driven(bus, 1));
+    });
+    then("a watched bit reports that it is released, or driven otherwise", [&] {
+        design.watch(sda, 0);
+        (void)design.takeChange();
+        design.drive(oe, 0, true);
+        require(design.settle());
+        check(design.takeChange());   // Enabled
+        check(!design.takeChange());
+        design.drive(d, 0, true);
+        require(design.settle());
+        check(design.takeChange());   // What it is given
+        design.drive(oe, 0, false);
+        require(design.settle());
+        check(design.takeChange());   // Released
+    });
+}};
+
+const Scenario aTristateBufferInsideADesignIsRefused{"A tristate buffer that drives no port, or a bit another one drives, is refused", {"fpga", "design", "tristate"}, [] {
+    const auto refused = [](const char* cells, const char* ports) {
+        const auto text = std::string{R"({"modules": {"top": {"attributes": {"top": "00000000000000000000000000000001"}, "ports": {)"} + ports + R"(}, "cells": {)" + cells + R"(}, "netnames": {}}}})";
+        const auto built = fpga::Design::parse(text);
+        require(!built);
+        return built.error();
+    };
+    const char* inside = R"("buffer": {"type": "$tribuf", "parameters": {"WIDTH": "1"}, "connections": {"A": [2], "EN": [3], "Y": [5]}},
+                           "and": {"type": "$and", "parameters": {"A_SIGNED": "0", "B_SIGNED": "0", "A_WIDTH": "1", "B_WIDTH": "1", "Y_WIDTH": "1"}, "connections": {"A": [5], "B": [2], "Y": [4]}})";
+    const char* ports  = R"("d": {"direction": "input", "bits": [2]}, "oe": {"direction": "input", "bits": [3]}, "y": {"direction": "output", "bits": [4]})";
+    const auto  error  = refused(inside, ports);
+    checkEqual(error.path, std::string{"/modules/top/cells/buffer"});
+    check(error.message.starts_with("A tristate buffer drives a pin"));
+
+    const char* twice = R"("first": {"type": "$tribuf", "parameters": {"WIDTH": "1"}, "connections": {"A": [2], "EN": [3], "Y": [4]}},
+                          "second": {"type": "$tribuf", "parameters": {"WIDTH": "1"}, "connections": {"A": [3], "EN": [2], "Y": [4]}})";
+    const auto  two   = refused(twice, R"("d": {"direction": "input", "bits": [2]}, "oe": {"direction": "input", "bits": [3]}, "y": {"direction": "inout", "bits": [4]})");
+    checkEqual(two.path, std::string{"/modules/top/cells/second"});
+    check(two.message.starts_with("Two tristate buffers drive the same bit of the port y"));
+
+    // One buffer of two bits, over a bit of a bidirectional port and a bit of an output.
+    const char* mixed = R"("both": {"type": "$tribuf", "parameters": {"WIDTH": "10"}, "connections": {"A": [2, 2], "EN": [3], "Y": [4, 5]}})";
+    const auto  split = refused(mixed, R"("d": {"direction": "input", "bits": [2]}, "oe": {"direction": "input", "bits": [3]},
+                                         "io": {"direction": "inout", "bits": [4]}, "y": {"direction": "output", "bits": [5]})");
+    checkEqual(split.path, std::string{"/modules/top/cells/both"});
+    check(split.message.starts_with("A tristate buffer drives bits of a bidirectional port and bits of an output"));
+}};
+
+const Scenario aPinIsDrivenOrReleasedByTheDesign{"A pin is driven or released by the design, and a released pin is an input again", {"fpga", "device", "tristate"}, [] {
+    auto design = fpga::Design::parse(sourceFile("tests/data/fpga/tristate.json"));
+    require(design);
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    // The line on the pin 16 with its pull-up, what the design sees of it on the pin 17, the released output on 18,
+    // the bus on 19 and 20.
+    require(chip->configure(std::move(*design), constraints(R"(IO_LOC "clk" 45;
+IO_LOC "oe" 13;
+IO_LOC "d" 14;
+IO_LOC "sda" 16;
+IO_PORT "sda" PULL_MODE=UP;
+IO_LOC "seen" 17;
+IO_LOC "q" 18;
+IO_LOC "bus_oe" 21;
+IO_LOC "bus[0]" 19;
+IO_LOC "bus[1]" 20;
+IO_LOC "lows[0]" 22;
+)")));
+    require(chip->setOscillator("45", 27'000'000));
+    auto* oe = chip->pin("IOB4A");
+    auto* d = chip->pin("IOB4B");
+    auto* sda = chip->pin("IOB6A");
+    auto* seen = chip->pin("IOB6B");
+    auto* q = chip->pin("IOB13A");
+    auto* bus0 = chip->pin("IOB13B");
+    auto* busOe = chip->pin("IOB16B");
+    auto* low0 = chip->pin("IOB22A");
+    require(oe && d && sda && seen && q && bus0 && busOe && low0);
+    oe->setExternal(false);
+    d->setExternal(false);
+    busOe->setExternal(false);
+    chip->run(2);
+
+    then("released, the line is an input held high by its pull-up, and the design sees it high", [&] {
+        check(!sda->isOutput());
+        check(sda->hasPullUp());
+        check(sda->level());
+        check(seen->isOutput());
+        check(seen->level());
+        check(!q->isOutput());     // An output of the design, released: the pin is not driven
+        check(!q->hasPullUp());    // And no pull-up was asked for it
+        check(!bus0->isOutput());
+    });
+    then("another device pulls the released line low: the design reads it, and counts the edges it stays low", [&] {
+        sda->setExternal(false);
+        chip->run(2);
+        check(!sda->isOutput());
+        check(!seen->level());
+        // `lows` counts the rising edges of the clock with the line low: its bit 0 changes at each of them.
+        const auto before = low0->level();
+        chip->run(2);
+        check(low0->level() != before);
+        sda->setExternal(std::nullopt);
+        chip->run(2);
+        check(seen->level());
+    });
+    then("enabled, the design drives the line with what it is given, and reads what it drives", [&] {
+        oe->setExternal(true);
+        chip->run(2);
+        check(sda->isOutput());
+        check(!sda->level());   // d is low
+        check(!seen->level());  // Read back from the pin
+        check(q->isOutput());
+        check(q->level());
+        d->setExternal(true);
+        chip->run(2);
+        check(sda->level());
+        check(seen->level());
+        // Released again: an input with its pull-up, as before.
+        oe->setExternal(false);
+        d->setExternal(false);
+        chip->run(2);
+        check(!sda->isOutput());
+        check(sda->hasPullUp());
+        check(sda->level());
+        check(seen->level());
+        check(!q->isOutput());
+    });
+    then("an oscillator on the pin of a bidirectional bit feeds the design, from its first level", [&] {
+        // What the design reads on the bit of its bidirectional port, which a pin shows at the next instant.
+        const auto line = *chip->design()->findPort("sda");
+        const auto read = [&] { return chip->design()->level(line, 0); };
+        check(read());  // The pull-up of the released line
+        require(chip->setOscillator("16", 27'000'000));
+        check(!read());  // The oscillator starts low: the design is given that level at once, not the level of the pin
+        chip->run(1);    // Its first rising edge, at the cycle 1
+        check(read());
+        check(seen->level());
+        chip->reset();
+        check(!read());  // Low again from the first instant, though the pin is pulled up
+        check(!seen->level());
+        require(chip->setOscillator("16", 0));
+        check(read());   // The pin again
+    });
+    then("a reset releases the line until the design drives it again", [&] {
+        oe->setExternal(true);
+        chip->run(2);
+        check(sda->isOutput());
+        chip->reset();
+        check(sda->isOutput());  // oe is still high on its pin: the design drives the line from its first instant
+        oe->setExternal(false);
+        chip->run(2);
+        check(!sda->isOutput());
+    });
 }};
 
 const Scenario aTraceIsReadAsItRecords{"A trace is read as it records: by the number of its changes, within a limit, a capture at a time", {"fpga", "device", "trace"}, [] {

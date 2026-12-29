@@ -67,7 +67,8 @@ Le moteur `arch/fpga` :
   bascules par domaine d’horloge ;
 - n’évalue que sur les fronts d’horloge et les changements d’entrée, par des événements de l’ordonnanceur existant :
   un design à l’arrêt ne coûte rien, dans l’esprit de l’ADR 0002 ;
-- simule à deux états ; les valeurs initiales viennent de la netlist ;
+- simule à deux états, la haute impédance n’existant qu’aux broches (#345) ; les valeurs initiales viennent de la
+  netlist ;
 - expose ses signaux internes (nom hiérarchique, largeur) à la capture des instruments ;
 - ne connaît aucun fabricant : les primitives d’une famille sont des cellules nommées qu’elle fournit.
 
@@ -194,5 +195,7 @@ Chaque type de cellule de Yosys a son test. Ce que le moteur ne simule pas est �
   2026-12-28 : non, ni GHDL ni son greffon n’y sont (`docs/FPGA.md`). Le VHDL n’est donc pas homogène entre les
   systèmes avec cette seule distribution : il faudra une autre source de GHDL sous Windows, ou le dire dans
   l’interface avant de le proposer.
-- Les états X et Z : nécessaires pour les bus trois états internes et pour montrer un registre non initialisé.
+- Les états X et Z. Décidé pour Z (#345) : la haute impédance existe aux ports du sommet, où est une broche. Un tampon
+  à trois états y pilote ou relâche la broche, et le design relit le niveau de la broche ; l’intérieur du design
+  reste à deux états. Restent ouverts : les bus trois états internes, et X pour montrer un registre non initialisé.
 - L’`EMCU` de la Tang Nano 4K, quand une famille ARM existera.

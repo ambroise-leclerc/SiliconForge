@@ -153,7 +153,7 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
         oscillators.push_back({*index, *half, clock + *half, false, {}});
     resolve();
     // The design sees the level the oscillator starts with; without one, the level of the pin again.
-    if (const auto& bound = bindings[*index]; loaded && bound && !bound->output) {
+    if (const auto& bound = bindings[*index]; loaded && bound && (!bound->output || bound->bidirectional)) {
         loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
         pending = true;
     }
@@ -174,8 +174,6 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
         const auto bit = constraint.indexed ? design.position(*port, constraint.bit) : std::optional<u32>{0};
         if (!bit)
             return std::unexpected(DescriptionError{at, "The port " + constraint.port + " has no bit " + std::to_string(constraint.bit)});
-        if (declared.direction == Direction::Inout)
-            return std::unexpected(DescriptionError{at, "A bidirectional port is not supported: " + constraint.port});
         const auto pin = findPin(constraint.pin);
         if (!pin)
             return std::unexpected(DescriptionError{at, "Not a user I/O of the package: " + constraint.pin});
@@ -183,7 +181,10 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
             return std::unexpected(DescriptionError{at, "Two bits are placed on the pin " + constraint.pin});
         if (!placed.emplace(*port, *bit).second)
             return std::unexpected(DescriptionError{at, "This bit is placed twice: " + constraint.port});
-        next[*pin] = Binding{*port, *bit, declared.direction == Direction::Output, constraint.pull == Constraint::Pull::Up, false};
+        // The design drives the bit of an output, and the bit of a bidirectional port that a tristate buffer drives or
+        // releases; it then reads that one too. A bidirectional port without a buffer is an input.
+        const bool drives = declared.direction == Direction::Output || (declared.direction == Direction::Inout && design.releasable(*port, *bit));
+        next[*pin]        = Binding{*port, *bit, drives, constraint.pull == Constraint::Pull::Up, false, {}, drives && declared.direction == Direction::Inout, true};
     }
     loaded   = std::move(design);
     bindings = std::move(next);
@@ -203,7 +204,7 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
 void Device::resolve() {
     for (auto& bound : bindings)
         if (bound) {
-            bound->input = loaded && !bound->output ? loaded->input(bound->port, bound->bit) : Design::Input{};
+            bound->input = loaded && (!bound->output || bound->bidirectional) ? loaded->input(bound->port, bound->bit) : Design::Input{};
             // A trace shows every edge of what it follows: none is skipped while it records.
             if (trace)
                 bound->input.quietRise = bound->input.quietFall = false;
@@ -278,13 +279,14 @@ void Device::start() {
             pinList[index].configure(false, false, false);
             continue;
         }
-        if (bound->output)
+        // The bit of a bidirectional port starts released, as an input: the design reads its pin before it drives it.
+        if (bound->output && !bound->bidirectional)
             continue;
         pinList[index].configure(false, false, bound->pullUp);
         loaded->drive(bound->port, bound->bit, pinList[index].level());
     }
     for (const auto& oscillator : oscillators)
-        if (const auto& bound = bindings[oscillator.pin]; bound && !bound->output)
+        if (const auto& bound = bindings[oscillator.pin]; bound && (!bound->output || bound->bidirectional))
             loaded->drive(bound->port, bound->bit, oscillator.level);
     stable = loaded->settle();
     (void)loaded->takeChange();
@@ -293,11 +295,8 @@ void Device::start() {
         return release();
     if (trace)
         trace->sample(*loaded, clock);
-    for (const auto index : outputPins) {
-        auto& bound  = *bindings[index];
-        bound.level = loaded->level(bound.port, bound.bit);
-        pinList[index].configure(true, bound.level, false);
-    }
+    for (const auto index : outputPins)
+        show(index, true);
     settle();  // What the outputs just driven bring back to the inputs
 }
 
@@ -307,9 +306,22 @@ void Device::release() {
         pinList[index].configure(false, false, false);
 }
 
+/// Puts on a pin what the design gives the bit placed there: its level, or nothing when a tristate buffer releases it
+/// (the pin is then an input again, with its pull-up when it has one). Only when that changed, unless `always`.
+void Device::show(std::size_t index, bool always) {
+    auto&      bound   = *bindings[index];
+    const bool driving = loaded->drives(bound.port, bound.bit);
+    const bool level   = driving && loaded->driven(bound.port, bound.bit);
+    if (!always && driving == bound.driving && level == bound.level)
+        return;
+    bound.driving = driving;
+    bound.level   = level;
+    pinList[index].configure(driving, level, !driving && bound.pullUp);
+}
+
 void Device::onPin(std::size_t index) {
     const auto& bound = bindings[index];
-    if (!loaded || !bound || bound->output)
+    if (!loaded || !bound || (bound->output && !bound->bidirectional))
         return;
     // A pin an oscillator feeds follows the oscillator, whatever the circuit does to it.
     if (std::ranges::any_of(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == index; }))
@@ -333,13 +345,8 @@ void Device::settle() {
             trace->sample(*loaded, clock);
         if (!loaded->takeChange())
             continue;
-        for (const auto index : outputPins) {
-            auto& bound = *bindings[index];
-            if (const auto level = loaded->level(bound.port, bound.bit); level != bound.level) {
-                bound.level = level;
-                pinList[index].configure(true, level, false);  // May call onPin(), which sets `pending`
-            }
-        }
+        for (const auto index : outputPins)
+            show(index, false);  // May call onPin(), which sets `pending`
     }
 }
 

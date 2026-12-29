@@ -364,8 +364,13 @@ const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the c
         const auto error = refusal(netlist(in, R"("ram": {"type": "$memrd", "connections": {"DATA": [3], "ADDR": [2]}})"));
         checkEqual(error.path, std::string{"/modules/top/cells/ram"});
         check(error.message.find("memory -nomap") != std::string::npos);  // What to do about it
-        check(!Design::parse(netlist(in, R"("t": {"type": "$tribuf", "connections": {"A": [2], "EN": [2], "Y": [3]}})")));
-        check(!Design::parse(netlist(in, gate("t", "$_TBUF_", "2", "2", "3"))));
+        // A tristate buffer on a port of the top is modelled since #345, as a cell and as the gate it is mapped to:
+        // the bit of the port is then one the design can release.
+        for (const auto& text : {netlist(in, R"("t": {"type": "$tribuf", "connections": {"A": [2], "EN": [2], "Y": [3]}})"), netlist(in, R"("t": {"type": "$_TBUF_", "connections": {"A": [2], "E": [2], "Y": [3]}})")}) {
+            const auto built = Design::parse(text);
+            require(built);
+            checkEqual(built->statistics().releasableBits, std::size_t{1});
+        }
         check(!Design::parse(netlist(in, R"("f": {"type": "$_DFFSR_PPP_", "connections": {"C": [2], "S": [2], "R": [2], "D": [2], "Q": [3]}})")));
     });
     section("a slice that goes beyond its input", [&] {
