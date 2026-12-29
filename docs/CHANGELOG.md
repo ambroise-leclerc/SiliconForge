@@ -16,6 +16,11 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Un FPGA est un environnement à côté du microcontrôleur : la carte « New » propose le GW1NSR-4C (Tang Nano 4K) et le GW1NR-9 (Tang Nano 9K), posés sur une carte d’adaptation de leur boîtier ; « Load design… » charge la netlist que Yosys a faite de votre Verilog et ses contraintes `.cst` ; l’exemple « FPGA blink » fait clignoter une LED du circuit ([guide FPGA](FPGA.md), #337).
+- Moteur FPGA : la netlist JSON de Yosys est lue, aplatie et exécutée à deux états (opérateurs mot à mot, portes, registres, verrous, mémoires `$mem_v2`, hiérarchie), vérifiée contre Icarus Verilog sur des traces enregistrées ; ce qu’il ne sait pas exécuter est refusé avec le nom de la cellule ([guide FPGA](FPGA.md), ADR 0014, #324, #325, #326, #327).
+- La vue « Pinout » suit le boîtier : un boîtier plat (QFN, QFP) est dessiné sur quatre côtés, à sa taille ; pour un FPGA, le panneau du processeur dit ce que contient le design (#314).
+- Les signaux internes d’un design FPGA s’enregistrent et s’écrivent en VCD (`fpga::Trace`), et un banc mesure la vitesse du moteur (`siliconforge_fpga_bench`, `docs/benchmarks/fpga-engine.json`) (#327, #328).
+- Un circuit peut donner une horloge à sa puce (`chip.oscillators`) : un FPGA la reçoit sans événement à chaque front (#337).
 - Vue Debug dans la section CPU, à la place de la grille des 32 registres : le programme désassemblé autour du compteur ordinal (AVR), des points d’arrêt posés d’un clic sur une ligne, les registres d’E/S par leur nom (`PORTB`, `TCCR0A`…) avec un filtre, et une fenêtre sur la mémoire (données, programme, EEPROM). Les registres généraux restent sous un repli. La lecture ne change rien à l’émulation.
 - Trois dispositions des panneaux : portable (instruments plus bas, colonne plus étroite, un appareil à la fois), habituelle, et grand écran (colonne à gauche de la plaque, appareils du banc côte à côte sous elle). La disposition grand écran est prise d’office dans une fenêtre de 1800 px et plus ; les trois se choisissent par View > Arrangement, et le choix est gardé.
 - Les instruments et la colonne latérale (banc et moniteur série, terminal, sources) se détachent dans une fenêtre à eux : un bouton sur chaque panneau, ou les entrées « Instruments in Their Own Window » et « Side Column in Its Own Window » du menu View. La plaque prend la place libérée ; fermer la fenêtre de la vue ramène le panneau. Les vues détachées sont retrouvées au lancement suivant, à leur place. Fenêtres détachées et fenêtre principale partagent les voies de l’analyseur : anneaux sur les pattes, voie pointée, Alt-clic sur une patte. Dans un navigateur, la vue s’ouvre dans une fenêtre du navigateur.
@@ -50,6 +55,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- La trame d’état dit `processor` et `environment` ; pour une puce sans processeur, `pc` est `null` et ce qui demande un processeur (firmware, pas à pas, points d’arrêt) est refusé avec `siliconforge.noProcessor` (#305).
 - En mode focus, les instruments et la colonne latérale reviennent chacun par-dessus la plaque, en tiroir, depuis un bouton de l’en-tête de la carte ; `Échap` ou le même bouton les retire.
 - Dans la fenêtre native, « Export… » ouvre le dialogue d’enregistrement du système, qui propose le nom du circuit, au lieu d’un téléchargement ; dans un navigateur, le téléchargement reste.
 - La palette des commandes (`>`, `Ctrl+Maj+P`) trouve aussi les circuits du projet et les brouillons, sous « File › Open Circuit ».
