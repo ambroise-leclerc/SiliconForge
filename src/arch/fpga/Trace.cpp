@@ -67,12 +67,26 @@ void Trace::sample(const Design& design, Cycles at) {
         one.value = value;
         recorded.push_back({at, static_cast<u32>(index), value});
     }
+    while (most != 0 && recorded.size() > most) {
+        recorded.pop_front();
+        ++dropped;
+    }
 }
 
 void Trace::clear() noexcept {
     recorded.clear();
+    dropped = 0;
+    ++capture;
     for (auto& one : followed)
         one.value.clear();
+}
+
+void Trace::limit(std::size_t held) {
+    most = held;
+    while (most != 0 && recorded.size() > most) {
+        recorded.pop_front();
+        ++dropped;
+    }
 }
 
 std::string Trace::vcd(u64 clockHz) const {
