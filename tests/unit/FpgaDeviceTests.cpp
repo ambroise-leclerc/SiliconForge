@@ -563,6 +563,7 @@ const Scenario aDesignDrivesOrReleasesAPort{"A tristate buffer drives a bit of a
     check(!design.releasable(oe, 0));
     check(!design.releasable(sda, 7));   // No such bit
     check(design.drives(seen, 0));       // A bit that is not releasable is always driven
+    check(!design.releasable(port("q_seen"), 0));  // The net of q, under another name: what the design reads of it
     checkEqual(design.ports()[sda].direction, fpga::Direction::Inout);
 
     design.drive(oe, 0, false);
@@ -571,6 +572,7 @@ const Scenario aDesignDrivesOrReleasesAPort{"A tristate buffer drives a bit of a
     then("released, the bits are not driven, and the design reads its pin", [&] {
         check(!design.drives(sda, 0));
         check(!design.drives(q, 0));
+        check(!design.level(port("q_seen"), 0));  // A released output reads 0 inside the design
         check(!design.drives(bus, 0) && !design.drives(bus, 1));
         check(design.level(seen, 0));
         design.drive(sda, 0, false);  // Another device pulls the line low
@@ -588,6 +590,7 @@ const Scenario aDesignDrivesOrReleasesAPort{"A tristate buffer drives a bit of a
         check(design.level(sda, 0));    // The pin still shows the level it was given: its owner has not followed yet
         check(design.drives(q, 0));
         check(design.driven(q, 0));     // A constant 1
+        check(design.level(port("q_seen"), 0));  // The design reads the level it drives on its output
         check(design.drives(bus, 0) && design.drives(bus, 1));
         check(design.driven(bus, 0));   // ~d
         check(!design.driven(bus, 1));  // d
@@ -712,6 +715,22 @@ IO_LOC "lows[0]" 22;
         check(sda->level());
         check(seen->level());
         check(!q->isOutput());
+    });
+    then("an oscillator on the pin of a bidirectional bit feeds the design, from its first level", [&] {
+        // What the design reads on the bit of its bidirectional port, which a pin shows at the next instant.
+        const auto line = *chip->design()->findPort("sda");
+        const auto read = [&] { return chip->design()->level(line, 0); };
+        check(read());  // The pull-up of the released line
+        require(chip->setOscillator("16", 27'000'000));
+        check(!read());  // The oscillator starts low: the design is given that level at once, not the level of the pin
+        chip->run(1);    // Its first rising edge, at the cycle 1
+        check(read());
+        check(seen->level());
+        chip->reset();
+        check(!read());  // Low again from the first instant, though the pin is pulled up
+        check(!seen->level());
+        require(chip->setOscillator("16", 0));
+        check(read());   // The pin again
     });
     then("a reset releases the line until the design drives it again", [&] {
         oe->setExternal(true);
