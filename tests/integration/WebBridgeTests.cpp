@@ -392,6 +392,49 @@ const Scenario mcuAndFirmwareLoadingErrorsCarryA{"MCU and firmware loading error
     checkEqual(simulation.access([](core::Device& mcu) { return std::string{mcu.name()}; }), "ATmega328P");
 }};
 
+const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processor is selected through the bridge, which refuses what only a processor does",
+                                                     {"app", "bridge", "fpga"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    auto            frames = std::make_shared<Frames>();
+    app::WebBridge  bridge{web, simulation, ""};
+    web.started(TestUI{frames});
+    web.select("GW1NSR-4C");  // Whatever the case, as for a microcontroller
+    checkEqual(simulation.access([](core::Device& chip) { return std::string{chip.name()}; }), "GW1NSR-4C");
+    check(simulation.access([](core::Device& chip) { return chip.processor() == nullptr; }));
+
+    // Its frames say so: no program counter, no register, and its pins.
+    auto        state = nlohmann::json::object();
+    std::size_t seen  = 0;
+    for (int attempt = 0; attempt < 100 && state.value("mcu", std::string{}) != "GW1NSR-4C"; ++attempt) {
+        const auto values = frames->waitFor(seen + 1);
+        require(!values.empty());
+        seen  = values.size();
+        state = nlohmann::json::parse(values.back());
+    }
+    checkEqual(state["mcu"], "GW1NSR-4C");
+    checkEqual(state["arch"], "fpga");
+    checkEqual(state["mcuId"], "gw1nsr-4c");
+    checkEqual(state["processor"], false);
+    check(state["pc"].is_null());
+    checkEqual(state["symbol"], "");
+    check(state["registers"].empty());
+    checkEqual(state["pins"].size(), std::size_t{39});
+
+    // A firmware a processor would take has nowhere to go: the code says why, and it is not a firmware refused.
+    const std::string hex = ":020000000C945E\n:00000001FF\n";
+    const auto refused = rejection([&] { web.loadFirmware("one.hex", {hex.begin(), hex.end()}); });
+    checkEqual(refused.code(), app::error_code::noProcessor);
+
+    // A step has nothing to execute: it leaves the chip where it is, and the simulation paused.
+    simulation.step();
+    check(!simulation.isRunning());
+    checkEqual(simulation.access([](core::Device& chip) { return chip.cycles(); }), Cycles{0});
+
+    web.select("atmega328p");
+    check(simulation.access([](core::Device& chip) { return chip.processor() != nullptr; }));
+}};
+
 const Scenario aDescriptionAndAChipLargerThan{"A description and a chip larger than 64 KiB cross the bridge functions", {"app", "bridge"}, [] {
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp web;

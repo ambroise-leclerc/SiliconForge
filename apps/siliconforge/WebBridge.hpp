@@ -1073,6 +1073,8 @@ private:
                 firmwareBytes.assign(bytes.begin(), bytes.end());
                 resetSerialOffsetsLocked();
             });
+        } catch (const webfront::BridgeError&) {
+            throw;  // siliconforge.noProcessor: the chip has none, which is not a firmware its processor refused
         } catch (const std::exception& e) {
             throw webfront::BridgeError{std::string{error_code::firmwareRejected}, e.what()};
         }
