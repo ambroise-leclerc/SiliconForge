@@ -53,6 +53,9 @@ public:
     /// a capture, and a limit lets the oldest go.
     [[nodiscard]] u64 first() const noexcept { return dropped; }
     [[nodiscard]] u64 next() const noexcept { return dropped + recorded.size(); }
+    /// The value each followed signal had just before the change `number` (before the oldest held when `number` is
+    /// older): what a reader that starts there draws until the signal changes. Empty for a signal that had none yet.
+    [[nodiscard]] std::vector<std::string> valuesBefore(u64 number) const;
     /// Gives `visit` at most `most` changes from the number `from` (from the oldest held when `from` is older), and
     /// returns the number to read from next time.
     template <typename Visit>
@@ -74,6 +77,7 @@ private:
         std::string name;   ///< With its path: "uart.tx.counter"
         u32         width{0};
         std::string value;  ///< As last recorded, most significant bit first
+        std::string before; ///< Before the oldest change held: the value of the last change the limit let go
     };
     struct Change {
         Cycles      at{0};

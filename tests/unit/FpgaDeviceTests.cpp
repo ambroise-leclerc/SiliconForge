@@ -596,6 +596,19 @@ const Scenario aTraceIsReadAsItRecords{"A trace is read as it records: by the nu
         checkEqual(trace.first(), u64{4});
         checkEqual(trace.next(), u64{7});
         checkEqual(trace.epoch(), epoch);  // The same capture
+        // What the signals were worth before the oldest change held: the counter at 0010, the LED off though its only
+        // change, the first one, went long ago.
+        check(trace.valuesBefore(trace.first()) == std::vector<std::string>{"0010", "0"});
+        check(trace.valuesBefore(0) == std::vector<std::string>{"0010", "0"});
+        check(trace.valuesBefore(trace.next()) == std::vector<std::string>{"0101", "0"});
+        // The VCD of what is held starts from those values, at the instant of the oldest change held (the cycle 5).
+        const auto vcd = trace.vcd(chip->clockHz());
+        check(vcd.contains("$enddefinitions $end\n#92593\nb0010 !\n0\"\nb0011 !\n"));
+    });
+    then("before any change is let go, a reader that starts later is told what the signals were worth", [&] {
+        check(trace.valuesBefore(0) == std::vector<std::string>{"", ""});
+        check(trace.valuesBefore(2) == std::vector<std::string>{"0000", "0"});
+        check(trace.valuesBefore(4) == std::vector<std::string>{"0010", "0"});
     });
     then("a reset starts another capture, numbered from zero", [&] {
         chip->reset();
