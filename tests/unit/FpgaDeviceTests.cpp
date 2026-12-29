@@ -294,6 +294,38 @@ const Scenario aDesignIsPlacedByItsConstraints{"The constraints place the ports 
     });
 }};
 
+const Scenario anOutputThatComesBackToAnInput{"An output wired back to an input is seen at the same instant", {"fpga", "device"}, [] {
+    // q is clocked from d; out is NOT in. The circuit wires `out` back to `d`: what the register takes at an edge is
+    // what `in` gave at that instant, through the pins.
+    auto design = fpga::Design::parse(R"({"modules": {"top": {"ports": {
+        "clk": {"direction": "input", "bits": [2]}, "in": {"direction": "input", "bits": [3]}, "out": {"direction": "output", "bits": [4]},
+        "d": {"direction": "input", "bits": [5]}, "q": {"direction": "output", "bits": [6]}},
+        "cells": {"not": {"type": "$_NOT_", "connections": {"A": [3], "Y": [4]}},
+                  "ff": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [5], "Q": [6]}}}, "netnames": {}}}})");
+    require(design);
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip->configure(std::move(*design), constraints("IO_LOC \"clk\" 45;\nIO_LOC \"in\" 13;\nIO_LOC \"out\" 14;\nIO_LOC \"d\" 15;\nIO_LOC \"q\" 16;")));
+    auto* in  = chip->pin("IOB4A");
+    auto* out = chip->pin("IOB4B");
+    auto* d   = chip->pin("IOB5A");
+    auto* q   = chip->pin("IOB6A");
+    // The wire of the circuit: `d` follows `out`.
+    out->subscribe([&](const Pin& pin, Cycles) { d->setExternal(pin.level()); });
+    d->setExternal(out->level());
+    check(out->level());  // NOT of a floating input
+    require(chip->setOscillator("45", 27'000'000));
+    // `in` rises exactly when the clock does, at the cycle 1: out falls, d falls, and the register takes... the level d
+    // had before the edge, as a register does: 1.
+    (void)chip->schedule(1, [&](Cycles) { in->setExternal(true); });
+    chip->run(2);
+    check(!out->level());
+    check(!d->level());  // Came back through the wire within the same instant
+    check(chip->design()->level(*chip->design()->findPort("d"), 0) == d->level());
+    chip->run(2);  // The next rising edge, at 3: d is low by then
+    check(!q->level());
+    check(chip->settled());
+}};
+
 const Scenario aConstraintsFile{"A Gowin constraints file gives the pin and the pull of each bit", {"fpga", "constraints"}, [] {
     const auto parsed = fpga::Constraints::parseCst(R"(// A comment
 IO_PORT "key" PULL_MODE=UP IO_TYPE=LVCMOS18;   # its attributes before its place
@@ -315,7 +347,7 @@ CLOCK_LOC "clk" BUFG;
     const auto& led = parsed->pins[1];
     checkEqual(led.port, std::string{"led"});
     check(led.indexed);
-    checkEqual(led.bit, u32{2});
+    checkEqual(led.bit, 2);
     checkEqual(led.pin, std::string{"IOT7A"});
     checkEqual(led.pull, fpga::Constraint::Pull::None);
     checkEqual(led.line, 4);
@@ -335,4 +367,8 @@ CLOCK_LOC "clk" BUFG;
     checkEqual(refusedAt("IO_LOC \"p\" 1,2;"), std::string{"/1"});                     // A differential pair
     checkEqual(refusedAt("IO_PORT \"a\" PULL_MODE=SIDEWAYS;"), std::string{"/1"});
     check(fpga::Constraints::parseCst("").has_value());
+    // A port declared [-1:-4] has negative indices.
+    const auto negative = fpga::Constraints::parseCst("IO_LOC \"low[-3]\" 10;");
+    require(negative);
+    checkEqual(negative->pins.front().bit, -3);
 }};

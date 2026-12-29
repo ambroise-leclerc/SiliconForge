@@ -14,7 +14,7 @@ namespace siliconforge::fpga {
 struct Constraint {
     enum class Pull : u8 { None, Up, Down };
     std::string port;         ///< The port of the top: "led"
-    u32         bit{0};       ///< Its bit, as the source indexes it: 3 for "led[3]"
+    int         bit{0};       ///< Its bit, as the source indexes it: 3 for "led[3]", -1 for a port declared [-1:-4]
     bool        indexed{false};  ///< The constraint names a bit; otherwise the port is one bit wide
     std::string pin;          ///< The number of the pin ("10"), or its name ("IOT7A")
     Pull        pull{Pull::None};
