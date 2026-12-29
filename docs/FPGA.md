@@ -93,8 +93,12 @@ Sipeed (`Tang_Nano_4K_3603_Schematic`, connecteurs P6 et P7) ; `tools/boards/tan
 - Les touches se tiennent au pointeur ou au clavier, comme un bouton poussoir de la plaque ; leurs identifiants sont
   `board:s1` et `board:s2`, celui de la LED `board:led`.
 - Non modélisé : les condensateurs des touches, le pont USB (JTAG seulement sur cette carte), la prise HDMI et ses
-  tirages, la mémoire flash, le Cortex-M3 de la puce. Toutes les broches lisent et pilotent à 3,3 V, alors que la
-  banque 3 de la carte (broches 13 à 23) est à 1,8 V et la banque 2 à 2,5 V. La couleur de la LED n’est pas sourcée.
+  tirages, la mémoire flash, le Cortex-M3 de la puce. La couleur de la LED n’est pas sourcée.
+- **Banques d’E/S.** La carte alimente la banque 3 (broches 13 à 23, dont les touches) en 1,8 V et la banque 2
+  (broches 27 à 35) en 2,5 V : `"banks": {"2": 2.5, "3": 1.8}` dans `board.json`. Une broche de ces banques pilote
+  son niveau haut, est tirée vers le haut et lit son niveau à la tension de sa banque ; les autres sont à 3,3 V, la
+  tension de la puce. Une sortie de la banque 3 n’atteint donc pas le seuil haut d’une entrée à 3,3 V ou à 5 V, comme
+  sur la carte. Sur un adaptateur, toutes les banques sont à 3,3 V.
 
 ## Placer un design
 

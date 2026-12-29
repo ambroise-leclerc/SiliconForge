@@ -42,6 +42,12 @@
         }
       }
     },
+    "banks": {
+      "description": "The supply the board gives to I/O banks of the chip, in volts, by the number of the bank (`bank` of a pin in fpgas/*.json): a pin of such a bank drives, is pulled up and reads its level at that voltage. A bank that is not named is at the voltage of the chip.",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {"^(0|[1-9][0-9]?)$": {"type": "number", "exclusiveMinimum": 0, "maximum": 100}}
+    },
     "components": {
       "description": "The parts soldered on the board (a LED on D13), described as in a circuit with their terminals on points of the board (@D13): not editable. Their ids are prefixed by `board:` in the circuit.",
       "type": "array", "items": {"type": "object"}
