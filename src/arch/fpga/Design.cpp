@@ -1425,7 +1425,14 @@ void Design::commitWrites() noexcept {
 /// The edges of clocks that are inputs, in a design no signal resets without a clock: what the registers show after
 /// an edge cannot make another edge, so one pass settles it. The same result as the rounds of settle(), without them.
 bool Design::settleInputClocks(bool clocked) {
-    propagate();
+    if (dirtyFrom < dirtyTo)
+        propagate();
+    // Most often no clock moved, or one did: the list of the domains is made only when one has an edge.
+    bool any = false;
+    for (const auto& domain : clockDomains)
+        any = any || bit(domain.clock) != domain.last;
+    if (!any)
+        return true;
     std::size_t count = 0;
     edges.clear();
     for (u32 index = 0; index < clockDomains.size(); ++index) {
@@ -1456,8 +1463,10 @@ bool Design::settleInputClocks(bool clocked) {
         for (const auto id : domain.last ? domain.rising : domain.falling)
             (void)write(registers[id].q, sampled[count++]);
     }
-    commitWrites();
-    propagate();
+    if (!sampledWrites.empty())
+        commitWrites();
+    if (dirtyFrom < dirtyTo)
+        propagate();
     return true;
 }
 

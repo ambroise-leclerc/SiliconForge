@@ -21,16 +21,16 @@
   "breakdown": {
     "chip-alone": 128.5,
     "design-alone": 21.6,
-    "note": "Before onePass. A period of the blinker costs 46 ns in the design, 8 ns in the loop of the chip and about 8 ns in what the chip does of the result (62 ns, 16 MHz): the time is in the design."
+    "note": "Before onePass. A period of the blinker costs 46 ns in the design, 8 ns in the loop of the chip and about 8 ns in what the chip does of the result (62 ns, 16 MHz): the time is in the design. With a temporary probe: a settle with nothing to do costs 8 ns, the two edges of a clock that nothing follows 3 ns, an edge whose register keeps its value 24 ns."
   },
   "onePass": {
-    "blink": 10,
-    "blink-quiet": 18.2,
-    "registers": 4.4,
-    "alu": 19,
-    "alu-gates": 10.7,
-    "memories": 4.3,
-    "chip-alone": 124.7,
-    "design-alone": 25.9
+    "blink": 10.9,
+    "blink-quiet": 19.4,
+    "registers": 4.6,
+    "alu": 19.7,
+    "alu-gates": 11.2,
+    "memories": 4.5,
+    "chip-alone": 131.4,
+    "design-alone": 27.6
   }
 }
