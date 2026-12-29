@@ -161,7 +161,7 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
         const auto& declared = design.ports()[*port];
         if (!constraint.indexed && declared.width != 1)
             return std::unexpected(DescriptionError{at, "The port " + constraint.port + " is " + std::to_string(declared.width) + " bits wide: each bit has its constraint"});
-        const auto bit = constraint.indexed ? design.position(*port, static_cast<int>(constraint.bit)) : std::optional<u32>{0};
+        const auto bit = constraint.indexed ? design.position(*port, constraint.bit) : std::optional<u32>{0};
         if (!bit)
             return std::unexpected(DescriptionError{at, "The port " + constraint.port + " has no bit " + std::to_string(constraint.bit)});
         if (declared.direction == Direction::Inout)
@@ -233,6 +233,7 @@ void Device::start() {
             bound->level = loaded->level(bound->port, bound->bit);
             pinList[index].configure(true, bound->level, false);
         }
+    settle();  // What the outputs just driven bring back to the inputs
 }
 
 /// The design did not settle: its outputs mean nothing, and no pin is driven with one.
@@ -254,21 +255,25 @@ void Device::onPin(std::size_t index) {
 }
 
 void Device::settle() {
-    pending = false;
-    if (!loaded || !stable)
-        return;
-    if (!loaded->settle()) {
-        stable = false;
-        return release();
+    // An output that changes can come back to an input through the circuit, at the same instant: the design settles
+    // again, until the pins are still. A loop through the circuit that never is counts as a design that does not settle.
+    for (int round = 0; pending; ++round) {
+        pending = false;
+        if (!loaded || !stable)
+            return;
+        if (round == 64 || !loaded->settle()) {
+            stable = false;
+            return release();
+        }
+        if (!loaded->takeChange())
+            continue;
+        for (std::size_t index = 0; index < pinList.size(); ++index)
+            if (auto& bound = bindings[index]; bound && bound->output)
+                if (const auto level = loaded->level(bound->port, bound->bit); level != bound->level) {
+                    bound->level = level;
+                    pinList[index].configure(true, level, false);  // May call onPin(), which sets `pending`
+                }
     }
-    if (!loaded->takeChange())
-        return;
-    for (std::size_t index = 0; index < pinList.size(); ++index)
-        if (auto& bound = bindings[index]; bound && bound->output)
-            if (const auto level = loaded->level(bound->port, bound->bit); level != bound->level) {
-                bound->level = level;
-                pinList[index].configure(true, level, false);
-            }
 }
 
 RunResult Device::run(Cycles budget) {
