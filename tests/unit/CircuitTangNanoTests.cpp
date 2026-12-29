@@ -4,6 +4,7 @@
 #include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Description.hpp>
+#include <siliconforge/mcu/Registry.hpp>
 
 #include <nlohmann/json.hpp>
 #include <webfront/testing/Bdd.hpp>
@@ -427,4 +428,28 @@ const Scenario theLedOfTheBlinkExampleIsNotSeenTurnedRound{"A LED beside the pul
         const auto rules = reported(other);
         check(std::ranges::find(rules, std::string{"led-reversed"}) != rules.end());
     });
+}};
+
+const Scenario aPinOnTheGroundIsNoSource{"A LED with its anode on a ground that a pin is plugged on is still reported turned round", {"circuit", "diagnostics"}, [] {
+    // An ATmega328P on a breadboard: D2 (the leg e6) wired to the ground rail, the anode of a LED on that rail too, its
+    // cathode through a resistor and a wire to D3 (the leg e7).
+    Json description = {{"formatVersion", 1},
+                        {"name", "Turned"},
+                        {"board", {{"type", "breadboard"}, {"columns", 30}}},
+                        {"chip", {{"mcu", "atmega328p"}, {"column", 3}}},
+                        {"components", Json::array({{{"id", "r-1"}, {"type", "resistor"}, {"at", {{"a", "c20"}, {"b", "c24"}}}, {"properties", {{"resistance", 220}}}},
+                                                    {{"id", "led-1"}, {"type", "led"}, {"at", {{"anode", "b25"}, {"cathode", "b24"}}}}})},
+                        {"wires", Json::array({{{"from", "a6"}, {"to", "B-6"}, {"color", "black"}}, {{"from", "a25"}, {"to", "B-25"}, {"color", "black"}}, {{"from", "b7"}, {"to", "a20"}, {"color", "yellow"}}})}};
+    const auto valid = circuit::validateCircuit(description);
+    if (!valid)
+        fail(valid.error().path, ": ", valid.error().message);
+    auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+    require(model);
+    auto chip = mcu::createDevice("atmega328p");
+    require(chip != nullptr);
+    require((*model)->attach(*chip));
+    bool found = false;
+    for (const auto& diagnostic : (*model)->diagnose())
+        found = found || diagnostic.rule == "led-reversed";
+    check(found);
 }};

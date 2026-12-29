@@ -88,6 +88,8 @@ struct Net {
     bool                     groundVia{false};  ///< A negative rail is.
     /// The resistors to cross from the net to the nearest source (a pin or a positive rail) and to the ground: 0 on the
     /// net itself, `unreachable` when no resistor leads there. Which side a net is on, when resistors lead to both.
+    /// The ground is no source, even with a pin on it; a path does not go through a source to the ground, nor through
+    /// the ground to a source.
     static constexpr int unreachable = 1 << 20;
     int                  sourceHops{unreachable};
     int                  groundHops{unreachable};
