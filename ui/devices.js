@@ -18,9 +18,10 @@ window.SiliconForgeDevices = (root, host) => {
     generator: $("[data-device-group=generator]"),
     load: $("[data-device-group=load]"),
     multimeter: $("[data-device-group=multimeter]"),
+    signals: $("[data-device-group=signals]"),  // The signals of the design of an FPGA (ui/design-signals.js, #347)
   };
   const groupOf = (device) => (device === "logic" || device === "scope" ? "analyser" : device);
-  const all = ["logic", "scope", "supply", "generator", "load", "multimeter"];
+  const all = ["logic", "scope", "supply", "generator", "load", "multimeter", "signals"];
   const types = {supply: "bench-supply", generator: "signal-generator", load: "variable-load", multimeter: "multimeter"};
   const names = {
     supply: "programmable supply",
