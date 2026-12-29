@@ -1,6 +1,6 @@
-// The New card by environment (#312, ADR 0015): what a project is made for is chosen first, among tiles, then its chip,
-// among tiles that say what each chip is. The microcontroller is the environment there is today; the FPGA and RISC-V are
-// shown as what is coming. The list of the microcontrollers stays in the card as the model of the tiles.
+// The New card by environment (#312, #337, ADR 0015): what a project is made for is chosen first, among tiles, then its
+// chip, among tiles that say what each chip is. The microcontroller and the FPGA are the environments there are; RISC-V is
+// shown as what is coming. The list of the chips stays in the card as the model of the tiles.
 jasmine.getEnv().configure({random: false});
 
 describe("New card by environment", () => {
@@ -34,25 +34,28 @@ describe("New card by environment", () => {
     const targets = await sf().targets();
     expect(targets.map((target) => target.id)).toEqual(await sf().mcus());
     for (const target of targets) {
-      expect(target.environment).withContext(target.id).toBe("mcu");
-      expect(target.architecture).withContext(target.id).toBe("avr");
+      // A chip that runs a program is a microcontroller; the others are FPGAs.
+      expect(["mcu", "fpga"]).withContext(target.id).toContain(target.environment);
+      expect(target.architecture).withContext(target.id).toBe(target.environment === "mcu" ? "avr" : "fpga");
       expect(target.name.toLowerCase()).withContext(target.id).toBe(target.id);
       expect(target.package).withContext(target.id).not.toBe("");
       expect(target.pins).withContext(target.id).toBeGreaterThan(0);
       expect(target.clockHz).withContext(target.id).toBeGreaterThan(0);
     }
-    expect(targets.find((target) => target.id === "atmega328p")).toEqual(jasmine.objectContaining({name: "ATmega328P", package: "PDIP28", pins: 28, clockHz: 16000000}));
+    expect(targets.find((target) => target.id === "atmega328p")).toEqual(jasmine.objectContaining({name: "ATmega328P", environment: "mcu", package: "PDIP28", pins: 28, clockHz: 16000000}));
+    expect(targets.find((target) => target.id === "gw1nsr-4c")).toEqual(jasmine.objectContaining({name: "GW1NSR-4C", environment: "fpga", package: "QFN48P", pins: 48}));
+    expect(targets.find((target) => target.id === "gw1nr-9")).toEqual(jasmine.objectContaining({name: "GW1NR-9", environment: "fpga", package: "QFN88P", pins: 88}));
   });
 
-  it("offers the environments as tiles: the microcontroller, and the ones to come shown as such", async () => {
+  it("offers the environments as tiles: the microcontroller, the FPGA, and the one to come shown as such", async () => {
     await open();
     const environments = radios("environment");
     expect(environments.map((radio) => radio.value)).toEqual(["mcu", "fpga", "riscv"]);
     expect(environments.map((radio) => radio.checked)).toEqual([true, false, false]);
-    expect(environments.map((radio) => radio.disabled)).withContext("what is to come cannot be chosen").toEqual([false, true, true]);
+    expect(environments.map((radio) => radio.disabled)).withContext("what is to come cannot be chosen").toEqual([false, false, true]);
     expect(tileOf(environments[0]).textContent).toContain("Microcontroller");
     expect(tileOf(environments[1]).textContent).toContain("FPGA");
-    expect(tileOf(environments[1]).title).withContext("what the FPGA will be").toMatch(/Tang Nano/);
+    expect(tileOf(environments[2]).title).withContext("what RISC-V will be").toMatch(/32-bit/);
     for (const radio of environments) {
       const box = tileOf(radio).getBoundingClientRect(), within = card().getBoundingClientRect();
       expect(box.width).withContext(`${radio.value} is drawn`).toBeGreaterThan(40);
@@ -77,6 +80,9 @@ describe("New card by environment", () => {
     const targets = await sf().targets();
     const chips = radios("chip");
     expect(chips.map((radio) => radio.value)).toEqual(targets.map((target) => target.id));
+    // Only the chips of the environment chosen are shown.
+    for (const target of targets)
+      expect(tileOf(chips.find((radio) => radio.value === target.id)).hidden).withContext(target.id).toBe(target.environment !== "mcu");
     const select = card().querySelector("select[name=mcu]");
     expect(select.closest("label").hidden).withContext("the list gives its place to the tiles").toBe(true);
     expect(chips.find((radio) => radio.checked).value).toBe(select.value);

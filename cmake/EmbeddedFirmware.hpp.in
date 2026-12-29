@@ -16,6 +16,17 @@ inline const std::vector<std::pair<std::string_view, std::string_view>> firmware
 /// Every firmware/src/<name>.c of the source tree, by file name.
 inline const std::vector<std::pair<std::string_view, std::string_view>> sources = {
 @SILICONFORGE_SOURCE_VIEWS@};
+@SILICONFORGE_DESIGN_ARRAYS@
+/// Every designs/<name>/<file> of the source tree that is a netlist (.json) or constraints (.cst), by "<name>/<file>".
+inline const std::vector<std::pair<std::string_view, std::string_view>> designs = {
+@SILICONFORGE_DESIGN_VIEWS@};
+/// The text of a file of a shipped design ("blink/blink.json"), empty when it is unknown.
+inline std::string_view design(std::string_view name) {
+    for (const auto& [file, text] : designs)
+        if (file == name)
+            return text;
+    return {};
+}
 inline constexpr unsigned char seedScenarioBytes[] = {
 @SILICONFORGE_SEED_SCENARIO_BYTES@
 };

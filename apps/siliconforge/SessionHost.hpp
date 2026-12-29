@@ -10,6 +10,8 @@
 #include <siliconforge/mcu/Description.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 
+#include "DesignFile.hpp"
+
 #include <nlohmann/json.hpp>
 #include <webfront/WebFront.hpp>
 
@@ -318,7 +320,17 @@ private:
         // The firmware: the one saved, none when none was, that of a new session when it was never saved.
         std::string               firmwareName;
         std::vector<std::uint8_t> firmwareBytes;
-        if (saved.firmware && !saved.firmware->bytes.empty()) {
+        if (saved.firmware && saved.firmware->design()) {
+            // The design an FPGA was configured with: it is configured again, on the chip the session comes back to.
+            const auto files      = design::unpack(saved.firmware->bytes);
+            const auto configured = files ? design::configure(*device, files->netlist, files->constraints)
+                                          : std::expected<void, design::Problem>{std::unexpected(design::Problem{false, "not a design"})};
+            if (configured) {
+                firmwareName  = saved.firmware->name;
+                firmwareBytes = saved.firmware->bytes;
+            } else
+                warnings.push_back(std::format("The saved design {} cannot be loaded ({}): the session starts without it.", saved.firmware->name, configured.error().message));
+        } else if (saved.firmware && !saved.firmware->bytes.empty()) {
             const auto& bytes = saved.firmware->bytes;
             auto image = saved.firmware->elf() ? parseElf(bytes) : parseIntelHex(std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
             try {

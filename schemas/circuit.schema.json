@@ -29,7 +29,21 @@
         "mcu": {"type": "string", "minLength": 1},
         "column": {"description": "The column of the first leg of the chip, or of the first point of a plug-in board; absent with a standalone board.", "type": "integer", "minimum": 1, "maximum": 512},
         "at": {"description": "The place of a standalone board in steps of 2.54 mm from the top left corner of the breadboard (of the circuit when there is none); above the breadboard and aligned to its left by default.", "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": -400, "maximum": 400}},
-        "board": {"description": "A board of boards/ that carries the chip (breakout-soic14). Without it the chip is plugged in as its package says.", "$ref": "#/definitions/identifier"}
+        "board": {"description": "A board of boards/ that carries the chip (breakout-soic14). Without it the chip is plugged in as its package says.", "$ref": "#/definitions/identifier"},
+        "oscillators": {
+          "description": "The clocks an oscillator of the circuit feeds to pins of the chip, as the crystal oscillator of a board does. A chip that takes its clock this way (an FPGA) is clocked without an event at each edge; another chip ignores them.",
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["pin", "hz"],
+            "additionalProperties": false,
+            "properties": {
+              "pin": {"description": "The number of the pin on the package.", "type": "integer", "minimum": 1, "maximum": 2048},
+              "hz": {"type": "integer", "minimum": 1, "maximum": 1000000000}
+            }
+          }
+        }
       }
     },
     "components": {

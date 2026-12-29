@@ -34,7 +34,8 @@
 /// again from a reset: there is no snapshot of the core.
 ///
 /// <directory>/session.json holds the state, and names the files it keeps in <directory>/.session/: firmware.hex or
-/// firmware.elf (the last firmware loaded) and mcu.json (a description loaded by the page), or their second place
+/// firmware.elf (the last firmware loaded), design.json (the last design an FPGA was configured with: its netlist and
+/// its constraints, DesignFile.hpp) and mcu.json (a description loaded by the page), or their second place
 /// (firmware-2.hex...). Both names are reserved: the editor of the session neither lists nor writes them (`reserved`),
 /// so that a file of the project is never taken for the state, nor the state for a file of the project. Every file is written atomically: a temporary
 /// file, then a rename. A state that cannot be read, entirely or in part, never prevents the session from opening: it
@@ -57,6 +58,7 @@ inline const std::vector<std::string> reserved{std::string{stateFile}, std::stri
 inline constexpr std::array<std::string_view, 2> mcuFiles = {"mcu.json", "mcu-2.json"};
 inline constexpr std::array<std::string_view, 2> hexFiles = {"firmware.hex", "firmware-2.hex"};
 inline constexpr std::array<std::string_view, 2> elfFiles = {"firmware.elf", "firmware-2.elf"};
+inline constexpr std::array<std::string_view, 2> designFiles = {"design.json", "design-2.json"};
 
 [[nodiscard]] inline bool oneOf(std::span<const std::string_view> names, std::string_view name) {
     return std::ranges::find(names, name) != names.end();
@@ -79,12 +81,15 @@ struct SavedCircuit {
     bool        unsaved{false};  ///< It differs from what it comes from.
 };
 
-/// The last firmware loaded, as it was sent: Intel HEX text or an ELF image.
+/// The last firmware loaded, as it was sent: Intel HEX text or an ELF image. For an FPGA, the last design it was
+/// configured with: its netlist and its constraints as one JSON document (DesignFile.hpp).
 struct SavedFirmware {
     std::string               name;
     std::vector<std::uint8_t> bytes;  ///< Empty: no firmware.
 
     [[nodiscard]] bool elf() const { return bytes.size() >= 4 && bytes[0] == 0x7F && bytes[1] == 'E' && bytes[2] == 'L' && bytes[3] == 'F'; }
+    /// A design: a JSON document, which neither an Intel HEX text (it starts with ':') nor an ELF image is.
+    [[nodiscard]] bool design() const { return !bytes.empty() && bytes[0] == '{'; }
 };
 
 /// The state of a session. An unset member is one that was not saved, or not read: the session then takes what a new
@@ -263,7 +268,7 @@ void member(const nlohmann::json& file, std::string_view key, std::string_view w
             return "not an object";
         // Only the two names this version writes: a path read from the file never leaves the directory.
         const auto name = entry.value("file", std::string{});
-        if (!oneOf(hexFiles, name) && !oneOf(elfFiles, name))
+        if (!oneOf(hexFiles, name) && !oneOf(elfFiles, name) && !oneOf(designFiles, name))
             return "no firmware file";
         auto bytes = readFile(directory / filesFolder / name);
         if (!bytes || bytes->empty())
@@ -351,7 +356,7 @@ public:
             if (state.firmware->bytes.empty())
                 file["firmware"] = nullptr;
             else {
-                const auto& kind = state.firmware->elf() ? elfFiles : hexFiles;
+                const auto& kind = state.firmware->elf() ? elfFiles : state.firmware->design() ? designFiles : hexFiles;
                 firmwareName     = committedFirmware;
                 if (!oneOf(kind, committedFirmware) || writtenFirmware != state.firmware->bytes) {
                     firmwareName = std::string{other(kind, committedFirmware)};
@@ -377,7 +382,7 @@ public:
         writtenFirmware   = firmwareName.empty() ? std::vector<std::uint8_t>{} : state.firmware->bytes;
         std::error_code ignored;
         for (const auto& names : {std::span<const std::string_view>{mcuFiles}, std::span<const std::string_view>{hexFiles},
-                                  std::span<const std::string_view>{elfFiles}})
+                                  std::span<const std::string_view>{elfFiles}, std::span<const std::string_view>{designFiles}})
             for (const auto name : names)
                 if (name != mcuName && name != firmwareName)
                     std::filesystem::remove(directory / filesFolder / name, ignored);

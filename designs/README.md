@@ -1,0 +1,13 @@
+# Designs shipped with the application
+
+Each directory holds a design for an FPGA: its source, the netlist Yosys made of it (what SiliconForge loads, see
+[docs/FPGA.md](../docs/FPGA.md)) and the constraints that place it on a board.
+
+```sh
+cd blink
+yosys -q -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
+```
+
+| Design | Board | What it does |
+|---|---|---|
+| `blink` | Sipeed Tang Nano 4K (`tang-nano-4k.cst`) | The LED of the pin 10 blinks with a period of 0.62 s; the key of the pin 15 holds it off |
