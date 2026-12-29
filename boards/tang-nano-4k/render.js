@@ -72,7 +72,11 @@ window.SiliconForge.boards.define("tang-nano-4k", {
         show(down);
         set?.(id, "pressed", down ? 1 : 0);
       };
-      button.addEventListener("pointerdown", (event) => { event.stopPropagation(); button.setPointerCapture?.(event.pointerId); press(true); });
+      button.addEventListener("pointerdown", (event) => {
+        event.stopPropagation();
+        try { button.setPointerCapture(event.pointerId); } catch { /* Not an active pointer */ }
+        press(true);
+      });
       button.addEventListener("pointerup", () => press(false));
       button.addEventListener("pointercancel", () => press(false));
       button.addEventListener("keydown", (event) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); event.stopPropagation(); press(true); } });
