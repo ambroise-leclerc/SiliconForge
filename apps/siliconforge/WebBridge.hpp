@@ -1331,7 +1331,10 @@ public:
             entry["path"] = pathInProject(diagnostic.file);  // What the editor opens; `file` stays as the tool wrote it
             diagnostics.push_back(std::move(entry));
         }
+        // The manifest these commands and what is loaded are those of: the file may be changed while they run, and the
+        // page must not take the outcome for one of the manifest it reads afterwards.
         nlohmann::json answer{{"status", "failed"},
+                              {"manifest", manifest->toJson()},
                               {"steps", std::move(steps)},
                               {"diagnostics", std::move(diagnostics)},
                               {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}},

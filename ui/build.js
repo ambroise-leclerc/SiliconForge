@@ -142,8 +142,7 @@ window.SiliconForgeBuild = (root, host) => {
         approve(answer.commands);
         answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: answer.commands})));
       }
-      await refresh();  // The manifest these commands were those of: the result is of it
-      builtFrom = JSON.stringify(project?.manifest ?? null);
+      builtFrom = JSON.stringify(answer.manifest ?? null);  // The manifest the bridge read to run them, not one read since
       result = answer;
     } catch (error) {
       // Nothing was built: what an earlier build showed is not the outcome of this one.
@@ -151,7 +150,7 @@ window.SiliconForgeBuild = (root, host) => {
       failure = error.message ?? String(error);
     } finally {
       building = false;
-      render();
+      await refresh();  // The manifest as it is now: changed while the commands ran, the result says it is of the one before
     }
     return result;
   }
