@@ -230,7 +230,10 @@ inline std::optional<int> runInWindow(const Options& options, const Window& targ
     const auto code = report(options, text, directory);
     if (!options.json) {
         if (const auto& loaded = content.value("loaded", nlohmann::json{}); loaded.is_object())
-            std::println("Window: {} loaded and running, run {} opened in the Bench panel", loaded.value("firmware", std::string{}), content.at("run").get<std::string>());
+            // A firmware, or the netlist of the design of an FPGA.
+            std::println("Window: {} loaded and running, run {} opened in the Bench panel",
+                         loaded.contains("design") ? loaded.at("design").value("netlist", std::string{}) : loaded.value("firmware", std::string{}),
+                         content.at("run").get<std::string>());
         else
             std::println("Window: run {} opened in the Bench panel; {}", content.at("run").get<std::string>(), content.value("notLoaded", std::string{"nothing loaded"}));
     }

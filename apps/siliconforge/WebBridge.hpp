@@ -1454,6 +1454,15 @@ private:
     }
     static std::string firmwareOf(const nlohmann::json& report) { return inputOf(report, "firmware"); }
     static std::string circuitOf(const nlohmann::json& report) { return inputOf(report, "circuit"); }
+    /// What showScenario() loaded, for who asked: the circuit, and the firmware or the two files of the design.
+    static nlohmann::json loadedOf(const nlohmann::json& report) {
+        nlohmann::json loaded{{"circuit", circuitOf(report)}};
+        if (const auto netlist = inputOf(report, "netlist"); !netlist.empty())
+            loaded["design"] = {{"netlist", netlist}, {"constraints", inputOf(report, "constraints")}};
+        else
+            loaded["firmware"] = firmwareOf(report);
+        return loaded;
+    }
 
     /// Loads the circuit and the firmware a scenario ran, and runs them in the emulation of the window: what was tested is
     /// what the person sees. Returns why it was not done, if it was not.
@@ -1804,7 +1813,7 @@ private:
                            if (const auto refused = showScenario(file, report, writesAllowed))
                                answer["notLoaded"] = *refused;
                            else
-                               answer["loaded"] = {{"firmware", firmwareOf(report)}, {"circuit", circuitOf(report)}};
+                               answer["loaded"] = loadedOf(report);
                        }
                        if (!mcp::flag(arguments, "evidence", false)) {
                            answer.erase("report");

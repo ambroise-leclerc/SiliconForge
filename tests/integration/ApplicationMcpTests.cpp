@@ -235,6 +235,28 @@ const Scenario benchRunOnTheApplicationMcpLoadsOnlyWhenAllowed{"bench_run of the
     checkEqual(call(session, "bench_run", {{"scenario", "blink.json"}, {"load", "yes"}}).at("isError"), true);
 }};
 
+const Scenario benchRunLoadsTheDesignOfAnFpga{"bench_run of the MCP of the application loads the design of the scenario of an FPGA", {"app", "bridge", "mcp", "fpga"}, [] {
+    const std::filesystem::path source{SILICONFORGE_SOURCE_DIR};
+    Directory                   directory;
+    for (const auto* name : {"designs/blink", "scenarios", "circuits"})
+        std::filesystem::create_directories(directory.path / name);
+    for (const auto* file : {"circuits/fpga-blink.json", "designs/blink/blink.json", "designs/blink/tang-nano-4k.cst", "scenarios/fpga-blink.json"})
+        std::filesystem::copy_file(source / file, directory.path / file);
+    Window window{directory.path};
+    auto   session = window.connect();
+    const auto answer = data(call(session, "bench_run", {{"scenario", "fpga-blink.json"}, {"load", true}}));
+    checkEqual(answer.at("verdict"), "pass");
+    // What was loaded is named: the two files of the design, and no firmware.
+    require(answer.contains("loaded"));
+    checkEqual(answer.at("loaded").at("circuit"), "circuits/fpga-blink.json");
+    checkEqual(answer.at("loaded").at("design"), Json{{"netlist", "designs/blink/blink.json"}, {"constraints", "designs/blink/tang-nano-4k.cst"}});
+    check(!answer.at("loaded").contains("firmware"));
+    // The window shows what the bench ran: the FPGA in its circuit, configured with the design.
+    checkEqual(data(call(session, "circuit_get")).at("name"), "FPGA blink");
+    const auto status = data(call(session, "status"));
+    checkEqual(status.at("mcu"), "GW1NSR-4C");
+}};
+
 const Scenario aMeasureThatWaitsDoesNotHoldTheOtherCalls{"A measure that waits for the emulation does not hold the other calls", {"app", "bridge", "mcp"}, [] {
     const auto firmware = blink();
     Directory  directory;
