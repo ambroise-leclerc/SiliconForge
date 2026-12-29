@@ -303,7 +303,8 @@ std::expected<Netlist, DescriptionError> Netlist::parse(std::string_view json) {
         Netlist result;
         if (const auto creator = document.find("creator"); creator != document.end() && creator->is_string())
             result.creator = creator->get<std::string>();
-        const auto& modules = objectAt(document, "", "modules");
+        const std::string root;  // The path of the document: a name, so that the reference below outlives no temporary
+        const auto&       modules = objectAt(document, root, "modules");
         for (const auto& [name, value] : modules.items())
             result.modules.push_back(readModule(name, value, child("/modules", name)));
         if (result.modules.empty())
