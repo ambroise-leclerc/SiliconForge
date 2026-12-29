@@ -21,7 +21,8 @@ namespace siliconforge::fpga {
 ///
 /// High impedance exists at the ports of the top, where a pin is (#345): a tristate buffer (`$tribuf`) whose output is
 /// a bit of a port drives that bit or releases it. Inside the design the bit of a bidirectional port is an input: what
-/// the pin shows, driven by the design or by the circuit. A tristate buffer anywhere else is refused.
+/// the pin shows, driven by the design or by the circuit; the bit of an output reads what the design drives, and 0
+/// when it is released. A tristate buffer anywhere else is refused.
 ///
 /// Nothing here knows time: the owner drives the inputs, calls settle(), and reads the outputs. A clock is an input
 /// like another, and a register takes its data when settle() sees the edge of its clock.

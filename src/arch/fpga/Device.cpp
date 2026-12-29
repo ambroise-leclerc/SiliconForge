@@ -153,7 +153,7 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
         oscillators.push_back({*index, *half, clock + *half, false, {}});
     resolve();
     // The design sees the level the oscillator starts with; without one, the level of the pin again.
-    if (const auto& bound = bindings[*index]; loaded && bound && !bound->output) {
+    if (const auto& bound = bindings[*index]; loaded && bound && (!bound->output || bound->bidirectional)) {
         loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
         pending = true;
     }
@@ -286,7 +286,7 @@ void Device::start() {
         loaded->drive(bound->port, bound->bit, pinList[index].level());
     }
     for (const auto& oscillator : oscillators)
-        if (const auto& bound = bindings[oscillator.pin]; bound && !bound->output)
+        if (const auto& bound = bindings[oscillator.pin]; bound && (!bound->output || bound->bidirectional))
             loaded->drive(bound->port, bound->bit, oscillator.level);
     stable = loaded->settle();
     (void)loaded->takeChange();

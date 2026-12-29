@@ -70,7 +70,8 @@ wire seen = sda;                 // Ce que la broche montre
   tirage si les contraintes en demandent un (`PULL_MODE=UP`).
 - Dans le design, le bit d’un port bidirectionnel se lit comme une entrée : c’est le niveau de la broche, qu’elle soit
   pilotée par le design ou par le circuit. Un port bidirectionnel sans tampon est une entrée.
-- Un port de sortie relâché par un tampon se lit 0 à l’intérieur du design.
+- Un port de sortie derrière un tampon se lit, à l’intérieur du design, au niveau que le design pilote, et 0 quand
+  il est relâché.
 - `Design::releasable`, `drives` et `driven` disent si un bit peut être relâché, s’il est piloté, et à quel niveau ;
   `statistics().releasableBits` les compte.
 - Non modélisé : un bus à trois états interne, un état indéfini (`x`), deux tampons sur un même bit.

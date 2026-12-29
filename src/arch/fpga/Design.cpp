@@ -314,8 +314,13 @@ private:
         }
         if (type.starts_with("$mem"))
             unsupported(flat, "The accesses of a memory are not collected (run `memory -nomap` in Yosys)");
-        if (type == "$tribuf" || type == "$_TBUF_")
-            return;  // It writes no word: it drives or releases a bit of a port (see tribuf())
+        if (type == "$tribuf" || type == "$_TBUF_") {
+            // On a bidirectional port its net is the input the pin is read by, and it writes no word. On an output it
+            // writes what the design reads of that output: the level it drives, 0 when it releases (see tribuf()).
+            if (nets && !nets->empty() && std::ranges::none_of(*nets, [&](u32 one) { return driver.contains(root(one)); }))
+                flat.outSlots = allocate(*nets, flat.pointer, per(flat));
+            return;
+        }
         if (!nets || nets->empty())
             unsupported(flat, "Cell type not supported: " + type);
         flat.outSlots = allocate(*nets, flat.pointer, per(flat));
@@ -983,8 +988,9 @@ private:
     }
 
     // Tristate buffers ----------------------------------------------------------------------------------------------
-    /// A tristate buffer is no node: its output is a pin, which the owner of the design drives or releases. What it is
-    /// given and what enables it are remembered for the bit of the port its output is (ports()).
+    /// The output of a tristate buffer is a pin, which the owner of the design drives or releases: what it is given
+    /// and what enables it are remembered for the bit of the port its output is (ports()). On an output port, the
+    /// design itself may read that output: it reads what is driven, and 0 when the pin is released.
     void tribuf(const Flat& flat) {
         const auto& a  = port(flat, "A");
         const auto& en = port(flat, flat.cell->type == "$_TBUF_" ? "E" : "EN");  // The gate Yosys maps it to names it E
@@ -992,7 +998,9 @@ private:
         if (en.size() != 1 || a.size() != y.size())
             unsupported(flat, "A tristate buffer has one enable, and an input as wide as its output");
         for (std::size_t index = 0; index < y.size(); ++index)
-            buffers.push_back({root(y[index]), source(a[index]), source(en.front()), &flat, false});
+            buffers.push_back({root(y[index]), source(a[index]), source(en.front()), &flat, false, !flat.outSlots.empty()});
+        if (!flat.outSlots.empty())
+            bitwise(flat, Op::And, {a, Nets(y.size(), en.front())});
     }
     /// Gives each tristate buffer the bit of the port it drives: a bidirectional port first, else an output that
     /// nothing else drives. One that drives no port, or a bit another buffer drives, is refused.
@@ -1005,7 +1013,8 @@ private:
                         continue;
                     for (std::size_t position = 0; position < declared.bits.size(); ++position) {
                         const auto where = root(net(declared.bits[position], bound));
-                        if (where != buffer.net || (!bidirectional && driver.contains(where)))
+                        // An output that another cell drives is not this buffer's; one that this buffer writes is.
+                        if (where != buffer.net || (!bidirectional && driver.contains(where) && !buffer.written))
                             continue;
                         auto& bits = design.portTristates[index];
                         bits.resize(declared.bits.size(), 0);
@@ -1133,6 +1142,7 @@ private:
         Source      enable{};
         const Flat* cell{nullptr};
         bool        placed{false};
+        bool        written{false};  ///< The buffer writes its net itself: an output the design reads (see outputs())
     };
     std::vector<Buffer>              buffers;
     std::vector<Flat>                cells;
