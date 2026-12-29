@@ -155,7 +155,9 @@ window.SiliconForgeEditor = (root, host) => {
     reveal: (path, line) => enqueue(async () => {
       await openFile(path);
       const area = $("[data-view=text]");
-      if (mode !== "edit" || !current || current.error || current.deleted || !(line >= 1)) return api;
+      if (!current || current.error || current.deleted || conflict !== null) return api;  // No text to show a line of
+      if (mode !== "edit") await view("edit");  // The changes were shown: the line is one of the text
+      if (!(line >= 1)) return api;
       const lines = area.value.split("\n");
       const index = Math.min(line, lines.length) - 1;
       const start = lines.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0);

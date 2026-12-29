@@ -92,10 +92,20 @@ describe("Building the project from the window", () => {
   });
 
   it("opens the file of a message at its line", async () => {
-    panel().querySelector("[data-list=diagnostics] button").click();
     const area = document.querySelector("#editor [data-view=text]");
+    const selected = () => area.value.slice(area.selectionStart, area.selectionEnd);
+    panel().querySelector("[data-list=diagnostics] button").click();
     await until(() => sf().editor.state.path === "rtl/top.v" && !document.getElementById("editor").hidden && area.selectionEnd > area.selectionStart, "the source shown at its line");
-    expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe("    always @(posedge clk)");
+    expect(selected()).toBe("    always @(posedge clk)");
+    // The Sources tab was showing the changes of the file: the message shows its text, where the line is.
+    area.setSelectionRange(0, 0);
+    await sf().editor.view("diff");
+    expect(sf().editor.state.view).toBe("diff");
+    document.getElementById("bench-tab").click();
+    panel().querySelector("[data-list=diagnostics] button").click();
+    await until(() => sf().editor.state.view === "edit" && area.selectionEnd > area.selectionStart, "the text shown at its line");
+    expect(selected()).toBe("    always @(posedge clk)");
+    expect(document.getElementById("editor").hidden).toBe(false);
   });
 
   it("asks again when the commands change, stops at the one that fails and shows what it printed", async () => {
@@ -131,6 +141,11 @@ describe("Building the project from the window", () => {
     expect(readout("error").textContent).toContain("siliconforge.json");
     expect(readout("error").textContent).toContain("formatVersion");
     expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
+    // Asked all the same, the build is refused: what the build before it showed is no longer shown as its outcome.
+    expect(await build().build()).toBeNull();
+    expect(build().result).toBeNull();
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(true);
+    expect(readout("error").textContent).toContain("formatVersion");
   });
 
   it("is not there for a project that names no command", async () => {
