@@ -99,14 +99,19 @@ describe("The signals of a design in the window", () => {
 
   it("draws the signals as they change: a bus with its value in the base chosen", async () => {
     // From a reset: the counter starts at zero and counts the edges of the 27 MHz clock, at the cycles 1, 3, 5...
-    await sf().reset();
+    // Paused first, so that the design does not run on after its reset; and the frames are waited for at each step:
+    // one that was sent before the reset still shows the cycles of the run before.
     await call("sf.pause");
+    await sf().waitFor((state) => !state.running, 20000);
+    await call("sf.reset");
+    await sf().waitFor((state) => state.cycles === 0 && !state.running, 20000);
     await signals().sync();
     const start = signals().samples("counter");
     expect(start.v[0]).toBe("0".repeat(24));
     await call("sf.run");
-    await sf().waitFor((state) => state.cycles > 54000, 20000);  // A millisecond of the board
+    await sf().waitFor((state) => state.running && state.cycles > 54000, 20000);  // A millisecond of the board
     await call("sf.pause");
+    await sf().waitFor((state) => !state.running, 20000);
     await signals().sync();
     const counter = signals().samples("counter");
     const clockHz = sf().state.clockHz;
