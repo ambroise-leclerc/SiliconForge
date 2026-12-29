@@ -2368,11 +2368,15 @@ private:
                 return nlohmann::json{{"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });
-        // sf.design.changes(JSON {"epoch", "cursor"}): what the watched signals did after the change `cursor` of the
-        // capture `epoch`: {"epoch", "first" (the oldest change held), "next" (the cursor to ask with), "now" (cycles),
-        // "clockHz", "signals": [{"name", "width"}], "changes": [[cycle, index of the signal, value]]}, a value being its
-        // bits, most significant first. Another epoch than the one asked means that the capture started again (a reset,
-        // another design, another choice): the changes are then given from its first one.
+        // sf.design.changes(JSON {"epoch", "cursor", "tail"}): what the watched signals did after the change `cursor` of
+        // the capture `epoch`: {"epoch", "first" (the oldest change held), "from" (the number of the first change given),
+        // "next" (the cursor to ask with), "now" (cycles), "clockHz", "signals": [{"name", "width"}], "changes": [[cycle,
+        // index of the signal, value]]}, a value being its bits, most significant first. Another epoch than the one
+        // asked means that the capture started again (a reset, another design, another choice): the changes are then
+        // given from its first one. With `tail`, a reader further behind than one call returns is given the latest
+        // changes instead of the next ones: a design changes faster than a page reads, and a live view shows the present.
+        // "values" are those the signals had just before the change `from` ("" for one that had none yet): what a reader
+        // that missed the changes before draws until each signal changes.
         app.cppFunction("sf.design.changes", [this](std::string text) {
             const auto asked = nlohmann::json::parse(text, nullptr, false);
             return simulation.access([&](core::Device& mcu) {
@@ -2383,10 +2387,14 @@ private:
                 for (std::size_t index = 0; index < designTrace.signals(); ++index)
                     signals.push_back({{"name", designTrace.signal(index).name}, {"width", designTrace.signal(index).width}});
                 nlohmann::json       changes = nlohmann::json::array();
-                const auto next    = designTrace.read(current ? static_cast<u64>(asked.at("cursor").get<double>()) : 0, maxChangesPerCall, [&](const fpga::Trace::Recorded& change) {
+                auto       from    = std::max(current ? static_cast<u64>(asked.at("cursor").get<double>()) : u64{0}, designTrace.first());
+                if (asked.is_object() && asked.value("tail", false) && designTrace.next() > from + maxChangesPerCall)
+                    from = designTrace.next() - maxChangesPerCall;
+                const auto next = designTrace.read(from, maxChangesPerCall, [&](const fpga::Trace::Recorded& change) {
                     changes.push_back(nlohmann::json::array({change.at, change.signal, change.value}));
                 });
-                return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"next", next},
+                return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"from", from}, {"next", next},
+                            {"values", designTrace.valuesBefore(from)},
                             {"now", mcu.cycles()},     {"clockHz", mcu.clockHz()},      {"signals", std::move(signals)},
                             {"changes", std::move(changes)}}
                     .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);

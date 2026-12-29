@@ -548,6 +548,25 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
         check(vcd.contains("$var wire 1 \" led $end\n"));
         check(vcd.contains("b" + std::string(22, '0') + "11 !\n"));
 
+        // A reader far behind: 40 000 more edges, more changes than one call returns. It is given the next ones, or,
+        // when it asks for the tail, the latest ones.
+        simulation.access([](core::Device& chip) { chip.run(80'000); });
+        const auto behind = changes(epoch, 5);
+        checkEqual(behind.at("from"), 5);
+        checkEqual(behind.at("changes").size(), std::size_t{16 * 1024});
+        checkEqual(behind.at("next"), 5 + 16 * 1024);
+        const auto tail = Json::parse(web.call("sf.design.changes", {Json{{"epoch", epoch}, {"cursor", 5}, {"tail", true}}.dump()}));
+        checkEqual(tail.at("changes").size(), std::size_t{16 * 1024});
+        checkEqual(tail.at("next"), 40'005);  // The two starting values, then one change of the counter an edge
+        checkEqual(tail.at("from"), 40'005 - 16 * 1024);
+        // What the signals were worth just before: the counter one edge earlier than the first change given, the LED
+        // still off, as it has been from the start.
+        check(tail.at("values") == Json::array({"000000000101110001000011", "0"}));  // 23 619: 40 003 - 16 384
+        check(tail.at("changes").front() == Json::array({80'005 - 2 * (16 * 1024 - 1), 0, "000000000101110001000100"}));
+        check(behind.at("values") == Json::array({"000000000000000000000011", "0"}));  // Before the change 5: the third edge
+        check(tail.at("changes").back() == Json::array({80'005, 0, "000000001001110001000011"}));  // 40 003 at the last edge
+        read["next"] = tail.at("next");
+
         // A reset starts another capture: a reader with the old epoch gets it from its first change.
         web.reset();
         read = changes(epoch, read.at("next").get<double>());

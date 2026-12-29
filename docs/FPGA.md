@@ -159,11 +159,12 @@ fonctions ; l’affichage dans les instruments viendra s’y brancher.
 | --- | --- |
 | `sf.design.signals()` | `{"signals": [{"name", "width", "hidden"}], "watched": [noms]}` : les signaux du design avec leur chemin (`uart.tx.counter`), `hidden` pour ceux que Yosys a nommés. Vide sans FPGA ou sans design |
 | `sf.design.watch(noms)` | Suit ces signaux (un tableau JSON de noms, 64 au plus) à la place des précédents. Refusé en bloc par `siliconforge.unknownSignal` (`<nom>: …`), `siliconforge.notAnFpga` ou `siliconforge.overLimit` |
-| `sf.design.changes({"epoch", "cursor"})` | Les changements depuis le curseur : `{"epoch", "first", "next", "now", "clockHz", "signals", "changes": [[cycle, signal, valeur]]}`, la valeur étant ses bits, poids fort en tête |
+| `sf.design.changes({"epoch", "cursor", "tail"})` | Les changements depuis le curseur : `{"epoch", "first", "from", "next", "now", "clockHz", "signals", "changes": [[cycle, signal, valeur]]}`, la valeur étant ses bits, poids fort en tête. Avec `tail`, un lecteur en retard de plus d’un appel (16 384 changements) reçoit les derniers plutôt que les suivants |
 | `sf.design.vcd()` | Les changements gardés, en VCD, avec la hiérarchie des signaux |
 
 - Les signaux suivis sont relevés à chaque front, tant qu’il y en a : la simulation est plus lente pendant ce temps.
-- Les 262 144 derniers changements sont gardés ; un lecteur en retard repart du plus ancien (`first`).
+- Les 262 144 derniers changements sont gardés ; un lecteur en retard repart du plus ancien (`first`). `values` donne
+  ce que valait chaque signal juste avant le premier changement rendu, et le VCD commence par ces valeurs.
 - `epoch` change à chaque nouvelle capture : une remise à zéro, un autre design, un autre choix de signaux. Les
   changements sont alors rendus depuis le premier.
 - Un autre design chargé garde le suivi des signaux qu’il a encore ; une autre puce l’oublie.
