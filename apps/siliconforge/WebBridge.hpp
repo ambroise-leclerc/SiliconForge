@@ -55,6 +55,7 @@ namespace siliconforge::app {
 /// Codes of the errors that `sf.*` functions reject their Promise with (`error.code` in the browser).
 namespace error_code {
 inline constexpr std::string_view unknownMcu       = "siliconforge.unknownMcu";        ///< sf.selectMcu: not in the catalog.
+inline constexpr std::string_view noProcessor      = "siliconforge.noProcessor";       ///< The chip has no processor: nothing to load a firmware in, to step or to break (an FPGA).
 inline constexpr std::string_view invalidMcu       = "siliconforge.invalidMcu";        ///< sf.loadMcu: message is "<JSON path>: <reason>".
 inline constexpr std::string_view invalidFirmware  = "siliconforge.invalidFirmware";   ///< sf.loadFirmware: unparsable image, message ends with "(line N)" when known.
 inline constexpr std::string_view firmwareRejected = "siliconforge.firmwareRejected";  ///< sf.loadFirmware: the MCU refused the image.
@@ -137,6 +138,14 @@ class WebBridge {
 public:
     using UI = typename App::UI;
 
+    /// The processor of the chip, for what only a chip that runs a program can do; refused with error_code::noProcessor
+    /// for a chip that has none (ADR 0014).
+    [[nodiscard]] static core::Processor& processorOf(core::Device& device) {
+        if (auto* processor = device.processor())
+            return *processor;
+        throw webfront::BridgeError{std::string{error_code::noProcessor}, std::string{device.name()} + " has no processor"};
+    }
+
     /// `circuit` is the description of the circuit the chip is plugged in (already validated), null for a bare board.
     /// When the application serves this machine only, the agent clients of the terminal are given the MCP of the
     /// application (WebFront), on `mcpPort` of 127.0.0.1 (0: a free one).
@@ -157,7 +166,7 @@ public:
         sources.useGit      = !capabilities.confined;
         if (capabilities.maxSpeed > 0 && (simulation.speedFactor() <= 0 || simulation.speedFactor() > capabilities.maxSpeed))
             simulation.setSpeed(capabilities.maxSpeed);
-        simulation.access([this](Mcu& mcu) {
+        simulation.access([this](core::Device& mcu) {
             observe(mcu);
         });
         serveAgent(mcpPort);
@@ -192,7 +201,7 @@ public:
         // Closing the window keeps unsaved changes as a draft, offered when it opens again. The service keeps the circuit
         // of a session with the session.
         if (!capabilities.confined) {
-            const auto [kept, from, unsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
+            const auto [kept, from, unsaved] = simulation.access([this](core::Device&) { return std::tuple{description, document, modified}; });
             if (unsaved && kept.is_object())
                 (void)keepDraft(kept, from, true);
         }
@@ -206,7 +215,7 @@ public:
     /// What the session was started from, for the state it saves: the text of an MCU description that is not of the
     /// catalog, and the bytes of the firmware loaded (HEX text or ELF image). The bridge keeps them up to date afterwards.
     void keepSources(std::string mcuDescription, std::vector<std::uint8_t> firmware) {
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             mcuText = std::move(mcuDescription);
             std::scoped_lock lock{clientsMutex};
             firmwareBytes = std::move(firmware);
@@ -217,7 +226,7 @@ public:
     /// back from the saved state (`warnings`, which the page shows). `origin` says where the session comes from: "new",
     /// "disk". A component setting that no longer applies is said, not fatal.
     void restore(const nlohmann::json& components, nlohmann::json page, std::vector<std::string> warnings, std::string origin) {
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             for (const auto& [id, states] : components.items())
                 for (const auto& [name, value] : states.items()) {
                     if (circuit && circuit->restore(id, name, value.get<double>()))
@@ -236,7 +245,7 @@ public:
     void restoreDocument(const session::SavedCircuit& saved) {
         if (saved.origin.empty())
             return;
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             nlohmann::json clean = saved.unsaved ? nlohmann::json(nullptr) : description;
             // An embedded circuit is compared with itself, so that undoing its changes gives it back.
             if (saved.unsaved && saved.origin == "builtin")
@@ -274,7 +283,7 @@ public:
     /// set by hand on the components, and the settings of the page.
     [[nodiscard]] session::State savedState() {
         session::State state;
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             if (mcuId)
                 state.mcu = session::SavedMcu{mcuId, {}};
             else if (!mcuText.empty())
@@ -420,7 +429,7 @@ private:
         std::size_t serialOffset;
     };
 
-    void observe(Mcu& mcu) {
+    void observe(core::Device& mcu) {
         std::vector<Activity> prepared(mcu.pins().size());
         for (std::size_t index = 0; index < mcu.pins().size(); ++index) {
             auto& pin = mcu.pins()[index];
@@ -442,7 +451,7 @@ private:
     }
 
     /// Starts a new capture with the present level of every pin, so that each trace has a first point.
-    void restartCapture(Mcu& mcu) {
+    void restartCapture(core::Device& mcu) {
         recorder.restart();
         for (std::size_t index = 0; index < mcu.pins().size(); ++index)
             recorder.record(static_cast<u16>(index), mcu.cycles(), mcu.pins()[index].state(), mcu.pins()[index].voltage(supplyVoltage));
@@ -453,7 +462,7 @@ private:
     }
 
     /// The selected circuit is drawn for the MCU it names; another chip gets a bare board.
-    [[nodiscard]] bool circuitFits(const Mcu& mcu) const {
+    [[nodiscard]] bool circuitFits(const core::Device& mcu) const {
         if (!description.is_object())
             return false;
         const std::string wanted = circuit::targetMcu(description);
@@ -461,7 +470,7 @@ private:
     }
 
     /// Plugs `mcu` in the selected circuit. The simulation lock is held. Returns what prevented it, if anything.
-    std::optional<DescriptionError> plug(Mcu& mcu) {
+    std::optional<DescriptionError> plug(core::Device& mcu) {
         circuit.reset();
         circuitView = "null";
         ++circuitRevision;
@@ -481,7 +490,7 @@ private:
 
     /// Starts a new window on every pin. The simulation lock is held, so no pin changes in between: whatever the pins
     /// did before the reset (edges, high time) cannot be mixed with the new run, however far it has gone by the next frame.
-    void restartActivity(Mcu& mcu) {
+    void restartActivity(core::Device& mcu) {
         for (std::size_t index = 0; index < activity.size(); ++index) {
             auto& a       = activity[index];
             a             = Activity{};
@@ -491,7 +500,7 @@ private:
     }
 
     static std::optional<std::string> catalogId(std::string_view requested) {
-        for (auto id : mcu::available())
+        for (auto id : mcu::availableDevices())
             if (std::ranges::equal(id, requested, [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }))
                 return std::string{id};
         return std::nullopt;
@@ -499,10 +508,10 @@ private:
 
     /// `next`, when given, is the circuit (description and name) to plug the new MCU in, and `nextDocument` where it
     /// comes from. `text` is the description of an MCU that is not of the catalog, kept for the state of the session.
-    void replace(std::unique_ptr<Mcu> next, std::optional<std::string> id = std::nullopt,
+    void replace(std::unique_ptr<core::Device> next, std::optional<std::string> id = std::nullopt,
                  std::optional<std::pair<nlohmann::json, std::string>> nextCircuit = std::nullopt, std::string text = {},
                  std::optional<Document> nextDocument = std::nullopt, Replaced* replaced = nullptr) {
-        simulation.replace(std::move(next), [&](Mcu& mcu) {
+        simulation.replace(std::move(next), [&](core::Device& mcu) {
             // Always acquire the simulation lock before clientsMutex, as pushState does.
             std::scoped_lock lock{clientsMutex};
             mcuId.swap(id);
@@ -534,7 +543,7 @@ private:
         checkCircuitSize(next);
         // Unsaved changes are kept as a draft before anything is replaced: a draft that cannot be written refuses the
         // replacement, and one whose replacement is refused is removed.
-        const auto [kept, keptDocument, keptUnsaved] = simulation.access([this](Mcu&) { return std::tuple{description, document, modified}; });
+        const auto [kept, keptDocument, keptUnsaved] = simulation.access([this](core::Device&) { return std::tuple{description, document, modified}; });
         std::optional<nlohmann::json> notice;
         if (keptUnsaved && kept.is_object()) {
             notice = keepDraft(kept, keptDocument, false);
@@ -561,15 +570,15 @@ private:
                 if (auto newer = keepDraft(replaced.description, replaced.document, false, notice ? notice->value("id", std::string{}) : std::string{}))
                     notice = std::move(newer);
             if (notice)
-                simulation.access([&](Mcu&) { draftNotice = std::move(*notice); });
+                simulation.access([&](core::Device&) { draftNotice = std::move(*notice); });
         };
         auto trial = circuit::Circuit::create(next);
         if (!trial)
             throw fail(trial.error());
         const std::string wanted = circuit::targetMcu(next);
-        const auto same = simulation.access([&](Mcu& mcu) { return (mcuId && sameName(*mcuId, wanted)) || sameName(mcu.name(), wanted); });
+        const auto same = simulation.access([&](core::Device& mcu) { return (mcuId && sameName(*mcuId, wanted)) || sameName(mcu.name(), wanted); });
         if (!same) {
-            auto device = mcu::create(wanted);
+            auto device = mcu::createDevice(wanted);
             if (!device)
                 throw fail({"/chip/mcu", "Unknown MCU: " + wanted});
             if (auto fits = (*trial)->attach(*device); !fits)
@@ -579,7 +588,7 @@ private:
             draft();
             return;
         }
-        simulation.access([&](Mcu& mcu) {
+        simulation.access([&](core::Device& mcu) {
             if (circuit)
                 circuit->detach();
             replaced = {description, document, modified};
@@ -605,7 +614,7 @@ private:
     /// the user set by hand (a button held, a potentiometer position, the settings of a generator) and the probes on a
     /// pin still on the board survive the new model. The simulation lock is held. On failure, the description in use
     /// is plugged again and the error thrown. `renamed` maps the ids of the parts renamed on the way to their new ids.
-    void replug(Mcu& mcu, nlohmann::json next, const Renames& renamed = {}) {
+    void replug(core::Device& mcu, nlohmann::json next, const Renames& renamed = {}) {
         std::vector<std::tuple<std::string, std::string, double>> kept;
         std::vector<std::pair<std::string, double>>               probes;
         std::vector<std::tuple<std::string, std::vector<double>, double>> waves;  // Arbitrary waves of the generators
@@ -678,7 +687,7 @@ private:
 
     /// The circuit an edit starts from. On a bare board, an empty circuit for this chip, on the board the page draws for
     /// it: the first edit makes the circuit. The simulation lock is held.
-    nlohmann::json editable(Mcu& mcu) const {
+    nlohmann::json editable(core::Device& mcu) const {
         if (circuit)
             return description;
         if (description.is_object())
@@ -700,7 +709,7 @@ private:
     /// it in the history (one undo takes both back), so that a burst of changes of one field of the inspector is undone
     /// at once (#122). Anything that changed the circuit in between (an undo, another page, the agent) makes it an edit
     /// of its own.
-    std::vector<std::string> editCircuit(Mcu& mcu, const nlohmann::json& operation, std::optional<unsigned> amending = std::nullopt) {
+    std::vector<std::string> editCircuit(core::Device& mcu, const nlohmann::json& operation, std::optional<unsigned> amending = std::nullopt) {
         auto base   = editable(mcu);
         auto edited = circuit::apply(base, operation);
         if (!edited) {
@@ -772,7 +781,7 @@ private:
         if (!parsed.is_object())
             throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": The options of a new circuit are an object {mcu, columns, name}"};
         // A chip described by the user is not in the catalog: its own package is given for it.
-        const auto [current, described] = simulation.access([this](Mcu& mcu) {
+        const auto [current, described] = simulation.access([this](core::Device& mcu) {
             const auto package = nlohmann::json::parse(mcu.chipJson(), nullptr, false);
             const auto pins    = !mcuId && package.is_object() && package.contains("pins") ? std::optional{package.at("pins").size()} : std::nullopt;
             return std::pair{mcuId.value_or(std::string{mcu.name()}), pins};
@@ -809,7 +818,7 @@ private:
 
     /// Takes back the last edit (`from` is the undo stack) or does it again (the redo stack); nothing when it is empty.
     /// The simulation lock is held.
-    void travel(Mcu& mcu, std::deque<HistoryEntry>& from, std::deque<HistoryEntry>& to) {
+    void travel(core::Device& mcu, std::deque<HistoryEntry>& from, std::deque<HistoryEntry>& to) {
         if (from.empty())
             return;
         auto previous = description;
@@ -934,7 +943,7 @@ private:
         useCircuit(std::move(*parsed), file.empty() ? std::string{} : "file:" + file, Document{"draft", file, draft.value("version", std::string{}), nullptr});
         std::error_code error;
         std::filesystem::remove(draftFolder() / (id + ".json"), error);
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             if (draftNotice && draftNotice->value("id", std::string{}) == id)
                 draftNotice.reset();
         });
@@ -986,7 +995,7 @@ private:
     nlohmann::json saveCircuit(const std::string& path, const std::string& version) {
         if (!path.ends_with(".json"))
             throw webfront::BridgeError{std::string{project::code::unknownFile}, "A circuit is saved in a .json file: " + path};
-        const auto [text, saved, epoch] = simulation.access([this](Mcu&) {
+        const auto [text, saved, epoch] = simulation.access([this](core::Device&) {
             if (!description.is_object())
                 throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": There is no circuit to save"};
             return std::tuple{circuit::format(description), description, circuitEpoch};
@@ -995,7 +1004,7 @@ private:
         if (!written)
             throw webfront::BridgeError{written.error().code, written.error().message};
         const auto now = written->value("version", std::string{});
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             // Another circuit loaded or created in the meantime (another page, the agent) is not the one written.
             if (circuitEpoch != epoch)
                 return;
@@ -1010,7 +1019,7 @@ private:
 
     /// The circuit a starter is placed on: the empty circuit in use, or the one the first edit of a bare board makes;
     /// nothing when the circuit in use has parts. The simulation lock is held.
-    [[nodiscard]] std::optional<nlohmann::json> starterBase(Mcu& mcu) const {
+    [[nodiscard]] std::optional<nlohmann::json> starterBase(core::Device& mcu) const {
         if (circuit && description.at("components").empty() && description.at("wires").empty())
             return std::optional<nlohmann::json>{std::in_place, description};
         if (circuit || description.is_object())
@@ -1019,7 +1028,7 @@ private:
     }
 
     /// The example of a starter whose firmware this chip runs: one written for its circuit's microcontroller.
-    [[nodiscard]] const Example* starterExample(const nlohmann::json& starter, const Mcu& mcu) const {
+    [[nodiscard]] const Example* starterExample(const nlohmann::json& starter, const core::Device& mcu) const {
         const auto id = starter.value("example", std::string{});
         if (id.empty())
             return nullptr;
@@ -1035,7 +1044,7 @@ private:
     }
 
     /// Moves terminals of a component of the plugged circuit, as an edit that can be undone. The simulation lock is held.
-    void moveComponent(Mcu& mcu, const std::string& id, const nlohmann::json& holes) {
+    void moveComponent(core::Device& mcu, const std::string& id, const nlohmann::json& holes) {
         if (!circuit)
             throw webfront::BridgeError{std::string{error_code::unknownComponent}, "Unknown component: " + id + ": no circuit"};
         if (!holes.is_object() || holes.empty())
@@ -1053,8 +1062,8 @@ private:
     void installFirmware(std::string name, const ProgramImage& image, std::span<const std::uint8_t> bytes) {
         simulation.pause();
         try {
-            simulation.access([&](Mcu& mcu) {
-                mcu.load(image);
+            simulation.access([&](core::Device& mcu) {
+                processorOf(mcu).load(image);
                 if (circuit)
                     circuit->restart();
                 restartActivity(mcu);
@@ -1228,7 +1237,7 @@ private:
 
     /// The state of the emulation an agent reads first.
     nlohmann::json agentStatus() {
-        return simulation.access([&](Mcu& mcu) {
+        return simulation.access([&](core::Device& mcu) {
             auto components = nlohmann::json::array();
             if (circuit) {
                 const auto view = circuit->view();  // Named: a range over a member of a temporary would dangle.
@@ -1265,7 +1274,7 @@ private:
             throw mcp::ToolError{"window is a duration in seconds, above 0 and at most 10"};
         // The capture of this epoch is the one measured: a reset, a firmware or an MCU loaded meanwhile restarts it, and the
         // measure is then refused rather than taken on a window after the restart, or with the clock of another MCU.
-        const auto [clockHz, start, running, epoch] = simulation.access([&](Mcu& mcu) {
+        const auto [clockHz, start, running, epoch] = simulation.access([&](core::Device& mcu) {
             if (!mcu.pin(pinName))
                 throw mcp::ToolError{std::format("{} has no pin {}", mcu.name(), pinName)};
             return std::tuple{mcu.clockHz(), mcu.cycles(), simulation.isRunning(), recorder.epoch()};
@@ -1279,7 +1288,7 @@ private:
         if (running) {  // The emulation may run slower than real time: wait for the simulated window, within a minute.
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
             for (;;) {
-                const auto [now, same] = simulation.access([&](Mcu& mcu) { return std::pair{mcu.cycles(), recorder.epoch() == epoch}; });
+                const auto [now, same] = simulation.access([&](core::Device& mcu) { return std::pair{mcu.cycles(), recorder.epoch() == epoch}; });
                 if (!same)
                     throw restarted();
                 if (now >= start + span)
@@ -1291,7 +1300,7 @@ private:
                 std::this_thread::sleep_for(std::chrono::milliseconds{5});
             }
         }
-        return simulation.access([&](Mcu& mcu) {
+        return simulation.access([&](core::Device& mcu) {
             if (recorder.epoch() != epoch || mcu.clockHz() != clockHz)
                 throw restarted();
             const auto pins  = mcu.pins();
@@ -1437,7 +1446,7 @@ private:
                            double value = 0;
                            if (arguments.contains("value") && arguments.at("value").is_string()) {
                                const auto word   = arguments.at("value").get<std::string>();
-                               const auto chosen = simulation.access([&](Mcu&) { return circuit ? circuit->choice(component, state, word) : std::nullopt; });
+                               const auto chosen = simulation.access([&](core::Device&) { return circuit ? circuit->choice(component, state, word) : std::nullopt; });
                                if (!chosen)
                                    throw mcp::ToolError{std::format("\"{}\" is not a choice of {}.{}", word, component, state)};
                                value = *chosen;
@@ -1483,7 +1492,7 @@ private:
                    schema({{"text", {{"type", "string"}}}}, {"text"}), true,
                    [this](const Json& arguments) {
                        const auto text = mcp::text(arguments, "text");
-                       simulation.access([&](Mcu& mcu) {
+                       simulation.access([&](core::Device& mcu) {
                            auto* port = mcu.serial(0);
                            if (!port)
                                throw mcp::ToolError{std::format("{} has no serial port", mcu.name())};
@@ -1496,7 +1505,7 @@ private:
                    schema({{"from", {{"type", "integer"}, {"minimum", 0}}}}), false,
                    [this](const Json& arguments) {
                        const auto from   = mcp::count(arguments, "from", 0);
-                       const auto output = simulation.access([](Mcu& mcu) { return mcu.serial(0) ? std::string{mcu.serial(0)->output()} : std::string{}; });
+                       const auto output = simulation.access([](core::Device& mcu) { return mcu.serial(0) ? std::string{mcu.serial(0)->output()} : std::string{}; });
                        const auto start  = std::min(from, output.size());
                        const auto text   = output.substr(start, mcp::serialChunkSize(output, start, 64 * 1024));
                        return Json{{"text", text},  // Dumped with replacement of what is not UTF-8.
@@ -1505,7 +1514,7 @@ private:
                    }});
         agent.push_back({"read_pins", "Read the pins", "The level (low, high or floating), direction and voltage of each pin now.", schema(), false,
                    [this](const Json&) {
-                       return simulation.access([](Mcu& mcu) {
+                       return simulation.access([](core::Device& mcu) {
                            auto pins = Json::array();
                            for (const auto& pin : mcu.pins())
                                pins.push_back({{"name", pin.name()},
@@ -1534,7 +1543,7 @@ private:
                    "Holes are written like e6 (row a-j, column), T+12 or B-3 (a power rail), and a point of a board beside the breadboard @D13. A strip of five holes (a-e or f-j of a column) is ONE conductor, and "
                    "so is a power rail: parts and wires on the same strip are connected. The rails are always powered: T+ and B+ are 5 V, T- and B- are GND.",
                    schema(), false, [this](const Json&) {
-                       return simulation.access([&](Mcu& mcu) {
+                       return simulation.access([&](core::Device& mcu) {
                            const auto base = circuit ? description : editable(mcu);
                            auto       result = circuittools::get(base, circuit.get(), circuitRevision);
                            result["mcu"] = std::string{mcu.name()};
@@ -1563,7 +1572,7 @@ private:
                        const auto found   = std::ranges::find_if(catalog.at("types"), [&](const Json& entry) { return entry.at("type") == type; });
                        if (found == catalog.at("types").end())
                            throw mcp::ToolError{"Unknown type \"" + type + "\". Call catalog_search to find it."};
-                       return simulation.access([&](Mcu& mcu) {
+                       return simulation.access([&](core::Device& mcu) {
                            try {
                                return circuittools::findPlace(circuit ? description : editable(mcu), circuit.get(), *found, around, turn);
                            } catch (const webfront::BridgeError& error) {
@@ -1587,7 +1596,7 @@ private:
                        if (found == arguments.end() || !found->is_array() || found->empty() || found->size() > 64
                            || !std::ranges::all_of(*found, [](const Json& operation) { return operation.is_object(); }))
                            throw mcp::ToolError{"The argument operations is a list of 1 to 64 operations, each an object with \"op\""};
-                       return simulation.access([&](Mcu& mcu) {
+                       return simulation.access([&](core::Device& mcu) {
                            const auto base = [&] { try { return circuit ? description : editable(mcu); } catch (const webfront::BridgeError& error) { throw mcp::ToolError{error.what()}; } }();
                            std::vector<std::string> created;
                            try {
@@ -1605,10 +1614,10 @@ private:
                        });
                    }});
         agent.push_back({"circuit_undo", "Undo", "Takes back the last edit of the circuit, whoever made it. Returns the revision.", schema(), true, [this](const Json&) {
-                       return simulation.access([&](Mcu& mcu) { travel(mcu, undoStack, redoStack); return Json{{"revision", circuitRevision}}; });
+                       return simulation.access([&](core::Device& mcu) { travel(mcu, undoStack, redoStack); return Json{{"revision", circuitRevision}}; });
                    }});
         agent.push_back({"circuit_redo", "Redo", "Does again the edit that circuit_undo took back. Returns the revision.", schema(), true, [this](const Json&) {
-                       return simulation.access([&](Mcu& mcu) { travel(mcu, redoStack, undoStack); return Json{{"revision", circuitRevision}}; });
+                       return simulation.access([&](core::Device& mcu) { travel(mcu, redoStack, undoStack); return Json{{"revision", circuitRevision}}; });
                    }});
         agent.push_back({"circuit_new", "New circuit", "Makes an empty circuit: a breadboard with the chip `mcu` (the one in use by default) and `board` columns (30 by default), "
                    "named `name`. What the person had unsaved is kept as a draft. Returns the revision.",
@@ -1620,7 +1629,7 @@ private:
                            if (arguments.contains("mcu")) options["mcu"] = arguments.at("mcu");
                            if (arguments.contains("board")) options["columns"] = arguments.at("board");
                            createCircuit(options);
-                           return Json{{"revision", simulation.access([&](Mcu&) { return circuitRevision; })}};
+                           return Json{{"revision", simulation.access([&](core::Device&) { return circuitRevision; })}};
                        }();
                    }});
         agent.push_back({"circuit_save", "Save the circuit", "Writes the circuit to `path`, a .json file inside the project (a path relative to the project directory). "
@@ -1733,7 +1742,7 @@ private:
     /// An interaction with a component: a button press (1 or 0), a potentiometer position (0 to 1).
     void setComponent(const std::string& id, const std::string& name, double value) {
         std::string reason;  // Why a value inside the bounds of the type is still refused (a generator beyond what its clock can step).
-        const auto  result = simulation.access([&](Mcu&) -> std::expected<void, circuit::SetError> {
+        const auto  result = simulation.access([&](core::Device&) -> std::expected<void, circuit::SetError> {
             if (!circuit)
                 return std::unexpected(circuit::SetError::UnknownComponent);
             auto done = circuit->set(id, name, value);
@@ -1759,7 +1768,7 @@ private:
     void setWaveform(const std::string& id, const std::vector<double>& samples, double period) {
         std::optional<std::string> reason;
         std::optional<bool>        known;
-        simulation.access([&](Mcu&) {
+        simulation.access([&](core::Device&) {
             known = circuit && circuit->has(id);
             if (known.value())
                 reason = circuit->program(id, samples, period);
@@ -1771,7 +1780,7 @@ private:
     }
 
     void reset() {
-        simulation.reset([this](Mcu& mcu) {
+        simulation.reset([this](core::Device& mcu) {
             if (circuit)
                 circuit->restart();
             restartActivity(mcu);
@@ -1784,7 +1793,7 @@ private:
 
     /// In a circuit, the voltage is applied by turning the potentiometer that feeds the pin, when there is one.
     bool setVoltage(const std::string& name, double volts) {
-        return simulation.access([&](Mcu& mcu) {
+        return simulation.access([&](core::Device& mcu) {
             auto* pin = mcu.pin(name);
             if (pin && (!circuit || !circuit->drive(name, volts)))
                 pin->setVoltage(volts, supplyVoltage);
@@ -1824,7 +1833,7 @@ private:
             }
         });
         app.cppFunction("sf.chip", [this] {
-            return simulation.access([](Mcu& mcu) {
+            return simulation.access([](core::Device& mcu) {
                 return std::string{mcu.chipJson()};
             });
         });
@@ -1856,20 +1865,20 @@ private:
         });
         // The three functions below reject with a webfront::BridgeError (see error_code) and return nothing on success.
         app.cppFunction("sf.selectMcu", [this](std::string name) {
-            auto device = mcu::create(name);
+            auto device = mcu::createDevice(name);
             if (!device)
                 throw webfront::BridgeError{std::string{error_code::unknownMcu}, "Unknown MCU: " + name};
             replace(std::move(device), catalogId(name));
         });
         app.cppFunction("sf.loadMcu", [this](std::string text) {
             checkSize("MCU description", text.size(), capabilities.jsonLimit);
-            auto device = mcu::loadJson(text);
+            auto device = mcu::loadDevice(text);  // Of any family: a microcontroller, or a chip without a processor
             if (!device)
                 throw webfront::BridgeError{std::string{error_code::invalidMcu}, device.error().path + ": " + device.error().message};
             replace(std::move(*device), std::nullopt, std::nullopt, std::move(text));
         });
         // The circuit the chip is plugged in, as JSON ("null" for a bare board), and the built-in ones.
-        app.cppFunction("sf.circuit", [this] { return simulation.access([this](Mcu&) { return circuitView; }); });
+        app.cppFunction("sf.circuit", [this] { return simulation.access([this](core::Device&) { return circuitView; }); });
         app.cppFunction("sf.circuits", [] { return circuit::builtinNames(); });
         // The component catalog of the editor as JSON (circuit::Library::catalog): categories, and every type to offer.
         // Each type also says which built-in circuits use it (`usedIn`), for the palette of the catalog (#125).
@@ -1911,7 +1920,7 @@ private:
             } catch (const std::exception& e) {
                 throw webfront::BridgeError{std::string{error_code::invalidPlacement}, std::string{"Invalid holes: "} + e.what()};
             }
-            simulation.access([&](Mcu& mcu) { moveComponent(mcu, id, parsed); });
+            simulation.access([&](core::Device& mcu) { moveComponent(mcu, id, parsed); });
         });
         // An edit of the circuit (circuit::apply, ADR 0013): `operation` is the JSON of one operation, a batch included.
         // Returns {"revision": n, "created": ["led-1"]}. The emulation keeps running and the edit can be undone.
@@ -1923,7 +1932,7 @@ private:
             } catch (const std::exception& e) {
                 throw webfront::BridgeError{std::string{error_code::invalidEdit}, std::string{": Invalid operation: "} + e.what()};
             }
-            return simulation.access([&](Mcu& mcu) {
+            return simulation.access([&](core::Device& mcu) {
                 const auto created = editCircuit(mcu, parsed);
                 return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
             });
@@ -1941,7 +1950,7 @@ private:
             std::optional<unsigned> amending;
             if (revision >= 0 && revision <= (std::numeric_limits<unsigned>::max)() && revision == std::floor(revision))
                 amending = static_cast<unsigned>(revision);
-            return simulation.access([&](Mcu& mcu) {
+            return simulation.access([&](core::Device& mcu) {
                 const auto created = editCircuit(mcu, parsed, amending);
                 return nlohmann::json{{"revision", circuitRevision}, {"created", created}}.dump();
             });
@@ -1949,13 +1958,13 @@ private:
         // Undo and redo the edits of the session, shared by every page and the agent: {"revision": n}, and nothing
         // happens when there is nothing to undo or redo.
         app.cppFunction("sf.circuit.undo", [this] {
-            return simulation.access([&](Mcu& mcu) {
+            return simulation.access([&](core::Device& mcu) {
                 travel(mcu, undoStack, redoStack);
                 return nlohmann::json{{"revision", circuitRevision}}.dump();
             });
         });
         app.cppFunction("sf.circuit.redo", [this] {
-            return simulation.access([&](Mcu& mcu) {
+            return simulation.access([&](core::Device& mcu) {
                 travel(mcu, redoStack, undoStack);
                 return nlohmann::json{{"revision", circuitRevision}}.dump();
             });
@@ -1969,7 +1978,7 @@ private:
         });
         // The circuit in use as a saved file holds it (circuit::format): what Export downloads.
         app.cppFunction("sf.circuit.text", [this] {
-            return simulation.access([this](Mcu&) {
+            return simulation.access([this](core::Device&) {
                 if (!description.is_object())
                     throw webfront::BridgeError{std::string{error_code::invalidCircuit}, ": There is no circuit to export"};
                 return circuit::format(description);
@@ -1988,7 +1997,7 @@ private:
         }
         // The starters this chip can build on the empty circuit in use: [{id, title, description, example, operation}].
         app.cppFunction("sf.circuit.starters", [this] {
-            return simulation.access([this](Mcu& mcu) {
+            return simulation.access([this](core::Device& mcu) {
                 auto       list = nlohmann::json::array();
                 const auto base = starterBase(mcu);
                 if (!base)
@@ -2013,7 +2022,7 @@ private:
             const auto found    = std::ranges::find(starters, id, [](const auto& starter) { return starter.first; });
             if (found == starters.end())
                 throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": Unknown starter: " + id};
-            const auto [answer, example] = simulation.access([&](Mcu& mcu) {
+            const auto [answer, example] = simulation.access([&](core::Device& mcu) {
                 const auto base = starterBase(mcu);
                 if (!base)
                     throw webfront::BridgeError{std::string{error_code::invalidEdit}, ": A starter is built on an empty circuit"};
@@ -2032,7 +2041,7 @@ private:
         // The pixels of a display of the circuit ({width, height, revision, rgb565}, "null" for another component): the
         // page asks for them when the `revision` state of the display changes.
         app.cppFunction("sf.screen", [this](std::string id) {
-            return simulation.access([&](Mcu&) { return circuit ? circuit->screenImage(id).dump() : std::string{"null"}; });
+            return simulation.access([&](core::Device&) { return circuit ? circuit->screenImage(id).dump() : std::string{"null"}; });
         });
         app.cppFunction("sf.examples", [] {
             auto list = nlohmann::json::array();
@@ -2051,7 +2060,7 @@ private:
             if (example == std::end(examples))
                 throw webfront::BridgeError{std::string{error_code::unknownExample}, "Unknown example: " + id};
             const auto description = circuit::builtinDescription(example->circuit);
-            auto       device      = mcu::create(circuit::targetMcu(description));
+            auto       device      = mcu::createDevice(circuit::targetMcu(description));
             if (!device)
                 throw webfront::BridgeError{std::string{error_code::unknownMcu}, "Unknown MCU: " + std::string{circuit::targetMcu(description)}};
             auto created = circuit::Circuit::create(description);
@@ -2085,7 +2094,7 @@ private:
         // cursor, present cycle, cycles (Float64Array), pin indexes (Uint16Array), volts (Float32Array), states
         // (Uint8Array)]. A cursor older than the first sample held means that the page missed some.
         app.cppFunction("sf.signals", [this](double epoch, double cursor) {
-            return simulation.access([&](Mcu& mcu) {
+            return simulation.access([&](core::Device& mcu) {
                 std::vector<double>        at;
                 std::vector<std::uint16_t> channel;
                 std::vector<float>         volts;
@@ -2193,14 +2202,14 @@ private:
         });
         app.cppFunction("sf.setSpeed", [this](double factor) { setSpeed(factor); });
         app.cppFunction("sf.serialSend", [this](std::string text) {
-            simulation.access([&](Mcu& mcu) {
+            simulation.access([&](core::Device& mcu) {
                 if (auto* port = mcu.serial(0))
                     port->send(text);
             });
         });
         // level: 0 low, 1 high, anything else releases the pin. In a circuit this is a probe on the net of the pin.
         app.cppFunction("sf.setPin", [this](std::string name, int level) {
-            return simulation.access([&](Mcu& mcu) {
+            return simulation.access([&](core::Device& mcu) {
                 auto* pin = mcu.pin(name);
                 if (!pin)
                     return false;
@@ -2218,18 +2227,19 @@ private:
             loadFirmware(std::move(name), bytes);
         });
         app.cppFunction("sf.addBreakpoint", [this](double address) {
-            simulation.access([&](Mcu& mcu) { mcu.debugger().addBreakpoint(static_cast<Address>(address)); });
+            simulation.access([&](core::Device& mcu) { processorOf(mcu).debugger().addBreakpoint(static_cast<Address>(address)); });
         });
-        app.cppFunction("sf.clearBreakpoints", [this] { simulation.access([](Mcu& mcu) { mcu.debugger().clearBreakpoints(); }); });
+        app.cppFunction("sf.clearBreakpoints", [this] { simulation.access([](core::Device& mcu) { processorOf(mcu).debugger().clearBreakpoints(); }); });
         app.cppFunction("sf.removeBreakpoint", [this](double address) {
-            simulation.access([&](Mcu& mcu) { mcu.debugger().removeBreakpoint(static_cast<Address>(address)); });
+            simulation.access([&](core::Device& mcu) { processorOf(mcu).debugger().removeBreakpoint(static_cast<Address>(address)); });
         });
         // The breakpoints, as byte addresses of the program.
         app.cppFunction("sf.breakpoints", [this] {
-            return simulation.access([](Mcu& mcu) {
+            return simulation.access([](core::Device& mcu) {
                 std::vector<double> addresses;
-                for (const auto address : mcu.debugger().breakpoints())
-                    addresses.push_back(static_cast<double>(address));
+                if (auto* processor = mcu.processor())
+                    for (const auto address : processor->debugger().breakpoints())
+                        addresses.push_back(static_cast<double>(address));
                 return addresses;
             });
         });
@@ -2240,8 +2250,8 @@ private:
             const auto which = access == "write" ? Access::Write : access == "read" ? Access::Read : access == "access" ? Access::ReadWrite : std::optional<Access>{};
             if (!(address >= 0) || address > 0xFFFFFFFF || !which)
                 throw webfront::BridgeError{"siliconforge.invalidArgument", "An address of the data space, and \"write\", \"read\" or \"access\""};
-            simulation.access([&](Mcu& mcu) {
-                auto& debugger = mcu.debugger();
+            simulation.access([&](core::Device& mcu) {
+                auto& debugger = processorOf(mcu).debugger();
                 debugger.removeWatchpoint(static_cast<Address>(address));
                 if (debugger.watched().size() >= 64)
                     throw webfront::BridgeError{std::string{error_code::overLimit}, "64 watchpoints at most"};
@@ -2249,17 +2259,20 @@ private:
             });
         });
         app.cppFunction("sf.removeWatchpoint", [this](double address) {
-            simulation.access([&](Mcu& mcu) { mcu.debugger().removeWatchpoint(static_cast<Address>(address)); });
+            simulation.access([&](core::Device& mcu) { processorOf(mcu).debugger().removeWatchpoint(static_cast<Address>(address)); });
         });
-        app.cppFunction("sf.clearWatchpoints", [this] { simulation.access([](Mcu& mcu) { mcu.debugger().clearWatchpoints(); }); });
+        app.cppFunction("sf.clearWatchpoints", [this] { simulation.access([](core::Device& mcu) { processorOf(mcu).debugger().clearWatchpoints(); }); });
         // The watchpoints, as JSON: {"list": [[address, access]...], "hit": the address of the last one that stopped
         // the emulation}.
         app.cppFunction("sf.watchpoints", [this] {
-            return simulation.access([](Mcu& mcu) {
-                auto list = nlohmann::json::array();
-                for (const auto& watch : mcu.debugger().watched())
+            return simulation.access([](core::Device& mcu) {
+                auto  list      = nlohmann::json::array();
+                auto* processor = mcu.processor();
+                if (!processor)  // Nothing to watch in a chip without a processor
+                    return nlohmann::json{{"list", std::move(list)}, {"hit", nullptr}}.dump();
+                for (const auto& watch : processor->debugger().watched())
                     list.push_back(nlohmann::json::array({watch.address, watch.access == Access::Write ? "write" : watch.access == Access::Read ? "read" : "access"}));
-                return nlohmann::json{{"list", std::move(list)}, {"hit", mcu.debugger().lastWatchHit()}}.dump();
+                return nlohmann::json{{"list", std::move(list)}, {"hit", processor->debugger().lastWatchHit()}}.dump();
             });
         });
         // The functions of the firmware a list of program addresses are in, as JSON: one name an address, "" without
@@ -2267,10 +2280,11 @@ private:
         app.cppFunction("sf.debug.symbols", [this](std::vector<double> addresses) {
             if (addresses.size() > 64)
                 throw webfront::BridgeError{"siliconforge.invalidArgument", "At most 64 addresses"};
-            return simulation.access([&](Mcu& mcu) {
-                auto names = nlohmann::json::array();
+            return simulation.access([&](core::Device& mcu) {
+                auto  names     = nlohmann::json::array();
+                auto* processor = mcu.processor();
                 for (const auto address : addresses)
-                    names.push_back(address >= 0 && address <= 0xFFFFFFFF ? mcu.symbolAt(static_cast<Address>(address)) : std::string{});
+                    names.push_back(processor && address >= 0 && address <= 0xFFFFFFFF ? processor->symbolAt(static_cast<Address>(address)) : std::string{});
                 return names.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
             });
         });
@@ -2282,18 +2296,19 @@ private:
             const auto which = space == "program" ? MemorySpace::Program : space == "data" ? MemorySpace::Data : space == "eeprom" ? MemorySpace::Eeprom : std::optional<MemorySpace>{};
             if (!which)
                 throw webfront::BridgeError{"siliconforge.invalidArgument", "Unknown memory: " + space};
-            return simulation.access([&](Mcu& mcu) {
-                return mcu.readMemory(*which, static_cast<Address>(address), static_cast<std::size_t>(size));
+            return simulation.access([&](core::Device& mcu) {
+                return processorOf(mcu).readMemory(*which, static_cast<Address>(address), static_cast<std::size_t>(size));
             });
         });
         // The registers the description of the MCU names, as JSON: [[name, address, value]...], by address.
         app.cppFunction("sf.debug.registers", [this] {
-            return simulation.access([](Mcu& mcu) {
+            return simulation.access([](core::Device& mcu) {
                 auto list = nlohmann::json::array();
-                for (const auto& entry : mcu.namedRegisters()) {
-                    const auto value = mcu.readMemory(MemorySpace::Data, entry.address, 1);
-                    list.push_back(nlohmann::json::array({entry.name, entry.address, value.empty() ? 0 : value.front()}));
-                }
+                if (auto* processor = mcu.processor())
+                    for (const auto& entry : processor->namedRegisters()) {
+                        const auto value = processor->readMemory(MemorySpace::Data, entry.address, 1);
+                        list.push_back(nlohmann::json::array({entry.name, entry.address, value.empty() ? 0 : value.front()}));
+                    }
                 return list.dump();
             });
         });
@@ -2327,7 +2342,7 @@ private:
         nlohmann::json state;
         std::string serialOutput;
         std::uint64_t epoch{};
-        simulation.snapshot([&](Mcu& mcu, std::optional<StopReason> reason) {
+        simulation.snapshot([&](core::Device& mcu, std::optional<StopReason> reason) {
             std::scoped_lock lock{clientsMutex};
             if (clients.empty())
                 return;
@@ -2348,16 +2363,18 @@ private:
                 diagnosticsFound.clear();
                 ++diagnosticsRevision;
             }
-            state = {
+            const auto* processor = mcu.processor();
+            state                 = {
                 {"mcu", mcu.name()},
                 {"mcuId", mcuId ? nlohmann::json(*mcuId) : nlohmann::json(nullptr)},
                 {"arch", mcu.architecture()},
                 {"clockHz", mcu.clockHz()},
                 {"cycles", now},
-                {"pc", mcu.programCounter()},
+                {"processor", processor != nullptr},  // False for a chip that executes no program: no pc, no registers
+                {"pc", processor ? nlohmann::json(processor->programCounter()) : nlohmann::json(nullptr)},
                 {"running", simulation.isRunning()},
                 {"speed", simulation.speedFactor()},
-                {"symbol", mcu.symbolAt(mcu.programCounter())},
+                {"symbol", processor ? processor->symbolAt(processor->programCounter()) : std::string{}},
                 {"firmware", firmwareName},
                 {"chipRevision", chipRevision},
                 {"serialRevision", serialEpoch},  // The serial output starts again from its beginning when it changes
@@ -2403,8 +2420,9 @@ private:
                     state["ports"].push_back({{"port", port.port}, {"sourced", microamps(port.sourced)}, {"sunk", microamps(port.sunk)}});
             }
             state["registers"] = nlohmann::json::array();
-            for (const auto& r : mcu.registers())
-                state["registers"].push_back(nlohmann::json::array({r.name, r.value, r.bits}));
+            if (processor)
+                for (const auto& r : processor->registers())
+                    state["registers"].push_back(nlohmann::json::array({r.name, r.value, r.bits}));
             if (auto* port = mcu.serial(0))
                 serialOutput = port->output();
         });
