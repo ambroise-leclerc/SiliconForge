@@ -496,7 +496,18 @@ private:
     }
 
     /// Plugs `mcu` in the selected circuit. The simulation lock is held. Returns what prevented it, if anything.
+    /// Plugs the chip in the description in use, or leaves it bare when the description is not for it. Whatever the
+    /// outcome, the capture takes again the level of the pins driven high: a pin is at the voltage of its bank on the
+    /// board of the circuit, which may not be that of the circuit before, though the pin itself did not change (#304).
     std::optional<DescriptionError> plug(core::Device& mcu) {
+        auto error = plugCircuit(mcu);
+        for (std::size_t index = 0; index < mcu.pins().size(); ++index)
+            if (const auto& pin = mcu.pins()[index]; pin.isOutput() && pin.state() == PinState::High)
+                recorder.record(static_cast<u16>(index), mcu.cycles(), pin.state(), pin.voltage(feedOf(mcu, pin)));
+        return error;
+    }
+
+    std::optional<DescriptionError> plugCircuit(core::Device& mcu) {
         circuit.reset();
         circuitView = "null";
         ++circuitRevision;
@@ -534,11 +545,6 @@ private:
         auto view   = circuit->view();
         view["id"]  = circuitName;
         circuitView = view.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-        // A pin driven high is at the voltage of its bank on the board of this circuit, which may not be that of the
-        // circuit before: the capture takes its level again, though the pin itself did not change (#304).
-        for (std::size_t index = 0; index < mcu.pins().size(); ++index)
-            if (const auto& pin = mcu.pins()[index]; pin.isOutput() && pin.state() == PinState::High)
-                recorder.record(static_cast<u16>(index), mcu.cycles(), pin.state(), pin.voltage(feedOf(mcu, pin)));
         return std::nullopt;
     }
 
