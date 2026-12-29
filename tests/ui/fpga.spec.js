@@ -69,8 +69,8 @@ describe("A chip without a processor in the window", () => {
     expect(JSON.parse(await call("sf.debug.registers"))).toEqual([]);
     expect(JSON.parse(await call("sf.debug.symbols", [0, 2]))).toEqual(["", ""]);
     // A firmware has nowhere to go.
-    const hex = new TextEncoder().encode(":00000001FF\n");
-    expect(await refusal(call("sf.loadFirmware", "empty.hex", Array.from(hex)))).not.toBeNull();
+    const hex = new TextEncoder().encode(":020000000C945E\n:00000001FF\n");  // One instruction: a firmware a processor would take
+    expect(await refusal(call("sf.loadFirmware", "empty.hex", Array.from(hex)))).toBe("siliconforge.noProcessor");
     expect(sf().state.firmware ?? "").toBe("");
   });
 

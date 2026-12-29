@@ -294,17 +294,17 @@ private:
             fallback("firmware", std::format("more than {}", byteSize(allowed.firmwareLimit)));
             saved.firmware.reset();
         }
-        // The microcontroller.
-        std::unique_ptr<Mcu>       device;
+        // The chip: a microcontroller, or a chip of another family (an FPGA) that was selected in the session.
+        std::unique_ptr<core::Device> device;
         std::optional<std::string> catalog;
         std::string                mcuText;
         if (saved.mcu) {
             if (saved.mcu->catalog) {
-                if ((device = mcu::create(*saved.mcu->catalog)))
+                if ((device = mcu::createDevice(*saved.mcu->catalog)))
                     catalog = saved.mcu->catalog;
                 else
                     fallback("microcontroller", "not in the catalog: " + *saved.mcu->catalog);
-            } else if (auto loaded = mcu::loadJson(saved.mcu->description)) {
+            } else if (auto loaded = mcu::loadDevice(saved.mcu->description)) {
                 device  = std::move(*loaded);
                 mcuText = saved.mcu->description;
             } else
@@ -324,15 +324,19 @@ private:
             try {
                 if (!image)
                     throw std::runtime_error(image.error().message);
-                device->load(*image);
+                if (!device->processor())
+                    throw std::runtime_error(std::string{device->name()} + " has no processor");
+                device->processor()->load(*image);
                 firmwareName  = saved.firmware->name;
                 firmwareBytes = bytes;
             } catch (const std::exception& error) {
                 warnings.push_back(std::format("The saved firmware {} cannot be loaded ({}): the session starts without it.", saved.firmware->name, error.what()));
             }
         } else if (!saved.firmware && start.firmware) {
-            try {  // Made for the chip of a new session: another chip may refuse it.
-                device->load(*start.firmware);
+            try {  // Made for the chip of a new session: another chip may refuse it, and one without a processor has no use for it.
+                if (!device->processor())
+                    throw std::runtime_error("no processor");
+                device->processor()->load(*start.firmware);
                 firmwareName  = start.firmwareName;
                 firmwareBytes = start.firmwareBytes;
             } catch (const std::exception&) {
