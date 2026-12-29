@@ -2474,6 +2474,11 @@ private:
                 answer["manifest"] = siliconforge::project::Manifest{}.toJson();  // A project without a manifest
                 return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             }
+            // A link is refused wherever it leads, as project::read() refuses it: the manifest is a file of the project.
+            if (found.type() == std::filesystem::file_type::symlink) {
+                answer["problem"] = {{"path", ""}, {"message", std::string{siliconforge::project::manifestName} + " is a link: the manifest is a file of the project"}};
+                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            }
             const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
             if (!text) {
                 answer["problem"] = {{"path", ""}, {"message", text.error().message}};

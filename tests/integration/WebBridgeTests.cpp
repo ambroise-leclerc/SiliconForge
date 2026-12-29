@@ -517,8 +517,17 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     if (!linking) {  // Making a link needs a privilege a machine may not give
         answer = project();
         check(answer.at("manifest").is_null());
-        check(!answer.at("problem").is_null());
+        check(answer.at("problem").at("message").get<std::string>().contains("is a link"));
         std::filesystem::remove(directory / "siliconforge.json");
+        // A link to a file inside the working directory is refused as well: the same rule as project::read().
+        { std::ofstream{directory / "other.json"} << R"({"formatVersion": 1, "environment": "mcu"})"; }
+        std::filesystem::create_symlink(directory / "other.json", directory / "siliconforge.json", linking);
+        if (!linking) {
+            answer = project();
+            check(answer.at("manifest").is_null());
+            check(answer.at("problem").at("message").get<std::string>().contains("is a link"));
+            std::filesystem::remove(directory / "siliconforge.json");
+        }
     }
     std::filesystem::remove(elsewhere);
     // A manifest larger than a manifest may be is not read either.
