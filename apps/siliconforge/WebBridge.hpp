@@ -1332,6 +1332,7 @@ public:
             if (!written->empty())
                 (void)sources.makeFoldersOf(*written);
         const auto chain   = toolchain::discover();
+        const auto began   = std::filesystem::file_time_type::clock::now();
         const auto outcome = build::run(manifest->build, workspace, chain.environment);
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
         for (const auto& step : outcome.steps)
@@ -1352,13 +1353,22 @@ public:
                               {"timing", nullptr},
                               {"loaded", nullptr},
                               {"problem", nullptr}};
-        if (!outcome.ok(manifest->build.size()))
-            return dump(answer);
-        answer["status"] = "built";
+        const bool built = outcome.ok(manifest->build.size());
         const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        // A report is read after a build that succeeded. After one that failed it is read too when this build wrote it:
+        // place and route fails when a clock does not reach the frequency asked of it, and its report says which. A
+        // report an earlier build left there says nothing of this one. (Two seconds are allowed for a file system that
+        // keeps no finer time.)
+        const auto written = [&](const std::string& file) {
+            if (built)
+                return true;
+            std::error_code error;
+            const auto      time = std::filesystem::last_write_time(sources.directory() / project::detail::fromUtf8(file), error);
+            return !error && time + std::chrono::seconds{2} >= began;
+        };
         // What the design uses of the chip, when the manifest names the report the synthesis wrote: read whatever
         // becomes of the loading, and a report that cannot be read does not undo the build.
-        if (!manifest->usage.empty()) {
+        if (!manifest->usage.empty() && written(manifest->usage)) {
             nlohmann::json said{{"file", manifest->usage}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
             nlohmann::json chip = nlohmann::json::object();
             try {
@@ -1377,7 +1387,7 @@ public:
             answer["usage"] = std::move(said);
         }
         // What place and route says of the design, when the manifest names the report nextpnr wrote: read the same way.
-        if (!manifest->timing.empty()) {
+        if (!manifest->timing.empty() && written(manifest->timing)) {
             nlohmann::json said{{"file", manifest->timing}, {"clocks", nlohmann::json::array()}, {"placed", nlohmann::json::array()}, {"problem", nullptr}};
             if (const auto report = sources.readBytes(manifest->timing, limit); !report)
                 said["problem"] = report.error().message;
@@ -1387,6 +1397,9 @@ public:
                 said.update(timing->toJson());
             answer["timing"] = std::move(said);
         }
+        if (!built)
+            return dump(answer);
+        answer["status"] = "built";
         // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
         const auto refuse = [&](std::string why) {
             answer["status"]  = "notLoaded";

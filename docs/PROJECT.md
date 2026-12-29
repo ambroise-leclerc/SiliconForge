@@ -190,7 +190,7 @@ Après une construction réussie, `sf.build` lit ce rapport et rend `usage` :
   (`RAM16S…`) sont listés dans `cells` et ne sont pas comptés comme LUT ; le placement-routage dit ce qu’un
   bitstream prend vraiment (voir « Jusqu’au bitstream »).
 - Un rapport absent, illisible ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi, et
-  `cells` vaut `null`.
+  `cells` vaut `null`. Après une construction en échec, il n’est lu que si cette construction l’a écrit.
 - Sans puce dans le manifeste, ou pour une famille dont les cellules ne sont pas connues, `resources` est vide.
 
 La section Build de la fenêtre montre ces ressources avec ce que la puce en a, signale celle qui ne tient pas, et
@@ -251,6 +251,11 @@ gowin_pack -d GW1N-9C -o build/top.fs build/pnr.json
 - La section Build montre ces fréquences, signale une horloge qui ne tient pas la sienne, et donne l’occupation sur
   demande ; son en-tête replié dit l’horloge la plus proche de sa limite.
 - Un rapport absent ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi.
+- **Une horloge qui ne tient pas sa fréquence fait échouer la construction** : nextpnr sort en erreur (son message,
+  `ERROR: Max frequency for clock … (FAIL at …)`, est relevé), après avoir écrit son rapport. Ce rapport est lu quand
+  même, parce que cette construction l’a écrit : la section dit quelle horloge ne tient pas, et de combien. Un rapport
+  laissé par une construction précédente n’est pas lu après un échec. Pour obtenir le bitstream malgré tout,
+  `--timing-allow-fail` fait de l’erreur un avertissement.
 - **Le rapport de nextpnr nomme les sources par leur chemin sur la machine** (dans ses chemins critiques, que
   SiliconForge ne lit pas) : comme le reste de `build/`, il ne se commite pas.
 - Programmer la carte (`openFPGALoader -b tangnano4k build/top.fs`) n’est pas lancé par SiliconForge ni vérifié ici :
