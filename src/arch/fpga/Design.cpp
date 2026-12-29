@@ -40,7 +40,7 @@ bool isAnnotation(std::string_view type) {
 /// each cell into nodes and registers, then orders the nodes.
 class Builder {
 public:
-    Builder(const Netlist& netlist, Design& design) : netlist(netlist), design(design) {}
+    Builder(const Netlist& netlist, Design& design, const Netlist* primitives) : netlist(netlist), primitives(primitives), design(design) {}
 
     void build(std::string_view topName) {
         const auto* top = topName.empty() ? netlist.top() : netlist.module(topName);
@@ -160,6 +160,10 @@ private:
                 continue;
             }
             const auto* inner = netlist.module(cell.type);
+            // A module the netlist only declares (a primitive read with `read_verilog -lib`), or does not have at all:
+            // the primitive of that name, when the vendor of the chip models it (#344).
+            if (!inner || inner->isBlackbox())
+                inner = primitives ? primitives->module(cell.type) : nullptr;
             if (!inner || inner->isBlackbox())
                 fail(pointer, "Not a module of the netlist, and not a primitive that is modelled: " + cell.type);
             std::unordered_map<u32, u32> innerBound;
@@ -1139,6 +1143,7 @@ private:
     }
 
     const Netlist&                   netlist;
+    const Netlist*                   primitives;     ///< The primitives of the vendor of the chip, when it has some
     Design&                          design;
     std::vector<u32>                 parent;         ///< Union of the nets that are one
     std::vector<u32>                 slotNode;       ///< The node that writes each word, or none
@@ -1161,10 +1166,10 @@ private:
     std::vector<std::vector<u32>>    nodeReads;
 };
 
-std::expected<Design, DescriptionError> Design::build(const Netlist& netlist, std::string_view top) {
+std::expected<Design, DescriptionError> Design::build(const Netlist& netlist, std::string_view top, const Netlist* primitives) {
     try {
         Design design;
-        Builder{netlist, design}.build(top);
+        Builder{netlist, design, primitives}.build(top);
         design.reset();
         return design;
     } catch (const DescriptionError& error) {
@@ -1172,8 +1177,8 @@ std::expected<Design, DescriptionError> Design::build(const Netlist& netlist, st
     }
 }
 
-std::expected<Design, DescriptionError> Design::parse(std::string_view json, std::string_view top) {
-    return Netlist::parse(json).and_then([&](const Netlist& netlist) { return build(netlist, top); });
+std::expected<Design, DescriptionError> Design::parse(std::string_view json, std::string_view top, const Netlist* primitives) {
+    return Netlist::parse(json).and_then([&](const Netlist& netlist) { return build(netlist, top, primitives); });
 }
 
 std::optional<std::size_t> Design::findPort(std::string_view name) const noexcept {

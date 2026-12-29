@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -96,7 +97,28 @@ std::unique_ptr<Device> create(std::string_view name) {
     return nullptr;
 }
 
-Device::Device(Json d) : deviceName(d.at("name")), timeBase(d.at("clockHz").get<u64>()), supply(d.at("supplyVoltage").get<double>()) {
+const Netlist* primitives(std::string_view family) {
+    // Read once: the netlists are embedded, and a design of each chip of the vendor reads the same one.
+    static const std::map<std::string, Netlist, std::less<>> libraries = [] {
+        std::map<std::string, Netlist, std::less<>> read;
+        for (const auto& [vendor, text] : embedded::primitives) {
+            auto netlist = Netlist::parse(text);
+            if (!netlist)
+                throw std::logic_error("Invalid built-in primitives of " + std::string{vendor} + " at " + netlist.error().path + ": " + netlist.error().message);
+            read.emplace(std::string{vendor}, std::move(*netlist));
+        }
+        return read;
+    }();
+    const auto found = libraries.find(family.substr(0, family.find('.')));
+    return found == libraries.end() ? nullptr : &found->second;
+}
+
+std::expected<Design, DescriptionError> Device::build(std::string_view netlist) const {
+    return Design::parse(netlist, {}, primitives(familyName));
+}
+
+Device::Device(Json d)
+    : deviceName(d.at("name")), familyName(d.value("family", std::string{})), timeBase(d.at("clockHz").get<u64>()), supply(d.at("supplyVoltage").get<double>()) {
     auto view       = d.at("package");
     view["package"] = view.value("name", std::string{});
     view["name"]    = deviceName;
