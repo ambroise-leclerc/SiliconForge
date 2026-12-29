@@ -128,6 +128,10 @@ inline constexpr Example examples[] = {
     {"fpga_blink_9k", "FPGA blink 9K", "fpga-9k-blink", "blink/blink.json",
      "The same blinker on a Tang Nano 9K: its LED 1 (pin 10) blinks; the LEDs of this board are lit by a low pin, so the key S2, which holds the counter at zero, leaves it lit", {},
      "blink/tang-nano-9k.cst"},
+    {"fpga_counter_9k", "FPGA counter 9K", "fpga-9k-counter", "counter/counter.json",
+     "A Tang Nano 9K counts in binary on its six LEDs, four times a second; a lit LED is a 1. The key S1 holds the count at zero, the key S2 stops it",
+     R"({"pins": ["IOL15A", "IOL16B", "IOL21B", "IOL22B", "IOL25B", "IOL26B"], "trigger": "IOL15A", "rising": false, "span": 4})",
+     "counter/tang-nano-9k.cst"},
     {"fpga_hello", "FPGA serial hello", "fpga-hello", "hello/hello.json",
      "A Tang Nano 4K prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the board changes at each "
      "message, and the key S2 holds the next one",

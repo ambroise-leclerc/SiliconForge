@@ -298,6 +298,50 @@ describe("An FPGA project in the window", () => {
     await call("sf.pause");
   });
 
+  it("opens the counter: the six LEDs of a Tang Nano 9K count in binary, and its keys reset and stop the count", async () => {
+    await sf().loadExample("fpga_counter_9k");
+    await sf().waitFor((state) => state.mcu === "GW1NR-9" && state.design?.top === "counter" && state.running, 20000);
+    expect((await sf().circuit()).name).toBe("FPGA counter 9K");
+    expect(sf().state.design).toEqual(jasmine.objectContaining({registers: 29, settled: true}));
+    // What the LEDs show, the LED 1 being the bit 0: a LED is lit by a low pin, and a lit LED is a 1. Read on the pins:
+    // the brightness of a LED is an average in time.
+    const ledPins = ["IOL15A", "IOL16B", "IOL21B", "IOL22B", "IOL25B", "IOL26B"];
+    const countOf = (state) => ledPins.reduce((value, name, bit) => value | (state.pins.find((pin) => pin.name === name).state === 0 ? 1 << bit : 0), 0);
+    const shown = () => countOf(sf().state);
+    const seconds = () => sf().state.cycles / sf().state.clockHz;
+    // Four counts a second of the board, from its start: in any frame, the count is the number of quarters of a second
+    // gone by (a count comes one cycle before the quarter: 13 499 999 cycles of the 54 MHz time base).
+    const first = shown();
+    await until(() => shown() === ((first + 2) & 63), "two more counts", 10000);
+    const frame = sf().state;
+    expect(countOf(frame)).toBe(Math.floor((frame.cycles + 1) / 13500000) & 63);
+    // The LEDs of the board follow: one whose pin is low glows.
+    const lit = ledPins.findIndex((name) => frame.pins.find((pin) => pin.name === name).state === 0) + 1;
+    await until(() => (sf().component(`board:led${lit}`)?.brightness ?? 0) > 0.05, "a LED of the board lit");
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-counter-9k");
+    // The analyser of the example watches the six pins.
+    expect(sf().instruments.channels().map((channel) => channel.pin)).toEqual(ledPins);
+    // The key S2 stops the count where it is: half a second of the board later, it has not moved.
+    await sf().setComponent("board:s2", "pressed", 1);
+    const since = seconds();
+    await sf().waitFor((state) => state.cycles / state.clockHz > since + 0.3, 10000);
+    const stopped = shown();
+    await sf().waitFor((state) => state.cycles / state.clockHz > since + 0.9, 10000);
+    expect(shown()).toBe(stopped);
+    await sf().setComponent("board:s2", "pressed", 0);
+    await until(() => shown() === ((stopped + 1) & 63), "the count going on", 10000);
+    // The key S1 puts it back to zero, and holds it there.
+    await sf().setComponent("board:s1", "pressed", 1);
+    await until(() => shown() === 0, "the count at zero", 10000);
+    const reset = seconds();
+    await sf().waitFor((state) => state.cycles / state.clockHz > reset + 0.6, 10000);
+    expect(shown()).toBe(0);
+    await sf().setComponent("board:s1", "pressed", 0);
+    await until(() => shown() === 1, "the count from zero again", 10000);
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  }, 60000);
+
   it("opens the serial example: the logic analyser reads what the design prints", async () => {
     await sf().loadExample("fpga_hello");
     await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "hello" && state.running, 20000);

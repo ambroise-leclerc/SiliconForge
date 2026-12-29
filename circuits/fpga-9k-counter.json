@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "name": "FPGA counter 9K",
+  "description": "A Sipeed Tang Nano 9K beside a breadboard: its six LEDs (pins 10, 11, 13, 14, 15 and 16) show a binary counter, a lit LED being a 1. The key S1 (pin 4) holds the count at zero, the key S2 (pin 3) stops it.",
+  "board": {"type": "breadboard", "columns": 30, "layout": "half"},
+  "chip": {"mcu": "gw1nr-9", "board": "tang-nano-9k", "oscillators": [{"pin": 52, "hz": 27000000}]},
+  "components": [],
+  "wires": []
+}
