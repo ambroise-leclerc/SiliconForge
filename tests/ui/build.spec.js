@@ -150,7 +150,19 @@ describe("Building the project from the window", () => {
 
   it("is not there for a project that names no command", async () => {
     await manifest((project) => ({formatVersion: 1, environment: project.environment, board: project.board}));
-    await build().refresh();
-    expect(panel().hidden).toBe(true);
+    await until(() => panel().hidden, "the section gone");  // Saved in the Sources tab: read again without being asked
+  });
+
+  it("comes with the commands a manifest gains, without the window being opened again", async () => {
+    await manifest((project) => ({...project, build: ["echo built"]}));
+    await until(() => !panel().hidden && readout("commands").textContent === "1 command", "the section back");
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(false);
+    // Written by something else than the Sources tab (a terminal, an agent): read when the Bench tab is shown.
+    const text = JSON.stringify({formatVersion: 1, environment: "fpga", board: "tang-nano-4k", build: ["echo one", "echo two"]});
+    const version = JSON.parse(await webFront.cppFunction("sf.files.version")("siliconforge.json")).version;
+    await webFront.cppFunction("sf.files.write")("siliconforge.json", text, version);
+    document.getElementById("editor-toggle").click();
+    document.getElementById("bench-tab").click();
+    await until(() => readout("commands").textContent === "2 commands", "the commands read again");
   });
 });

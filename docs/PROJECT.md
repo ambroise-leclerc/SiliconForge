@@ -132,7 +132,9 @@ section dit alors où et pourquoi, et n’offre rien à lancer). Le service ne l
 - **Messages** : les erreurs et avertissements relevés. Celui qui nomme un fichier l’ouvre dans l’onglet Sources, à
   sa ligne.
 - **Commands** : la sortie de chaque commande, repliée quand elle a réussi, ouverte quand elle a échoué.
-- **Refresh** relit le manifeste, que l’éditeur, l’agent ou le terminal ont pu changer ; Build le relit aussi.
+- Le manifeste est relu quand il est enregistré dans l’onglet Sources, quand l’onglet Bench est montré et quand on
+  revient à la fenêtre : un projet qui gagne des commandes gagne sa section sans être rouvert. **Refresh** le relit à
+  la demande, et Build avant de lancer.
 
 ![Le dialogue qui montre les commandes d’un projet avant de les lancer](images/build-approval.png)
 
