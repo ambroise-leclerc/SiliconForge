@@ -1,0 +1,13 @@
+// A 7-segment display on the upper header of a Sipeed Tang Nano 4K (GW1NSR-4C, QFN48): the segments a to g on the pins
+// 39, 40, 41, 42, 43, 47 and 48, which are in a bank at 3.3 V; the 27 MHz oscillator of the board and its key S2.
+IO_LOC "clk" 45;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "key" 15;
+IO_PORT "key" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC "segment[0]" 39;
+IO_LOC "segment[1]" 40;
+IO_LOC "segment[2]" 41;
+IO_LOC "segment[3]" 42;
+IO_LOC "segment[4]" 43;
+IO_LOC "segment[5]" 47;
+IO_LOC "segment[6]" 48;

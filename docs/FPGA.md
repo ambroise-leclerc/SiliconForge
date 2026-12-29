@@ -170,6 +170,14 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
   est désactivé.
+- **Exemple de l’afficheur 7 segments.** « FPGA 7-segment counter » (`designs/segments`, circuit `fpga-segments`) :
+  une Tang Nano 4K compte de 0 à 9 sur un afficheur à cathode commune posé sur la plaque, un chiffre par demi-seconde.
+  Les segments a à g sont reliés par sept fils et sept résistances de 150 Ω aux broches 39, 40, 41, 42, 43, 47 et 48
+  du connecteur du haut, dont la banque est à 3,3 V. La table des chiffres devient une ROM du design ; la touche S2
+  tient le chiffre affiché.
+
+  ![L’exemple FPGA 7-segment counter : une Tang Nano 4K et son afficheur sur la plaque](images/fpga-segments.png)
+
 - **Exemple de modulation de largeur d’impulsion.** « FPGA PWM » (`designs/pwm`, circuit `fpga-pwm`) : la LED d’une
   Tang Nano 4K respire. Une impulsion est répétée 824 fois par seconde, et sa largeur monte puis descend en 255 pas, soit
   0,62 s par respiration ; la touche S2 tient la largeur où elle est. L’analyseur logique montre l’impulsion.

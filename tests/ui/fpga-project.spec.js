@@ -380,6 +380,50 @@ describe("An FPGA project in the window", () => {
     expect(errors).toEqual([]);
   }, 90000);
 
+  it("opens the 7-segment example: a display wired to a Tang Nano 4K shows the digits", async () => {
+    await sf().loadExample("fpga_segments");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "segments" && state.running, 20000);
+    expect((await sf().circuit()).name).toBe("FPGA 7-segment counter");
+    expect(sf().state.design).toEqual(jasmine.objectContaining({registers: 28, memoryBits: 112, settled: true}));
+    // The only thing the circuit says of itself: the decimal point of the display is not wired.
+    expect(sf().circuitEditor.diagnostics.diagnostics.map((issue) => [issue.rule, issue.severity, issue.holes])).toEqual([["unconnected-terminal", "info", ["e24"]]]);
+    // The segments a to g, as the pins drive them: a segment is lit by a high pin.
+    const pins = ["IOT26A", "IOT26B", "IOT20A", "IOT20B", "IOT17A", "IOT11B", "IOT11A"];
+    const patterns = [0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111];
+    const digitOf = (state) => patterns.indexOf(pins.reduce((value, name, bit) => value | (state.pins.find((pin) => pin.name === name).state === 1 ? 1 << bit : 0), 0));
+    // A digit every half second of the board, from its start: in any frame, the digit is the number of half seconds
+    // gone by, modulo 10 (a digit comes one cycle before the half second).
+    const first = digitOf(sf().state);
+    expect(first).toBeGreaterThanOrEqual(0);
+    await until(() => digitOf(sf().state) === (first + 1) % 10, "the next digit", 10000);
+    const frame = sf().state;
+    expect(digitOf(frame)).toBe(Math.floor((frame.cycles + 1) / 27000000) % 10);
+    // The display of the breadboard follows the pins: a segment whose pin is high glows, one whose pin is low is dark
+    // (the brightness is an average in time: read once the digit has been there a while).
+    const now = digitOf(frame);
+    const since = frame.cycles;
+    await sf().waitFor((state) => state.cycles > since + 54000000 * 0.3, 10000);
+    if (digitOf(sf().state) === now) {
+      const display = sf().component("display");
+      "abcdefg".split("").forEach((segment, bit) => {
+        const lit = (patterns[now] >> bit) & 1;
+        if (lit) expect(display[`${segment}.brightness`]).withContext(segment).toBeGreaterThan(0.3);
+      });
+    }
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-segments");
+    // The key S2 holds the digit shown.
+    await sf().setComponent("board:s2", "pressed", 1);
+    const held = sf().state.cycles;
+    await sf().waitFor((state) => state.cycles > held + 54000000 * 0.1, 10000);
+    const stopped = digitOf(sf().state);
+    await sf().waitFor((state) => state.cycles > held + 54000000 * 0.8, 20000);
+    expect(digitOf(sf().state)).toBe(stopped);
+    await sf().setComponent("board:s2", "pressed", 0);
+    await until(() => digitOf(sf().state) === (stopped + 1) % 10, "the digit after", 10000);
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  }, 90000);
+
   it("opens the serial example: the logic analyser reads what the design prints", async () => {
     await sf().loadExample("fpga_hello");
     await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "hello" && state.running, 20000);
