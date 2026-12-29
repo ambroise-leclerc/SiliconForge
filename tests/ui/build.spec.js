@@ -81,6 +81,7 @@ describe("Building the project from the window", () => {
     expect(messages.length).toBe(1);
     expect(messages[0].classList.contains("warning")).toBe(true);
     expect(messages[0].querySelector("button").textContent).toBe("rtl/top.v:9");
+    expect(result.diagnostics[0].path).toBe("rtl/top.v");
     expect(messages[0].querySelector(".build-message").textContent).toBe("the counter is wider than it needs");
     expect(readout("no-diagnostics").hidden).toBe(true);
     expect(readout("toolchain").hidden).toBe(true);  // Built: whether Yosys is there is not the matter
