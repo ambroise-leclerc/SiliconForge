@@ -41,7 +41,7 @@ void name(std::string_view text, Constraint& constraint, const std::string& at) 
         return;
     }
     const auto digits = text.substr(open + 1, text.size() - open - 2);
-    u32        bit    = 0;
+    int        bit    = 0;  // Signed: a port can be declared [-1:-4]
     const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), bit);
     if (text.back() != ']' || digits.empty() || parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size())
         fail(at, "The bit of a port is written port[3]: " + std::string{text});
