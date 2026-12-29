@@ -488,6 +488,8 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     // No file: a microcontroller project, with nothing else said.
     auto answer = project();
     checkEqual(answer.at("file"), "siliconforge.json");
+    // Where the project is, on the workstation: the page keeps by project the commands the person agreed to run (#346).
+    check(std::filesystem::equivalent(std::filesystem::path{std::u8string{reinterpret_cast<const char8_t*>(answer.at("root").get<std::string>().c_str())}}, directory));
     check(answer.at("problem").is_null());
     checkEqual(answer.at("manifest").at("declared"), false);
     checkEqual(answer.at("manifest").at("environment"), "mcu");
@@ -1233,6 +1235,7 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             check(!registered(web, "sf.agent.drive"));
             check(!bridge.agentUrl());
             check(!registered(web, "sf.toolchain"));  // Nor a function that would run a command of the machine (#346)
+            check(!nlohmann::json::parse(web.call("sf.project")).contains("root"));  // Nor the place of the session on the server
             check(!registered(web, "sf.build"));
         });
         then("the emulation, the editor and the bench are still there", [&] {
