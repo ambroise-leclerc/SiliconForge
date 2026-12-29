@@ -1325,6 +1325,9 @@ public:
         // a tool does not make the directory of its output, and no command that would is read alike by the command
         // interpreter of Windows and by sh. Made as the folders of a file the editor writes: none through a link that
         // leads out of the project. One that is not made is left to the command to say.
+        //
+        // A command that makes the directory itself must hold when the directory is there (`mkdir -p`, `if not exist`):
+        // it is there from the second build on whatever is done here, so a bare `mkdir build` never built twice.
         for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage})
             if (!written->empty())
                 (void)sources.makeFoldersOf(*written);
