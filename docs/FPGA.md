@@ -74,7 +74,9 @@ IO_LOC "button" 15;
 ```
 
 `fpga::Constraints::parseCst` lit `IO_LOC` (numéro de broche ou nom, `IOT7A`) et le `PULL_MODE` de `IO_PORT` ; les
-autres instructions ne disent rien que la simulation utilise. `Device::configure(design, contraintes)` refuse, à la
+autres instructions ne disent rien que la simulation utilise. Un tirage vers le haut est celui de la broche ; un tirage
+vers le bas est lu mais non modélisé : une broche n’en a pas dans SiliconForge, et une entrée que rien ne pilote se
+lit déjà basse. `Device::configure(design, contraintes)` refuse, à la
 ligne de la contrainte, un port absent du design, une broche que le boîtier n’a pas ou qu’un autre bit occupe, un
 port large sans indice, un port bidirectionnel.
 
