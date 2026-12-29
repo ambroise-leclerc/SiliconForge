@@ -21,6 +21,12 @@ option(SILICONFORGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # ran past its time limit. Ninja compiles at most this many of them at a time, and keeps every core for the rest of the
 # build. The other generators ignore the pool.
 set(SILICONFORGE_HEAVY_COMPILE_JOBS 2 CACHE STRING "How many translation units that include the bridge of the application Ninja compiles at once")
+# CMake reads the variable CMAKE_JOB_POOLS only while the global property is not set: the pools a parent project or a
+# command line defined there are kept.
+get_property(_siliconforge_pools GLOBAL PROPERTY JOB_POOLS)
+if(NOT _siliconforge_pools AND CMAKE_JOB_POOLS)
+    set_property(GLOBAL PROPERTY JOB_POOLS ${CMAKE_JOB_POOLS})
+endif()
 set_property(GLOBAL APPEND PROPERTY JOB_POOLS siliconforge_heavy=${SILICONFORGE_HEAVY_COMPILE_JOBS})
 
 if(PROJECT_IS_TOP_LEVEL)
