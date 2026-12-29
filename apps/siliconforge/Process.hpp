@@ -124,9 +124,10 @@ struct Start {
         line = L"\"" + (comspec ? system(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"" + wide(what.line) + L"\"";
     } else if (script) {
         // A script is read by the interpreter, named by its whole path between quotes: nothing is looked for. What the
-        // interpreter would read in an argument (a quote, a variable, a redirection) is refused rather than escaped.
+        // interpreter would read in an argument (a quote, a variable, a redirection), and what it would cut it at (a
+        // blank), is refused rather than escaped: the argument would not reach the script as it is.
         for (const auto& argument : what.arguments)
-            if (argument.find_first_of("\"%^&|<>!()") != std::string::npos)
+            if (argument.empty() || argument.find_first_of("\"%^&|<>!() \t\r\n,;=") != std::string::npos)
                 return result;
         line = L"\"" + (comspec ? system(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"\"" + what.program.wstring() + L"\"";
         for (const auto& argument : what.arguments)
@@ -298,7 +299,8 @@ struct Start {
 
 /// Runs the program at `program` with `arguments`, without a shell: the program is that file and no other, and its
 /// arguments reach it as they are. On Windows a batch script (.cmd, .bat) can only be run by the interpreter: it is
-/// named by its whole path, and it is not started with an argument the interpreter would read (a quote, %, &, |...).
+/// named by its whole path, and it is not started with an argument the interpreter would read or cut (a quote, %, &, |,
+/// a blank...): such an argument would not reach the script as it is.
 [[nodiscard]] inline Result run(const std::filesystem::path& program, std::vector<std::string> arguments, const std::filesystem::path& directory,
                                 const std::map<std::string, std::string>& environment, std::chrono::milliseconds timeout, std::size_t limit) {
     return detail::start({{}, program, std::move(arguments)}, directory, environment, timeout, limit);
