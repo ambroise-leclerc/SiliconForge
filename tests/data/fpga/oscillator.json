@@ -1,0 +1,104 @@
+{
+  "modules": {
+    "oscillator": {
+      "attributes": {
+        "top": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "go": {
+          "direction": "input",
+          "bits": [
+            2
+          ]
+        },
+        "q": {
+          "direction": "output",
+          "bits": [
+            3
+          ]
+        }
+      },
+      "cells": {
+        "same": {
+          "type": "$_XNOR_",
+          "connections": {
+            "A": [
+              3
+            ],
+            "B": [
+              4
+            ],
+            "Y": [
+              5
+            ]
+          }
+        },
+        "clock": {
+          "type": "$_AND_",
+          "connections": {
+            "A": [
+              5
+            ],
+            "B": [
+              2
+            ],
+            "Y": [
+              6
+            ]
+          }
+        },
+        "n1": {
+          "type": "$_NOT_",
+          "connections": {
+            "A": [
+              3
+            ],
+            "Y": [
+              7
+            ]
+          }
+        },
+        "n2": {
+          "type": "$_NOT_",
+          "connections": {
+            "A": [
+              4
+            ],
+            "Y": [
+              8
+            ]
+          }
+        },
+        "rise": {
+          "type": "$_DFF_P_",
+          "connections": {
+            "C": [
+              6
+            ],
+            "D": [
+              7
+            ],
+            "Q": [
+              3
+            ]
+          }
+        },
+        "fall": {
+          "type": "$_DFF_N_",
+          "connections": {
+            "C": [
+              6
+            ],
+            "D": [
+              8
+            ],
+            "Q": [
+              4
+            ]
+          }
+        }
+      },
+      "netnames": {}
+    }
+  }
+}

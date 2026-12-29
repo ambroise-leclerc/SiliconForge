@@ -190,7 +190,9 @@ Chaque type de cellule de Yosys a son test. Ce que le moteur ne simule pas est �
 
 ## Questions ouvertes
 
-- Le greffon GHDL est-il fourni par OSS CAD Suite sous Windows ? Si non, le VHDL ne serait pas homogène entre les
-  systèmes, et il faudra le dire avant de le proposer dans l’interface.
+- Le greffon GHDL est-il fourni par OSS CAD Suite sous Windows ? Constat du 2026-12-29 sur la distribution du
+  2026-12-28 : non, ni GHDL ni son greffon n’y sont (`docs/FPGA.md`). Le VHDL n’est donc pas homogène entre les
+  systèmes avec cette seule distribution : il faudra une autre source de GHDL sous Windows, ou le dire dans
+  l’interface avant de le proposer.
 - Les états X et Z : nécessaires pour les bus trois états internes et pour montrer un registre non initialisé.
 - L’`EMCU` de la Tang Nano 4K, quand une famille ARM existera.

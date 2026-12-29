@@ -1,0 +1,313 @@
+#include "EmbeddedFpga.hpp"
+#include "common/JsonErrors.hpp"
+#include <siliconforge/arch/fpga/Device.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <set>
+#include <stdexcept>
+
+namespace siliconforge::fpga {
+namespace {
+using detail::fail;
+using detail::Json;
+
+bool equalsIgnoringCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
+}
+
+/// The half period of a clock of `hz`, in cycles of the time base; nothing when it is not a whole number of them.
+std::optional<Cycles> halfPeriod(u64 timeBase, u64 hz) {
+    // A clock faster than half the time base has no half period of a whole cycle; checked first, so that twice the
+    // frequency cannot overflow.
+    if (hz == 0 || hz > timeBase / 2 || timeBase % (2 * hz) != 0)
+        return std::nullopt;
+    return timeBase / (2 * hz);
+}
+}  // namespace
+
+std::expected<void, DescriptionError> validate(const Json& d) {
+    try {
+        static const nlohmann::json_schema::json_validator validator{Json::parse(embedded::schema)};
+        detail::SchemaErrors                               errors;
+        validator.validate(d, errors);
+        if (errors.first)
+            return std::unexpected(*errors.first);
+        if (d.contains("inputThresholds") && d.at("inputThresholds").at("low").get<double>() > d.at("inputThresholds").at("high").get<double>())
+            fail("/inputThresholds/low", "VIL cannot be above VIH");
+        const auto&           pins = d.at("package").at("pins");
+        std::set<unsigned>    numbers;
+        std::set<std::string> ports;
+        for (std::size_t index = 0; index < pins.size(); ++index) {
+            const auto at = "/package/pins/" + std::to_string(index);
+            if (!numbers.insert(pins[index].at("n").get<unsigned>()).second)
+                fail(at + "/n", "Duplicate physical pin number");
+            if (const auto& port = pins[index].at("port"); port.is_string()) {
+                const auto name = port.get<std::string>();
+                // A constraint names a pin by its number or by its name: a name that reads as a number would be both.
+                if (std::ranges::all_of(name, [](unsigned char c) { return std::isdigit(c) != 0; }))
+                    fail(at + "/port", "The name of a pin is not a number");
+                if (!ports.insert(name).second)
+                    fail(at + "/port", "Duplicate pin name");
+            }
+        }
+        if (*numbers.rbegin() != pins.size())
+            fail("/package/pins", "Package pins must be consecutively numbered from 1");
+        const auto timeBase = d.at("clockHz").get<u64>();
+        if (d.contains("oscillators"))
+            for (std::size_t index = 0; index < d.at("oscillators").size(); ++index) {
+                const auto& oscillator = d.at("oscillators")[index];
+                const auto  at         = "/oscillators/" + std::to_string(index);
+                const auto  pin        = oscillator.at("pin").get<std::string>();
+                const auto  known      = std::ranges::any_of(pins, [&](const Json& described) {
+                    return described.at("port").is_string() && (described.at("port") == pin || std::to_string(described.at("n").get<unsigned>()) == pin);
+                });
+                if (!known)
+                    fail(at + "/pin", "Not a user I/O of the package: " + pin);
+                if (!halfPeriod(timeBase, oscillator.at("hz").get<u64>()))
+                    fail(at + "/hz", "The half period of an oscillator is a whole number of cycles of clockHz");
+            }
+        return {};
+    } catch (const DescriptionError& error) {
+        return std::unexpected(error);
+    } catch (const std::exception& error) {
+        return std::unexpected(DescriptionError{"", error.what()});
+    }
+}
+
+std::vector<std::string_view> builtinNames() {
+    std::vector<std::string_view> names;
+    for (const auto& [name, text] : embedded::descriptions)
+        names.push_back(name);
+    return names;
+}
+
+Json builtinDescription(std::string_view name) {
+    for (const auto& [known, text] : embedded::descriptions)
+        if (equalsIgnoringCase(known, name))
+            return Json::parse(text);
+    throw std::invalid_argument("Unknown built-in FPGA");
+}
+
+std::unique_ptr<Device> create(std::string_view name) {
+    for (const auto& [known, text] : embedded::descriptions)
+        if (equalsIgnoringCase(known, name))
+            return std::make_unique<Device>(Json::parse(text));
+    return nullptr;
+}
+
+Device::Device(Json d) : deviceName(d.at("name")), timeBase(d.at("clockHz").get<u64>()), supply(d.at("supplyVoltage").get<double>()) {
+    auto view       = d.at("package");
+    view["package"] = view.value("name", std::string{});
+    view["name"]    = deviceName;
+    if (d.contains("electrical"))
+        view["electrical"] = d.at("electrical");
+    chip = view.dump();
+    const auto& pins = d.at("package").at("pins");
+    pinList.reserve(pins.size());  // The circuit and the observers below keep their addresses
+    for (const auto& described : pins)
+        if (described.at("port").is_string()) {
+            pinList.emplace_back(described.at("port").get<std::string>(), described.value("label", std::string{}), &clock);
+            pinNumbers.push_back(described.at("n").get<unsigned>());
+        }
+    if (d.contains("inputThresholds"))
+        for (auto& pin : pinList)
+            pin.setThresholds(d.at("inputThresholds").at("low").get<double>(), d.at("inputThresholds").at("high").get<double>());
+    bindings.resize(pinList.size());
+    for (std::size_t index = 0; index < pinList.size(); ++index)
+        pinList[index].subscribe([this, index](const Pin&, Cycles) { onPin(index); });
+    if (d.contains("oscillators"))
+        for (const auto& oscillator : d.at("oscillators"))
+            (void)setOscillator(oscillator.at("pin").get<std::string>(), oscillator.at("hz").get<u64>());
+}
+
+Device::~Device() = default;
+
+std::optional<std::size_t> Device::findPin(std::string_view numberOrName) const noexcept {
+    for (std::size_t index = 0; index < pinList.size(); ++index)
+        if (pinList[index].name() == numberOrName || std::to_string(pinNumbers[index]) == numberOrName)
+            return index;
+    return std::nullopt;
+}
+
+std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin, u64 hz) {
+    const auto index = findPin(pin);
+    if (!index)
+        return std::unexpected(DescriptionError{"", "Not a user I/O of the package: " + std::string{pin}});
+    // Checked before anything changes: a clock that does not fit leaves the one the pin had.
+    const auto half = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
+    if (!half)
+        return std::unexpected(
+            DescriptionError{"", "The half period of a " + std::to_string(hz) + " Hz clock is not a whole number of cycles of the " + std::to_string(timeBase) + " Hz time base"});
+    std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
+    if (hz != 0)
+        oscillators.push_back({*index, *half, clock + *half, false});
+    // The design sees the level the oscillator starts with; without one, the level of the pin again.
+    if (const auto& bound = bindings[*index]; loaded && bound && !bound->output) {
+        loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
+        pending = true;
+    }
+    return {};
+}
+
+std::expected<void, DescriptionError> Device::configure(Design design, const Constraints& constraints) {
+    std::vector<std::optional<Binding>> next(pinList.size());
+    std::set<std::pair<std::size_t, u32>> placed;
+    for (const auto& constraint : constraints.pins) {
+        const auto at   = "/" + std::to_string(constraint.line);
+        const auto port = design.findPort(constraint.port);
+        if (!port)
+            return std::unexpected(DescriptionError{at, "The design has no port " + constraint.port});
+        const auto& declared = design.ports()[*port];
+        if (!constraint.indexed && declared.width != 1)
+            return std::unexpected(DescriptionError{at, "The port " + constraint.port + " is " + std::to_string(declared.width) + " bits wide: each bit has its constraint"});
+        const auto bit = constraint.indexed ? design.position(*port, constraint.bit) : std::optional<u32>{0};
+        if (!bit)
+            return std::unexpected(DescriptionError{at, "The port " + constraint.port + " has no bit " + std::to_string(constraint.bit)});
+        if (declared.direction == Direction::Inout)
+            return std::unexpected(DescriptionError{at, "A bidirectional port is not supported: " + constraint.port});
+        const auto pin = findPin(constraint.pin);
+        if (!pin)
+            return std::unexpected(DescriptionError{at, "Not a user I/O of the package: " + constraint.pin});
+        if (next[*pin])
+            return std::unexpected(DescriptionError{at, "Two bits are placed on the pin " + constraint.pin});
+        if (!placed.emplace(*port, *bit).second)
+            return std::unexpected(DescriptionError{at, "This bit is placed twice: " + constraint.port});
+        next[*pin] = Binding{*port, *bit, declared.direction == Direction::Output, constraint.pull == Constraint::Pull::Up, false};
+    }
+    loaded   = std::move(design);
+    bindings = std::move(next);
+    for (std::size_t port = 0; port < loaded->ports().size(); ++port)
+        if (loaded->ports()[port].direction == Direction::Output)
+            loaded->watch(port);
+    reset();
+    return {};
+}
+
+void Device::unconfigure() {
+    loaded.reset();
+    std::ranges::fill(bindings, std::nullopt);
+    stable = true;
+    for (auto& pin : pinList)
+        pin.configure(false, false, false);
+}
+
+void Device::reset() {
+    scheduler.clear();
+    clock   = 0;
+    stable  = true;
+    pending = false;
+    for (auto& oscillator : oscillators) {
+        oscillator.level = false;
+        oscillator.next  = oscillator.half;
+    }
+    start();
+}
+
+/// Power-on of the design: its inputs take the levels of their pins, and its outputs are driven.
+void Device::start() {
+    if (!loaded)
+        return;
+    loaded->reset();
+    for (std::size_t index = 0; index < pinList.size(); ++index) {
+        auto& bound = bindings[index];
+        if (!bound) {
+            pinList[index].configure(false, false, false);
+            continue;
+        }
+        if (bound->output)
+            continue;
+        pinList[index].configure(false, false, bound->pullUp);
+        loaded->drive(bound->port, bound->bit, pinList[index].level());
+    }
+    for (const auto& oscillator : oscillators)
+        if (const auto& bound = bindings[oscillator.pin]; bound && !bound->output)
+            loaded->drive(bound->port, bound->bit, oscillator.level);
+    stable = loaded->settle();
+    (void)loaded->takeChange();
+    pending = false;
+    if (!stable)
+        return release();
+    for (std::size_t index = 0; index < pinList.size(); ++index)
+        if (auto& bound = bindings[index]; bound && bound->output) {
+            bound->level = loaded->level(bound->port, bound->bit);
+            pinList[index].configure(true, bound->level, false);
+        }
+    settle();  // What the outputs just driven bring back to the inputs
+}
+
+/// The design did not settle: its outputs mean nothing, and no pin is driven with one.
+void Device::release() {
+    for (std::size_t index = 0; index < pinList.size(); ++index)
+        if (const auto& bound = bindings[index]; bound && bound->output)
+            pinList[index].configure(false, false, false);
+}
+
+void Device::onPin(std::size_t index) {
+    const auto& bound = bindings[index];
+    if (!loaded || !bound || bound->output)
+        return;
+    // A pin an oscillator feeds follows the oscillator, whatever the circuit does to it.
+    if (std::ranges::any_of(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == index; }))
+        return;
+    loaded->drive(bound->port, bound->bit, pinList[index].level());
+    pending = true;  // Settled by run(): the circuit may be in the middle of its own update
+}
+
+void Device::settle() {
+    // An output that changes can come back to an input through the circuit, at the same instant: the design settles
+    // again, until the pins are still. A loop through the circuit that never is counts as a design that does not settle.
+    for (int round = 0; pending; ++round) {
+        pending = false;
+        if (!loaded || !stable)
+            return;
+        if (round == 64 || !loaded->settle()) {
+            stable = false;
+            return release();
+        }
+        if (!loaded->takeChange())
+            continue;
+        for (std::size_t index = 0; index < pinList.size(); ++index)
+            if (auto& bound = bindings[index]; bound && bound->output)
+                if (const auto level = loaded->level(bound->port, bound->bit); level != bound->level) {
+                    bound->level = level;
+                    pinList[index].configure(true, level, false);  // May call onPin(), which sets `pending`
+                }
+    }
+}
+
+RunResult Device::run(Cycles budget) {
+    const auto start = clock;
+    const auto end   = clock + budget;
+    if (stop.exchange(false, std::memory_order_relaxed))
+        return {StopReason::Requested, 0};
+    if (pending)
+        settle();  // What the circuit changed between two runs
+    while (clock < end) {
+        auto next = std::min(end, scheduler.nextEventAt());
+        for (const auto& oscillator : oscillators)
+            next = std::min(next, oscillator.next);
+        clock = std::max(clock, next);
+        if (scheduler.nextEventAt() <= clock)
+            scheduler.runDueWithClock(clock);
+        for (auto& oscillator : oscillators) {
+            if (oscillator.next > clock)
+                continue;
+            oscillator.level = !oscillator.level;
+            oscillator.next += oscillator.half;
+            if (const auto& bound = bindings[oscillator.pin]; loaded && bound && !bound->output) {
+                loaded->drive(bound->port, bound->bit, oscillator.level);
+                pending = true;
+            }
+        }
+        if (pending)
+            settle();
+        if (stop.load(std::memory_order_relaxed)) {
+            stop.store(false, std::memory_order_relaxed);
+            return {StopReason::Requested, clock - start};
+        }
+    }
+    return {StopReason::BudgetReached, clock - start};
+}
+
+}  // namespace siliconforge::fpga

@@ -61,13 +61,22 @@ The JSON supplies memories, register addresses and resets, interrupt vectors, in
 package pins. `mcu/atmega328p/Atmega328p` remains a compatibility facade. Dynamic descriptions use the same loader;
 see [the format and import guide](MCU-DESCRIPTIONS.md).
 
+## arch/fpga: FPGAs
+
+A chip without a processor ([ADR 0014](adr/0014-cibles-programmables-et-fpga.md), [FPGA.md](FPGA.md)). **`fpga::Netlist`**
+reads the JSON netlist Yosys writes; **`fpga::Design`** instantiates its hierarchy, orders its cells and evaluates
+them with two states, only where an input changed; **`fpga::Device`** is the `core::Device`: a design placed on the
+pins of the package by a constraints file, clocked by the oscillator of the board. The chips are described in
+`fpgas/*.json` (`schemas/fpga.schema.json`), and `mcu::loadDevice` builds them through the family `fpga`. The engine is
+checked against Icarus Verilog on recorded traces (`tests/data/fpga`).
+
 ### Adding a chip or an architecture
 
 1. A megaAVR chip: a JSON description loaded through `--mcu-file`, `--mcu-path`, or the interface, reusing `arch/avr`.
 2. A new architecture: `arch/<family>/` with its core and peripherals, then a chip in `mcu/`. The intent is that
    nothing changes in `core/`, the application, the bench or the interface, which only see `Mcu`. This does not hold
-   yet: the description schema and loader only accept `avr`, the supply is fixed at 5 V, and the state frame assumes
-   a processor. [ADR 0014](adr/0014-cibles-programmables-et-fpga.md) (epic #294) removes these assumptions and adds
+   yet: the supply is fixed at 5 V, the state frame assumes a processor, and the application, the bench and the
+   scenarios only load a microcontroller: an FPGA runs in the library and its tests, not in the window yet. [ADR 0014](adr/0014-cibles-programmables-et-fpga.md) (epic #294) removes these assumptions and adds
    FPGAs; [ADR 0015](adr/0015-ihm-environnements.md) does the same for the interface.
 
 ## circuit: components and circuits
