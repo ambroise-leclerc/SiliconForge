@@ -981,6 +981,22 @@ const Scenario aScenarioRunsTheDesignOfAnFpga{"A scenario runs the design of an 
         });
     });
 
+    given("the key of the board the scenario holds", [&] {
+        // The circuit is a Tang Nano 4K: the key is soldered on it, and named board:s2 (#343).
+        checkEqual(document.at("steps")[2].at("set").at("component").get<std::string>(), std::string{"board:s2"});
+        then("a part the board does not have is refused before the run, where it is named", [&] {
+            auto wrong                            = document;
+            wrong["steps"][2]["set"]["component"] = "board:s9";
+            expectProblem(wrong, scenario::Problem::Cause::Resource, "/steps/2/set", "no component board:s9");
+        });
+        then("a state of a soldered part that cannot be changed from outside is refused", [&] {
+            auto wrong                            = document;
+            wrong["steps"][2]["set"]["component"] = "board:led";
+            wrong["steps"][2]["set"]["state"]     = "brightness";
+            expectProblem(wrong, scenario::Problem::Cause::Resource, "/steps/2/set", "cannot be changed from outside");
+        });
+    });
+
     given("a design named for a microcontroller", [&] {
         auto wrong       = document;
         wrong["circuit"] = "../circuits/arduino-demo.json";

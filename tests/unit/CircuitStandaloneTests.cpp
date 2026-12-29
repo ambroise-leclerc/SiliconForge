@@ -293,12 +293,19 @@ const Scenario theMigratedDemoStillRuns{"The ATmega2560 demonstration is on the 
         });
     });
     given("the circuits of the other targets", [&] {
+        // The FPGA examples are on their Tang Nano board, beside a breadboard too (#343); every other chip is plugged in
+        // its breadboard.
+        const std::map<std::string, std::string> onABoard{{"fpga-blink", "tang-nano-4k"}, {"fpga-hello", "tang-nano-4k"}, {"fpga-9k-blink", "tang-nano-9k"}};
         for (const auto& name : circuit::builtinNames()) {
             if (name == "atmega2560-demo")
                 continue;
+            const auto note        = info(name);
             const auto description = circuit::builtinDescription(name);
             check(description.contains("board"));
-            check(!circuit::hasStandaloneBoard(description));
+            const auto board = onABoard.find(name);
+            checkEqual(circuit::hasStandaloneBoard(description), board != onABoard.end());
+            if (board != onABoard.end())
+                checkEqual(description.at("chip").at("board").get<std::string>(), board->second);
         }
     });
 }};

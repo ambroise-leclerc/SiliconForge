@@ -391,3 +391,27 @@ const Scenario thePartsOfTheTangNano9kFollowTheDesign{"The LEDs of a Tang Nano 9
         check(button->level());
     });
 }};
+
+const Scenario theLedOfTheBlinkExampleIsNotSeenTurnedRound{"A LED beside the pull-down of the Tang Nano 4K is not reported turned round, unless it is", {"circuit", "board", "fpga", "tang", "diagnostics"}, [] {
+    const auto reported = [](const Json& description) {
+        auto chip  = fpga::create("gw1nsr-4c");
+        auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+        require(chip != nullptr);
+        require(model);
+        require((*model)->attach(*chip));
+        std::vector<std::string> rules;
+        for (const auto& diagnostic : (*model)->diagnose())
+            rules.push_back(diagnostic.rule);
+        return rules;
+    };
+    // The example: the pin 10 of the board to a resistor and a LED on the breadboard, back to the GND of the board. On
+    // the board, 1 kohm holds that pin low: the ground is one resistor away from the pin, and the pin from the ground.
+    const auto example = circuit::builtinDescription("fpga-blink");
+    check(reported(example).empty());  // Nothing at all: no LED turned round, no terminal left alone
+    then("the same LED turned round is reported, with the correction that turns it back", [&] {
+        const auto turned = circuit::apply(example, Json::parse(R"({"op":"move","id":"led","holes":{"anode":"d11","cathode":"d10"}})"));
+        require(turned);
+        const auto rules = reported(turned->circuit);
+        check(std::ranges::find(rules, std::string{"led-reversed"}) != rules.end());
+    });
+}};

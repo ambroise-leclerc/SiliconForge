@@ -123,14 +123,14 @@ inline constexpr Example examples[] = {
     {"ws2812_rainbow", "WS2812 rainbow", "ws2812-rainbow", "ws2812_rainbow.hex", "Eight addressable LEDs on D6, each bit timed to the cycle: the colours go round",
      R"({"pins": ["D6"], "trigger": "D6", "rising": true, "span": 0.0001})"},
     {"fpga_blink", "FPGA blink", "fpga-blink", "blink/blink.json",
-     "A GW1NSR-4C wired as a Tang Nano 4K: its 27 MHz clock divided by a counter blinks the LED of the pin 10; the key of the pin 15 holds it off", {},
+     "A Tang Nano 4K: its 27 MHz clock divided by a counter blinks the LED of the board (pin 10) and a second one on the breadboard; the key S2 holds them off", {},
      "blink/tang-nano-4k.cst"},
     {"fpga_blink_9k", "FPGA blink 9K", "fpga-9k-blink", "blink/blink.json",
-     "The same blinker on a GW1NR-9, with the clock and the pins of a Tang Nano 9K: the LED of the pin 10 blinks, the key of the pin 3 holds it off", {},
+     "The same blinker on a Tang Nano 9K: its LED 1 (pin 10) blinks; the LEDs of this board are lit by a low pin, so the key S2, which holds the counter at zero, leaves it lit", {},
      "blink/tang-nano-9k.cst"},
     {"fpga_hello", "FPGA serial hello", "fpga-hello", "hello/hello.json",
-     "A GW1NSR-4C prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the pin 10 changes at each "
-     "message, and the key of the pin 15 holds the next one",
+     "A Tang Nano 4K prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the board changes at each "
+     "message, and the key S2 holds the next one",
      R"({"pins": ["IOB13A", "IOT7A"], "trigger": "IOB13A", "rising": false, "span": 0.002})", "hello/tang-nano-4k.cst"},
     {"thermostat", "Thermostat DS18B20 + relay", "thermostat", "thermostat.hex", "A DS18B20 on D4 read over 1-Wire once a second, a relay on D5 that heats below 23.5 degrees, the temperature on the serial port"},
     {"timer0_isr", "Timer interrupt", "arduino-demo", "timer0_isr.hex", "A Timer0 interrupt service routine toggling a pin"},

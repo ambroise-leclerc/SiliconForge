@@ -1,21 +1,18 @@
 {
   "formatVersion": 1,
   "name": "FPGA blink",
-  "description": "A GW1NSR-4C on a QFN-48 adapter, wired as a Tang Nano 4K is: a 27 MHz oscillator on its pin 45, a LED on its pin 10, a push button to ground on its pin 15.",
-  "board": {"type": "breadboard", "columns": 60},
-  "chip": {"mcu": "gw1nsr-4c", "column": 3, "board": "breakout-qfn48", "oscillators": [{"pin": 45, "hz": 27000000}]},
+  "description": "A Sipeed Tang Nano 4K beside a breadboard: its 27 MHz oscillator is on pin 45, its LED on pin 10, its key S2 on pin 15. A second LED on the breadboard is wired from pin 10 and GND of the board, and blinks with the first.",
+  "board": {"type": "breadboard", "columns": 30, "layout": "half"},
+  "chip": {"mcu": "gw1nsr-4c", "board": "tang-nano-4k", "oscillators": [{"pin": 45, "hz": 27000000}]},
   "components": [
-    {"id": "r-led", "type": "resistor", "at": {"a": "b30", "b": "b37"}, "properties": {"resistance": 220}},
+    {"id": "r-led", "type": "resistor", "at": {"a": "c6", "b": "c10"}, "properties": {"resistance": 150}},
     {
-      "id": "led", "type": "led", "at": {"anode": "c37", "cathode": "c38"},
-      "properties": {"color": "red", "forwardVoltage": 1.8}, "view": {"offset": [16, -24]}
-    },
-    {"id": "key", "type": "push-button", "at": {"a": "c40", "b": "c42"}}
+      "id": "led", "type": "led", "at": {"anode": "d10", "cathode": "d11"},
+      "properties": {"color": "red", "forwardVoltage": 1.8}, "view": {"offset": [-16, -24]}
+    }
   ],
   "wires": [
-    {"from": "a12", "to": "a30", "color": "yellow"},
-    {"from": "a38", "to": "B-38", "color": "black"},
-    {"from": "a17", "to": "a40", "color": "blue"},
-    {"from": "a42", "to": "B-42", "color": "black"}
+    {"from": "@10", "to": "a6", "color": "yellow"},
+    {"from": "b11", "to": "@GND", "color": "black"}
   ]
 }
