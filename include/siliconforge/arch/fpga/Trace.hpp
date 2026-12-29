@@ -2,6 +2,7 @@
 
 #include <siliconforge/arch/fpga/Design.hpp>
 
+#include <deque>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,12 +22,53 @@ public:
     /// Records the signals that changed since the last sample, at the instant `at` of the device. The first sample
     /// records them all. Instants go forward.
     void sample(const Design& design, Cycles at);
-    /// Forgets what was recorded, not what is followed.
+    /// Forgets what was recorded, not what is followed. What is read afterwards is another capture: epoch() changes.
     void clear() noexcept;
+    /// Holds at most `held` changes from now on, the oldest going first (0: no limit, the default). A trace read as it
+    /// records, by the window, is bounded this way; one written as a whole is not.
+    void limit(std::size_t held);
 
     [[nodiscard]] std::size_t signals() const noexcept { return followed.size(); }
-    /// The number of changes recorded, the first values included.
+    /// The number of changes held, the first values included.
     [[nodiscard]] std::size_t changes() const noexcept { return recorded.size(); }
+
+    /// A signal that is followed: its name with its path, and its width in bits.
+    struct Signal {
+        std::string_view name;
+        u32              width{0};
+    };
+    /// The signal followed at `index`, in the order they were added.
+    [[nodiscard]] Signal signal(std::size_t index) const { return {followed.at(index).name, followed.at(index).width}; }
+    /// A change that was recorded: the instant, the index of the signal among those followed, and its value from then
+    /// on, most significant bit first.
+    struct Recorded {
+        Cycles           at{0};
+        u32              signal{0};
+        std::string_view value;
+    };
+    /// The number of the capture: it changes each time what was recorded is forgotten, so that a reader knows that the
+    /// numbers of the changes start again.
+    [[nodiscard]] u64 epoch() const noexcept { return capture; }
+    /// The number of the oldest change held, and of the one that will be recorded next: changes are numbered from 0 in
+    /// a capture, and a limit lets the oldest go.
+    [[nodiscard]] u64 first() const noexcept { return dropped; }
+    [[nodiscard]] u64 next() const noexcept { return dropped + recorded.size(); }
+    /// The value each followed signal had just before the change `number` (before the oldest held when `number` is
+    /// older): what a reader that starts there draws until the signal changes. Empty for a signal that had none yet.
+    /// A signal that did not change since is worth what it is worth now; for the others the changes are read back from
+    /// there, which is short when they change often: a reader that follows the capture does not scan it whole.
+    [[nodiscard]] std::vector<std::string> valuesBefore(u64 number) const;
+    /// Gives `visit` at most `atMost` changes from the number `from` (from the oldest held when `from` is older), and
+    /// returns the number to read from next time.
+    template <typename Visit>
+    u64 read(u64 from, std::size_t atMost, Visit&& visit) const {
+        auto number = from < dropped ? dropped : from;
+        for (std::size_t count = 0; number < next() && count < atMost; ++number, ++count) {
+            const auto& change = recorded[static_cast<std::size_t>(number - dropped)];
+            visit(Recorded{change.at, change.followed, change.value});
+        }
+        return number;
+    }
 
     /// The VCD of what was recorded. The time of a change is its instant in cycles of `clockHz`, in picoseconds.
     [[nodiscard]] std::string vcd(u64 clockHz) const;
@@ -37,6 +79,8 @@ private:
         std::string name;   ///< With its path: "uart.tx.counter"
         u32         width{0};
         std::string value;  ///< As last recorded, most significant bit first
+        std::string before{};  ///< Before the oldest change held: the value of the last change the limit let go
+        u64         changed{0};  ///< The number after its last change: 0 when it has none in this capture
     };
     struct Change {
         Cycles      at{0};
@@ -44,7 +88,10 @@ private:
         std::string value;
     };
     std::vector<Followed> followed;
-    std::vector<Change>   recorded;
+    std::deque<Change>    recorded;
+    std::size_t           most{0};     ///< The most changes held, 0 for no limit
+    u64                   dropped{0};  ///< Changes of this capture that the limit let go
+    u64                   capture{0};
 };
 
 }  // namespace siliconforge::fpga

@@ -544,6 +544,82 @@ const Scenario anOutputThatComesBackToAnInput{"An output wired back to an input 
     check(chip->settled());
 }};
 
+const Scenario aTraceIsReadAsItRecords{"A trace is read as it records: by the number of its changes, within a limit, a capture at a time", {"fpga", "device", "trace"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip->configure(blink(), constraints(tangNano4k)));
+    require(chip->setOscillator("45", 27'000'000));
+    chip->pin("IOB5A")->setExternal(true);
+    fpga::Trace trace;
+    require(trace.add(*chip->design(), "counter"));
+    require(trace.add(*chip->design(), "led"));
+    checkEqual(std::string{trace.signal(0).name}, std::string{"counter"});
+    checkEqual(trace.signal(0).width, u32{4});
+    checkEqual(trace.signal(1).width, u32{1});
+    check(chip->recording() == nullptr);
+    chip->record(&trace);
+    check(chip->recording() == &trace);
+    const auto epoch = trace.epoch();
+
+    // What a reader gets: the instant, the signal and its value, from the number it asks for.
+    struct Seen {
+        Cycles      at;
+        u32         signal;
+        std::string value;
+        bool operator==(const Seen&) const = default;
+    };
+    const auto readFrom = [&](u64 from, std::size_t most, u64& next) {
+        std::vector<Seen> seen;
+        next = trace.read(from, most, [&](const fpga::Trace::Recorded& change) { seen.push_back({change.at, change.signal, std::string{change.value}}); });
+        return seen;
+    };
+    u64 next = 0;
+    check(readFrom(0, 100, next) == std::vector<Seen>{{0, 0, "0000"}, {0, 1, "0"}});  // Where they start from
+    checkEqual(next, u64{2});
+    chip->run(6);  // Three rising edges, at the cycles 1, 3 and 5
+    check(readFrom(next, 2, next) == std::vector<Seen>{{1, 0, "0001"}, {3, 0, "0010"}});  // No more than asked
+    checkEqual(next, u64{4});
+    check(readFrom(next, 100, next) == std::vector<Seen>{{5, 0, "0011"}});
+    check(readFrom(next, 100, next).empty());  // Nothing new
+    checkEqual(next, u64{5});
+    checkEqual(trace.first(), u64{0});
+    checkEqual(trace.next(), u64{5});
+
+    then("a limit lets the oldest changes go, and a reader that is behind starts from the oldest held", [&] {
+        trace.limit(3);
+        checkEqual(trace.changes(), std::size_t{3});
+        checkEqual(trace.first(), u64{2});
+        u64 after = 0;
+        check(readFrom(0, 100, after) == std::vector<Seen>{{1, 0, "0001"}, {3, 0, "0010"}, {5, 0, "0011"}});
+        checkEqual(after, u64{5});
+        chip->run(4);  // Two more edges: two more changes, two more gone
+        checkEqual(trace.changes(), std::size_t{3});
+        checkEqual(trace.first(), u64{4});
+        checkEqual(trace.next(), u64{7});
+        checkEqual(trace.epoch(), epoch);  // The same capture
+        // What the signals were worth before the oldest change held: the counter at 0010, the LED off though its only
+        // change, the first one, went long ago.
+        check(trace.valuesBefore(trace.first()) == std::vector<std::string>{"0010", "0"});
+        check(trace.valuesBefore(0) == std::vector<std::string>{"0010", "0"});
+        check(trace.valuesBefore(trace.next()) == std::vector<std::string>{"0101", "0"});
+        // The VCD of what is held starts from those values, at the instant of the oldest change held (the cycle 5).
+        const auto vcd = trace.vcd(chip->clockHz());
+        check(vcd.contains("$enddefinitions $end\n#92593\nb0010 !\n0\"\nb0011 !\n"));
+    });
+    then("before any change is let go, a reader that starts later is told what the signals were worth", [&] {
+        check(trace.valuesBefore(0) == std::vector<std::string>{"", ""});
+        check(trace.valuesBefore(2) == std::vector<std::string>{"0000", "0"});
+        check(trace.valuesBefore(4) == std::vector<std::string>{"0010", "0"});
+    });
+    then("a reset starts another capture, numbered from zero", [&] {
+        chip->reset();
+        check(trace.epoch() != epoch);
+        checkEqual(trace.first(), u64{0});
+        // The values the signals start from again.
+        u64 after = 0;
+        check(readFrom(0, 100, after) == std::vector<Seen>{{0, 0, "0000"}, {0, 1, "0"}});
+    });
+}};
+
 const Scenario theSignalsOfADesignAreTraced{"The internal signals of a design are recorded, and written as a VCD", {"fpga", "device", "trace"}, [] {
     auto chip = fpga::create("gw1nsr-4c");
     require(chip->configure(blink(), constraints(tangNano4k)));

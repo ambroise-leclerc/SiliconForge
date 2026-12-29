@@ -115,6 +115,8 @@ struct TestApp {
             remember(name, f, std::make_index_sequence<1>{});
         else if constexpr (std::is_invocable_v<const F&, std::string, std::string>)
             remember(name, f, std::make_index_sequence<2>{});
+        else if constexpr (std::is_invocable_v<const F&, std::string, std::string, std::string>)
+            remember(name, f, std::make_index_sequence<3>{});  // sf.loadDesign: a name, a netlist and its constraints
         if constexpr (std::is_invocable_v<F, std::string>) {
             if (name == "sf.selectMcu")
                 select = std::move(f);
@@ -471,6 +473,124 @@ const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processo
     check(voltsOf(latest, "IOT26A") == approx(3.3));
     check(voltsOf(latest, "IOB6A") == approx(1.8));
     check(latest["supplyVoltage"].get<double>() == approx(3.3));
+}};
+
+const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the design of an FPGA: they are listed, chosen and read as they change", {"app", "bridge", "fpga"}, [] {
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, ""};
+    using Json = nlohmann::json;
+    const auto source = [](const char* relative) {
+        std::ifstream file{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    const auto changes = [&](double epoch, double cursor) { return Json::parse(web.call("sf.design.changes", {Json{{"epoch", epoch}, {"cursor", cursor}}.dump()})); };
+
+    // A microcontroller has no design: nothing to list, and nothing to watch.
+    check(Json::parse(web.call("sf.design.signals")) == Json({{"signals", Json::array()}, {"watched", Json::array()}}));
+    checkEqual(rejection([&] { web.call("sf.design.watch", {R"(["counter"])"}); }).code(), app::error_code::notAnFpga);
+
+    web.select("gw1nsr-4c");
+    // An FPGA without a design: nothing to list either, and a name is refused.
+    check(Json::parse(web.call("sf.design.signals")).at("signals").empty());
+    checkEqual(rejection([&] { web.call("sf.design.watch", {R"(["counter"])"}); }).code(), app::error_code::unknownSignal);
+
+    web.loadCircuit("fpga-blink.json", circuit::builtinDescription("fpga-blink").dump());
+    web.call("sf.loadDesign", {"blink.json", source("designs/blink/blink.json"), source("designs/blink/tang-nano-4k.cst")});
+    const auto listed = Json::parse(web.call("sf.design.signals"));
+    const auto named  = [&](std::string_view name) {
+        return std::ranges::find_if(listed.at("signals"), [&](const Json& signal) { return signal.at("name").get<std::string>() == name; });
+    };
+    require(named("counter") != listed.at("signals").end());
+    checkEqual(named("counter")->at("width"), 24);
+    checkEqual(named("counter")->at("hidden"), false);
+    require(named("led") != listed.at("signals").end());
+    check(listed.at("watched").empty());
+
+    then("what is asked wrongly is refused whole, and nothing is watched", [&] {
+        const auto unknown = rejection([&] { web.call("sf.design.watch", {R"(["counter", "nothing"])"}); });
+        checkEqual(unknown.code(), app::error_code::unknownSignal);
+        check(std::string{unknown.what()}.starts_with("nothing: "));
+        checkEqual(rejection([&] { web.call("sf.design.watch", {R"(["counter", "counter"])"}); }).code(), app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.watch", {R"({"counter": 1})"}); }).code(), app::error_code::unknownSignal);
+        Json many = Json::array();
+        for (int index = 0; index < 65; ++index)
+            many.push_back("counter");
+        checkEqual(rejection([&] { web.call("sf.design.watch", {many.dump()}); }).code(), app::error_code::overLimit);
+        check(Json::parse(web.call("sf.design.signals")).at("watched").empty());
+    });
+
+    then("the signals chosen are recorded from where they are, and read by a cursor", [&] {
+        check(Json::parse(web.call("sf.design.watch", {R"(["counter", "led"])"})) == Json({{"watched", {"counter", "led"}}}));
+        auto read = changes(-1, 0);
+        check(read.at("signals") == Json::array({{{"name", "counter"}, {"width", 24}}, {{"name", "led"}, {"width", 1}}}));
+        checkEqual(read.at("clockHz"), 54'000'000);
+        checkEqual(read.at("first"), 0);
+        // Where they start from: the counter at zero, the LED off.
+        require(read.at("changes").size() == 2);
+        check(read.at("changes")[0] == Json::array({0, 0, std::string(24, '0')}));
+        check(read.at("changes")[1] == Json::array({0, 1, "0"}));
+        const auto epoch = read.at("epoch").get<double>();
+        const auto next  = read.at("next").get<double>();
+        checkEqual(next, 2.0);
+        // Three rising edges of the 27 MHz clock, at the cycles 1, 3 and 5: the counter takes three values.
+        simulation.access([](core::Device& chip) { chip.run(6); });
+        read = changes(epoch, next);
+        checkEqual(read.at("epoch").get<double>(), epoch);
+        checkEqual(read.at("now"), 6);
+        require(read.at("changes").size() == 3);
+        check(read.at("changes")[0] == Json::array({1, 0, std::string(23, '0') + "1"}));
+        check(read.at("changes")[2] == Json::array({5, 0, std::string(22, '0') + "11"}));
+        check(changes(epoch, read.at("next").get<double>()).at("changes").empty());
+        // The VCD of what is held: the two signals, and the counter at its third value.
+        const auto vcd = web.call("sf.design.vcd");
+        check(vcd.contains("$var wire 24 ! counter [23:0] $end\n"));
+        check(vcd.contains("$var wire 1 \" led $end\n"));
+        check(vcd.contains("b" + std::string(22, '0') + "11 !\n"));
+
+        // A reader far behind: 40 000 more edges, more changes than one call returns. It is given the next ones, or,
+        // when it asks for the tail, the latest ones.
+        simulation.access([](core::Device& chip) { chip.run(80'000); });
+        const auto behind = changes(epoch, 5);
+        checkEqual(behind.at("from"), 5);
+        checkEqual(behind.at("changes").size(), std::size_t{16 * 1024});
+        checkEqual(behind.at("next"), 5 + 16 * 1024);
+        const auto tail = Json::parse(web.call("sf.design.changes", {Json{{"epoch", epoch}, {"cursor", 5}, {"tail", true}}.dump()}));
+        checkEqual(tail.at("changes").size(), std::size_t{16 * 1024});
+        checkEqual(tail.at("next"), 40'005);  // The two starting values, then one change of the counter an edge
+        checkEqual(tail.at("from"), 40'005 - 16 * 1024);
+        // What the signals were worth just before: the counter one edge earlier than the first change given, the LED
+        // still off, as it has been from the start.
+        check(tail.at("values") == Json::array({"000000000101110001000011", "0"}));  // 23 619: 40 003 - 16 384
+        check(tail.at("changes").front() == Json::array({80'005 - 2 * (16 * 1024 - 1), 0, "000000000101110001000100"}));
+        check(behind.at("values") == Json::array({"000000000000000000000011", "0"}));  // Before the change 5: the third edge
+        check(tail.at("changes").back() == Json::array({80'005, 0, "000000001001110001000011"}));  // 40 003 at the last edge
+        read["next"] = tail.at("next");
+
+        // A reset starts another capture: a reader with the old epoch gets it from its first change.
+        web.reset();
+        read = changes(epoch, read.at("next").get<double>());
+        check(read.at("epoch").get<double>() != epoch);
+        checkEqual(read.at("first"), 0);
+        require(read.at("changes").size() == 2);
+        check(read.at("changes")[0] == Json::array({0, 0, std::string(24, '0')}));
+
+        // Another design: the signals it still has are watched on, the others are forgotten.
+        const auto before = read.at("epoch").get<double>();
+        web.call("sf.loadDesign", {"hello.json", source("designs/hello/hello.json"), source("designs/hello/tang-nano-4k.cst")});
+        const auto after = Json::parse(web.call("sf.design.signals"));
+        check(after.at("watched") == Json::array({"led"}));
+        read = changes(before, 0);
+        check(read.at("epoch").get<double>() != before);
+        check(read.at("signals") == Json::array({{{"name", "led"}, {"width", 1}}}));
+
+        // Nothing watched any more: nothing is recorded, and the chip of another family forgets the choice.
+        check(Json::parse(web.call("sf.design.watch", {"[]"})) == Json({{"watched", Json::array()}}));
+        check(changes(-1, 0).at("changes").empty());
+        web.call("sf.design.watch", {R"(["led"])"});
+        web.select("atmega328p");
+        check(Json::parse(web.call("sf.design.signals")) == Json({{"signals", Json::array()}, {"watched", Json::array()}}));
+    });
 }};
 
 const Scenario aDescriptionAndAChipLargerThan{"A description and a chip larger than 64 KiB cross the bridge functions", {"app", "bridge"}, [] {

@@ -74,6 +74,8 @@ public:
     /// owned: it outlives the device, or is taken away first. Configuring another design takes it away, and a reset
     /// empties it: time starts again from zero.
     void record(Trace* trace);
+    /// The trace that records, null when none does.
+    [[nodiscard]] const Trace* recording() const noexcept { return trace; }
 
     /// False once the design did not settle (it oscillates): its outputs are then released, until the next reset().
     [[nodiscard]] bool settled() const noexcept { return stable; }
