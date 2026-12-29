@@ -32,6 +32,13 @@ describe("Building the project from the window", () => {
     await sf().editor.save();
     return text;
   };
+  /** Rewrites the manifest as a terminal or an agent would, then comes back to the Bench tab, where it is read again. */
+  const outside = async (project) => {
+    const version = JSON.parse(await webFront.cppFunction("sf.files.version")("siliconforge.json")).version;
+    await webFront.cppFunction("sf.files.write")("siliconforge.json", JSON.stringify(project), version);
+    document.getElementById("editor-toggle").click();
+    document.getElementById("bench-tab").click();
+  };
   const first = "echo rtl/top.v:9: Warning: the counter is wider than it needs";
 
   it("is offered for a project whose manifest names commands", async () => {
@@ -51,8 +58,12 @@ describe("Building the project from the window", () => {
     await answer("cancel");
     await until(() => !build().building, "the build given up");
     expect(shown()).toEqual([first]);
-    expect(build().result.status).toBe("approval");
+    expect(build().result).toBeNull();
     expect(panel().querySelector("[data-section=details]").hidden).toBe(true);
+    // Asked by the page, the answer says what was not agreed to.
+    const asked = build().build();
+    await answer("cancel");
+    expect(await asked).toEqual({status: "approval", commands: [first]});
   });
 
   it("runs them with a yes, and says that the design is for another chip than the one of the window", async () => {
@@ -167,11 +178,39 @@ describe("Building the project from the window", () => {
     await until(() => !panel().hidden && readout("commands").textContent === "1 command", "the section back");
     expect(panel().querySelector("[data-action=build]").disabled).toBe(false);
     // Written by something else than the Sources tab (a terminal, an agent): read when the Bench tab is shown.
-    const text = JSON.stringify({formatVersion: 1, environment: "fpga", board: "tang-nano-4k", build: ["echo one", "echo two"]});
-    const version = JSON.parse(await webFront.cppFunction("sf.files.version")("siliconforge.json")).version;
-    await webFront.cppFunction("sf.files.write")("siliconforge.json", text, version);
-    document.getElementById("editor-toggle").click();
-    document.getElementById("bench-tab").click();
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-4k", build: ["echo one", "echo two"]});
     await until(() => readout("commands").textContent === "2 commands", "the commands read again");
+  });
+
+  it("keeps the outcome of a build in view when its commands are removed, and says why nothing more is built", async () => {
+    const built = build().build();
+    await answer("run");
+    expect((await built).status).toBe("built");
+    expect((await built).loaded).toBeNull();  // The manifest names nothing to load
+    // Commands that are shown and not agreed to change nothing of what the build before showed.
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-4k", build: ["echo three"]});
+    await until(() => !readout("stale").hidden, "the outcome said to be of the manifest before");
+    const declined = build().build();
+    await answer("cancel");
+    expect((await declined).status).toBe("approval");
+    expect(build().result.status).toBe("built");
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(false);
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-4k"});
+    await until(() => readout("commands").textContent === "no command", "the commands gone");
+    expect(readout("stale").hidden).toBe(false);
+    expect(panel().hidden).toBe(false);
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(false);
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
+    expect(readout("commands").textContent).toBe("no command");
+    // Asked all the same: refused, and the reason stays in view though the manifest is read again.
+    expect(await build().build()).toBeNull();
+    expect(panel().hidden).toBe(false);
+    expect(readout("error").hidden).toBe(false);
+    expect(readout("error").textContent).toContain("names no command");
+    await build().refresh();
+    expect(readout("error").textContent).toContain("names no command");
+    // Another manifest: what was said of the one before is said no more, and there is nothing left to show.
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-9k"});
+    await until(() => panel().hidden, "the section gone");
   });
 });

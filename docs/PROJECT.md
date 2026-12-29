@@ -131,7 +131,8 @@ section dit alors où et pourquoi, et n’offre rien à lancer). Le service ne l
   montre telles qu’elles seront lancées ; rien ne tourne sans « Run ». L’accord est gardé par projet (par le chemin de
   son dossier), avec les préférences de la fenêtre : un autre projet redemande, même avec les mêmes commandes.
 - Le résultat dit si le projet est construit, et ce qui a été chargé ou pourquoi rien ne l’a été. Si le manifeste
-  change ensuite, le résultat reste affiché et dit qu’il est celui du manifeste d’avant.
+  change ensuite, le résultat reste affiché et dit qu’il est celui du manifeste d’avant, même si le manifeste ne nomme
+  plus de commande.
 - **Messages** : les erreurs et avertissements relevés. Celui qui nomme un fichier l’ouvre dans l’onglet Sources, à
   sa ligne.
 - **Commands** : la sortie de chaque commande, repliée quand elle a réussi, ouverte quand elle a échoué.

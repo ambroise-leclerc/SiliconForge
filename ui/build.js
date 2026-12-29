@@ -19,10 +19,12 @@ window.SiliconForgeBuild = (root, host) => {
   const approvedKey = "siliconforge.build.approved";  // {root of a project: the commands agreed to for it}
 
   let project = null;   // What sf.project last said: {file, manifest, problem}
-  let result = null;    // What the last build answered
+  let reading = 0;      // The last read of the manifest that was asked for: an answer to an earlier one is left aside
+  let result = null;    // What the last build that ran answered
   let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
-  let failure = "";
+  let failure = "";     // Why the last build could not be asked for; kept until the next build or another manifest
+  let unread = "";      // Why the manifest could not be read
 
   // The commands the person agreed to run, as they were shown, for each project: asked again when the manifest of the
   // project names others, and for another project whatever its commands. Without the place of the project, the
@@ -42,21 +44,23 @@ window.SiliconForgeBuild = (root, host) => {
     const manifest = project?.manifest ?? null;
     const commands = manifest?.build ?? [];
     // The section is there for a project that says how it is built, on a session that may run commands.
-    root.hidden = !host.canBuild() || !(project?.problem || (manifest?.declared && commands.length));
+    // ...and stays while it has something to say: the outcome of a build whose commands were since removed, or why a
+    // build was refused.
+    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread);
     if (root.hidden) return;
     const button = $("[data-action=build]");
-    button.disabled = building || Boolean(project.problem);
+    button.disabled = building || Boolean(project.problem) || commands.length === 0;
     button.textContent = building ? "Building…" : "Build";
-    $("[data-readout=commands]").textContent = project.problem ? "" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
+    $("[data-readout=commands]").textContent = project.problem ? "" : commands.length === 0 ? "no command" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
     const error = $("[data-readout=error]");
-    const wrong = project.problem ? `${project.file}${project.problem.path ? ` ${project.problem.path}` : ""}: ${project.problem.message}` : failure;
+    const wrong = project.problem ? `${project.file}${project.problem.path ? ` ${project.problem.path}` : ""}: ${project.problem.message}` : failure || unread;
     error.hidden = !wrong;
     error.textContent = wrong;
     const details = $("[data-section=details]");
-    details.hidden = !result || result.status === "approval";
+    details.hidden = !result;
     let summary = "not built yet";
     if (building) summary = "building…";
-    else if (result && result.status !== "approval") {
+    else if (result) {
       const errors = result.diagnostics.filter((entry) => entry.severity === "error").length;
       const warnings = result.diagnostics.length - errors;
       const seconds = result.steps.reduce((sum, step) => sum + step.seconds, 0);
@@ -74,7 +78,7 @@ window.SiliconForgeBuild = (root, host) => {
         : result.problem ?? (result.status === "failed" ? "Nothing was loaded." : "");
       // Said only where it may be the cause: a design that was not built, on a machine without Yosys.
       const missing = $("[data-readout=toolchain]");
-      missing.hidden = !(result.status === "failed" && result.toolchain?.ready === false && manifest?.environment === "fpga");
+      missing.hidden = !(result.status === "failed" && result.toolchain?.ready === false && result.manifest?.environment === "fpga");
       // The messages of the tools: one that names a file opens it at its line.
       $("[data-list=diagnostics]").replaceChildren(...result.diagnostics.map((entry) => {
         const place = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ""}${entry.column ? `:${entry.column}` : ""}` : "";
@@ -105,11 +109,19 @@ window.SiliconForgeBuild = (root, host) => {
   /** Reads the manifest of the project again: the editor, the agent or the terminal may have changed it. */
   async function refresh() {
     if (!host.canBuild()) { project = null; render(); return null; }
+    // Asked for when the manifest is saved, when the tab is shown, when the window is come back to: two reads may
+    // cross, and only the answer to the last one asked for says what the project is.
+    const mine = ++reading;
     try {
-      project = JSON.parse(await host.call("sf.project"));
-      failure = "";
+      const read = JSON.parse(await host.call("sf.project"));
+      if (mine !== reading) return project;
+      if (JSON.stringify(read.manifest ?? null) !== JSON.stringify(project?.manifest ?? null)) failure = "";  // It was said of the manifest before
+      project = read;
+      unread = "";
     } catch (error) {
-      failure = error.message ?? String(error);
+      if (mine !== reading) return project;
+      unread = error.message ?? String(error);
+      if (!project) project = {file: "siliconforge.json", manifest: null, problem: null};
     }
     render();
     return project;
@@ -138,7 +150,7 @@ window.SiliconForgeBuild = (root, host) => {
       // The commands are not those agreed to (or none were): shown, and run only with a yes. Asked again if the manifest
       // changes meanwhile.
       while (answer.status === "approval") {
-        if (!(await ask(answer.commands))) { result = answer; return result; }
+        if (!(await ask(answer.commands))) return answer;  // Nothing ran: what the build before showed stays
         approve(answer.commands);
         answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: answer.commands})));
       }
@@ -163,9 +175,13 @@ window.SiliconForgeBuild = (root, host) => {
   return {
     /** Reads the manifest again; resolves to {file, manifest, problem}, null in a session that cannot build. */
     refresh,
-    /** Builds the project; resolves to the answer of sf.build ({status, steps, diagnostics, loaded, problem}). */
+    /**
+     * Builds the project; resolves to the answer of sf.build ({status, steps, diagnostics, loaded, problem}), to
+     * {status: "approval", commands} when the person did not agree to run them, to null when the build was refused.
+     */
     build,
     get project() { return project; },
+    /** What the last build that ran answered; null before any, and after one that was refused. */
     get result() { return result; },
     get building() { return building; },
     /** The dialog that shows the commands before they run. */
