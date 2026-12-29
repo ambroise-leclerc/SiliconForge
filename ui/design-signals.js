@@ -85,7 +85,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
   let polling = null;
   /** Reads the capture: its latest changes for a live view, all of them (`all`) for a view that looks back or a test. */
   function poll(all = false) {
-    if (polling) return polling;
+    // A reading in flight may have been answered before what the caller waits for: one that asks for all reads again
+    // after it, and does not take its answer for its own.
+    if (polling) return all ? polling.then(() => poll(true)) : polling;
     polling = (async () => {
       try {
         for (let calls = 0; calls < (all ? 64 : 2); ++calls) {
