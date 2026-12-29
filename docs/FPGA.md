@@ -103,6 +103,11 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   refusé avec `siliconforge.invalidDesign` ou `siliconforge.notAnFpga`.
 - **Trame d’état.** `environment` vaut `fpga`, `processor` est faux, et `design` dit ce que la puce exécute
   (`top`, `cells`, `registers`, `latches`, `memoryBits`, `ports`, `settled`), `null` sans design.
+- **Brochage.** La vue « Pinout » suit le boîtier : un QFN est dessiné avec ses broches sur quatre côtés, numérotées
+  autour du boîtier depuis le coin de son point, à sa taille (le panneau défile). Un clic sur le nom d’une broche la
+  pilote, comme pour un microcontrôleur.
+- **Design.** Là où sont les registres d’un processeur, le panneau dit ce que le design contient : son module
+  sommet, ses cellules, ses bits de registres, de verrous et de mémoires, ses ports, et s’il ne se stabilise pas.
 - **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : un GW1NSR-4C câblé comme une Tang Nano 4K, une
   LED sur la broche 10 qui clignote avec une période de 0,62 s, une touche sur la broche 15 qui la retient éteinte.
 
@@ -113,7 +118,7 @@ Dans la fenêtre native, l’entrée du menu qui ouvre un firmware ouvre le desi
 netlist puis les contraintes.
 
 Limites actuelles dans la fenêtre : les sorties sont modélisées sous 5 V comme celles d’un microcontrôleur, alors que ces puces sont en
-3,3 V (#304) ; le débogueur et les registres n’ont rien à montrer pour un FPGA.
+3,3 V (#304).
 
 ## Observer les signaux internes
 

@@ -304,6 +304,9 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/open-design.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         set_property(TEST UI-OpenDesign APPEND PROPERTY ENVIRONMENT "SILICONFORGE_TEST_CHOSEN_NETLIST=${PROJECT_SOURCE_DIR}/designs/blink/blink.json")
         set_property(TEST UI-OpenDesign APPEND PROPERTY ENVIRONMENT "SILICONFORGE_TEST_CHOSEN_CONSTRAINTS=${PROJECT_SOURCE_DIR}/designs/blink/tang-nano-4k.cst")
+        # The pinout follows the package (#314): two sides for a DIP, four for a flat pack; what a design is made of.
+        webfront_add_jasmine_test(NAME UI-PinoutPackage TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/pinout-package.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
         # The cost of a frame, by consumer of the page (#308): the reference of docs/benchmarks/ui-render-cost.json.
         webfront_add_jasmine_test(NAME UI-RenderCost TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/render-cost.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
