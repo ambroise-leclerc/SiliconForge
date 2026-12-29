@@ -371,6 +371,15 @@ if(SILICONFORGE_BUILD_APP)
         webfront_add_jasmine_test(NAME UI-Build TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/build.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
         set_tests_properties(UI-Build PROPERTIES WORKING_DIRECTORY ${_ui_build_project} FIXTURES_REQUIRED ui-build-project)
+        # The editor for a design (#380): Verilog and VHDL colored, the lines numbered, those a build named marked. In a
+        # project of its own, made the same way: the test rewrites its manifest too.
+        set(_ui_hdl_project ${CMAKE_CURRENT_BINARY_DIR}/ui-hdl-editor-project)
+        add_test(NAME UI-HdlEditor-Project COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DPROJECT=${_ui_hdl_project}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/BuildProject.cmake)
+        set_tests_properties(UI-HdlEditor-Project PROPERTIES FIXTURES_SETUP ui-hdl-editor-project LABELS ui)
+        webfront_add_jasmine_test(NAME UI-HdlEditor TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/hdl-editor.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
+        set_tests_properties(UI-HdlEditor PROPERTIES WORKING_DIRECTORY ${_ui_hdl_project} FIXTURES_REQUIRED ui-hdl-editor-project)
         webfront_add_jasmine_test(NAME UI-LedRealtime TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/led-realtime.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex)
         # Files chosen in the window: the spec reads its firmware and MCU description from a generated script. The
