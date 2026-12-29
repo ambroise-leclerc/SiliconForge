@@ -1377,6 +1377,9 @@ void Design::reset() {
     for (const auto& [slot, value] : latchInitial)
         slots[slot] = value;
     memoryWords = memoryInitial;
+    sampled.resize(registers.size());
+    // One pass settles a design whose clocks are inputs and that no signal resets without a clock (settleInputClocks).
+    stats.inputClocks = asyncDomains.empty() && std::ranges::all_of(clockDomains, [&](const ClockDomain& domain) { return domain.clock.slot == 0 || inputSlot[domain.clock.slot] != 0; });
     std::ranges::fill(dirty, u8{1});
     dirtyFrom  = 0;
     dirtyTo    = static_cast<u32>(nodes.size());
@@ -1388,7 +1391,88 @@ bool Design::settle() {
     return settle(!std::exchange(poweringOn, false));
 }
 
+u64 Design::sample(const Register& one) const noexcept {
+    const auto current = slots[one.q];
+    const auto enabled = !one.hasEnable || bit(one.enable) == one.enablePolarity;
+    if (one.hasAsyncReset && bit(one.asyncReset) == one.asyncResetPolarity)
+        return current;
+    if (one.hasSyncReset && bit(one.syncReset) == one.syncResetPolarity && (enabled || !one.enableOverReset))
+        return one.syncResetValue;
+    if (!enabled)
+        return current;
+    return (one.memory == noMemory ? read(one.d) : sampleMemory(one)) & one.mask;
+}
+
+void Design::commitWrites() noexcept {
+    // In the order of the ports: of two that write one word, the later one has the last word.
+    for (const auto& pending : sampledWrites) {
+        const auto index = (pending.address - memoryList[pending.memory].offset) & maskOf(memoryList[pending.memory].addressBits);
+        if (index >= memoryList[pending.memory].size)
+            continue;
+        auto&      word = memoryWords[pending.memory][index];
+        const auto next = (word & ~pending.enable) | (pending.data & pending.enable);
+        if (next == word)
+            continue;
+        word = next;
+        for (const auto reader : memoryReaders[pending.memory]) {
+            dirty[reader] = 1;
+            dirtyFrom     = std::min(dirtyFrom, reader);
+            dirtyTo       = std::max(dirtyTo, reader + 1);
+        }
+    }
+}
+
+/// The edges of clocks that are inputs, in a design no signal resets without a clock: what the registers show after
+/// an edge cannot make another edge, so one pass settles it. The same result as the rounds of settle(), without them.
+bool Design::settleInputClocks(bool clocked) {
+    if (dirtyFrom < dirtyTo)
+        propagate();
+    // Most often no clock moved, or one did: the list of the domains is made only when one has an edge.
+    bool any = false;
+    for (const auto& domain : clockDomains)
+        any = any || bit(domain.clock) != domain.last;
+    if (!any)
+        return true;
+    std::size_t count = 0;
+    edges.clear();
+    for (u32 index = 0; index < clockDomains.size(); ++index) {
+        auto&      domain = clockDomains[index];
+        const auto now    = bit(domain.clock);
+        if (now == domain.last)
+            continue;
+        domain.last = now;
+        if (clocked)
+            edges.push_back(index);
+    }
+    if (edges.empty())
+        return true;
+    // Every register clocked at this instant takes its data before any of them shows its new value.
+    sampledWrites.clear();
+    for (const auto index : edges) {
+        const auto& domain = clockDomains[index];
+        for (const auto id : domain.last ? domain.rising : domain.falling)
+            sampled[count++] = sample(registers[id]);
+        for (const auto id : domain.last ? domain.risingWrites : domain.fallingWrites) {
+            const auto& write = memoryWrites[id];
+            sampledWrites.push_back({write.memory, read(write.address), read(write.data), read(write.enable)});
+        }
+    }
+    count = 0;
+    for (const auto index : edges) {
+        const auto& domain = clockDomains[index];
+        for (const auto id : domain.last ? domain.rising : domain.falling)
+            (void)write(registers[id].q, sampled[count++]);
+    }
+    if (!sampledWrites.empty())
+        commitWrites();
+    if (dirtyFrom < dirtyTo)
+        propagate();
+    return true;
+}
+
 bool Design::settle(bool clocked) {
+    if (stats.inputClocks)
+        return settleInputClocks(clocked);
     // A design that settles does so in a few rounds: one per register a clock crosses on its way to another, so a
     // ripple counter takes as many as it has stages. Beyond a few rounds per register, it goes round.
     const auto rounds = 64 + 4 * registers.size();
@@ -1420,20 +1504,8 @@ bool Design::settle(bool clocked) {
             triggeredWrites.insert(triggeredWrites.end(), writes.begin(), writes.end());
         }
         // Every register clocked in this round takes its data before any of them shows its new value.
-        sampled.resize(triggered.size());
-        for (std::size_t index = 0; index < triggered.size(); ++index) {
-            const auto& one     = registers[triggered[index]];
-            const auto  current = slots[one.q];
-            const auto  enabled = !one.hasEnable || bit(one.enable) == one.enablePolarity;
-            if (one.hasAsyncReset && bit(one.asyncReset) == one.asyncResetPolarity)
-                sampled[index] = current;
-            else if (one.hasSyncReset && bit(one.syncReset) == one.syncResetPolarity && (enabled || !one.enableOverReset))
-                sampled[index] = one.syncResetValue;
-            else if (!enabled)
-                sampled[index] = current;
-            else
-                sampled[index] = (one.memory == noMemory ? read(one.d) : sampleMemory(one)) & one.mask;
-        }
+        for (std::size_t index = 0; index < triggered.size(); ++index)
+            sampled[index] = sample(registers[triggered[index]]);
         // The writes take their address and their data at the same instant: a read at this edge saw the word before.
         sampledWrites.clear();
         for (const auto id : triggeredWrites) {
@@ -1442,22 +1514,7 @@ bool Design::settle(bool clocked) {
         }
         for (std::size_t index = 0; index < triggered.size(); ++index)
             moved |= write(registers[triggered[index]].q, sampled[index]);
-        // In the order of the ports: of two that write one word, the later one has the last word.
-        for (const auto& pending : sampledWrites) {
-            const auto index = (pending.address - memoryList[pending.memory].offset) & maskOf(memoryList[pending.memory].addressBits);
-            if (index >= memoryList[pending.memory].size)
-                continue;
-            auto&      word = memoryWords[pending.memory][index];
-            const auto next = (word & ~pending.enable) | (pending.data & pending.enable);
-            if (next == word)
-                continue;
-            word = next;
-            for (const auto reader : memoryReaders[pending.memory]) {
-                dirty[reader] = 1;
-                dirtyFrom     = std::min(dirtyFrom, reader);
-                dirtyTo       = std::max(dirtyTo, reader + 1);
-            }
-        }
+        commitWrites();
         if (!moved && dirtyFrom >= dirtyTo)
             return true;
     }
