@@ -43,7 +43,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
 
   /** Takes what one call of sf.design.changes gives. Returns whether more is waiting. */
   function take(read) {
-    const again = read.epoch !== capture.epoch || !sameSignals(read.signals) || read.from !== capture.cursor;
+    const another = read.epoch !== capture.epoch;
+    const again = another || !sameSignals(read.signals) || read.from !== capture.cursor;
     if (again) {
       // Another capture, other signals, or changes missed: what was drawn does not join what comes.
       const clockHz = read.clockHz || capture.clockHz;
@@ -53,6 +54,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
     }
     capture.clockHz = read.clockHz || capture.clockHz;
     capture.now = read.now / capture.clockHz;
+    // Another capture has its own time, which starts again: a view that looks back looks at its present, not at an
+    // instant of the capture before, where the new one has nothing.
+    if (another && !view.live) view.right = capture.now;
     for (const [cycle, index, value] of read.changes) {
       const signal = capture.signals[index];
       if (!signal) continue;
