@@ -50,6 +50,7 @@ Un projet **sans manifeste** reste un projet de microcontrôleur, comme avant qu
 | `build` | Les commandes qui construisent le projet, dans l’ordre, lancées depuis son dossier |
 | `firmware` | Ce qu’un projet de microcontrôleur charge : un fichier Intel HEX ou ELF |
 | `design`, `constraints` | Ce qu’un projet FPGA charge : la netliste écrite par Yosys et les contraintes qui la placent. Les deux, ou aucun |
+| `usage` | Ce que le design prend de la puce : le rapport que Yosys écrit avec `stat -json` après la synthèse pour la puce. Lu après une construction (voir « Ce que le design prend de la puce ») |
 
 Seuls `formatVersion` et `environment` sont requis.
 
@@ -68,7 +69,7 @@ de ce qui ne va pas, en pointeur JSON :
 
 ## Dans la fenêtre
 
-`sf.project()` rend `{"file", "manifest", "problem"}` pour le dossier de travail :
+`sf.project()` rend `{"file", "manifest", "problem"}` pour le dossier de travail (et, sur le poste de travail, `root` : le chemin de ce dossier) :
 
 - `manifest` est ce que le projet dit de lui-même, avec la puce que sa carte porte ; `declared` vaut `false` pour un
   projet sans fichier ;
@@ -79,10 +80,124 @@ Le fichier est relu à chaque appel : l’éditeur, l’agent ou le terminal peu
 Le dossier de travail d’une session du service (voir [SAAS](SAAS.md)) est garni avec un manifeste : un projet de
 microcontrôleur sur un ATmega328P, avec les sources des exemples et le firmware de son scénario.
 
+## Construire le projet
+
+`sf.build({"approve": [commandes]})` lance les commandes de `build` dans le dossier du projet, puis charge ce que le
+manifeste nomme (#346). Seul le poste de travail a cette fonction : le service ne lance aucune commande.
+
+**Les commandes sont approuvées avant d’être lancées.** Un manifeste arrive avec le projet : celui d’un projet cloné
+nomme des commandes que son auteur a choisies. L’appelant rend donc, en guise d’accord, les commandes mêmes qu’on lui
+a montrées :
+
+1. `sf.build({})` ne lance rien et rend `{"status": "approval", "commands": [...]}` ;
+2. la page montre ces commandes ; avec l’accord de la personne, elle rappelle `sf.build({"approve": [...]})` ;
+3. si le manifeste a changé entre-temps, ce qui est approuvé n’est plus ce qu’il nomme : la réponse est de nouveau
+   `approval`, avec les commandes d’à présent.
+
+Une fois les commandes lancées, la réponse est :
+
+```json
+{"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
+ "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
+ "toolchain": {"ready": true, "suite": null}, "usage": null, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
+```
+
+| `status` | Sens |
+| --- | --- |
+| `built` | Toutes les commandes ont réussi ; `loaded` dit ce qui a été chargé, `null` si le manifeste ne nomme rien à charger |
+| `failed` | Une commande a échoué ou dépassé son temps : les suivantes n’ont pas été lancées, rien n’est chargé |
+| `notLoaded` | Les commandes ont réussi mais le chargement non : `problem` dit pourquoi (une autre puce dans la fenêtre, un fichier absent, un design qui ne convient pas) |
+
+- Les commandes sont lues par l’interpréteur du système (`cmd` sous Windows, `sh` ailleurs), l’une après l’autre,
+  avec l’environnement de la chaîne trouvée (voir « Outils » dans [FPGA](FPGA.md)) : une suite non activée, désignée
+  par `SILICONFORGE_OSS_CAD_SUITE`, y est trouvée par le nom de ses programmes.
+- Les dossiers de ce que le manifeste dit écrit (`design`, `firmware`, `usage`) sont créés avant les commandes : un
+  outil ne crée pas le dossier de sa sortie, et aucune commande qui le ferait n’est lue de la même façon par `cmd` et
+  par `sh`. Une commande qui crée elle-même ce dossier doit tenir quand il existe (`mkdir -p`, `if not exist`) : un
+  `mkdir build` nu échoue, comme il échouerait de toute façon à la deuxième construction.
+- Chaque commande a dix minutes et un mébioctet de sortie gardée ; au-delà elle est arrêtée, ou sa sortie coupée
+  (`truncated`).
+- **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
+  `Warning: …` de Yosys, `fichier:ligne: error: …` et `syntax error` d’Icarus Verilog, `fichier:ligne:colonne:` de
+  GHDL. Un message sans endroit (`ERROR: Module … is not part of the design`) a un fichier vide et la ligne 0.
+  `file` est ce que l’outil a écrit ; `path` est le même fichier nommé depuis le dossier du projet, comme l’éditeur
+  le nomme, ou `null` quand il est hors du projet (une bibliothèque de l’outil).
+- Le chargement se fait dans la puce de la fenêtre si c’est celle du projet ; sinon rien n’est chargé, et la réponse
+  le dit.
+- Refusé d’emblée : un manifeste faux (`siliconforge.invalidProject`), un projet sans manifeste ou sans commande
+  (`siliconforge.nothingToBuild`).
+
+### Dans la fenêtre
+
+L’onglet Bench a une section **Build** quand le manifeste du projet nomme des commandes (ou quand il est faux : la
+section dit alors où et pourquoi, et n’offre rien à lancer). Le service ne l’a pas.
+
+- **Build** lance la construction. La première fois, et chaque fois que les commandes ont changé, un dialogue les
+  montre telles qu’elles seront lancées ; rien ne tourne sans « Run ». L’accord est gardé par projet (par le chemin de
+  son dossier), avec les préférences de la fenêtre : un autre projet redemande, même avec les mêmes commandes.
+- Le résultat dit si le projet est construit, et ce qui a été chargé ou pourquoi rien ne l’a été. Si le manifeste
+  change ensuite, le résultat reste affiché et dit qu’il est celui du manifeste d’avant, même si le manifeste ne nomme
+  plus de commande.
+- **Messages** : les erreurs et avertissements relevés. Celui qui nomme un fichier l’ouvre dans l’onglet Sources, à
+  sa ligne.
+- **Commands** : la sortie de chaque commande, repliée quand elle a réussi, ouverte quand elle a échoué.
+- Le manifeste est relu quand il est enregistré dans l’onglet Sources, quand l’onglet Bench est montré et quand on
+  revient à la fenêtre : un projet qui gagne des commandes gagne sa section sans être rouvert. **Refresh** le relit à
+  la demande, et Build avant de lancer.
+
+![Le dialogue qui montre les commandes d’un projet avant de les lancer](images/build-approval.png)
+
+![La section Build après une construction qui échoue : l’erreur relevée, et la sortie de la commande en échec](images/build.png)
+
+`siliconForge.build` donne ces gestes à une spec : `refresh()`, `build()`, `project`, `result`, `approval` (le
+dialogue), `forget()` (oublie l’accord du projet).
+
+## Ce que le design prend de la puce
+
+La netliste que SiliconForge exécute est celle de la synthèse générique : elle ne dit pas ce que le design prendra de
+la puce. Une seconde commande le dit, en synthétisant pour la puce et en écrivant le rapport de Yosys :
+
+```json
+{
+  "build": [
+    "yosys -q -p \"read_verilog rtl/top.v; hierarchy -check -top top; proc; opt; memory -nomap; opt; write_json build/top.json\"",
+    "yosys -q -p \"read_verilog rtl/top.v; synth_gowin -top top; tee -q -o build/usage.json stat -json\""
+  ],
+  "design": "build/top.json",
+  "constraints": "tang-nano-4k.cst",
+  "usage": "build/usage.json"
+}
+```
+
+Après une construction réussie, `sf.build` lit ce rapport et rend `usage` :
+
+```json
+{"file": "build/usage.json", "problem": null,
+ "cells": {"ALU": 24, "DFFR": 24, "GND": 1, "IBUF": 2, "LUT1": 2, "OBUF": 1, "VCC": 1},
+ "resources": [{"name": "luts", "used": 26, "available": 4608, "over": false},
+               {"name": "registers", "used": 24, "available": 3456, "over": false},
+               {"name": "blockRams", "used": 0, "available": 10, "over": false},
+               {"name": "plls", "used": 0, "available": 2, "over": false}]}
+```
+
+- `cells` : les cellules du design entier, par type, telles que Yosys les compte.
+- `resources` : pour une puce Gowin, ce que ces cellules prennent de chaque ressource que la description de la puce
+  compte (`resources` dans `fpgas/*.json`). Une table (`LUT1` à `LUT4`) et un additionneur (`ALU`) comptent pour un
+  LUT ; une bascule ou un verrou (`DFF…`, `DL…`) pour un registre ; une mémoire en bloc (`SP`, `SDPB`, `DPB`, `pROM`
+  et leurs variantes) pour un bloc ; `rPLL` et `PLLVR` pour une PLL. `over` dit qu’il en faut plus que la puce n’en a.
+- **C’est une estimation d’avant placement.** Les multiplexeurs de tranche (`MUX2_LUT5`…) et la mémoire distribuée
+  (`RAM16S…`) sont listés dans `cells` et ne sont pas comptés comme LUT ; le placement-routage (nextpnr) dit ce
+  qu’un bitstream prend vraiment, et SiliconForge ne le lance pas encore.
+- Un rapport absent, illisible ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi, et
+  `cells` vaut `null`.
+- Sans puce dans le manifeste, ou pour une famille dont les cellules ne sont pas connues, `resources` est vide.
+
+La section Build de la fenêtre montre ces ressources avec ce que la puce en a, signale celle qui ne tient pas, et
+donne les cellules par type sur demande.
+
+![La section Build après une construction : ce que le clignotant prend d’un GW1NSR-4C](images/build-usage.png)
+
 ## Ce que le manifeste ne fait pas encore
 
-- **Rien n’est lancé.** Les commandes de `build` sont ce que le projet dit de lui-même ; les lancer depuis la fenêtre
-  est la story #346 (`sf.build`).
-- **Rien n’est chargé.** La fenêtre ne charge pas encore `firmware` ou `design` d’après le manifeste, et n’affiche
-  pas le manifeste ; `sf.project` le donne à la page pour cela.
-- L’existence des fichiers nommés n’est pas vérifiée : un projet se décrit avant d’être construit.
+- L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
+- Le placement-routage n’est pas lancé : la fréquence maximale et l’occupation réelle d’un bitstream ne sont pas dites.

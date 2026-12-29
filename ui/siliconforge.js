@@ -20,6 +20,7 @@
   let circuit = null;  // The circuit the chip is plugged in (sf.circuit()), null for a bare board
   let catalog = null;  // The promise of the component catalog (sf.catalog()), fetched once
   let instruments = null;
+  let projectBuild = null;   // Building the project from its manifest (ui/build.js, #346)
   let designSignals = null;  // The signals of the design of an FPGA, as a device of the bench (ui/design-signals.js, #347)
   let devices = null;
   let bench = null;
@@ -225,6 +226,8 @@
     get instruments() { return instruments; },
     /** The signals of the design of an FPGA (#347): `watch(names)`, `signals()`, `sync()`, `lanes()`, `samples(name)`, `bitsAt(name, s)`, `set`, `view`. */
     get designSignals() { return designSignals; },
+    /** Building the project (#346): `refresh()`, `build()`, `project`, `result`, `building`, `approval` (its dialog), `forget()`. */
+    get build() { return projectBuild; },
     /**
      * The cost of the frames (#308): `start()` begins a measure, `frames` counts the frames rendered since, `stop()` ends it and returns `{frames, cost, perFrame}`,
      * `cost` being the milliseconds spent since `start()` in the reading of the frames (`parse`) and in each consumer
@@ -265,7 +268,7 @@
     get exampleGallery() { return exampleGallery; },
     /** The question the window of the sources is being asked before it is closed (its id), or null. */
     get sourcesAsked() { return asking?.id ?? null; },
-    /** The sections of the Bench tab, by name (agent, bench, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
+    /** The sections of the Bench tab, by name (agent, bench, build, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
     get sections() { return sections; },
     /** The bench devices of the bottom panel: `show([...])`, `visible`, `faceplate(id)`; see ui/devices.js. */
     get devices() { return devices; },
@@ -1173,6 +1176,7 @@
         }
         panes.bench.hidden = name !== "bench";
         if (name === "bench") agent?.seen();
+        if (name === "bench") projectBuild?.refresh();  // The manifest may have been written in another tab meanwhile
         // The panels of the terminal and the editor do their own work when they are shown or hidden.
         terminal?.display(name === "terminal");
         editor?.display(name === "editor");
@@ -1424,6 +1428,21 @@
   // terminal...) is not started there (#152). `sessionReady` never settles in the lobby.
   const sessionReady = modeReady.then((session) => (session.mode === "lobby" ? new Promise(() => {}) : undefined));
   bench = window.SiliconForgeBench($("bench"), {call, ready: sessionReady});
+  projectBuild = window.SiliconForgeBuild($("build"), {
+    call,
+    canBuild: () => mode?.build === true,
+    summarize: (text) => sections.get("build")?.summarize(text),
+    // A message of a tool names a file of the project: shown in the Sources tab, at its line.
+    reveal: (file, line) => { side.select("editor"); return editor.reveal(file, line); },
+  });
+  // The manifest is read when the session starts, when it is saved in the Sources tab, when the Bench tab is shown and
+  // when the window is come back to (another editor, the terminal or the agent may have written it): a project that
+  // gains commands gains its Build section without being opened again.
+  sessionReady.then(() => {
+    projectBuild.refresh();
+    window.addEventListener("focus", () => projectBuild.refresh());
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) projectBuild.refresh(); });
+  });
   side = sideTabs();
   agent = window.SiliconForgeAgent($("agent"), {
     call, ready: sessionReady,
@@ -1449,7 +1468,10 @@
   });
   exampleGallery = window.SiliconForgeExamples({api, showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); }});
   circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
-  editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
+  editor = window.SiliconForgeEditor($("editor"), {
+    call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench"),
+    saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },
+  });
   side.restore();
   prefs.onRestore("siliconforge.side", () => side.restore());
   debug = window.SiliconForgeDebug($("debug"), {call, panel: document.querySelector('.side-pane [data-fold="cpu"]')});

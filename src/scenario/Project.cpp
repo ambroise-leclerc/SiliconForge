@@ -56,6 +56,7 @@ nlohmann::json Manifest::toJson() const {
     text("firmware", firmware);
     text("design", design);
     text("constraints", constraints);
+    text("usage", usage);
     result["sources"] = sources;
     result["build"]   = build;
     return result;
@@ -88,6 +89,7 @@ std::expected<Manifest, DescriptionError> parse(std::string_view text) {
         manifest.firmware    = document.value("firmware", std::string{});
         manifest.design      = document.value("design", std::string{});
         manifest.constraints = document.value("constraints", std::string{});
+        manifest.usage       = document.value("usage", std::string{});
         manifest.sources     = document.value("sources", std::vector<std::string>{});
         manifest.build       = document.value("build", std::vector<std::string>{});
 
@@ -121,13 +123,14 @@ std::expected<Manifest, DescriptionError> parse(std::string_view text) {
             if (manifest.design.empty() != manifest.constraints.empty())
                 fail(manifest.design.empty() ? "/design" : "/constraints", "A design is a netlist and its constraints: the manifest names both, or neither");
         } else {
-            for (const char* name : {"design", "constraints", "top"})
+            for (const char* name : {"design", "constraints", "top", "usage"})
                 if (document.contains(name))
                     fail(std::string{"/"} + name, std::format("A microcontroller project has no \"{}\": it loads a firmware", name));
         }
         for (std::size_t index = 0; index < manifest.sources.size(); ++index)
             checkFile(manifest.sources[index], std::format("/sources/{}", index));
-        for (const auto& [name, file] : {std::pair{"firmware", &manifest.firmware}, std::pair{"design", &manifest.design}, std::pair{"constraints", &manifest.constraints}})
+        for (const auto& [name, file] : {std::pair{"firmware", &manifest.firmware}, std::pair{"design", &manifest.design}, std::pair{"constraints", &manifest.constraints},
+                                         std::pair{"usage", &manifest.usage}})
             if (!file->empty())
                 checkFile(*file, std::string{"/"} + name);
         return manifest;
