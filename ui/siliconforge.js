@@ -805,8 +805,32 @@
     return "0x" + value.toString(16).toUpperCase().padStart(digits, "0");
   }
 
+  /** For a chip a design configures: what the design is made of, where the registers of a processor are. */
+  function renderDesign(s) {
+    const design = s.design;
+    const facts = !design ? [["Design", "none loaded"]] : [
+      ["Design", design.top], ["Cells", design.cells], ["Registers", `${design.registers} bits`],
+      ...(design.latches ? [["Latches", `${design.latches} bits`]] : []),
+      ...(design.memoryBits ? [["Memories", `${design.memoryBits} bits`]] : []),
+      ["Ports", design.ports], ...(design.settled ? [] : [["State", "does not settle"]]),
+    ];
+    // The name of the design comes from a file: it is text, never markup.
+    $("special").replaceChildren(...facts.map(([name, value]) => {
+      const fact = document.createElement("span"), label = document.createElement("b");
+      label.textContent = name;
+      fact.append(label, String(value));
+      return fact;
+    }));
+    sections.get("cpu")?.summarize(design ? `${design.top} · ${design.cells} cells · ${design.registers} register bits` : "no design");
+    $("flags").replaceChildren();
+    $("registers").replaceChildren();
+    previousRegisters = new Map();
+    debug?.update(s);
+  }
+
   function renderCpu(s) {
     $("arch").textContent = s.arch.toUpperCase();
+    if (s.processor === false) { renderDesign(s); return; }
     const special = s.registers.filter(([name]) => !/^R\d+$/.test(name));
     $("special").innerHTML = special
       .map(([name, value, bits]) => `<span><b>${name}</b>${hex(value, bits / 4)}${name === "PC" && s.symbol ? ` <span class="muted">${s.symbol}</span>` : ""}</span>`)
