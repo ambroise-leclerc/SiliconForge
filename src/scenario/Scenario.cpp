@@ -371,9 +371,14 @@ public:
 private:
     const Json& interactiveState(const std::string& id, const std::string& name, const std::string& path) {
         component(id, path);
-        const auto& components = description.at("components");
+        // A part of the circuit, or `board:<id>`: a part soldered on the board of the chip (a key of a Tang Nano, #343).
+        constexpr std::string_view soldered{"board:"};
+        const bool                 onBoard = id.starts_with(soldered);
+        const auto*                carrier = onBoard ? circuit::chipBoardOf(description) : nullptr;
+        static const Json          none    = Json::array();
+        const auto& components = !onBoard ? description.at("components") : carrier && carrier->contains("components") ? carrier->at("components") : none;
         const auto  found      = std::ranges::find_if(components, [&](const Json& entry) {
-            return entry.at("id").get<std::string>() == id;
+            return entry.at("id").get<std::string>() == (onBoard ? id.substr(soldered.size()) : id);
         });
         if (found == components.end())
             reject(Problem::Cause::Resource, path, std::format("{} is not a component of the circuit {}", id, circuitFile));

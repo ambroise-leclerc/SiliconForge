@@ -169,12 +169,14 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
   est désactivé.
-- **Exemple sur le GW1NR-9.** « FPGA blink 9K » (circuit `fpga-9k-blink`) : la même netliste, placée par
-  `designs/blink/tang-nano-9k.cst` sur une puce de 88 broches.
+- **Exemple sur la Tang Nano 9K.** « FPGA blink 9K » (circuit `fpga-9k-blink`) : la même netliste, placée par
+  `designs/blink/tang-nano-9k.cst`. La LED 1 de la carte clignote ; elle s’allume quand sa broche est basse, si bien
+  que la touche S2, qui tient le compteur à zéro, la laisse allumée.
 - **Exemple série.** « FPGA serial hello » (`designs/hello`, circuit `fpga-hello`) : le design lit « Hello, FPGA! »
   dans une ROM et l’émet à 115 200 bauds sur la broche 18, quatre fois par seconde ; l’analyseur logique le décode.
-- **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : un GW1NSR-4C câblé comme une Tang Nano 4K, une
-  LED sur la broche 10 qui clignote avec une période de 0,62 s, une touche sur la broche 15 qui la retient éteinte.
+- **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : une Tang Nano 4K à côté d’une plaque. La LED
+  de la carte (broche 10) clignote avec une période de 0,62 s, ainsi qu’une seconde LED posée sur la plaque et reliée
+  par deux fils à la broche 10 et à la masse de la carte ; la touche S2 les retient éteintes.
 
 Le design chargé est gardé avec la session, comme un firmware (`.session/design.json` : la netlist et les contraintes
 en un document) ; à la réouverture, la puce est configurée de nouveau.

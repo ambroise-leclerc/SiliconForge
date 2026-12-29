@@ -53,12 +53,15 @@ fichier Intel HEX ou ELF.
 
 Pour un FPGA, le scénario nomme `design` à la place de `firmware` : la netliste écrite par Yosys et les contraintes
 qui placent ses ports sur les broches (voir [FPGA](FPGA.md)). L’horloge vient du circuit (`chip.oscillators`).
-[`scenarios/fpga-blink.json`](../scenarios/fpga-blink.json) vérifie le clignotant sur le GW1NSR-4C :
+[`scenarios/fpga-blink.json`](../scenarios/fpga-blink.json) vérifie le clignotant sur une Tang Nano 4K (la touche tenue est celle de la carte, `board:s2`) :
 
 ```json
 "circuit": "../circuits/fpga-blink.json",
 "design": {"netlist": "../designs/blink/blink.json", "constraints": "../designs/blink/tang-nano-4k.cst"},
 ```
+
+Un composant soudé sur la carte de la puce se nomme `board:<id>` : `board:s2` pour une touche d’une Tang Nano,
+`board:led-l` pour la LED L d’une Mega.
 
 Un scénario nomme l’un ou l’autre, jamais les deux ; un design nommé pour un microcontrôleur, ou un firmware pour
 un FPGA, est refusé avant toute exécution (`resource`). Le rapport cite la netliste et les contraintes parmi ses
