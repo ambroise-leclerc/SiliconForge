@@ -16,7 +16,8 @@ window.SiliconForgeInstruments = (root, host) => {
   };
   let palette = palettes.dark;
   const maxSamples = 600000;  // Per channel (the 8 MHz SPI clock of a display refresh holds ~300 000); the older half is dropped beyond.
-  const supply = 5;
+  /** The voltage that feeds the chip (#304): the full scale of the oscilloscope. 5 V before the first state. */
+  const supplyOf = () => host.state?.supplyVoltage ?? 5;
   const bauds = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 250000, 500000, 1000000];
 
   // Capture --------------------------------------------------------------------------------------------------------
@@ -414,6 +415,7 @@ window.SiliconForgeInstruments = (root, host) => {
       const decoding = view.uart.source === index;
       const signalBottom = top + lane - (decoding ? Math.min(20, lane * 0.45) : 0) - 5;
       const signalTop = top + 6;
+      const supply = supplyOf();
       const yOf = view.mode === "scope"
         ? (volts) => signalBottom - (Math.min(supply * 1.1, Math.max(-0.2, volts)) / supply) * (signalBottom - signalTop) * 0.9
         : (volts, state) => (state === 2 ? (signalTop + signalBottom) / 2 : state === 1 ? signalTop : signalBottom);
