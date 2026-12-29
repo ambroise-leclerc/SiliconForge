@@ -163,6 +163,22 @@ const Scenario aProjectWithoutAManifestIsAMicrocontrollerProject{"A project with
         checkEqual(folder.error().message, std::string{"siliconforge.json is not a file"});
         std::filesystem::remove_all(directory / "siliconforge.json");
     });
+    then("a manifest that is a link is not followed: it would lead outside the project", [&] {
+        const auto elsewhere = std::filesystem::temp_directory_path() / "siliconforge-project-tests-elsewhere.json";
+        { std::ofstream{elsewhere} << tangNano().dump(2); }
+        std::error_code error;
+        std::filesystem::create_symlink(elsewhere, directory / "siliconforge.json", error);
+        if (error) {
+            // Making a link needs a privilege this machine may not give (Windows without the developer mode).
+            std::filesystem::remove(elsewhere);
+            skip("Cannot make a symbolic link here: ", error.message());
+        }
+        const auto linked = project::read(directory);
+        require(!linked);
+        check(linked.error().message.contains("is a link"));
+        std::filesystem::remove(directory / "siliconforge.json");
+        std::filesystem::remove(elsewhere);
+    });
     then("a manifest that is too large is not read", [&] {
         { std::ofstream{directory / "siliconforge.json"} << std::string(project::maxManifestBytes + 1, ' '); }
         const auto large = project::read(directory);

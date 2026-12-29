@@ -63,7 +63,8 @@ de ce qui ne va pas, en pointeur JSON :
 - un environnement qui n’est pas celui de la puce (`atmega328p is a microcontroller…`) ;
 - un firmware pour un FPGA, un design pour un microcontrôleur, une netliste sans ses contraintes ;
 - un fichier hors du dossier : un chemin est relatif, avec des barres obliques, sans `..` (`/sources/1`) ;
-- un manifeste de plus de 256 Kio, qui n’est pas lu.
+- un manifeste de plus de 256 Kio, qui n’est pas lu ;
+- un manifeste qui est un lien : il n’est pas suivi, car il mènerait hors du dossier du projet.
 
 ## Dans la fenêtre
 

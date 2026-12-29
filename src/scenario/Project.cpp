@@ -141,13 +141,17 @@ std::expected<Manifest, DescriptionError> parse(std::string_view text) {
 std::expected<Manifest, DescriptionError> read(const std::filesystem::path& directory) {
     const auto      file = directory / std::string{manifestName};
     std::error_code error;
-    const auto      status = std::filesystem::status(file, error);
+    // Looked at without following a link: a manifest is a file of the project, not the way to one elsewhere (the
+    // working directory of a session of the service confines what is read).
+    const auto status = std::filesystem::symlink_status(file, error);
     // No file is a project without a manifest; a file that cannot be looked at is not.
     if (status.type() == std::filesystem::file_type::not_found)
         return Manifest{};
     if (error)
         return std::unexpected(DescriptionError{"", std::format("Cannot look for {}: {}", manifestName, error.message())});
-    if (!std::filesystem::is_regular_file(file, error))
+    if (status.type() == std::filesystem::file_type::symlink)
+        return std::unexpected(DescriptionError{"", std::string{manifestName} + " is a link: the manifest is a file of the project"});
+    if (status.type() != std::filesystem::file_type::regular)
         return std::unexpected(DescriptionError{"", std::string{manifestName} + " is not a file"});
     if (const auto size = std::filesystem::file_size(file, error); error || size > maxManifestBytes)
         return std::unexpected(DescriptionError{"", std::format("{} is larger than {} bytes, or cannot be measured", manifestName, maxManifestBytes)});
