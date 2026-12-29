@@ -282,6 +282,56 @@ const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clo
     });
 }};
 
+const Scenario theCounterDesignCountsOnSixPins{"The design of the counter example counts on six pins at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
+    auto design = fpga::Design::parse(sourceFile("designs/counter/counter.json"));
+    require(design);
+    checkEqual(design->statistics().registers, std::size_t{29});  // The divider of 23 bits and the count of 6
+    auto chip = fpga::create("gw1nr-9");
+    require(chip != nullptr);
+    require(chip->configure(std::move(*design), constraints(sourceFile("designs/counter/tang-nano-9k.cst"))));
+    require(chip->setOscillator("52", 27'000'000));
+    // The six LED pins of a Tang Nano 9K, from the bit 0, and its two keys.
+    const std::vector<Pin*> leds{chip->pin("IOL15A"), chip->pin("IOL16B"), chip->pin("IOL21B"), chip->pin("IOL22B"), chip->pin("IOL25B"), chip->pin("IOL26B")};
+    auto* reset = chip->pin("IOL5A");  // The pin 4, the key S1
+    auto* hold  = chip->pin("IOT2A");  // The pin 3, the key S2
+    require(reset != nullptr && hold != nullptr);
+    check(reset->hasPullUp());
+    check(hold->hasPullUp());
+    // What the pins show: a LED of this board is lit by a low pin, so the count is driven inverted.
+    const auto shown = [&] {
+        unsigned value = 0;
+        for (std::size_t bit = 0; bit < leds.size(); ++bit) {
+            require(leds[bit] != nullptr);
+            check(leds[bit]->isOutput());
+            value |= static_cast<unsigned>(!leds[bit]->level()) << bit;
+        }
+        return value;
+    };
+    std::vector<Cycles> changes, second;
+    leds[0]->subscribe([&](const Pin&, Cycles at) { changes.push_back(at); });
+    leds[1]->subscribe([&](const Pin&, Cycles at) { second.push_back(at); });
+    checkEqual(shown(), 0U);
+    // Icarus Verilog 14.0 on designs/counter/counter.v, a clock that rises at the cycles 1, 3, 5...: the count is 1 at
+    // the cycle 13 499 999 (the 6 750 000th edge); held from 13 500 002 for 1000 cycles, it is 2 at 27 000 999; the
+    // reset taken at 27 001 002 puts it back to zero at 27 001 003.
+    chip->run(13'500'002);
+    checkEqual(shown(), 1U);
+    hold->setExternal(false);
+    chip->run(1000);
+    hold->setExternal(true);
+    chip->run(13'500'000);
+    checkEqual(shown(), 2U);
+    require(changes.size() == 2);
+    checkEqual(changes[0], Cycles{13'499'999});
+    checkEqual(changes[1], Cycles{27'000'999});
+    reset->setExternal(false);
+    chip->run(4);
+    checkEqual(shown(), 0U);
+    // The bit 1 came with the count of 2 and goes with the reset; the bit 0 did not move.
+    check(second == std::vector<Cycles>{27'000'999, 27'001'003});
+    checkEqual(changes.size(), std::size_t{2});
+}};
+
 const Scenario theHelloDesignPrintsOnASerialLine{"The design of the serial example prints its message at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
     auto design = fpga::Design::parse(sourceFile("designs/hello/hello.json"));
     require(design);
