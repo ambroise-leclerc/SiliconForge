@@ -7,9 +7,12 @@
 
 #include <webfront/testing/Bdd.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <random>
 #include <string>
@@ -302,5 +305,74 @@ const Scenario theCommandsOfABuildRunInOrder{"The commands of a build run in ord
         require(outcome.steps.size() == 1);
         check(outcome.steps[0].result.timedOut);
         check(!outcome.ok(2));
+    });
+}};
+
+const Scenario whatADesignUsesOfAChipIsReadFromTheReportOfYosys{"What a design uses of a chip is read from the report of Yosys, and compared with what the chip holds", {"app", "build", "usage"}, [] {
+    using app::build::usageOf;
+    const auto data = [](const char* name) {
+        std::ifstream file{fs::path{SILICONFORGE_SOURCE_DIR} / "tests" / "data" / "fpga" / "usage" / name, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    // What fpgas/gw1nsr-4c.json says the chip of a Tang Nano 4K holds.
+    const auto holds = nlohmann::json::parse(R"({"luts": 4608, "registers": 3456, "blockRams": 10, "plls": 2})");
+    const auto used = [](const app::build::Usage& usage, std::string_view name) {
+        const auto found = std::ranges::find(usage.resources, name, &app::build::Usage::Resource::name);
+        return found == usage.resources.end() ? std::uint64_t{0} - 1 : found->used;
+    };
+
+    then("the blinking design: 24 adders and 2 tables are 26 LUTs, 24 flip-flops, no memory", [&] {
+        const auto usage = usageOf(data("blink.json"), "gowin.gw1ns-4", holds);
+        require(usage.has_value());
+        checkEqual(usage->cells.at("ALU"), std::uint64_t{24});
+        checkEqual(usage->cells.at("DFFR"), std::uint64_t{24});
+        checkEqual(usage->cells.at("IBUF"), std::uint64_t{2});
+        checkEqual(used(*usage, "luts"), std::uint64_t{26});
+        checkEqual(used(*usage, "registers"), std::uint64_t{24});
+        checkEqual(used(*usage, "blockRams"), std::uint64_t{0});
+        checkEqual(used(*usage, "plls"), std::uint64_t{0});
+        const auto shown = usage->toJson();
+        check(shown.at("resources")[0] == nlohmann::json({{"name", "luts"}, {"used", 26}, {"available", 4608}, {"over", false}}));
+        checkEqual(shown.at("cells").at("LUT1"), 2);
+    });
+    then("a memory of 1024 bytes is a block RAM", [&] {
+        const auto usage = usageOf(data("ram.json"), "gowin.gw1n-9", holds);
+        require(usage.has_value());
+        checkEqual(used(*usage, "blockRams"), std::uint64_t{1});
+        checkEqual(used(*usage, "registers"), std::uint64_t{8});
+        checkEqual(used(*usage, "luts"), std::uint64_t{9});
+    });
+    then("a design that takes more than the chip holds is said to", [&] {
+        const auto usage = usageOf(R"({"design": {"num_cells_by_type": {"LUT4": 5000, "DFFE": 3456, "SDPB": 11, "rPLL": 1, "MUX2_LUT5": 900}}})", "gowin.gw1ns-4", holds);
+        require(usage.has_value());
+        const auto shown = usage->toJson().at("resources");
+        checkEqual(shown[0].at("over"), true);   // 5000 tables for 4608
+        checkEqual(shown[1].at("over"), false);  // Just what it holds
+        checkEqual(shown[2].at("over"), true);
+        checkEqual(shown[3].at("used"), 1);
+        checkEqual(usage->cells.at("MUX2_LUT5"), std::uint64_t{900});  // Listed, and counted as no table
+    });
+    then("without a chip, or for a family whose cells are not known, the cells are all there is to say", [&] {
+        const auto bare = usageOf(data("blink.json"), "", nlohmann::json::object());
+        require(bare.has_value());
+        check(bare->resources.empty());
+        checkEqual(bare->cells.size(), std::size_t{7});
+        // A Gowin chip whose description counts nothing: what is used is said, with nothing to compare it with.
+        const auto uncounted = usageOf(data("blink.json"), "gowin.gw1ns-4", nlohmann::json::object());
+        require(uncounted.has_value());
+        check(uncounted->toJson().at("resources")[0] == nlohmann::json({{"name", "luts"}, {"used", 26}, {"available", nullptr}, {"over", false}}));
+    });
+    then("a report of one module without a total is read from that module", [&] {
+        const auto usage = usageOf(R"({"modules": {"\\top": {"num_cells_by_type": {"LUT2": 3}}}})", "gowin.gw1ns-4", holds);
+        require(usage.has_value());
+        checkEqual(used(*usage, "luts"), std::uint64_t{3});
+    });
+    then("what is not a report is said, not read", [&] {
+        check(!usageOf("not json", "gowin.gw1ns-4", holds).has_value());
+        check(!usageOf("[1, 2]", "gowin.gw1ns-4", holds).has_value());
+        check(usageOf(R"({"modules": {"a": {}, "b": {}}})", "gowin.gw1ns-4", holds).error().contains("num_cells_by_type"));
+        check(usageOf(R"({"design": {"num_cells_by_type": {"LUT4": -1}}})", "gowin.gw1ns-4", holds).error().contains("LUT4"));
+        check(usageOf(R"({"design": {"num_cells_by_type": {"LUT4": "many"}}})", "gowin.gw1ns-4", holds).error().contains("LUT4"));
+        check(!usageOf(R"({"design": {"num_cells_by_type": [1]}})", "gowin.gw1ns-4", holds).has_value());
     });
 }};

@@ -35,6 +35,7 @@ struct Manifest {
     std::string              firmware;     ///< What a microcontroller project loads
     std::string              design;       ///< What an FPGA project loads: its netlist...
     std::string              constraints;  ///< ...and the constraints that place it
+    std::string              usage;        ///< The report of what the design uses of the chip (Yosys, `stat -json`)
 
     /// As the file says it, with the chip its board gave it: what sf.project gives the page.
     [[nodiscard]] nlohmann::json toJson() const;

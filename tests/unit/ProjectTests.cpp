@@ -54,6 +54,15 @@ const Scenario aManifestSaysWhatAProjectTargets{"A manifest says what a project 
     checkEqual(parsed->design, std::string{"build/top.json"});
     checkEqual(parsed->constraints, std::string{"tang-nano-4k.cst"});
     check(parsed->firmware.empty());
+    check(parsed->usage.empty());  // The report of what the design uses of the chip: named by a project that writes one
+    {
+        auto reported     = tangNano();
+        reported["usage"] = "build/usage.json";
+        const auto named  = project::parse(reported.dump());
+        require(named.has_value());
+        checkEqual(named->usage, std::string{"build/usage.json"});
+        checkEqual(named->toJson().at("usage"), "build/usage.json");
+    }
     then("it is given to the page with the chip of its board", [&] {
         const auto shown = parsed->toJson();
         checkEqual(shown.at("declared"), true);
@@ -120,6 +129,9 @@ const Scenario aManifestThatIsWrongIsRefusedWhereItIs{"A manifest that is wrong 
         const auto mcu = project::parse(R"({"formatVersion": 1, "environment": "mcu", "design": "top.json", "constraints": "top.cst"})");
         require(!mcu);
         checkEqual(mcu.error().path, std::string{"/design"});
+        const auto reported = project::parse(R"({"formatVersion": 1, "environment": "mcu", "usage": "usage.json"})");
+        require(!reported);
+        checkEqual(reported.error().path, std::string{"/usage"});
     });
     section("a file outside the directory", [] {
         for (const char* file : {"../secret.v", "/etc/passwd", "C:/Windows/system.ini", "rtl\\top.v", "rtl//top.v", "rtl/./top.v", "rtl/", ""}) {
@@ -131,6 +143,7 @@ const Scenario aManifestThatIsWrongIsRefusedWhereItIs{"A manifest that is wrong 
         checkEqual(refusal(tangNano(), [](Json& m) { m["sources"] = {"rtl/top.v", "../other/top.v"}; }).path, std::string{"/sources/1"});
         checkEqual(refusal(tangNano(), [](Json& m) { m["design"] = "/tmp/top.json"; }).path, std::string{"/design"});
         checkEqual(refusal(tangNano(), [](Json& m) { m["constraints"] = "..\\pins.cst"; }).path, std::string{"/constraints"});
+        checkEqual(refusal(tangNano(), [](Json& m) { m["usage"] = "../usage.json"; }).path, std::string{"/usage"});
     });
 }};
 

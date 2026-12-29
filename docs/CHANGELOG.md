@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Ce qu’un design prend de la puce : le manifeste nomme le rapport `stat -json` de Yosys (`usage`), et la construction le compare aux LUT, registres, mémoires en bloc et PLL que la puce contient (#346).
 - La fenêtre a une section Build : elle montre les commandes du projet avant de les lancer, puis les erreurs et avertissements des outils (un clic ouvre le source à sa ligne) et la sortie de chaque commande (#346).
 - Un projet se construit depuis l’application : `sf.build` lance les commandes de son manifeste une fois approuvées, relève les messages de Yosys, d’Icarus Verilog et de GHDL en diagnostics, et charge le design ou le firmware (#346).
 - L’application trouve la chaîne de synthèse du poste (Yosys et les outils d’OSS CAD Suite) et dit ce qui manque (`sf.toolchain`) ; une suite non activée se désigne par `SILICONFORGE_OSS_CAD_SUITE` (#346).

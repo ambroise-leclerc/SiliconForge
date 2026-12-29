@@ -551,13 +551,14 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         return std::string{std::istreambuf_iterator<char>{file}, {}};
     };
     // The project: a netlist made beforehand, which its "build" copies where the manifest says the design is, after a
-    // command that prints what a synthesis tool would.
+    // command that prints what a synthesis tool would. No command makes build/: the directory of what the manifest
+    // says is written is made before the commands run.
     { std::ofstream{directory / "prebuilt" / "blink.json", std::ios::binary} << source("designs/blink/blink.json"); }
     { std::ofstream{directory / "tang-nano-4k.cst", std::ios::binary} << source("designs/blink/tang-nano-4k.cst"); }
 #if defined(_WIN32)
-    const std::vector<std::string> commands{"echo rtl/blink.v:4: Warning: something to see", "if not exist build mkdir build", "copy /y prebuilt\\blink.json build\\top.json"};
+    const std::vector<std::string> commands{"echo rtl/blink.v:4: Warning: something to see", "copy /y prebuilt\\blink.json build\\top.json"};
 #else
-    const std::vector<std::string> commands{"echo 'rtl/blink.v:4: Warning: something to see'", "mkdir -p build", "cp prebuilt/blink.json build/top.json"};
+    const std::vector<std::string> commands{"echo 'rtl/blink.v:4: Warning: something to see'", "cp prebuilt/blink.json build/top.json"};
 #endif
     const auto manifest = [&](std::vector<std::string> build) {
         std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},      {"environment", "fpga"},        {"board", "tang-nano-4k"},
@@ -615,7 +616,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         check(built.at("manifest").at("build") == Json(commands));
         check(built.at("loaded").is_null());
         check(std::filesystem::exists(directory / "build" / "top.json"));
-        checkEqual(built.at("steps").size(), std::size_t{3});
+        checkEqual(built.at("steps").size(), commands.size());
     });
     then("on the chip of the project, the design is loaded, and the message of the tool is a diagnostic", [&] {
         web.select("gw1nsr-4c");
@@ -623,7 +624,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("status"), "built");
         check(built.at("problem").is_null());
         check(built.at("loaded") == Json({{"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"}}));
-        require(built.at("steps").size() == 3);
+        require(built.at("steps").size() == commands.size());
         checkEqual(built.at("steps")[0].at("exitCode"), 0);
         check(built.at("steps")[0].at("output").get<std::string>().contains("something to see"));
         require(built.at("diagnostics").size() == 1);
@@ -664,6 +665,49 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(plain.at("status"), "built");
         check(plain.at("loaded").is_null());
         check(plain.at("problem").is_null());
+    });
+    then("what the design uses of the chip is read from the report the manifest names, and compared with what the chip holds", [&] {
+        const auto reported = [&](const char* usage) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},        {"environment", "fpga"},      {"board", "tang-nano-4k"},
+                                                                   {"build", commands},         {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"},
+                                                                   {"usage", usage}}
+                                                                  .dump();
+            return build({{"approve", commands}});
+        };
+        { std::ofstream{directory / "usage.json", std::ios::binary} << source("tests/data/fpga/usage/ram.json"); }
+        // The window shows a microcontroller: nothing is loaded, and the report is read all the same.
+        const auto built = reported("usage.json");
+        checkEqual(built.at("status"), "notLoaded");
+        const auto& usage = built.at("usage");
+        checkEqual(usage.at("file"), "usage.json");
+        check(usage.at("problem").is_null());
+        checkEqual(usage.at("cells").at("SPX9"), 1);
+        check(usage.at("resources") == Json::array({{{"name", "luts"}, {"used", 9}, {"available", 4608}, {"over", false}},
+                                                     {{"name", "registers"}, {"used", 8}, {"available", 3456}, {"over", false}},
+                                                     {{"name", "blockRams"}, {"used", 1}, {"available", 10}, {"over", false}},
+                                                     {{"name", "plls"}, {"used", 0}, {"available", 2}, {"over", false}}}));
+        // A report that is not there, or is not one, does not undo the build: it is said where the report would be.
+        const auto absent = reported("reports/nothing.json");
+        checkEqual(absent.at("status"), "notLoaded");
+        check(std::filesystem::is_directory(directory / "reports"));  // Made for the command that would write it
+        // Not through a link that leads out of the project: nothing is made there.
+        const auto      elsewhere = std::filesystem::temp_directory_path() / "siliconforge-bridge-build-elsewhere";
+        std::error_code linked;
+        std::filesystem::remove_all(elsewhere);
+        std::filesystem::create_directories(elsewhere);
+        std::filesystem::create_directory_symlink(elsewhere, directory / "out", linked);
+        if (!linked) {  // Windows makes a link only with the right to
+            (void)reported("out/deep/usage.json");
+            check(!std::filesystem::exists(elsewhere / "deep"));
+        }
+        std::filesystem::remove_all(elsewhere);
+        check(absent.at("usage").at("cells").is_null());
+        check(!absent.at("usage").at("problem").get<std::string>().empty());
+        { std::ofstream{directory / "usage.json"} << "{}"; }
+        check(reported("usage.json").at("usage").at("problem").get<std::string>().contains("num_cells_by_type"));
+        // A manifest that names no report has none.
+        manifest(commands);
+        check(build({{"approve", commands}}).at("usage").is_null());
     });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});

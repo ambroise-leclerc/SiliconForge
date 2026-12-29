@@ -20,6 +20,10 @@ a vendor: what the engine runs (ADR 0014). `alu` is also mapped to gates (`alu.g
 and a Gowin chip runs its own model of each (`fpgas/primitives/gowin.v`, #344). The command is at the head of the
 source.
 
+`usage/blink.json` and `usage/ram.json` are not netlists: they are what Yosys reports with `stat -json` once
+`designs/blink/blink.v` and `usage/ram.v` are synthesized for a Gowin chip (`synth_gowin`; the command is at the head
+of `usage/ram.v`). They are read as what a design uses of a chip (`tests/integration/BuildTests.cpp`, #346).
+
 `values.json` is written before the memories are collected: it shows how Yosys writes texts, ranges and a memory.
 
 ## Traces
