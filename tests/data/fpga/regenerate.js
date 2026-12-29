@@ -33,8 +33,15 @@ const random = (seed) => () => {
 };
 
 for (const design of designs.filter((d) => process.argv.length < 3 || process.argv.slice(2).includes(d.name))) {
-  for (const [suffix, flow] of Object.entries(design.flows))
+  for (const [suffix, flow] of Object.entries(design.flows)) {
     run("yosys", ["-q", "-p", `read_verilog ${design.name}.v; hierarchy -check -top ${design.name}; ${flow}; write_json ${design.name}${suffix}.json`], here);
+    // A cell Yosys maps from its own library carries, in its `src`, the path of that library on the machine that ran
+    // it: written "+/" here, as Yosys itself names its share directory, so that no netlist tells where it was made.
+    const file = path.join(here, `${design.name}${suffix}.json`);
+    const text = fs.readFileSync(file, "utf8");
+    const portable = text.replace(/(?<=["|])[^"|]*?share[\\/]+yosys[\\/]+/g, "+/");
+    if (portable !== text) fs.writeFileSync(file, portable);
+  }
   const ports = Object.entries(JSON.parse(fs.readFileSync(path.join(here, `${design.name}.json`), "utf8")).modules[design.name].ports)
     .map(([name, port]) => ({name, width: port.bits.length, input: port.direction === "input"}));
   const inputs = ports.filter((port) => port.input && port.name !== design.clock);
