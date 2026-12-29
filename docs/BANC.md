@@ -60,6 +60,9 @@ qui placent ses ports sur les broches (voir [FPGA](FPGA.md)). L’horloge vient 
 "design": {"netlist": "../designs/blink/blink.json", "constraints": "../designs/blink/tang-nano-4k.cst"},
 ```
 
+Un projet dit ce qu’il vise dans son manifeste `siliconforge.json` (voir [PROJECT](PROJECT.md)) ; un scénario n’en
+dépend pas : il nomme lui-même son circuit et ce qu’il charge.
+
 Un composant soudé sur la carte de la puce se nomme `board:<id>` : `board:s2` pour une touche d’une Tang Nano,
 `board:led-l` pour la LED L d’une Mega.
 
