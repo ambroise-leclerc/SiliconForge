@@ -622,6 +622,19 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("status"), "notLoaded");
         check(built.at("problem").get<std::string>().contains("constraints/1"));
     });
+    then("what a manifest names without a chip is not loaded, and that is said; a manifest that names nothing is just built", [&] {
+        web.select("gw1nsr-4c");
+        { std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"build", commands}, {"design", "build/top.json"},
+                                                                {"constraints", "tang-nano-4k.cst"}}.dump(); }
+        const auto nowhere = build({{"approve", commands}});
+        checkEqual(nowhere.at("status"), "notLoaded");
+        check(nowhere.at("problem").get<std::string>().contains("no chip"));
+        { std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"build", commands}}.dump(); }
+        const auto plain = build({{"approve", commands}});
+        checkEqual(plain.at("status"), "built");
+        check(plain.at("loaded").is_null());
+        check(plain.at("problem").is_null());
+    });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});
         checkEqual(rejection([&] { (void)bridge.build("{}"); }).code(), app::error_code::nothingToBuild);
