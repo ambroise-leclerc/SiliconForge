@@ -15,6 +15,14 @@ option(SILICONFORGE_BUILD_APP "Build the siliconforge application and its WebFro
 option(SILICONFORGE_BUILD_TESTS "Build the SiliconForge tests" ${PROJECT_IS_TOP_LEVEL})
 option(SILICONFORGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
+# The translation units that include the bridge of the application (apps/siliconforge/WebBridge.hpp: the application,
+# its copy for the interface specs, the bridge tests) each take several gigabytes of memory to compile. Compiled all at
+# once, as Ninja does on a machine with enough cores, they exhaust 16 GB: the Linux job of the CI was killed for it, or
+# ran past its time limit. Ninja compiles at most this many of them at a time, and keeps every core for the rest of the
+# build. The other generators ignore the pool.
+set(SILICONFORGE_HEAVY_COMPILE_JOBS 2 CACHE STRING "How many translation units that include the bridge of the application Ninja compiles at once")
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS siliconforge_heavy=${SILICONFORGE_HEAVY_COMPILE_JOBS})
+
 if(PROJECT_IS_TOP_LEVEL)
     # CMake 4.3 does not know CXX26 for MSVC: cmake/Cxx26.cmake passes /std:c++latest instead.
     if(MSVC)
