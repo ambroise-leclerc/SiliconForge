@@ -125,6 +125,9 @@ inline constexpr Example examples[] = {
     {"fpga_blink", "FPGA blink", "fpga-blink", "blink/blink.json",
      "A GW1NSR-4C wired as a Tang Nano 4K: its 27 MHz clock divided by a counter blinks the LED of the pin 10; the key of the pin 15 holds it off", {},
      "blink/tang-nano-4k.cst"},
+    {"fpga_blink_9k", "FPGA blink 9K", "fpga-9k-blink", "blink/blink.json",
+     "The same blinker on a GW1NR-9, with the clock and the pins of a Tang Nano 9K: the LED of the pin 10 blinks, the key of the pin 3 holds it off", {},
+     "blink/tang-nano-9k.cst"},
     {"fpga_hello", "FPGA serial hello", "fpga-hello", "hello/hello.json",
      "A GW1NSR-4C prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the pin 10 changes at each "
      "message, and the key of the pin 15 holds the next one",

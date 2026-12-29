@@ -112,6 +112,8 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
   est désactivé.
+- **Exemple sur le GW1NR-9.** « FPGA blink 9K » (circuit `fpga-9k-blink`) : la même netliste, placée par
+  `designs/blink/tang-nano-9k.cst` sur une puce de 88 broches.
 - **Exemple série.** « FPGA serial hello » (`designs/hello`, circuit `fpga-hello`) : le design lit « Hello, FPGA! »
   dans une ROM et l’émet à 115 200 bauds sur la broche 18, quatre fois par seconde ; l’analyseur logique le décode.
 - **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : un GW1NSR-4C câblé comme une Tang Nano 4K, une

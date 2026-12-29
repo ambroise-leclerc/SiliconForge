@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "name": "FPGA blink 9K",
+  "description": "A GW1NR-9 on a QFN-88 adapter, with the clock and the pins of a Tang Nano 9K: a 27 MHz oscillator on its pin 52, a LED on its pin 10, a push button to ground on its pin 3.",
+  "board": {"type": "breadboard", "columns": 60},
+  "chip": {"mcu": "gw1nr-9", "column": 17, "board": "breakout-qfn88", "oscillators": [{"pin": 52, "hz": 27000000}]},
+  "components": [
+    {"id": "r-led", "type": "resistor", "at": {"a": "b16", "b": "b9"}, "properties": {"resistance": 220}},
+    {
+      "id": "led", "type": "led", "at": {"anode": "c9", "cathode": "c8"},
+      "properties": {"color": "red", "forwardVoltage": 1.8}, "view": {"offset": [16, -24]}
+    },
+    {"id": "key", "type": "push-button", "at": {"a": "c4", "b": "c6"}}
+  ],
+  "wires": [
+    {"from": "a26", "to": "a16", "color": "yellow"},
+    {"from": "a8", "to": "B-8", "color": "black"},
+    {"from": "a19", "to": "a4", "color": "blue"},
+    {"from": "a6", "to": "B-6", "color": "black"}
+  ]
+}
