@@ -316,10 +316,12 @@ Les prochains développements porteront sur les points suivants.
 - **Version en ligne** ([épique #90](https://github.com/ambroise-leclerc/SiliconForge/issues/90)). SiliconForge utilisable
   depuis un navigateur, sans installation ; chaque session a sa propre adresse, que l’on peut conserver et partager.
 - **Des FPGA à côté des microcontrôleurs** ([épique #294](https://github.com/ambroise-leclerc/SiliconForge/issues/294),
-  [ADR 0014](docs/adr/0014-cibles-programmables-et-fpga.md)). Une puce Gowin sur une carte Sipeed Tang Nano 4K ou 9K,
-  décrite en Verilog ou en VHDL, synthétisée par une chaîne ouverte et branchée sur le circuit comme un
-  microcontrôleur. L’interface proposera de choisir son environnement
-  ([ADR 0015](docs/adr/0015-ihm-environnements.md)).
+  [ADR 0014](docs/adr/0014-cibles-programmables-et-fpga.md), [état des lieux](docs/FPGA.md)). Une première étape
+  existe : la puce Gowin d’une Sipeed Tang Nano 4K ou 9K se choisit comme environnement, se pose sur le circuit et
+  exécute le design que Yosys a synthétisé de votre Verilog, chargé comme un firmware ; un exemple fait clignoter une
+  LED. Le moteur est vérifié contre Icarus Verilog et reste plus lent que le temps réel à 27 MHz. Restent à venir :
+  lancer la synthèse depuis la fenêtre, le VHDL, les cartes Tang Nano elles-mêmes, les chronogrammes des signaux
+  internes et la programmation d’une vraie carte ([ADR 0015](docs/adr/0015-ihm-environnements.md)).
 - **Une première cible physique** ([#65](https://github.com/ambroise-leclerc/SiliconForge/issues/65)) : étendre le
   banc à une vraie carte.
 
