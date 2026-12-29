@@ -45,7 +45,7 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
       coreConfig(config(*description)),
       deviceName(description->at("name")),
       clock(clockOverride ? clockOverride : description->at("clockHz").get<u64>()),
-      supplyVoltage(description->at("supplyVoltage")),
+      supply(description->at("supplyVoltage")),
       data(coreConfig.ioStart, coreConfig.ioEnd, description->at("memories").at("sram").at("start"), coreConfig.ramEnd),
       core(coreConfig, data, scheduler, interrupts, debug, builtinTarget),
       eeprom(description->at("memories").at("eeprom").at("size"), 0xFF) {
@@ -57,6 +57,7 @@ Device::Device(Json d, u64 clockOverride, std::string_view builtinTarget)
     view["name"]    = deviceName;
     if (description->contains("electrical"))
         view["electrical"] = description->at("electrical");  // The pin drivers: the circuit model reads them (#137)
+    view["supplyVoltage"] = supply;  // What the page writes on the supply rail and scales its oscilloscope to (#304)
     chip = view.dump();
     for (const auto& p : description->at("peripherals"))
         if (p.contains("pins"))
@@ -334,8 +335,8 @@ void Device::makeAdc(const Json& p) {
                               channels[channel]->markRead();
                               channels[channel]->sample();  // A circuit that integrates in time reaches this instant first.
                           }
-                          const double volts  = channel < channels.size() ? channels[channel]->voltage(supplyVoltage) : channel == bandgap ? bandgapVolts : 0.0;
-                          const auto   result = static_cast<u16>(std::clamp(volts / supplyVoltage * 1024.0, 0.0, 1023.0));
+                          const double volts  = channel < channels.size() ? channels[channel]->voltage(supply) : channel == bandgap ? bandgapVolts : 0.0;
+                          const auto   result = static_cast<u16>(std::clamp(volts / supply * 1024.0, 0.0, 1023.0));
                           if (data.raw(mux) & 0x20) {
                               data.raw(high) = static_cast<u8>(result >> 2);
                               data.raw(low)  = static_cast<u8>(result << 6);

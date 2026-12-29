@@ -69,12 +69,37 @@ const Scenario everyCommittedCircuitIsValidBuiltIn{"Every committed circuit is v
         require(device);
         require(model->attach(*device));
         check(model->shorts().empty());
-        check(model->voltageAt("T+1") == approx(5.0));
+        check(model->voltageAt("T+1") == approx(device->supplyVoltage()));  // The rail is at the voltage of the chip (#304)
         check(model->voltageAt("B-1") == approx(0.0));
     }
     std::ranges::sort(names);
     checkEqual(names, circuit::builtinNames());
     check(std::ranges::find(names, std::string{"arduino-demo"}) != names.end());
+}};
+
+const Scenario theSupplyRailIsAtTheVoltage{"The supply rail of a circuit is at the voltage that feeds its chip", {"circuit", "model", "fpga"}, [] {
+    // Before a chip is plugged in, 5 V; then what the chip says: 3.3 V for the FPGA, 5 V for the ATmega328P.
+    auto model = build(circuit::builtinDescription("fpga-blink"));
+    check(model->supplyVoltage() == approx(5.0));
+    auto fpga = mcu::createDevice("gw1nsr-4c");
+    require(fpga);
+    check(fpga->supplyVoltage() == approx(3.3));
+    require(model->attach(*fpga));
+    check(model->supplyVoltage() == approx(3.3));
+    check(model->voltageAt("T+1") == approx(3.3));
+    check(model->voltageAt("B-1") == approx(0.0));
+    check(model->shorts().empty());
+    // The description of the chip says it to the page as well.
+    check(nlohmann::json::parse(fpga->chipJson()).at("supplyVoltage").get<double>() == approx(3.3));
+
+    auto demo = build(circuit::builtinDescription("arduino-demo"));
+    auto avr  = mcu::createDevice("atmega328p");
+    require(avr);
+    check(avr->supplyVoltage() == approx(5.0));
+    require(demo->attach(*avr));
+    check(demo->supplyVoltage() == approx(5.0));
+    check(demo->voltageAt("T+1") == approx(5.0));
+    check(nlohmann::json::parse(avr->chipJson()).at("supplyVoltage").get<double>() == approx(5.0));
 }};
 
 const Scenario aPotentiometerBetweenTheRailsDividesThe{"A potentiometer between the rails divides the supply voltage", {"circuit", "model"}, [] {

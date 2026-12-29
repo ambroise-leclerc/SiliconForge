@@ -102,6 +102,7 @@ Device::Device(Json d) : deviceName(d.at("name")), timeBase(d.at("clockHz").get<
     view["name"]    = deviceName;
     if (d.contains("electrical"))
         view["electrical"] = d.at("electrical");
+    view["supplyVoltage"] = supply;
     chip = view.dump();
     const auto& pins = d.at("package").at("pins");
     pinList.reserve(pins.size());  // The circuit and the observers below keep their addresses
