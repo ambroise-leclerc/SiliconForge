@@ -29,6 +29,14 @@ if(NOT _siliconforge_pools AND CMAKE_JOB_POOLS)
 endif()
 set_property(GLOBAL APPEND PROPERTY JOB_POOLS siliconforge_heavy=${SILICONFORGE_HEAVY_COMPILE_JOBS})
 
+# Puts the compilations of `target` in that pool. A build that already puts every compilation in a pool of its own
+# (CMAKE_JOB_POOL_COMPILE) keeps it: its limit is the one that holds.
+function(siliconforge_heavy_compile target)
+    if(NOT CMAKE_JOB_POOL_COMPILE)
+        set_target_properties(${target} PROPERTIES JOB_POOL_COMPILE siliconforge_heavy)
+    endif()
+endfunction()
+
 if(PROJECT_IS_TOP_LEVEL)
     # CMake 4.3 does not know CXX26 for MSVC: cmake/Cxx26.cmake passes /std:c++latest instead.
     if(MSVC)

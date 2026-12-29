@@ -167,7 +167,7 @@ if(SILICONFORGE_BUILD_APP)
     add_executable(siliconforge_bridge_tests integration/WebBridgeTests.cpp integration/BenchWindowTests.cpp integration/TerminalTests.cpp integration/ProjectTests.cpp
         integration/AgentToolsTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp support/Main.cpp)
     add_dependencies(siliconforge_bridge_tests siliconforge)
-    set_target_properties(siliconforge_bridge_tests PROPERTIES JOB_POOL_COMPILE siliconforge_heavy)  # Two of its files include WebBridge.hpp
+    siliconforge_heavy_compile(siliconforge_bridge_tests)  # Two of its files include WebBridge.hpp
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
     target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_APP="$<TARGET_FILE:siliconforge>" SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
     webfront_bdd_discover_tests(siliconforge_bridge_tests PROPERTIES TIMEOUT 15 LABELS fast)
@@ -220,7 +220,7 @@ if(SILICONFORGE_BUILD_APP)
         # WebFront's autodetected option is scoped to its subdirectory; expose it to the helper's validation.
         set(${_ui_option} ON)
         add_executable(siliconforge_ui_test ../apps/siliconforge/main.cpp)
-        set_target_properties(siliconforge_ui_test PROPERTIES JOB_POOL_COMPILE siliconforge_heavy)  # The application again
+        siliconforge_heavy_compile(siliconforge_ui_test)  # The application again
         if(SILICONFORGE_FIRMWARE_FROM_SOURCE)
             add_dependencies(siliconforge_ui_test firmware)
         endif()
