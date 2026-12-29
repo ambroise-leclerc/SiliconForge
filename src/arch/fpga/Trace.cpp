@@ -18,12 +18,12 @@ std::string code(std::size_t index) {
     return result;
 }
 
-/// An instant in femtoseconds: whole seconds exactly, the rest rounded.
-u64 femtoseconds(Cycles cycles, u64 clockHz) {
-    constexpr u64 perSecond = 1'000'000'000'000'000;
+/// An instant in picoseconds: whole seconds exactly, the rest rounded. 64 bits hold half a year of them.
+u64 picoseconds(Cycles cycles, u64 clockHz) {
+    constexpr u64 perSecond = 1'000'000'000'000;
     if (clockHz == 0)
         return cycles;
-    return cycles / clockHz * perSecond + static_cast<u64>(std::llround(static_cast<double>(cycles % clockHz) * 1e15 / static_cast<double>(clockHz)));
+    return cycles / clockHz * perSecond + static_cast<u64>(std::llround(static_cast<double>(cycles % clockHz) * 1e12 / static_cast<double>(clockHz)));
 }
 
 /// A name a VCD accepts: no blank.
@@ -93,7 +93,7 @@ std::string Trace::vcd(u64 clockHz) const {
         scope->variables.push_back(index);
         local[index] = identifier(path);
     }
-    std::string out = "$version SiliconForge $end\n$timescale 1 fs $end\n";
+    std::string out = "$version SiliconForge $end\n$timescale 1 ps $end\n";
     const auto  write = [&](const auto& self, const Scope& scope, std::string_view name) -> void {
         out += std::format("$scope module {} $end\n", identifier(name));
         for (const auto index : scope.variables) {
@@ -111,7 +111,7 @@ std::string Trace::vcd(u64 clockHz) const {
     for (const auto& change : recorded) {
         if (now != change.at) {
             now = change.at;
-            out += std::format("#{}\n", femtoseconds(change.at, clockHz));
+            out += std::format("#{}\n", picoseconds(change.at, clockHz));
         }
         out += change.value.size() == 1 ? std::format("{}{}\n", change.value, code(change.followed)) : std::format("b{} {}\n", change.value, code(change.followed));
     }

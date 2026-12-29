@@ -768,8 +768,9 @@ private:
             unsupported(flat, "A memory has 1 to 16 777 216 words");
         if (abits == 0 || abits > 32 || readPorts > 1024 || writePorts > 1024)
             unsupported(flat, "A memory has addresses of 1 to 32 bits, and at most 1024 ports of each kind");
-        if (slice(flat, "RD_WIDE_CONTINUATION", 0, 64) != 0 || slice(flat, "WR_WIDE_CONTINUATION", 0, 64) != 0)
-            unsupported(flat, "A port of a memory wider than its words is not supported");
+        for (u64 index = 0; index < std::max(readPorts, writePorts); ++index)
+            if (slice(flat, "RD_WIDE_CONTINUATION", index, 1) != 0 || slice(flat, "WR_WIDE_CONTINUATION", index, 1) != 0)
+                unsupported(flat, "A port of a memory wider than its words is not supported");
         const auto bits = [&](std::string_view name, u64 expected) -> const Nets& {
             const auto& nets = port(flat, name);
             if (nets.size() != expected)

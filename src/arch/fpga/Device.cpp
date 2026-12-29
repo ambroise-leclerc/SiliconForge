@@ -209,6 +209,8 @@ void Device::reset() {
         oscillator.level = false;
         oscillator.next  = oscillator.half;
     }
+    if (trace)
+        trace->clear();  // Time starts again from zero: so does what is recorded
     start();
 }
 

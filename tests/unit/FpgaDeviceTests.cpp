@@ -344,14 +344,19 @@ const Scenario theSignalsOfADesignAreTraced{"The internal signals of a design ar
     checkEqual(trace.changes(), std::size_t{2 + 9 + 1});
 
     const auto vcd = trace.vcd(chip->clockHz());
-    check(vcd.starts_with("$version SiliconForge $end\n$timescale 1 fs $end\n$scope module top $end\n"));
+    check(vcd.starts_with("$version SiliconForge $end\n$timescale 1 ps $end\n$scope module top $end\n"));
     check(vcd.contains("$var wire 4 ! counter [3:0] $end\n"));
     check(vcd.contains("$var wire 1 \" led $end\n"));
     check(vcd.contains("$enddefinitions $end\n#0\nb0000 !\n0\"\n"));
-    // The first edge is at the cycle 1 of 54 MHz: 18 518 519 fs.
-    check(vcd.contains("#18518519\nb0001 !\n"));
+    // The first edge is at the cycle 1 of 54 MHz: 18 519 ps.
+    check(vcd.contains("#18519\nb0001 !\n"));
     // The eighth, at the cycle 15: the counter and the LED change together.
-    check(vcd.contains("#277777778\nb1000 !\n1\"\n"));
+    check(vcd.contains("#277778\nb1000 !\n1\"\n"));
+    // A day of the board is far from the end of what 64 bits of picoseconds hold.
+    fpga::Trace late;
+    late.add(*chip->design(), "led");
+    late.sample(*chip->design(), chip->clockHz() * 86'400);
+    check(late.vcd(chip->clockHz()).contains("#86400000000000000\n"));
 
     section("a stopped trace records no more, and a cleared one starts again", [&] {
         chip->record(nullptr);
@@ -362,6 +367,14 @@ const Scenario theSignalsOfADesignAreTraced{"The internal signals of a design ar
         checkEqual(trace.changes(), std::size_t{0});
         chip->record(&trace);
         checkEqual(trace.changes(), std::size_t{2});
+    });
+
+    section("a reset starts the recording again, from zero", [&] {
+        chip->reset();
+        checkEqual(trace.changes(), std::size_t{2});
+        chip->run(2);
+        const auto again = trace.vcd(chip->clockHz());
+        check(again.contains("$enddefinitions $end\n#0\nb0000 !\n0\"\n#18519\nb0001 !\n"));
     });
 
     section("the signals of the instances are in the scope of their instance", [&] {

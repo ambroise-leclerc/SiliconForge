@@ -64,7 +64,8 @@ public:
     [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
 
     /// Records the signals a trace follows each time the design settles, from now on; null stops. The trace is not
-    /// owned: it outlives the device, or is taken away first. Configuring another design takes it away.
+    /// owned: it outlives the device, or is taken away first. Configuring another design takes it away, and a reset
+    /// empties it: time starts again from zero.
     void record(Trace* trace);
 
     /// False once the design did not settle (it oscillates): its outputs are then released, until the next reset().
