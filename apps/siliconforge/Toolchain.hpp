@@ -102,9 +102,10 @@ struct Toolchain {
                        {"ghdl", "VHDL, through its Yosys plugin", false, {}, {}}};
     for (auto& tool : found.tools)
         tool.path = terminal::find(tool.name, path);
-    // Asked by its name, which the PATH leads to: its path, which may hold what a shell would expand, is in no command.
+    // Run by its path, without a shell: nothing of the path is expanded, and no other `yosys` (one of the directory the
+    // application was started in, which the command interpreter of Windows looks at first) is run in its place.
     if (auto& yosys = found.tools.front(); yosys.path) {
-        const auto asked = process::shell("yosys -V", {}, environment, std::chrono::seconds{10}, 4096);
+        const auto asked = process::run(*yosys.path, {"-V"}, {}, environment, std::chrono::seconds{10}, 4096);
         if (asked.started && !asked.timedOut && asked.exitCode == 0)
             yosys.version = asked.output.substr(0, asked.output.find_first_of("\r\n"));
     }

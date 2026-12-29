@@ -86,6 +86,30 @@ const Scenario aCommandOfAProjectIsRunToItsEnd{"A command of a project is run to
         checkEqual(ran.exitCode, 0);
         check(ran.output.contains("ran"));
     });
+    then("a program is run by its path, with its arguments as they are, whatever the directory holds", [&] {
+#if defined(_WIN32)
+        // A program of the same name in the directory the command runs in: the interpreter would find it first.
+        program(folder.path, "show", "the wrong one");
+        const auto shown = folder.path / "bin" / "show.cmd";
+#else
+        const auto shown = folder.path / "bin" / "show";
+#endif
+        program(folder.path / "bin", "show", "the right one");
+#if defined(_WIN32)
+        // The programs of these tests are batch scripts: plain arguments, and none the interpreter would read.
+        const auto ran = app::process::run(shown, {"-V", "word"}, folder.path, environment, 20s, 4096);
+        check(!app::process::run(shown, {"a & b"}, folder.path, environment, 20s, 4096).started);
+        check(!app::process::run(shown, {"%PATH%"}, folder.path, environment, 20s, 4096).started);
+#else
+        const auto ran = app::process::run(shown, {"$HOME", "`echo no`", "a \"quoted\" word"}, folder.path, environment, 20s, 4096);
+#endif
+        require(ran.started);
+        checkEqual(ran.exitCode, 0);
+        check(ran.output.contains("the right one"));
+        check(!ran.output.contains("the wrong one"));
+        const auto missing = app::process::run(folder.path / "bin" / "nothing-here", {}, folder.path, environment, 20s, 4096);
+        check(!missing.started);
+    });
     then("a command that is not one fails, and is said to have started: the shell ran", [&] {
         const auto ran = app::process::shell("siliconforge-no-such-program-at-all", folder.path, environment, 20s, 4096);
         require(ran.started);
