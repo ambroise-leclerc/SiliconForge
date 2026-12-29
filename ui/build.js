@@ -20,6 +20,7 @@ window.SiliconForgeBuild = (root, host) => {
 
   let project = null;   // What sf.project last said: {file, manifest, problem}
   let result = null;    // What the last build answered
+  let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
   let failure = "";
 
@@ -60,11 +61,14 @@ window.SiliconForgeBuild = (root, host) => {
       const warnings = result.diagnostics.length - errors;
       const seconds = result.steps.reduce((sum, step) => sum + step.seconds, 0);
       const said = {built: "built", failed: "failed", notLoaded: "built, not loaded"}[result.status] ?? result.status;
-      summary = [said, `${seconds.toFixed(1)} s`, errors ? `${errors} error${errors > 1 ? "s" : ""}` : null, warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : null]
-        .filter(Boolean).join(" · ");
+      // The manifest was changed since: what is shown is the outcome of the one before, and says so.
+      const stale = builtFrom !== JSON.stringify(manifest);
+      summary = [said, `${seconds.toFixed(1)} s`, errors ? `${errors} error${errors > 1 ? "s" : ""}` : null, warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : null,
+                 stale ? "before the manifest changed" : null].filter(Boolean).join(" · ");
       const verdict = $("[data-readout=verdict]");
       verdict.textContent = said;
-      verdict.dataset.status = result.status;
+      verdict.dataset.status = stale ? "stale" : result.status;
+      $("[data-readout=stale]").hidden = !stale;
       $("[data-readout=loaded]").textContent = result.loaded
         ? `Loaded ${result.loaded.design ?? result.loaded.firmware}${result.loaded.constraints ? ` with ${result.loaded.constraints}` : ""}.`
         : result.problem ?? (result.status === "failed" ? "Nothing was loaded." : "");
@@ -138,6 +142,8 @@ window.SiliconForgeBuild = (root, host) => {
         approve(answer.commands);
         answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: answer.commands})));
       }
+      await refresh();  // The manifest these commands were those of: the result is of it
+      builtFrom = JSON.stringify(project?.manifest ?? null);
       result = answer;
     } catch (error) {
       // Nothing was built: what an earlier build showed is not the outcome of this one.

@@ -914,6 +914,7 @@ body[data-environment="fpga"] .leds { display: none; }
 .verdict[data-status="built"] { color: var(--ok); border-color: var(--ok); }
 .verdict[data-status="failed"] { color: var(--error); border-color: var(--error); }
 .verdict[data-status="notLoaded"] { color: var(--warn); border-color: var(--warn); }
+.verdict[data-status="stale"] { color: var(--muted); }
 .build-diagnostics { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; font-size: var(--text-s); }
 .build-diagnostic { padding: 3px 0; border-top: 1px solid var(--panel-edge); overflow-wrap: anywhere; }
 .build-diagnostic:first-child { border-top: 0; }
