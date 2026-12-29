@@ -443,7 +443,7 @@ struct Circuit::Model {
         double      volts;
         std::string what;
     };
-    std::vector<FixedNode> fixedNodes;       ///< The 3V3 of the board.
+    std::vector<FixedNode> fixedNodes;       ///< The 3V3 of a board at 5 V; the 5V, 2V5 and 1V8 of a board at 3.3 V.
     std::size_t            pointNodes{0};    ///< Nodes of the points of the board.
     std::size_t            privateNodes{0};  ///< Pins of the chip that no point reaches, while a chip is attached.
     std::vector<Component>           components;
@@ -2390,12 +2390,15 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
     model.splitAfter = shape.splitAfter();
     model.chipColumn = chipColumn(description);
     model.chipBoard  = description.at("chip").value("board", std::string{});
-    // A standalone board (#130): each of its points is a node, after the rails; SDA is the node of D20; GND and 5V are the rails.
+    // A standalone board (#130): each of its points is a node, after the rails; SDA is the node of D20; GND is the ground
+    // rail, and the point at the voltage of the chip is the supply rail: 5V beside an ATmega2560, 3V3 beside an FPGA
+    // (#343). The other potential of the board is imposed on its point.
     const auto* carrier    = chipBoardOf(description);
     const bool  standalone = carrier && carrier->at("mount") == "standalone";
     auto        components = description.at("components");  // And the parts soldered on the board, last.
     if (standalone) {
-        const auto firstNode = static_cast<int>(model.nodeCount());
+        const auto chipSupply = chipSupplyVoltage(description);
+        const auto firstNode  = static_cast<int>(model.nodeCount());
         for (const auto& point : carrier->at("points"))
             if (!point.contains("sameAs"))
                 model.points[point.at("name").get<std::string>()] = firstNode + static_cast<int>(model.pointNodes++);
@@ -2409,12 +2412,15 @@ std::expected<std::unique_ptr<Circuit>, LoadError> Circuit::create(Json descript
             if (!point.contains("net"))
                 continue;
             const auto net = point.at("net").get<std::string>();
-            if (net == "5V")
-                model.links.emplace_back(nodeIndex, 2 * static_cast<int>(model.columns));
-            else if (net == "GND")
+            if (net == "GND") {
                 model.links.emplace_back(nodeIndex, 2 * static_cast<int>(model.columns) + 1);
-            else if (net == "3V3")
-                model.fixedNodes.push_back({nodeIndex, 3.3, "the 3V3 of the board"});
+            } else if (net != "VIN") {  // "3V3": 3.3 V
+                const auto volts = static_cast<double>(net[0] - '0') + static_cast<double>(net.size() > 2 ? net[2] - '0' : 0) / 10.0;
+                if (std::abs(volts - chipSupply) < 0.05)
+                    model.links.emplace_back(nodeIndex, 2 * static_cast<int>(model.columns));
+                else
+                    model.fixedNodes.push_back({nodeIndex, volts, "the " + net + " of the board"});
+            }
         }
         for (auto part : carrier->value("components", Json::array())) {
             part["id"] = "board:" + part.at("id").get<std::string>();

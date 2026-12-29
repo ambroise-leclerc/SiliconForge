@@ -455,9 +455,13 @@ window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
       // A board of its own is drawn in a box: its top left corner and its size on the world.
       const box = standalone ? {x: left + (standalone.at[0] - 1) * pitch, y: topRail + standalone.at[1] * pitch, width: standalone.size[0] * pitch, height: standalone.size[1] * pitch} : null;
       try {
-        const instance = renderer.create({el, layer: boardLayer, at, hole, pitch, columnX, first, box, reset: () => ctx.reset?.()}, circuit.chipBoard);
+        // `set(id, name, value)` acts on a part soldered on the board (a key held down), as ctx.set does for a component.
+        const set = (id, name, value) => ctx.setComponent?.(`board:${id}`, name, value);
+        const instance = renderer.create({el, layer: boardLayer, at, hole, pitch, columnX, first, box, reset: () => ctx.reset?.(), set}, circuit.chipBoard);
         boardUpdate = typeof instance?.update === "function" ? instance.update : null;
         if (boardUpdate && lastState) boardUpdate(lastState);
+        // A board of its own lies beyond the breadboard: the view grows to it, even when no part is drawn after it (#343).
+        growToFit();
       } catch (error) {
         console.warn(`boards/${circuit.chipBoard.id}: ${error.message ?? error}`);
       }
