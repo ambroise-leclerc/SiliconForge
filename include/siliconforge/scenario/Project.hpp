@@ -47,7 +47,8 @@ struct Manifest {
 
 /// The manifest of the project in `directory`: its `siliconforge.json`, or the manifest of a project that has none.
 /// A file that cannot be read, is larger than maxManifestBytes, or is a link (it would lead outside the directory), is
-/// an error at the path "".
+/// an error at the path "". The link is looked for before the file is opened: a caller that must hold against a
+/// directory that changes meanwhile (the service) reads the text with its own confined reader and calls parse().
 [[nodiscard]] std::expected<Manifest, DescriptionError> read(const std::filesystem::path& directory);
 
 /// Whether `file` names a file inside a project: relative, with forward slashes, no "." or ".." part, no drive, no

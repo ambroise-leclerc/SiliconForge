@@ -158,7 +158,12 @@ std::expected<Manifest, DescriptionError> read(const std::filesystem::path& dire
     std::ifstream stream{file, std::ios::binary};
     if (!stream)
         return std::unexpected(DescriptionError{"", "Cannot read " + std::string{manifestName}});
-    const std::string text{std::istreambuf_iterator<char>{stream}, {}};
+    // Read within the limit, whatever the file has become since it was measured.
+    std::string text(maxManifestBytes + 1, '\0');
+    stream.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<std::size_t>(stream.gcount()));
+    if (text.size() > maxManifestBytes)
+        return std::unexpected(DescriptionError{"", std::format("{} is larger than {} bytes", manifestName, maxManifestBytes)});
     return parse(text);
 }
 
