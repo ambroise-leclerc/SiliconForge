@@ -100,6 +100,9 @@ describe("An FPGA project in the window", () => {
     expect($("firmware-file").multiple).toBe(true);
     expect($("firmware-file").parentElement.textContent.trim()).toBe("Load design…");
     expect($("step").disabled).toBe(true);
+    // Nor a serial port of its own, nor the LEDs of an Arduino board: the monitor and the lamps are not shown.
+    expect(getComputedStyle(document.querySelector(".panel.serial")).display).toBe("none");
+    expect(getComputedStyle(document.querySelector(".leds")).display).toBe("none");
   });
 
   it("loads a design from its two files, and says what does not fit", async () => {
@@ -167,6 +170,8 @@ describe("An FPGA project in the window", () => {
     expect($("firmware-file").multiple).toBe(false);
     expect($("firmware-file").parentElement.textContent.trim()).toBe("Load firmware…");
     expect($("step").disabled).toBe(false);
+    expect(getComputedStyle(document.querySelector(".panel.serial")).display).not.toBe("none");
+    expect(getComputedStyle(document.querySelector(".leds")).display).not.toBe("none");
     expect(sf().state.design).toBeUndefined();
     await call("sf.pause");
     expect(errors).toEqual([]);
