@@ -77,6 +77,8 @@ GW1NR-9 (Tang Nano 9K). La puce seule n’a pas d’horloge : c’est le circuit
 Sipeed (`Tang_Nano_4K_3603_Schematic`, connecteurs P6 et P7) ; `tools/boards/tang_nano.py` l’écrit, et
 `tests/unit/CircuitTangNanoTests.cpp` la vérifie contre une seconde copie.
 
+![Une Tang Nano 4K à côté d’une plaque : la touche S2 tenue allume la LED de la carte](images/tang-nano-4k.png)
+
 | Sur la carte | Broche | Comportement |
 | --- | --- | --- |
 | Oscillateur de 27 MHz | 45 | L’horloge du circuit (`chip.oscillators`) |
