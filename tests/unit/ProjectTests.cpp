@@ -83,6 +83,10 @@ const Scenario aManifestThatIsWrongIsRefusedWhereItIs{"A manifest that is wrong 
         checkEqual(project::parse("{").error().path, std::string{});
         check(project::parse("{").error().message.starts_with("Not a JSON document"));
         checkEqual(project::parse("[]").error().message, std::string{"A manifest is a JSON object"});
+        // A number no type holds is a document that cannot be read, not an exception for the caller.
+        const auto huge = project::parse(R"({"formatVersion": 1e10000, "environment": "mcu"})");
+        require(!huge);
+        check(huge.error().message.starts_with("Not a JSON document"));
         checkEqual(refusal(tangNano(), [](Json& m) { m["formatVersion"] = 2; }).path, std::string{"/formatVersion"});
         checkEqual(refusal(tangNano(), [](Json& m) { m.erase("environment"); }).path, std::string{"/environment"});
         checkEqual(refusal(tangNano(), [](Json& m) { m["environment"] = "asic"; }).path, std::string{"/environment"});
@@ -151,6 +155,13 @@ const Scenario aProjectWithoutAManifestIsAMicrocontrollerProject{"A project with
         const auto wrong = project::read(directory);
         require(!wrong);
         checkEqual(wrong.error().path, std::string{"/board"});
+    });
+    then("a manifest that is no file is said, and is not a project without one", [&] {
+        std::filesystem::create_directories(directory / "siliconforge.json");
+        const auto folder = project::read(directory);
+        require(!folder);
+        checkEqual(folder.error().message, std::string{"siliconforge.json is not a file"});
+        std::filesystem::remove_all(directory / "siliconforge.json");
     });
     then("a manifest that is too large is not read", [&] {
         { std::ofstream{directory / "siliconforge.json"} << std::string(project::maxManifestBytes + 1, ' '); }
