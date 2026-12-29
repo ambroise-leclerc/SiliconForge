@@ -78,17 +78,20 @@ private:
         bool        output{false};
         bool        pullUp{false};
         bool        level{false};  ///< What an output last drove
+        Design::Input input;       ///< An input, as the design drives it
     };
     struct Oscillator {
         std::size_t pin{0};
         Cycles      half{1};
         Cycles      next{0};
         bool        level{false};
+        Design::Input input;  ///< The bit of the design its pin is placed on, if any
     };
 
     [[nodiscard]] std::optional<std::size_t> findPin(std::string_view numberOrName) const noexcept;
     void                                     start();
     void                                     release();
+    void                                     resolve();
     void                                     settle();
     void                                     onPin(std::size_t index);
 
@@ -103,6 +106,7 @@ private:
     std::optional<Design>               loaded;
     std::vector<std::optional<Binding>> bindings;    ///< Per pin
     std::vector<Oscillator>             oscillators;
+    std::vector<std::size_t>            outputPins;  ///< The pins the design drives
     std::atomic<bool>                   stop{false};
     bool                                pending{false};  ///< An input changed since the design last settled
     bool                                stable{true};
