@@ -79,10 +79,50 @@ Le fichier est relu à chaque appel : l’éditeur, l’agent ou le terminal peu
 Le dossier de travail d’une session du service (voir [SAAS](SAAS.md)) est garni avec un manifeste : un projet de
 microcontrôleur sur un ATmega328P, avec les sources des exemples et le firmware de son scénario.
 
+## Construire le projet
+
+`sf.build({"approve": [commandes]})` lance les commandes de `build` dans le dossier du projet, puis charge ce que le
+manifeste nomme (#346). Seul le poste de travail a cette fonction : le service ne lance aucune commande.
+
+**Les commandes sont approuvées avant d’être lancées.** Un manifeste arrive avec le projet : celui d’un projet cloné
+nomme des commandes que son auteur a choisies. L’appelant rend donc, en guise d’accord, les commandes mêmes qu’on lui
+a montrées :
+
+1. `sf.build({})` ne lance rien et rend `{"status": "approval", "commands": [...]}` ;
+2. la page montre ces commandes ; avec l’accord de la personne, elle rappelle `sf.build({"approve": [...]})` ;
+3. si le manifeste a changé entre-temps, ce qui est approuvé n’est plus ce qu’il nomme : la réponse est de nouveau
+   `approval`, avec les commandes d’à présent.
+
+Une fois les commandes lancées, la réponse est :
+
+```json
+{"status": "built", "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
+ "diagnostics": [{"file": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
+ "toolchain": {"ready": true, "suite": null}, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
+```
+
+| `status` | Sens |
+| --- | --- |
+| `built` | Toutes les commandes ont réussi ; `loaded` dit ce qui a été chargé, `null` si le manifeste ne nomme rien à charger |
+| `failed` | Une commande a échoué ou dépassé son temps : les suivantes n’ont pas été lancées, rien n’est chargé |
+| `notLoaded` | Les commandes ont réussi mais le chargement non : `problem` dit pourquoi (une autre puce dans la fenêtre, un fichier absent, un design qui ne convient pas) |
+
+- Les commandes sont lues par l’interpréteur du système (`cmd` sous Windows, `sh` ailleurs), l’une après l’autre,
+  avec l’environnement de la chaîne trouvée (voir « Outils » dans [FPGA](FPGA.md)) : une suite non activée, désignée
+  par `SILICONFORGE_OSS_CAD_SUITE`, y est trouvée par le nom de ses programmes.
+- Chaque commande a dix minutes et un mébioctet de sortie gardée ; au-delà elle est arrêtée, ou sa sortie coupée
+  (`truncated`).
+- **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
+  `Warning: …` de Yosys, `fichier:ligne: error: …` et `syntax error` d’Icarus Verilog, `fichier:ligne:colonne:` de
+  GHDL. Un message sans endroit (`ERROR: Module … is not part of the design`) a un fichier vide et la ligne 0.
+- Le chargement se fait dans la puce de la fenêtre si c’est celle du projet ; sinon rien n’est chargé, et la réponse
+  le dit.
+- Refusé d’emblée : un manifeste faux (`siliconforge.invalidProject`), un projet sans manifeste ou sans commande
+  (`siliconforge.nothingToBuild`).
+
 ## Ce que le manifeste ne fait pas encore
 
-- **Rien n’est lancé.** Les commandes de `build` sont ce que le projet dit de lui-même ; les lancer depuis la fenêtre
-  est la story #346 (`sf.build`).
-- **Rien n’est chargé.** La fenêtre ne charge pas encore `firmware` ou `design` d’après le manifeste, et n’affiche
-  pas le manifeste ; `sf.project` le donne à la page pour cela.
-- L’existence des fichiers nommés n’est pas vérifiée : un projet se décrit avant d’être construit.
+- La fenêtre n’a pas encore de bouton pour construire ni de panneau pour les diagnostics : `sf.project` et
+  `sf.build` les rendent possibles.
+- L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
+- Le rapport d’utilisation de la synthèse (LUT, registres, mémoires) n’est pas comparé aux ressources de la puce.

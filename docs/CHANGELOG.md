@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Un projet se construit depuis l’application : `sf.build` lance les commandes de son manifeste une fois approuvées, relève les messages de Yosys, d’Icarus Verilog et de GHDL en diagnostics, et charge le design ou le firmware (#346).
 - L’application trouve la chaîne de synthèse du poste (Yosys et les outils d’OSS CAD Suite) et dit ce qui manque (`sf.toolchain`) ; une suite non activée se désigne par `SILICONFORGE_OSS_CAD_SUITE` (#346).
 - Manifeste de projet `siliconforge.json` : il dit ce que le projet vise (environnement, puce ou carte), ses sources, son sommet, ses commandes de construction et ce qui se charge ; il est vérifié contre le catalogue, donné à la page par `sf.project`, et la graine d’un dossier de travail en écrit un (#306, `docs/PROJECT.md`).
 - Primitives Gowin : un design qui instancie les tampons d’E/S `IBUF`, `OBUF`, `TBUF` et `IOBUF` s’exécute sur une puce Gowin, par un registre de primitives par fabricant (#344).
