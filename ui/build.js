@@ -108,6 +108,30 @@ window.SiliconForgeBuild = (root, host) => {
         const luts = usage.resources.find((resource) => resource.name === "luts");
         if (luts && !stale) summary += luts.available !== null ? ` · ${luts.used} / ${luts.available} LUT` : ` · ${luts.used} LUT`;
       }
+      // What place and route says, when the manifest names the report of nextpnr: the frequency each clock reaches
+      // against the one asked for, one that does not reach it said so; what the placed design takes a click away.
+      const timing = result.timing ?? null;
+      $("[data-section=timing]").hidden = !timing;
+      if (timing) {
+        const mhz = (value) => `${value.toFixed(value < 100 ? 2 : 1)} MHz`;
+        $("[data-readout=timing-file]").textContent = timing.file;
+        const problem = $("[data-readout=timing-problem]");
+        problem.hidden = !timing.problem;
+        problem.textContent = timing.problem ? `${timing.file}: ${timing.problem}` : "";
+        $("[data-readout=no-clock]").hidden = Boolean(timing.problem) || timing.clocks.length > 0;
+        $("[data-list=clocks]").replaceChildren(...timing.clocks.map((clock) => h("tr", {class: clock.met ? "" : "over"},
+          h("th", {scope: "row"}, clock.name),
+          h("td", {class: "value"}, mhz(clock.achieved)),
+          h("td", {class: "value"}, clock.constraint === null ? "" : `${mhz(clock.constraint)} asked`),
+          h("td", {class: "note"}, clock.constraint === null ? "" : clock.met ? "met" : "not met"))));
+        $("[data-section=placed]").hidden = timing.placed.length === 0;
+        $("[data-list=placed]").replaceChildren(...timing.placed.map((resource) => h("tr", {class: resource.over ? "over" : ""},
+          h("th", {scope: "row"}, resource.name),
+          h("td", {class: "value"}, resource.available === null ? String(resource.used) : `${resource.used} / ${resource.available}`))));
+        // The header says the clock that is closest to what was asked of it, or the slowest one.
+        const tightest = [...timing.clocks].sort((a, b) => (a.constraint === null ? Infinity : a.achieved / a.constraint) - (b.constraint === null ? Infinity : b.achieved / b.constraint) || a.achieved - b.achieved)[0];
+        if (tightest && !stale) summary += ` · ${mhz(tightest.achieved)}${tightest.met ? "" : " (not met)"}`;
+      }
       // The messages of the tools: one that names a file opens it at its line.
       $("[data-list=diagnostics]").replaceChildren(...result.diagnostics.map((entry) => {
         const place = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ""}${entry.column ? `:${entry.column}` : ""}` : "";

@@ -709,6 +709,37 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         manifest(commands);
         check(build({{"approve", commands}}).at("usage").is_null());
     });
+    then("what place and route says of the design is read from the report the manifest names", [&] {
+        const auto timed = [&](const char* timing) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},        {"environment", "fpga"},      {"board", "tang-nano-4k"},
+                                                                   {"build", commands},         {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"},
+                                                                   {"timing", timing}}
+                                                                  .dump();
+            return build({{"approve", commands}});
+        };
+        { std::ofstream{directory / "timing.json", std::ios::binary} << source("tests/data/fpga/timing/blink-tang-nano-4k.json"); }
+        const auto built = timed("timing.json");
+        checkEqual(built.at("status"), "notLoaded");  // The window shows a microcontroller: the report is read all the same
+        const auto& timing = built.at("timing");
+        checkEqual(timing.at("file"), "timing.json");
+        check(timing.at("problem").is_null());
+        require(timing.at("clocks").size() == 1);
+        checkEqual(timing.at("clocks")[0].at("name"), "clk_IBUF_I_O");
+        checkEqual(timing.at("clocks")[0].at("constraint"), 27.0);
+        checkEqual(timing.at("clocks")[0].at("met"), true);
+        check(timing.at("clocks")[0].at("achieved").get<double>() > 198.0);
+        check(std::ranges::find(timing.at("placed"), Json({{"name", "DFF"}, {"used", 24}, {"available", 3456}, {"over", false}})) != timing.at("placed").end());
+        check(built.at("usage").is_null());  // The manifest names no report of the synthesis
+        // A report that is not there, or is the one of another tool, does not undo the build.
+        const auto absent = timed("pnr/timing.json");
+        check(absent.at("timing").at("clocks").empty());
+        check(!absent.at("timing").at("problem").get<std::string>().empty());
+        check(std::filesystem::is_directory(directory / "pnr"));  // Made for the command that would write it
+        { std::ofstream{directory / "timing.json", std::ios::binary} << source("tests/data/fpga/usage/blink.json"); }
+        check(timed("timing.json").at("timing").at("problem").get<std::string>().contains("fmax"));
+        manifest(commands);
+        check(build({{"approve", commands}}).at("timing").is_null());
+    });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});
         checkEqual(rejection([&] { (void)bridge.build("{}"); }).code(), app::error_code::nothingToBuild);

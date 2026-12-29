@@ -928,6 +928,7 @@ body[data-environment="fpga"] .leds { display: none; }
 .build-usage .value { font-family: var(--mono); text-align: right; white-space: nowrap; }
 .build-usage meter { width: 90px; height: 10px; vertical-align: middle; }
 .build-usage .over, .build-usage .over .note { color: var(--error); }
+.build-usage .note { color: var(--ok); }
 .build-cells { font-size: var(--text-s); }
 .build-cells summary { min-height: 28px; line-height: 28px; cursor: pointer; color: var(--muted); }
 .build-step { font-size: var(--text-s); border-top: 1px solid var(--panel-edge); }

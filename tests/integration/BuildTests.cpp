@@ -376,3 +376,61 @@ const Scenario whatADesignUsesOfAChipIsReadFromTheReportOfYosys{"What a design u
         check(!usageOf(R"({"design": {"num_cells_by_type": [1]}})", "gowin.gw1ns-4", holds).has_value());
     });
 }};
+
+const Scenario whatPlaceAndRouteSaysOfADesignIsReadFromTheReportOfNextpnr{"What place and route says of a design is read from the report of nextpnr", {"app", "build", "timing"}, [] {
+    using app::build::timingOf;
+    const auto data = [](const char* name) {
+        std::ifstream file{fs::path{SILICONFORGE_SOURCE_DIR} / "tests" / "data" / "fpga" / "timing" / name, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    const auto placed = [](const app::build::Timing& timing, std::string_view name) {
+        const auto found = std::ranges::find(timing.placed, name, &app::build::Usage::Resource::name);
+        return found == timing.placed.end() ? nlohmann::json(nullptr) : nlohmann::json{{"used", found->used}, {"available", found->available.value_or(0)}};
+    };
+
+    then("the blinking design on a Tang Nano 4K: its clock reaches 198 MHz for the 27 asked, and takes 26 adders and 24 flip-flops", [&] {
+        const auto timing = timingOf(data("blink-tang-nano-4k.json"));
+        require(timing.has_value());
+        require(timing->clocks.size() == 1);
+        checkEqual(timing->clocks[0].name, std::string{"clk_IBUF_I_O"});
+        check(timing->clocks[0].achieved > 198.5 && timing->clocks[0].achieved < 198.6);
+        check(timing->clocks[0].constraint == 27.0);
+        check(timing->clocks[0].met());
+        check(placed(*timing, "ALU") == nlohmann::json({{"used", 26}, {"available", 3456}}));
+        check(placed(*timing, "DFF") == nlohmann::json({{"used", 24}, {"available", 3456}}));
+        check(placed(*timing, "IOB") == nlohmann::json({{"used", 3}, {"available", 39}}));
+        check(placed(*timing, "BSRAM").is_null());  // None is used: not listed
+        const auto shown = timing->toJson();
+        checkEqual(shown.at("clocks")[0].at("met"), true);
+        checkEqual(shown.at("clocks")[0].at("constraint"), 27.0);
+        check(std::ranges::is_sorted(timing->placed, {}, &app::build::Usage::Resource::name));
+    });
+    then("the same design on a Tang Nano 9K has more of everything", [&] {
+        const auto timing = timingOf(data("blink-tang-nano-9k.json"));
+        require(timing.has_value());
+        check(placed(*timing, "DFF") == nlohmann::json({{"used", 24}, {"available", 6480}}));
+        check(placed(*timing, "IOB") == nlohmann::json({{"used", 3}, {"available", 71}}));
+    });
+    then("a clock that does not reach what was asked for is said not to; one that was asked nothing holds", [&] {
+        const auto timing = timingOf(R"({"fmax": {"fast": {"achieved": 81.3, "constraint": 100}, "free": {"achieved": 40.5}, "just": {"achieved": 27, "constraint": 27}},
+                                         "utilization": {"LUT4": {"used": 5000, "available": 4608}, "DFF": {"used": 0, "available": 3456}}})");
+        require(timing.has_value());
+        const auto shown = timing->toJson();
+        check(shown.at("clocks")[0] == nlohmann::json({{"name", "fast"}, {"achieved", 81.3}, {"constraint", 100.0}, {"met", false}}));
+        check(shown.at("clocks")[1] == nlohmann::json({{"name", "free"}, {"achieved", 40.5}, {"constraint", nullptr}, {"met", true}}));
+        checkEqual(shown.at("clocks")[2].at("met"), true);
+        check(shown.at("placed") == nlohmann::json::array({{{"name", "LUT4"}, {"used", 5000}, {"available", 4608}, {"over", true}}}));
+    });
+    then("a design without a clock has none, and what is not a report is said", [&] {
+        const auto still = timingOf(R"({"fmax": {}, "utilization": {}})");
+        require(still.has_value());
+        check(still->clocks.empty() && still->placed.empty());
+        check(!timingOf("not json").has_value());
+        check(timingOf("{}").error().contains("fmax"));
+        check(timingOf(R"({"fmax": {"clk": {}}, "utilization": {}})").error().contains("clk"));
+        check(timingOf(R"({"fmax": {"clk": {"achieved": -3}}, "utilization": {}})").error().contains("clk"));
+        check(timingOf(R"({"fmax": {}, "utilization": {"LUT4": {"used": "many"}}})").error().contains("LUT4"));
+        // The report of Yosys is not the one of nextpnr.
+        check(!timingOf(R"({"design": {"num_cells_by_type": {"LUT4": 3}}})").has_value());
+    });
+}};

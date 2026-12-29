@@ -1328,7 +1328,7 @@ public:
         //
         // A command that makes the directory itself must hold when the directory is there (`mkdir -p`, `if not exist`):
         // it is there from the second build on whatever is done here, so a bare `mkdir build` never built twice.
-        for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage})
+        for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage, &manifest->timing})
             if (!written->empty())
                 (void)sources.makeFoldersOf(*written);
         const auto chain   = toolchain::discover();
@@ -1349,6 +1349,7 @@ public:
                               {"diagnostics", std::move(diagnostics)},
                               {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}},
                               {"usage", nullptr},
+                              {"timing", nullptr},
                               {"loaded", nullptr},
                               {"problem", nullptr}};
         if (!outcome.ok(manifest->build.size()))
@@ -1374,6 +1375,17 @@ public:
                 said.update(usage->toJson());
             }
             answer["usage"] = std::move(said);
+        }
+        // What place and route says of the design, when the manifest names the report nextpnr wrote: read the same way.
+        if (!manifest->timing.empty()) {
+            nlohmann::json said{{"file", manifest->timing}, {"clocks", nlohmann::json::array()}, {"placed", nlohmann::json::array()}, {"problem", nullptr}};
+            if (const auto report = sources.readBytes(manifest->timing, limit); !report)
+                said["problem"] = report.error().message;
+            else if (const auto timing = build::timingOf(*report); !timing)
+                said["problem"] = timing.error();
+            else
+                said.update(timing->toJson());
+            answer["timing"] = std::move(said);
         }
         // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
         const auto refuse = [&](std::string why) {
