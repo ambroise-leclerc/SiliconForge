@@ -453,7 +453,8 @@
       status.textContent = "running";
       status.dataset.state = "running";
     } else if (s.stop && s.stop !== "budget") {
-      status.textContent = `stopped: ${s.stop} at ${hex(s.pc, 4)}${s.symbol ? ` (${s.symbol})` : ""}`;
+      // A chip without a processor stops nowhere in a program.
+      status.textContent = Number.isFinite(s.pc) ? `stopped: ${s.stop} at ${hex(s.pc, 4)}${s.symbol ? ` (${s.symbol})` : ""}` : `stopped: ${s.stop}`;
       status.dataset.state = "stopped";
     } else {
       status.textContent = "paused";
