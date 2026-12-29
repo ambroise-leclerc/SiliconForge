@@ -126,6 +126,7 @@ describe("Building the project from the window", () => {
     const result = await built;
     expect(result.status).toBe("failed");
     expect(result.steps.map((step) => step.exitCode)).toEqual([0, 3]);
+    expect(result.manifest).toEqual(build().project.manifest);  // The manifest it was built from: the one of now
     expect(readout("verdict").textContent).toBe("failed");
     expect(readout("verdict").dataset.status).toBe("failed");
     expect(readout("stale").hidden).toBe(true);

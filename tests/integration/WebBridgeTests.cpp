@@ -610,6 +610,9 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         const auto built = build({{"approve", commands}});
         checkEqual(built.at("status"), "notLoaded");
         check(built.at("problem").get<std::string>().contains("targets gw1nsr-4c"));
+        // The manifest the commands were those of comes with the outcome, as sf.project gives it.
+        check(built.at("manifest") == Json::parse(web.call("sf.project")).at("manifest"));
+        check(built.at("manifest").at("build") == Json(commands));
         check(built.at("loaded").is_null());
         check(std::filesystem::exists(directory / "build" / "top.json"));
         checkEqual(built.at("steps").size(), std::size_t{3});

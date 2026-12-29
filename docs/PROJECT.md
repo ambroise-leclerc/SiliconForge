@@ -96,7 +96,7 @@ a montrées :
 Une fois les commandes lancées, la réponse est :
 
 ```json
-{"status": "built", "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
+{"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
  "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
  "toolchain": {"ready": true, "suite": null}, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
 ```
