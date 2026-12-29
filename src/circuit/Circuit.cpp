@@ -345,6 +345,10 @@ struct Circuit::Model {
         int                   applied{0};  ///< 0: nothing yet, 1: released, 2: a voltage.
         double                appliedVolts{0};
         double                slope{0};  ///< V/s over the last step, when the sources did not change: to date a crossing.
+        double                bankVolts{0};  ///< The supply of the I/O bank of the pin, when the board gives it one of its own (#304).
+        /// What feeds the pin: its output driven high, its pull-up, its protection diode and its input thresholds are at
+        /// the voltage of its bank, else at the voltage of the chip.
+        [[nodiscard]] double feed(double supplyVolts) const noexcept { return bankVolts > 0 ? bankVolts : supplyVolts; }
     };
     struct Solution {
         std::vector<double>      voltage;  ///< Per net.
@@ -755,7 +759,7 @@ struct Circuit::Model {
         }
         for (std::size_t k = 0; k < chip.size(); ++k) {
             if (pins[k] == 'u' && net(chip[k].node) == target)
-                total += (solution.voltage[target] - supplyVolts) / pullUpResistance;
+                total += (solution.voltage[target] - chip[k].feed(supplyVolts)) / pullUpResistance;
             if (net(chip[k].node) == target && k < solution.pinOut.size())
                 total += solution.pinOut[k];  // What an output sources (negative) or an input clamp takes
         }
@@ -1242,18 +1246,18 @@ struct Circuit::Model {
                 const auto r = static_cast<std::size_t>(row[target]);
                 if (pins[k] == 'u') {
                     matrix[r * unknowns + r] += 1.0 / pullUpResistance;
-                    right[r] += supplyVolts / pullUpResistance;
+                    right[r] += chip[k].feed(supplyVolts) / pullUpResistance;
                 } else if (drivesOutput(pins[k])) {
                     // An output is its rail behind its output resistance (a Thevenin source), not an ideal source.
                     const auto g = 1.0 / (pins[k] == 'H' ? chip[k].rHigh : chip[k].rLow);
                     matrix[r * unknowns + r] += g;
-                    right[r] += g * (pins[k] == 'H' ? supplyVolts : 0.0);
+                    right[r] += g * (pins[k] == 'H' ? chip[k].feed(supplyVolts) : 0.0);
                 }
                 if (clamped[k]) {  // The protection diodes of an input, towards the supply and the ground
                     const auto up   = semiconductor::evaluate(clampDiode, clampOperating[k][0]);
                     const auto down = semiconductor::evaluate(clampDiode, clampOperating[k][1]);
                     matrix[r * unknowns + r] += up.conductance + down.conductance + 2.0 * gminNow;
-                    right[r] -= (up.current - up.conductance * (clampOperating[k][0] + supplyVolts)) + gminNow * -supplyVolts;
+                    right[r] -= (up.current - up.conductance * (clampOperating[k][0] + chip[k].feed(supplyVolts))) + gminNow * -chip[k].feed(supplyVolts);
                     right[r] -= -down.current + down.conductance * clampOperating[k][1];
                 }
             }
@@ -1369,7 +1373,7 @@ struct Circuit::Model {
                 if (!clamped[k])
                     continue;
                 const auto volts = result.voltage[net(chip[k].node)];
-                const std::array<double, 2> u{volts - supplyVolts, -volts};
+                const std::array<double, 2> u{volts - chip[k].feed(supplyVolts), -volts};
                 for (std::size_t j = 0; j < 2; ++j) {
                     const auto [value, changed] = limited(u[j], clampOperating[k][j], clampDiode);
                     const auto old              = semiconductor::evaluate(clampDiode, clampOperating[k][j]).current;
@@ -1419,7 +1423,7 @@ struct Circuit::Model {
                     if (clamped[k] || drivesOutput(pins[k]) || row[target] < 0)
                         continue;
                     const auto volts = result.voltage[target];
-                    if (volts > supplyVolts + 0.4 || volts < -0.4) {
+                    if (volts > chip[k].feed(supplyVolts) + 0.4 || volts < -0.4) {
                         clamped[k] = 1;
                         added      = true;
                     }
@@ -1537,11 +1541,11 @@ struct Circuit::Model {
         for (std::size_t k = 0; k < chip.size(); ++k) {
             const auto target = net(chip[k].node);
             if (drivesOutput(pins[k])) {
-                const auto driven = pins[k] == 'H' ? supplyVolts : 0.0;
+                const auto driven = pins[k] == 'H' ? chip[k].feed(supplyVolts) : 0.0;
                 result.pinOut[k]  = (result.voltage[target] - driven) / (pins[k] == 'H' ? chip[k].rHigh : chip[k].rLow);
             } else if (clamped[k]) {
                 const auto volts = result.voltage[target];
-                result.pinOut[k] = semiconductor::evaluate(clampDiode, volts - supplyVolts).current - semiconductor::evaluate(clampDiode, -volts).current;
+                result.pinOut[k] = semiconductor::evaluate(clampDiode, volts - chip[k].feed(supplyVolts)).current - semiconductor::evaluate(clampDiode, -volts).current;
             }
         }
         for (std::size_t k = 0; k < chip.size(); ++k) {
@@ -1549,7 +1553,7 @@ struct Circuit::Model {
                 continue;
             const auto target = net(chip[k].node);
             const auto name   = [&](std::size_t pin) { return "output " + (chip[pin].label.empty() ? chip[pin].name : chip[pin].label); };
-            const auto level  = pins[k] == 'H' ? supplyVolts : 0.0;
+            const auto level  = pins[k] == 'H' ? chip[k].feed(supplyVolts) : 0.0;
             std::string other;
             double      otherVolts = 0;
             if (fixed[target] && std::abs(*fixed[target] - level) > shortTolerance) {
@@ -1559,7 +1563,7 @@ struct Circuit::Model {
             for (std::size_t j = k + 1; j < chip.size() && other.empty(); ++j)
                 if (drivesOutput(pins[j]) && net(chip[j].node) == target && pins[j] != pins[k]) {
                     other      = name(j);
-                    otherVolts = pins[j] == 'H' ? supplyVolts : 0.0;
+                    otherVolts = pins[j] == 'H' ? chip[j].feed(supplyVolts) : 0.0;
                 }
             if (!other.empty())
                 result.shorts.push_back(std::format("Short circuit: {} ({:.3g} V) and {} ({:.3g} V) are connected together; {} carries {:.3g} A",
@@ -1926,7 +1930,7 @@ struct Circuit::Model {
             if (!entry.pin || entry.pin->isOutput() || entry.slope == 0.0)
                 continue;
             const bool high      = entry.pin->state() == PinState::High;
-            const auto threshold = supplyVolts * (high ? entry.pin->lowInputThreshold() : entry.pin->highInputThreshold());
+            const auto threshold = entry.feed(supplyVolts) * (high ? entry.pin->lowInputThreshold() : entry.pin->highInputThreshold());
             const auto seconds   = (threshold - voltage[net(entry.node)]) / entry.slope;
             if ((high && entry.slope > 0) || (!high && entry.slope < 0) || !(seconds > 0) || seconds * clock >= static_cast<double>(stepCycles))
                 continue;
@@ -2323,7 +2327,7 @@ struct Circuit::Model {
                 if (entry.applied != 2 || entry.appliedVolts != volts) {
                     entry.applied      = 2;
                     entry.appliedVolts = volts;
-                    entry.pin->setVoltage(volts, supplyVolts);
+                    entry.pin->setVoltage(volts, entry.feed(supplyVolts));
                 }
             } else if (entry.applied != 1) {
                 entry.applied = 1;
@@ -2856,6 +2860,9 @@ std::expected<void, LoadError> Circuit::attach(core::Device& mcu) {
                 ++model->privateNodes;
             }
         }
+        // The bank of the pin has a supply of its own on this board: 1.8 V for the keys of a Tang Nano (#304).
+        if (board && board->contains("banks") && described.contains("bank") && described.at("bank").is_number_unsigned())
+            entry.bankVolts = board->at("banks").value(std::to_string(described.at("bank").get<unsigned>()), 0.0);
         if (package.contains("electrical")) {  // The pin drivers of the data sheet (mcus/*.json "electrical")
             const auto& electrical = package.at("electrical");
             entry.rHigh            = electrical.value("outputResistanceHigh", defaultOutputResistance);

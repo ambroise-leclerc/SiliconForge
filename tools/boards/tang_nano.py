@@ -16,7 +16,7 @@ def line(value):
 def write(board):
     with open(f"boards/{board['id']}/board.json", "w", newline="\n") as out:
         out.write("{\n")
-        for key in ("formatVersion", "id", "name", "description", "mcu", "mount", "size"):
+        for key in ("formatVersion", "id", "name", "description", "mcu", "mount", "size", "banks"):
             out.write(f'  "{key}": {line(board[key])},\n')
         out.write('  "points": [\n')
         out.write(",\n".join("    " + line(p) for p in board["points"]))
@@ -51,6 +51,8 @@ write({
     "mcu": ["gw1nsr-4c"],
     "mount": "standalone",
     "size": [24, 10],
+    # VCCO of the banks 2 (pins 27 to 35) and 3 (pins 13 to 23); the banks 0 and 1 are at 3.3 V, as the chip.
+    "banks": {"2": 2.5, "3": 1.8},
     "points": points,
     "components": [
         # DS3 with R32 (330 ohm) to ground, and R48 (1 kohm) that holds the MODE pin low. The LED gets 3.9 mA from a pin at

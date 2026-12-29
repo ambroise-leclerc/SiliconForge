@@ -6,6 +6,7 @@
   "mcu": ["gw1nsr-4c"],
   "mount": "standalone",
   "size": [24, 10],
+  "banks": {"2": 2.5, "3": 1.8},
   "points": [
     {"name": "31", "at": [22, 1], "pin": 31},
     {"name": "32", "at": [21, 1], "pin": 32},
