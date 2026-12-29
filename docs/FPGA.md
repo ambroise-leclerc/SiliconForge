@@ -169,6 +169,12 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
   est désactivé.
+- **Exemple du compteur.** « FPGA counter 9K » (`designs/counter`, circuit `fpga-9k-counter`) : les six LED de la
+  Tang Nano 9K comptent en binaire, quatre fois par seconde, une LED allumée valant 1 ; la touche S1 tient le compte à
+  zéro, la touche S2 l’arrête. L’analyseur logique montre les six broches.
+
+  ![L’exemple FPGA counter 9K : l’analyseur logique suit les six broches des LED](images/fpga-counter-9k.png)
+
 - **Exemple sur la Tang Nano 9K.** « FPGA blink 9K » (circuit `fpga-9k-blink`) : la même netliste, placée par
   `designs/blink/tang-nano-9k.cst`. La LED 1 de la carte clignote ; elle s’allume quand sa broche est basse, si bien
   que la touche S2, qui tient le compteur à zéro, la laisse allumée.
