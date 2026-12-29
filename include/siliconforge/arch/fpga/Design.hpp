@@ -37,12 +37,14 @@ public:
         u32         width{0};
         bool        hidden{false};  ///< Named by Yosys
     };
-    /// A memory of the design: "fifo.store", words of `width` bits at the addresses `offset` to `offset + size - 1`.
+    /// A memory of the design: "fifo.store", `size` words of `width` bits from the address `offset`. Addresses are
+    /// `addressBits` wide, and count modulo that width: a memory declared [-4:3] starts at the address that reads -4.
     struct Memory {
         std::string name;
         u32         width{0};
         u32         size{0};
         u64         offset{0};
+        u32         addressBits{0};
     };
     struct Statistics {
         std::size_t cells{0};          ///< Cells of the netlist, the instances of modules left out

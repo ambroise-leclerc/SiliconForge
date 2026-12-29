@@ -137,21 +137,29 @@ const Scenario theMemoriesAgreeWithTheReference{"The memories behave as the refe
     // Read at the clock or at once, written by one port or two, by bytes, a table, addresses that start at 4.
     check(replay("memories.json", "memories.trace") > 50000);
     auto design = designOf("memories.json");
-    checkEqual(design.memories().size(), std::size_t{7});
+    checkEqual(design.memories().size(), std::size_t{8});
     const auto rom = std::ranges::find(design.memories(), std::string{"rom"}, &Design::Memory::name);
     require(rom != design.memories().end());
     checkEqual(rom->width, u32{8});
     checkEqual(rom->size, u32{16});
     const auto romIndex = static_cast<std::size_t>(rom - design.memories().begin());
     checkEqual(design.memoryWord(romIndex, 2), u64{2 * 17 + 3});  // What the source gave it
-    checkEqual(design.memoryWord(romIndex, 16), u64{0});          // Outside
+    checkEqual(design.memoryWord(romIndex, 16), u64{3});          // Addresses are four bits wide: 16 is 0
     const auto shifted = std::ranges::find(design.memories(), std::string{"ram6"}, &Design::Memory::name);
     require(shifted != design.memories().end());
     checkEqual(shifted->offset, u64{4});
     const auto shiftedIndex = static_cast<std::size_t>(shifted - design.memories().begin());
     checkEqual(design.memoryWord(shiftedIndex, 4), u64{4 + 0x20});
     checkEqual(design.memoryWord(shiftedIndex, 3), u64{0});  // Below its first address
-    checkEqual(design.statistics().memoryBits, std::size_t{16 * 8 * 5 + 8 * 16 + 8 * 8});
+    checkEqual(design.statistics().memoryBits, std::size_t{16 * 8 * 5 + 8 * 16 + 8 * 8 + 8 * 8});
+    // Declared [-4:3]: its first address reads -4 on four bits.
+    const auto crossing = std::ranges::find(design.memories(), std::string{"ram7"}, &Design::Memory::name);
+    require(crossing != design.memories().end());
+    checkEqual(crossing->offset, u64{12});
+    const auto crossingIndex = static_cast<std::size_t>(crossing - design.memories().begin());
+    checkEqual(design.memoryWord(crossingIndex, 12), u64{0x40 - 4});
+    checkEqual(design.memoryWord(crossingIndex, 3), u64{0x40 + 3});
+    checkEqual(design.memoryWord(crossingIndex, 4), u64{0});  // Above its last address
 
     section("a reset gives a memory its initial content back", [&] {
         const auto clk = *design.findPort("clk"), we = *design.findPort("we"), waddr = *design.findPort("waddr"), wdata = *design.findPort("wdata");
