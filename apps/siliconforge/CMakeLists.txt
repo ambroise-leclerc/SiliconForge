@@ -66,7 +66,7 @@ endif()
 
 add_executable(siliconforge main.cpp)
 target_link_libraries(siliconforge PRIVATE SiliconForge::app SiliconForge_options)
-siliconforge_heavy_compile(siliconforge)  # It includes WebBridge.hpp (see the root CMakeLists.txt)
+siliconforge_heavy_compile(siliconforge siliconforge_application)  # 8 GB to compile with GCC (see the root CMakeLists.txt)
 include(GNUInstallDirs)
 install(TARGETS siliconforge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT siliconforge)
 

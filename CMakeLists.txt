@@ -15,25 +15,29 @@ option(SILICONFORGE_BUILD_APP "Build the siliconforge application and its WebFro
 option(SILICONFORGE_BUILD_TESTS "Build the SiliconForge tests" ${PROJECT_IS_TOP_LEVEL})
 option(SILICONFORGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
-# The translation units that include the bridge of the application (apps/siliconforge/WebBridge.hpp: the application,
-# its copy for the interface specs, the bridge tests) each take several gigabytes of memory to compile. Compiled all at
-# once, as Ninja does on a machine with enough cores, they exhaust 16 GB: the Linux job of the CI was killed for it, or
-# ran past its time limit. Ninja compiles at most this many of them at a time, and keeps every core for the rest of the
-# build. The other generators ignore the pool.
-set(SILICONFORGE_HEAVY_COMPILE_JOBS 2 CACHE STRING "How many translation units that include the bridge of the application Ninja compiles at once")
+# The translation units that include the bridge of the application (apps/siliconforge/WebBridge.hpp) take gigabytes of
+# memory to compile. Measured with GCC 16 on the Linux job of the CI (16 GB, 3 GB of swap), 2026-12-29:
+#   main.cpp of the application, and again for the interface specs    8.1 and 8.7 GB, 5 to 11 minutes each
+#   ApplicationMcpTests.cpp and WebBridgeTests.cpp of the bridge tests    3.8 and 2.8 GB
+#   every other file                                                  under 1.2 GB
+# Compiled all at once, as Ninja does, they need more than the machine has: the job was killed, or ran past its time
+# limit. Two pools hold them: the two main.cpp are never compiled together, and the files of the bridge tests go one
+# at a time beside them. The rest of the build keeps every core. The other generators ignore the pools.
+set(SILICONFORGE_APPLICATION_COMPILE_JOBS 1 CACHE STRING "How many main.cpp of the application (8 GB each with GCC) Ninja compiles at once")
+set(SILICONFORGE_HEAVY_COMPILE_JOBS 1 CACHE STRING "How many files of the bridge tests (up to 4 GB each with GCC) Ninja compiles at once")
 # CMake reads the variable CMAKE_JOB_POOLS only while the global property is not set: the pools a parent project or a
 # command line defined there are kept.
 get_property(_siliconforge_pools GLOBAL PROPERTY JOB_POOLS)
 if(NOT _siliconforge_pools AND CMAKE_JOB_POOLS)
     set_property(GLOBAL PROPERTY JOB_POOLS ${CMAKE_JOB_POOLS})
 endif()
-set_property(GLOBAL APPEND PROPERTY JOB_POOLS siliconforge_heavy=${SILICONFORGE_HEAVY_COMPILE_JOBS})
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS siliconforge_application=${SILICONFORGE_APPLICATION_COMPILE_JOBS} siliconforge_heavy=${SILICONFORGE_HEAVY_COMPILE_JOBS})
 
-# Puts the compilations of `target` in that pool. A build that already puts every compilation in a pool of its own
-# (CMAKE_JOB_POOL_COMPILE) keeps it: its limit is the one that holds.
-function(siliconforge_heavy_compile target)
+# Puts the compilations of `target` in `pool` (siliconforge_application or siliconforge_heavy). A build that already
+# puts every compilation in a pool of its own (CMAKE_JOB_POOL_COMPILE) keeps it: its limit is the one that holds.
+function(siliconforge_heavy_compile target pool)
     if(NOT CMAKE_JOB_POOL_COMPILE)
-        set_target_properties(${target} PROPERTIES JOB_POOL_COMPILE siliconforge_heavy)
+        set_target_properties(${target} PROPERTIES JOB_POOL_COMPILE ${pool})
     endif()
 endfunction()
 
