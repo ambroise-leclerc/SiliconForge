@@ -3657,6 +3657,13 @@ std::vector<Circuit::PortCurrent> Circuit::portCurrents() const {
     return result;
 }
 
+double Circuit::pinSupply(const Pin& pin) const noexcept {
+    for (const auto& entry : model->chip)
+        if (entry.pin == &pin)
+            return entry.feed(supply);
+    return supply;
+}
+
 std::optional<double> Circuit::voltageAt(std::string_view hole) const {
     if (hole.starts_with('@')) {  // A point of a standalone board
         const auto nodeIndex = model->pointNode(std::string{hole.substr(1)});

@@ -450,6 +450,10 @@ private:
         std::size_t serialOffset;
     };
 
+    /// What feeds a pin: the supply of its I/O bank on the board of the circuit, else the voltage of the chip (#304).
+    /// The level a pin driven high is at, and the one a click on a pin applies.
+    [[nodiscard]] double feedOf(const core::Device& mcu, const Pin& pin) const noexcept { return circuit ? circuit->pinSupply(pin) : mcu.supplyVoltage(); }
+
     void observe(core::Device& mcu) {
         supplyVoltage = mcu.supplyVoltage();
         std::vector<Activity> prepared(mcu.pins().size());
@@ -463,7 +467,7 @@ private:
                     circuit->update();
             });
             pin.subscribeSignal([this, index](const Pin& p, Cycles at) {
-                recorder.record(static_cast<u16>(index), at, p.state(), p.voltage(supplyVoltage.load()));
+                recorder.record(static_cast<u16>(index), at, p.state(), p.voltage(circuit ? circuit->pinSupply(p) : supplyVoltage.load()));
             });
         }
         activity = std::move(prepared);
@@ -476,7 +480,7 @@ private:
     void restartCapture(core::Device& mcu) {
         recorder.restart();
         for (std::size_t index = 0; index < mcu.pins().size(); ++index)
-            recorder.record(static_cast<u16>(index), mcu.cycles(), mcu.pins()[index].state(), mcu.pins()[index].voltage(mcu.supplyVoltage()));
+            recorder.record(static_cast<u16>(index), mcu.cycles(), mcu.pins()[index].state(), mcu.pins()[index].voltage(feedOf(mcu, mcu.pins()[index])));
     }
 
     static bool sameName(std::string_view a, std::string_view b) {
@@ -492,7 +496,18 @@ private:
     }
 
     /// Plugs `mcu` in the selected circuit. The simulation lock is held. Returns what prevented it, if anything.
+    /// Plugs the chip in the description in use, or leaves it bare when the description is not for it. Whatever the
+    /// outcome, the capture takes again the level of the pins driven high: a pin is at the voltage of its bank on the
+    /// board of the circuit, which may not be that of the circuit before, though the pin itself did not change (#304).
     std::optional<DescriptionError> plug(core::Device& mcu) {
+        auto error = plugCircuit(mcu);
+        for (std::size_t index = 0; index < mcu.pins().size(); ++index)
+            if (const auto& pin = mcu.pins()[index]; pin.isOutput() && pin.state() == PinState::High)
+                recorder.record(static_cast<u16>(index), mcu.cycles(), pin.state(), pin.voltage(feedOf(mcu, pin)));
+        return error;
+    }
+
+    std::optional<DescriptionError> plugCircuit(core::Device& mcu) {
         circuit.reset();
         circuitView = "null";
         ++circuitRevision;
@@ -1645,14 +1660,14 @@ private:
                    }});
         agent.push_back({"read_pins", "Read the pins", "The level (low, high or floating), direction and voltage of each pin now.", schema(), false,
                    [this](const Json&) {
-                       return simulation.access([](core::Device& mcu) {
+                       return simulation.access([this](core::Device& mcu) {
                            auto pins = Json::array();
                            for (const auto& pin : mcu.pins())
                                pins.push_back({{"name", pin.name()},
                                                {"label", pin.label()},
                                                {"level", pin.state() == PinState::High ? "high" : pin.state() == PinState::Low ? "low" : "floating"},
                                                {"output", pin.isOutput()},
-                                               {"volts", std::round(pin.voltage(mcu.supplyVoltage()) * 1000.0) / 1000.0}});
+                                               {"volts", std::round(pin.voltage(feedOf(mcu, pin)) * 1000.0) / 1000.0}});
                            return Json{{"pins", std::move(pins)}};
                        });
                    }});
@@ -2363,7 +2378,7 @@ private:
                 if (!pin)
                     return false;
                 const auto forced = level == 0 || level == 1 ? std::optional<bool>{level == 1} : std::nullopt;
-                if (!circuit || !circuit->force(name, forced ? std::optional{*forced ? mcu.supplyVoltage() : 0.0} : std::nullopt))
+                if (!circuit || !circuit->force(name, forced ? std::optional{*forced ? feedOf(mcu, *pin) : 0.0} : std::nullopt))
                     pin->setExternal(forced);
                 return true;
             });
@@ -2575,7 +2590,7 @@ private:
                     {"output", pin.isOutput()},
                     {"pullUp", pin.hasPullUp()},
                     {"duty", std::round(sample.duty * 1000.0) / 1000.0},
-                    {"volts", std::round(pin.voltage(mcu.supplyVoltage()) * 1000.0) / 1000.0},
+                    {"volts", std::round(pin.voltage(feedOf(mcu, pin)) * 1000.0) / 1000.0},
                     {"edges", sample.edges}
                 });
                 // What the electrical model says the pin carries (#137): positive when it gives.
