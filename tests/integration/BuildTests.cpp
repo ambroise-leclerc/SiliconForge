@@ -2,6 +2,7 @@
 // in a directory, within a time and an output limit; the synthesis programs are found in the PATH, or in an unpacked
 // OSS CAD Suite that a variable names.
 
+#include "../../apps/siliconforge/Build.hpp"
 #include "../../apps/siliconforge/Toolchain.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -198,5 +199,108 @@ const Scenario theToolchainOfTheMachineIsFound{"The synthesis programs are found
             check(found.problem.contains("no bin directory"));
             check(found.toJson().at("problem").is_string());
         });
+    });
+}};
+
+const Scenario theMessagesOfTheToolsAreDiagnostics{"The messages of the synthesis tools that name a place are read as diagnostics", {"app", "build", "diagnostics"}, [] {
+    using app::build::diagnosticsOf;
+    then("Yosys: an error and a warning with their file and line, an error and a warning without a place", [&] {
+        // As Yosys 0.72 prints them.
+        const auto found = diagnosticsOf("rtl/syntax.v:2: ERROR: syntax error, unexpected ';'\n"
+                                         "rtl/sem.v:4: Warning: Identifier `\\c' is implicitly declared.\r\n"
+                                         "ERROR: Module `\\sub' referenced in module `\\top' in cell `\\u' is not part of the design.\n"
+                                         "Warning: Latch inferred for signal `\\top.\\b' from process `\\top.$rtl/latch.v:2$proc$1': $auto$proc_dlatch.cc:690:proc_dlatch$15\n");
+        require(found.size() == 4);
+        checkEqual(found[0].file, std::string{"rtl/syntax.v"});
+        checkEqual(found[0].line, 2);
+        checkEqual(found[0].column, 0);
+        checkEqual(found[0].severity, std::string{"error"});
+        checkEqual(found[0].message, std::string{"syntax error, unexpected ';'"});
+        checkEqual(found[1].file, std::string{"rtl/sem.v"});
+        checkEqual(found[1].line, 4);
+        checkEqual(found[1].severity, std::string{"warning"});
+        checkEqual(found[1].message, std::string{"Identifier `\\c' is implicitly declared."});  // The carriage return is not kept
+        check(found[2].file.empty());
+        checkEqual(found[2].line, 0);
+        checkEqual(found[2].severity, std::string{"error"});
+        check(found[2].message.starts_with("Module `\\sub'"));
+        check(found[3].file.empty());  // The place inside the message is that of a process, not of the message
+        checkEqual(found[3].severity, std::string{"warning"});
+    });
+    then("Icarus Verilog and GHDL: a syntax error, an error, a column", [&] {
+        const auto found = diagnosticsOf("rtl/syntax.v:2: syntax error\n"
+                                         "rtl/syntax.v:2: error: Syntax error in continuous assignment\n"
+                                         "2 error(s) during elaboration.\n"
+                                         "rtl/top.vhd:12:5: error: no declaration for \"clk\"\n"
+                                         "rtl/top.vhd:14:9: warning: unused signal\n");
+        require(found.size() == 4);
+        checkEqual(found[0].message, std::string{"syntax error"});
+        checkEqual(found[0].severity, std::string{"error"});
+        checkEqual(found[1].message, std::string{"Syntax error in continuous assignment"});
+        checkEqual(found[2].file, std::string{"rtl/top.vhd"});
+        checkEqual(found[2].line, 12);
+        checkEqual(found[2].column, 5);
+        checkEqual(found[3].severity, std::string{"warning"});
+        checkEqual(found[3].column, 9);
+        // With a column, a message that is called nothing is an error, a remark is left out, and a blank after the
+        // place is not needed.
+        const auto bare = diagnosticsOf("rtl/top.vhd:12:5: no declaration for \"clk\"\n"
+                                        "rtl/top.vhd:12:5: note: declared here\n"
+                                        "rtl/top.vhd:14:9:warning: unused signal\n"
+                                        "rtl/top.vhd:20: analysing\n");
+        require(bare.size() == 2);
+        checkEqual(bare[0].severity, std::string{"error"});
+        checkEqual(bare[0].message, std::string{"no declaration for \"clk\""});
+        checkEqual(bare[0].column, 5);
+        checkEqual(bare[1].severity, std::string{"warning"});
+        checkEqual(bare[1].message, std::string{"unused signal"});
+    });
+    then("a file named with its drive keeps it, and what is no message is left out", [&] {
+        const auto found = diagnosticsOf("C:\\work\\rtl\\top.v:7: ERROR: something\n"
+                                         "Executing Verilog-2005 frontend: rtl/top.v\n"
+                                         "12:30: nothing\n"
+                                         "\n");
+        require(found.size() == 1);
+        checkEqual(found[0].file, std::string{"C:\\work\\rtl\\top.v"});
+        checkEqual(found[0].line, 7);
+        checkEqual(found[0].toJson().at("message"), "something");
+    });
+}};
+
+const Scenario theCommandsOfABuildRunInOrder{"The commands of a build run in order, and stop at the first that fails", {"app", "build", "process"}, [] {
+    Folder     folder;
+    const auto environment = app::terminal::currentEnvironment();
+    then("each one that ran is kept with what it printed and how it ended", [&] {
+        const auto outcome = app::build::run({"echo first", "echo rtl/top.v:3: Warning: unused wire", "exit 4", "echo never"}, folder.path, environment);
+        require(outcome.steps.size() == 3);
+        check(outcome.steps[0].ok());
+        check(outcome.steps[0].result.output.contains("first"));
+        check(!outcome.steps[2].ok());
+        checkEqual(outcome.steps[2].result.exitCode, 4);
+        check(!outcome.ok(4));
+        // The message of the second command is a diagnostic of the build.
+        require(outcome.diagnostics.size() == 1);
+        checkEqual(outcome.diagnostics[0].file, std::string{"rtl/top.v"});
+        checkEqual(outcome.diagnostics[0].line, 3);
+        const auto shown = outcome.steps[2].toJson();
+        checkEqual(shown.at("command"), "exit 4");
+        checkEqual(shown.at("exitCode"), 4);
+        checkEqual(shown.at("timedOut"), false);
+    });
+    then("a build whose commands all end well is one that succeeded", [&] {
+        const auto outcome = app::build::run({"echo one", "echo two"}, folder.path, environment);
+        check(outcome.ok(2));
+        check(!outcome.ok(3));  // Not every command of the manifest
+    });
+    then("a command that does not end is ended, and the build fails there", [&] {
+#if defined(_WIN32)
+        const std::string waits = "ping -n 30 127.0.0.1 >nul";
+#else
+        const std::string waits = "sleep 30";
+#endif
+        const auto outcome = app::build::run({waits, "echo never"}, folder.path, environment, 300ms);
+        require(outcome.steps.size() == 1);
+        check(outcome.steps[0].result.timedOut);
+        check(!outcome.ok(2));
     });
 }};
