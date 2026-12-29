@@ -111,7 +111,12 @@ describe("Building the project from the window", () => {
 
   it("asks again when the commands change, stops at the one that fails and shows what it printed", async () => {
     const commands = ["echo rtl/top.v:2: ERROR: syntax error", "exit 3", "echo never"];
+    expect(readout("stale").hidden).toBe(true);
     await manifest((project) => ({...project, build: commands}));
+    // The result shown is of the manifest before: it says so until the project is built again.
+    await until(() => !readout("stale").hidden, "the result said to be of the manifest before");
+    expect(readout("verdict").dataset.status).toBe("stale");
+    expect(panel().querySelector(".section-summary").textContent).toContain("before the manifest changed");
     document.getElementById("bench-tab").click();
     const built = build().build();
     await until(() => approval().open, "the commands shown");
@@ -122,6 +127,8 @@ describe("Building the project from the window", () => {
     expect(result.status).toBe("failed");
     expect(result.steps.map((step) => step.exitCode)).toEqual([0, 3]);
     expect(readout("verdict").textContent).toBe("failed");
+    expect(readout("verdict").dataset.status).toBe("failed");
+    expect(readout("stale").hidden).toBe(true);
     // A design that was not built: said when this machine has no Yosys, which may be why.
     expect(readout("toolchain").hidden).toBe(result.toolchain.ready);
     expect(readout("commands").textContent).toBe("3 commands");
