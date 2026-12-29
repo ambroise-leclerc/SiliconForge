@@ -503,13 +503,17 @@ private:
         if (const auto wrong = oscillatorProblem(mcu, description))
             return wrong;  // Before any of them is set
         if (fpga) {
+            // Named types, not `auto`: in this class template Clang would take what is read of them for dependent names.
             std::vector<std::string> pins;
-            const auto oscillators = description.at("chip").value("oscillators", nlohmann::json::array());
-            for (const auto& oscillator : oscillators)
+            std::vector<u64>         frequencies;
+            const nlohmann::json     oscillators = description.at("chip").value("oscillators", nlohmann::json::array());
+            for (const nlohmann::json& oscillator : oscillators) {
                 pins.push_back(std::to_string(oscillator.at("pin").get<unsigned>()));
+                frequencies.push_back(oscillator.at("hz").get<u64>());
+            }
             fpga->keepOscillators(pins);
             for (std::size_t index = 0; index < pins.size(); ++index)
-                (void)fpga->setOscillator(pins[index], oscillators[index].at("hz").get<u64>());
+                (void)fpga->setOscillator(pins[index], frequencies[index]);
         }
         circuit     = std::move(*created);
         auto view   = circuit->view();
