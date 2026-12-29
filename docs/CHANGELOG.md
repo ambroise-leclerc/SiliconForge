@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Une carte donne leur tension aux banques d’E/S de sa puce (`banks`) : une broche pilote, est tirée et lit son niveau à la tension de sa banque, 1,8 V pour les touches de la Tang Nano 4K (#304).
 - Carte Tang Nano 4K : le GW1NSR-4C sur la carte de Sipeed, posée à côté de la plaque, avec ses deux connecteurs, son oscillateur de 27 MHz, sa LED et ses deux touches ; le brochage vient du schéma de Sipeed. Le point d’une carte au potentiel de sa puce est le rail d’alimentation, et une carte peut porter `2V5` et `1V8` (#343).
 - Exemple « FPGA blink 9K » : le clignotant sur un GW1NR-9, avec l’horloge et les broches d’une Tang Nano 9K (#298).
 - Exemple « FPGA serial hello » : un GW1NSR-4C émet « Hello, FPGA! » à 115 200 bauds depuis une ROM de son design ; l’analyseur logique le décode (#298).

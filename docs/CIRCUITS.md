@@ -92,7 +92,8 @@ Une **carte** porte la puce : un adaptateur enfiché dans la plaque aujourd'hui,
 | `mcu` | Les microcontrôleurs que la carte porte |
 | `mount` | `plug-in` : ses points occupent des trous à partir de `chip.column` ; `standalone` : posée à côté de la plaque, reliée par des fils (story suivante) |
 | `size`, `points[].at` | Géométrie en pas de 2,54 mm. Sur une carte enfichable, `at` est `[décalage de colonne, 0 ou 2]` : 0 pour la rangée `e`, 2 pour la rangée `f` (la rangée des pattes, de l'autre côté du canal) |
-| `points[].pin` ou `.net` | La broche du boîtier reliée, ou un potentiel fixe (`5V`, `3V3`, `GND`) |
+| `points[].pin` ou `.net` | La broche du boîtier reliée, ou un potentiel fixe (`5V`, `3V3`, `2V5`, `1V8`, `GND`) |
+| `banks` | Facultatif : la tension que la carte donne à des banques d'E/S de la puce (`{"3": 1.8}`), pour un FPGA dont les broches disent leur banque. Refusé pour une banque que la puce n'a pas (`/banks/7`) |
 
 `BoardLibrary` (`Description.hpp`) charge et valide : chaque `pin` existe dans le boîtier de chaque microcontrôleur
 porté (`/points/3/pin`), aucun nom ni emplacement en double (`/points/5/name`, `/points/6/at`), tout point dans `size`.
