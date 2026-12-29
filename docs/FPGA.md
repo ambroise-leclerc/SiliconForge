@@ -150,10 +150,27 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
 
 ## Dans la fenêtre
 
-### Signaux internes d’un design (côté pont)
+### Signaux internes d’un design
 
-La fenêtre peut suivre des signaux du design, et non plus seulement les broches (#347). Le pont les sert par quatre
-fonctions ; l’affichage dans les instruments viendra s’y brancher.
+La fenêtre suit des signaux du design, et non plus seulement les broches (#347). Avec un FPGA, la barre des appareils
+du banc propose « Design signals » :
+
+![L’appareil Design signals : le compteur du clignotant et sa LED, le compteur écrit en hexadécimal](images/design-signals.png)
+
+- **Signals…** ouvre la liste des signaux du design, rangés par leur chemin dans la hiérarchie (un module instancié
+  est un groupe qui se replie). Un filtre cherche par nom ; les noms que Yosys a donnés sont montrés sur demande.
+- Un signal d’un bit est une ligne ; un bus est une bande qui porte sa valeur, en hexadécimal, en décimal ou en binaire.
+  La valeur à droite de chaque nom est celle du bord droit du tracé.
+- **Live** suit le design ; un glissement du tracé le fige pour regarder en arrière. La molette et les boutons − et +
+  changent la base de temps.
+- **Export VCD** écrit ce qui est gardé de ces signaux, avec leur hiérarchie.
+- Le bouton × d’une ligne arrête le suivi de ce signal.
+
+Ce que cela n’est pas encore : les signaux du design ne sont pas tracés dans l’analyseur logique avec les broches (un
+port du design, lui, est un signal du design : `led`, `clk`), il n’y a ni déclenchement ni curseurs de mesure, et le
+choix des signaux n’est pas gardé avec la session.
+
+Le pont les sert par quatre fonctions :
 
 | Fonction | Rôle |
 | --- | --- |
