@@ -832,6 +832,26 @@ small { font-size: var(--text-xs); }
 /* Pinout ------------------------------------------------------------------------------------------------------------ */
 /* A chip that a design configures has no serial port of its own and none of the LEDs of an Arduino board: what shows
    them is not shown (#342). The page says the environment on its body (ui/siliconforge.js). */
+/* The signals of a design are a device of the FPGA environment only (#347). */
+body:not([data-environment="fpga"]) .device-bar [data-device="signals"] { display: none; }
+.device.signals .signals-plot { display: grid; grid-template-columns: minmax(140px, 240px) 1fr; align-items: start; }
+.device.signals .signals-plot[hidden] { display: none; }
+.signals-rows { list-style: none; margin: 0; padding: 0; }
+.signals-rows li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; height: 28px; padding: 0 6px; font: var(--text-s) var(--mono); border-bottom: 1px solid var(--panel-edge); box-sizing: border-box; }
+.signals-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signals-value { color: var(--accent); }
+.signals-remove { opacity: 0; }
+.signals-rows li:hover .signals-remove, .signals-remove:focus-visible { opacity: 1; }
+.device.signals canvas { display: block; width: 100%; touch-action: none; cursor: grab; }
+.signals-chooser { width: min(460px, 90vw); max-height: 80vh; border: 1px solid var(--panel-edge); border-radius: 10px; background: var(--panel); color: var(--text); padding: 14px; }
+.signals-chooser::backdrop { background: rgb(0 0 0 / .35); }
+.signals-chooser form { display: grid; gap: 8px; }
+.signals-chooser h3 { margin: 0; font: 600 var(--text-m) var(--sans); }
+.signals-tree { max-height: 46vh; overflow: auto; border: 1px solid var(--panel-edge); border-radius: 6px; padding: 6px; font: var(--text-s) var(--mono); }
+.signals-tree details { margin-left: 12px; }
+.signals-tree summary { cursor: pointer; font-weight: 600; }
+.signals-choice { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
+.signals-chooser .actions { display: flex; justify-content: flex-end; gap: 8px; }
 body[data-environment="fpga"] .panel.serial,
 body[data-environment="fpga"] .leds { display: none; }
 .pinout { font-family: var(--mono); }

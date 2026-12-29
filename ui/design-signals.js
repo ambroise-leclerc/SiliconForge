@@ -1,0 +1,413 @@
+// The signals of the design of an FPGA (#347): those the person chooses among the signals of the design, by their path
+// in its hierarchy, are recorded by the application at each edge (sf.design.watch) and drawn here as they change: a
+// line for a signal of one bit, a band with its value for a bus, in the base chosen. The capture is read by a cursor
+// (sf.design.changes); a live view asks for its latest changes, since a design changes faster than a page reads.
+"use strict";
+
+window.SiliconForgeDesignSignals = (root, host) => {
+  const $ = (selector) => root.querySelector(selector);
+  const canvas = $("canvas");
+  const rows = $(".signals-rows");
+  const empty = $(".signals-empty");
+  const chooser = $("dialog");
+  const rowHeight = 28;
+  const maxSamples = 60000;  // A signal: the older half is dropped beyond
+  const h = (tag, attributes = {}, ...children) => {
+    const element = document.createElement(tag);
+    for (const [key, value] of Object.entries(attributes)) {
+      if (key === "class") element.className = value;
+      else if (value !== false && value !== null && value !== undefined) element.setAttribute(key, value === true ? "" : value);
+    }
+    element.append(...children);
+    return element;
+  };
+
+  // Capture --------------------------------------------------------------------------------------------------------
+  const capture = {
+    epoch: -1, cursor: 0, now: 0, clockHz: 54e6,
+    signals: [],  // {name, width, t: seconds[], v: bits[], before: bits or ""}: `before` is its value until t[0]
+  };
+  const view = {
+    span: 2e-6,   // Seconds across the plot
+    right: 0,     // Instant at the right edge when not following the capture
+    live: true,
+    base: "hex",  // "hex", "dec" or "bin": how the value of a bus is written
+  };
+  let listed = {signals: [], watched: []};  // What the design has, and what is watched (sf.design.signals)
+  let failure = "";
+
+  const sameSignals = (signals) => signals.length === capture.signals.length
+    && signals.every((signal, index) => signal.name === capture.signals[index].name && signal.width === capture.signals[index].width);
+
+  /** Takes what one call of sf.design.changes gives. Returns whether more is waiting. */
+  function take(read) {
+    const again = read.epoch !== capture.epoch || !sameSignals(read.signals) || read.from !== capture.cursor;
+    if (again) {
+      // Another capture, other signals, or changes missed: what was drawn does not join what comes.
+      capture.signals = read.signals.map((signal, index) => ({name: signal.name, width: signal.width, t: [], v: [], before: read.values?.[index] ?? ""}));
+      capture.epoch = read.epoch;
+    }
+    capture.clockHz = read.clockHz || capture.clockHz;
+    capture.now = read.now / capture.clockHz;
+    for (const [cycle, index, value] of read.changes) {
+      const signal = capture.signals[index];
+      if (!signal) continue;
+      signal.t.push(cycle / capture.clockHz);
+      signal.v.push(value);
+    }
+    for (const signal of capture.signals) {
+      if (signal.t.length <= maxSamples) continue;
+      const drop = signal.t.length - maxSamples / 2;
+      signal.before = signal.v[drop - 1];
+      signal.t.splice(0, drop);
+      signal.v.splice(0, drop);
+    }
+    capture.cursor = read.next;
+    return read.changes.length > 0;
+  }
+
+  let polling = null;
+  /** Reads the capture: its latest changes for a live view, all of them (`all`) for a view that looks back or a test. */
+  function poll(all = false) {
+    if (polling) return polling;
+    polling = (async () => {
+      try {
+        for (let calls = 0; calls < (all ? 64 : 2); ++calls) {
+          const text = await host.call("sf.design.changes", JSON.stringify({epoch: capture.epoch, cursor: capture.cursor, tail: view.live && !all}));
+          if (!take(JSON.parse(text))) break;
+        }
+        failure = "";
+      } catch (error) {
+        failure = error.message ?? String(error);
+      } finally {
+        polling = null;
+      }
+      draw();
+    })();
+    return polling;
+  }
+
+  /** The index of the last change of `signal` at or before `time`, -1 when it had not changed yet. */
+  const indexAt = (signal, time) => {
+    let low = 0, high = signal.t.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (signal.t[middle] <= time) low = middle + 1; else high = middle;
+    }
+    return low - 1;
+  };
+  const bitsAt = (signal, time) => {
+    const index = indexAt(signal, time);
+    return index < 0 ? signal.before : signal.v[index];
+  };
+
+  // Values ----------------------------------------------------------------------------------------------------------
+  /** The bits of a value written in the base of the view: "0b0101" is 5 in hexadecimal and in decimal. */
+  const written = (bits, base = view.base) => {
+    if (!bits) return "";
+    if (base === "bin" || bits.length === 1) return bits;
+    const value = BigInt(`0b${bits}`);
+    return base === "dec" ? value.toString(10) : value.toString(16).toUpperCase().padStart(Math.ceil(bits.length / 4), "0");
+  };
+  const prefix = () => (view.base === "hex" ? "0x" : view.base === "bin" ? "0b" : "");
+
+  // View -----------------------------------------------------------------------------------------------------------
+  const timeWindow = () => {
+    const right = view.live ? capture.now : view.right;
+    return [right - view.span, right];
+  };
+  const si = (seconds) => {
+    const magnitude = Math.abs(seconds);
+    if (magnitude >= 1) return `${seconds.toPrecision(3)} s`;
+    if (magnitude >= 1e-3) return `${(seconds * 1e3).toPrecision(3)} ms`;
+    if (magnitude >= 1e-6) return `${(seconds * 1e6).toPrecision(3)} µs`;
+    return `${(seconds * 1e9).toPrecision(3)} ns`;
+  };
+
+  /** An instant under the plot, with the digits that tell two divisions apart: "1000.04 µs" when a division is 40 ns. */
+  const stamp = (seconds, division) => {
+    const [unit, name] = Math.abs(seconds) >= 1 ? [1, "s"] : Math.abs(seconds) >= 1e-3 ? [1e-3, "ms"] : Math.abs(seconds) >= 1e-6 ? [1e-6, "µs"] : [1e-9, "ns"];
+    const digits = Math.min(9, Math.max(0, Math.ceil(-Math.log10(division / unit))));
+    return `${(seconds / unit).toFixed(digits)} ${name}`;
+  };
+
+  let pending = false;
+  function draw() {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; paint(); });
+  }
+
+  /** The rows beside the plot: the name of each signal, its width, its value now, and a button that stops watching it. */
+  let rowsFor = "";
+  function listRows() {
+    const key = capture.signals.map((signal) => `${signal.name}:${signal.width}`).join("|");
+    if (key === rowsFor) return;
+    rowsFor = key;
+    rows.replaceChildren(...capture.signals.map((signal) => {
+      const dot = signal.name.startsWith("$") ? -1 : signal.name.lastIndexOf(".");
+      const remove = h("button", {type: "button", class: "small icon signals-remove", "aria-label": `Stop watching ${signal.name}`, title: "Stop watching this signal"}, "×");
+      remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name)).catch(() => {}));
+      return h("li", {"data-signal": signal.name, title: signal.name},
+        h("span", {class: "signals-name"}, dot < 0 ? "" : h("span", {class: "muted"}, signal.name.slice(0, dot + 1)), signal.name.slice(dot + 1),
+          signal.width > 1 ? h("span", {class: "muted"}, ` [${signal.width - 1}:0]`) : ""),
+        h("output", {class: "signals-value"}), remove);
+    }));
+  }
+
+  function paint() {
+    const design = host.state?.design ?? null;
+    const watching = capture.signals.length > 0;
+    empty.hidden = watching;
+    if (!watching) {
+      empty.querySelector("[data-signals-why]").textContent = failure ? failure
+        : !design ? "Load a design to watch its signals."
+        : "No signal of the design is watched.";
+      empty.querySelector("button").hidden = !design;
+    }
+    $(".signals-plot").hidden = !watching;
+    listRows();
+    const [from, to] = timeWindow();
+    $("[data-readout=signals-timebase]").textContent = `${si(view.span / 10)}/div`;
+    $("[data-action=signals-live]").setAttribute("aria-pressed", String(view.live));
+    $("[data-select=signals-base]").value = view.base;
+    capture.signals.forEach((signal, row) => {
+      const bits = bitsAt(signal, to);
+      rows.children[row].querySelector("output").textContent = bits ? `${signal.width > 1 ? prefix() : ""}${written(bits)}` : "—";
+    });
+    if (!watching) return;
+    const ratio = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth, height = capture.signals.length * rowHeight + 20;
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      canvas.style.height = `${height}px`;
+    }
+    const context = canvas.getContext("2d");
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    const style = getComputedStyle(root);
+    const colour = (name, fallback) => style.getPropertyValue(name).trim() || fallback;
+    const ink = colour("--text", "#d6dbe1"), faint = colour("--panel-edge", "#3a4048"), muted = colour("--muted", "#8b939c");
+    const trace = colour("--accent", "#35c5f0");
+    const x = (time) => ((time - from) / (to - from)) * width;
+    // The divisions of the time base, and the instants under them.
+    context.font = "10px ui-monospace, monospace";
+    context.textBaseline = "middle";
+    for (let division = 0; division <= 10; ++division) {
+      const at = (division / 10) * width;
+      context.strokeStyle = faint;
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(Math.round(at) + 0.5, 0);
+      context.lineTo(Math.round(at) + 0.5, height - 20);
+      context.stroke();
+      if (division % 2 === 0 && division < 10) {
+        context.fillStyle = muted;
+        context.textAlign = "left";
+        context.fillText(stamp(from + (division / 10) * (to - from), (to - from) / 10), at + 3, height - 9);
+      }
+    }
+    capture.signals.forEach((signal, row) => {
+      const top = row * rowHeight + 5, bottom = (row + 1) * rowHeight - 5, middle = (top + bottom) / 2;
+      let index = indexAt(signal, from);
+      let bits = index < 0 ? signal.before : signal.v[index];
+      let start = from;
+      const last = indexAt(signal, to);
+      const dense = last - index > width;  // More changes than pixels: a band, the values cannot be told apart
+      context.strokeStyle = trace;
+      context.fillStyle = ink;
+      context.lineWidth = 1.5;
+      if (dense) {
+        context.globalAlpha = 0.45;
+        context.fillStyle = trace;
+        context.fillRect(0, top, width, bottom - top);
+        context.globalAlpha = 1;
+        return;
+      }
+      const segment = (until) => {
+        const left = Math.max(0, x(start)), right = Math.min(width, x(until));
+        if (right <= left) return;
+        if (!bits) return;  // No value yet: nothing is drawn
+        context.beginPath();
+        if (signal.width === 1) {
+          const y = bits === "1" ? top : bottom;
+          context.moveTo(left, y);
+          context.lineTo(right, y);
+        } else {
+          const slant = Math.min(3, (right - left) / 2);
+          context.moveTo(left, middle);
+          context.lineTo(left + slant, top);
+          context.lineTo(right - slant, top);
+          context.lineTo(right, middle);
+          context.lineTo(right - slant, bottom);
+          context.lineTo(left + slant, bottom);
+          context.closePath();
+        }
+        context.stroke();
+        if (signal.width > 1) {
+          const text = written(bits);
+          if (context.measureText(text).width + 8 < right - left) {
+            context.fillStyle = ink;
+            context.textAlign = "center";
+            context.fillText(text, (left + right) / 2, middle + 0.5);
+          }
+        }
+      };
+      for (index += 1; index <= last; ++index) {
+        const at = signal.t[index];
+        segment(at);
+        if (signal.width === 1 && bits && bits !== signal.v[index]) {  // The edge of a signal of one bit
+          context.beginPath();
+          context.moveTo(x(at), top);
+          context.lineTo(x(at), bottom);
+          context.stroke();
+        }
+        bits = signal.v[index];
+        start = at;
+      }
+      segment(to);
+    });
+  }
+
+  // Choosing the signals ---------------------------------------------------------------------------------------------
+  /** Watches these signals in place of those watched: the application refuses a name the design does not have. */
+  async function watch(names) {
+    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify(names)));
+    listed = {...listed, watched: answer.watched};
+    await poll(true);
+    return answer.watched;
+  }
+
+  /** The signals of the design as a tree: a scope of the hierarchy is a group that folds, a signal a box to tick. */
+  function fillChooser() {
+    const filter = chooser.querySelector("[data-signals-filter]").value.trim().toLowerCase();
+    const hidden = chooser.querySelector("[data-signals-hidden]").checked;
+    const ticked = new Set([...chooser.querySelectorAll("input[name=signal]:checked")].map((input) => input.value));
+    const chosen = chooser.dataset.filled ? ticked : new Set(listed.watched);
+    chooser.dataset.filled = "1";
+    const tree = {signals: [], scopes: new Map()};
+    for (const signal of listed.signals) {
+      if (signal.hidden && !hidden && !chosen.has(signal.name)) continue;
+      if (filter && !signal.name.toLowerCase().includes(filter)) continue;
+      let scope = tree;
+      let rest = signal.name;
+      while (!rest.startsWith("$") && rest.includes(".")) {  // A name Yosys gave can hold dots of its own
+        const name = rest.slice(0, rest.indexOf("."));
+        if (!scope.scopes.has(name)) scope.scopes.set(name, {signals: [], scopes: new Map()});
+        scope = scope.scopes.get(name);
+        rest = rest.slice(name.length + 1);
+      }
+      scope.signals.push({...signal, short: rest});
+    }
+    const build = (scope) => [
+      ...scope.signals.map((signal) => h("label", {class: "signals-choice"},
+        h("input", {type: "checkbox", name: "signal", value: signal.name, checked: chosen.has(signal.name)}),
+        h("span", {}, signal.short), h("span", {class: "muted"}, signal.width > 1 ? ` [${signal.width - 1}:0]` : " 1 bit"))),
+      ...[...scope.scopes].map(([name, inner]) => h("details", {open: true}, h("summary", {}, name), ...build(inner))),
+    ];
+    const list = chooser.querySelector(".signals-tree");
+    list.replaceChildren(...build(tree));
+    if (!list.children.length) list.append(h("p", {class: "hint"}, listed.signals.length ? "No signal of that name." : "This design has no signal."));
+  }
+
+  async function openChooser() {
+    listed = JSON.parse(await host.call("sf.design.signals"));
+    delete chooser.dataset.filled;
+    chooser.querySelector("[data-signals-filter]").value = "";
+    chooser.querySelector("[data-signals-error]").textContent = "";
+    fillChooser();
+    if (!chooser.open) chooser.showModal();
+  }
+
+  chooser.addEventListener("input", (event) => { if (event.target.matches("[data-signals-filter], [data-signals-hidden]")) fillChooser(); });
+  chooser.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (event.submitter?.value === "cancel") { chooser.close(); return; }
+    // The signals ticked, those watched first in their order: a signal added goes below the others.
+    const ticked = [...chooser.querySelectorAll("input[name=signal]:checked")].map((input) => input.value);
+    const names = [...listed.watched.filter((name) => ticked.includes(name)), ...ticked.filter((name) => !listed.watched.includes(name))];
+    try {
+      await watch(names);
+      chooser.close();
+    } catch (error) {
+      chooser.querySelector("[data-signals-error]").textContent = error.message ?? String(error);
+    }
+  });
+
+  // Controls -------------------------------------------------------------------------------------------------------
+  const zoom = (factor) => { view.span = Math.min(60, Math.max(4e-8, view.span * factor)); draw(); };
+  const hold = () => { if (view.live) { view.live = false; view.right = capture.now; } };
+  function download(text) {
+    const link = h("a", {href: URL.createObjectURL(new Blob([text], {type: "text/plain"})), download: "siliconforge-design.vcd"});
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+  root.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action === "signals-zoom-in") zoom(0.5);
+    else if (action === "signals-zoom-out") zoom(2);
+    else if (action === "signals-live") { if (view.live) hold(); else view.live = true; poll(); draw(); }
+    else if (action === "signals-choose") openChooser().catch((error) => { failure = error.message ?? String(error); draw(); });
+    else if (action === "signals-export") host.call("sf.design.vcd").then(download, (error) => { failure = error.message ?? String(error); draw(); });
+  });
+  $("[data-select=signals-base]").addEventListener("change", (event) => { view.base = event.target.value; draw(); });
+  canvas.addEventListener("wheel", (event) => { event.preventDefault(); zoom(event.deltaY > 0 ? 1.25 : 0.8); }, {passive: false});
+  let drag = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    hold();
+    drag = {x: event.clientX, right: view.right};
+    try { canvas.setPointerCapture(event.pointerId); } catch { /* Not an active pointer */ }
+    poll(true);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    view.right = drag.right - ((event.clientX - drag.x) / canvas.clientWidth) * view.span;
+    draw();
+  });
+  for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => { drag = null; });
+  new ResizeObserver(draw).observe(root);
+
+  // The capture is read while the device is shown and something is watched: a view that looks back reads once more
+  // when the design stops, to hold what was recorded since.
+  let wasRunning = false;
+  setInterval(() => {
+    if (root.hidden || !root.isConnected) return;
+    const state = host.state;
+    // A chip that is no FPGA has no design: the device gives its place back.
+    if (state && state.environment !== "fpga") { host.leave?.(); return; }
+    const watched = state?.design?.watched ?? 0;
+    if (!watched && !capture.signals.length) { draw(); return; }
+    if (view.live || (wasRunning && !state?.running) || watched !== capture.signals.length) poll(!view.live);
+    wasRunning = Boolean(state?.running);
+  }, 100);
+
+  return {
+    view,
+    /** Sets the view: `span` (seconds across the plot), `live`, `right` (seconds), `base` ("hex", "dec", "bin"). */
+    set(values) {
+      Object.assign(view, values);
+      draw();
+    },
+    /** Watches these signals of the design, by their names with their path; resolves to those watched. */
+    watch,
+    /** The signals of the design and those watched: {signals: [{name, width, hidden}], watched: [names]}. */
+    signals: async () => (listed = JSON.parse(await host.call("sf.design.signals"))),
+    /** Reads all that was recorded since the last reading, and paints. */
+    sync: async () => { await poll(true); paint(); },
+    /** What is drawn: the name of each signal, its width, and its value at the right edge, as it is written. */
+    lanes: () => capture.signals.map((signal) => ({name: signal.name, width: signal.width, value: written(bitsAt(signal, timeWindow()[1]))})),
+    /** The changes held of a signal: {t: seconds[], v: bits[], before: bits}. */
+    samples: (name) => capture.signals.find((signal) => signal.name === name) ?? {t: [], v: [], before: ""},
+    /** The bits of a signal at an instant of the board, "" before it had a value. */
+    bitsAt: (name, seconds) => { const signal = capture.signals.find((other) => other.name === name); return signal ? bitsAt(signal, seconds) : ""; },
+    get now() { return capture.now; },
+    openChooser,
+    chooser,
+    /** The instant written under a division of the plot, for a division of that many seconds. */
+    stamp,
+    vcd: () => host.call("sf.design.vcd"),
+  };
+};

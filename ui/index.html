@@ -19,6 +19,7 @@
   <script src="pinout.js" defer></script>
   <script src="instruments.js" defer></script>
   <script src="devices.js" defer></script>
+  <script src="design-signals.js" defer></script>
   <script src="vendor/xterm/xterm.js" defer></script>
   <script src="vendor/xterm/addon-fit.js" defer></script>
   <script src="vendor/prism/prism.min.js" data-manual defer></script>
@@ -211,6 +212,7 @@
         <button type="button" data-device="generator" aria-pressed="false" title="Sine, square, triangle and arbitrary waves">Generator</button>
         <button type="button" data-device="load" aria-pressed="false">Load</button>
         <button type="button" data-device="multimeter" aria-pressed="false">Multimeter</button>
+        <button type="button" data-device="signals" aria-pressed="false" title="Signals of the design of the FPGA, as they change">Design signals</button>
         <button type="button" class="toggle end" data-action="tile" aria-pressed="false" title="Show several devices at once (or Shift-click a device)">Side by side</button>
         <button type="button" class="small toggle icon detach" id="detach-instruments" aria-pressed="false" aria-label="Instruments in a window of their own"
           title="Open the instruments in a window of their own; closing it brings them back"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6.5 3.5h-3v9h9v-3M9.5 2.5h4v4M13.5 2.5L8 8"/></svg></button>
@@ -270,6 +272,39 @@
       <div class="device" data-device-group="multimeter" hidden>
         <div class="plates"></div>
         <p class="hint empty">This circuit has no multimeter. <button type="button" class="small" data-add="multimeter">Add a multimeter</button></p>
+      </div>
+      <div class="device signals" data-device-group="signals" aria-label="Design signals" hidden>
+        <h2 class="panel-header">
+          <span class="group"><b>Design signals</b></span>
+          <span class="group">
+            <button class="small" data-action="signals-zoom-out" title="Zoom out (wheel)" aria-label="Zoom out">−</button>
+            <output class="readout" data-readout="signals-timebase" title="Time per division">—</output>
+            <button class="small" data-action="signals-zoom-in" title="Zoom in (wheel)" aria-label="Zoom in">+</button>
+            <button class="small toggle" data-action="signals-live" aria-pressed="true" title="Follow the design, or hold the display to look back (drag to pan)">Live</button>
+          </span>
+          <span class="group">
+            <select data-select="signals-base" aria-label="Base of the values" title="How the value of a bus is written">
+              <option value="hex">Hexadecimal</option><option value="dec">Decimal</option><option value="bin">Binary</option>
+            </select>
+            <button class="small" data-action="signals-choose" title="Choose the signals of the design to watch">Signals…</button>
+            <button class="small" data-action="signals-export" title="The changes held of the watched signals, as a VCD file">Export VCD</button>
+          </span>
+        </h2>
+        <p class="hint signals-empty"><span data-signals-why>No signal of the design is watched.</span> <button type="button" class="small" data-action="signals-choose">Choose signals…</button></p>
+        <div class="signals-plot" hidden>
+          <ol class="signals-rows" aria-label="Signals watched"></ol>
+          <canvas role="img" aria-label="The signals watched, as they change"></canvas>
+        </div>
+        <dialog class="signals-chooser" aria-label="Signals of the design">
+          <form method="dialog">
+            <h3>Signals of the design</h3>
+            <input type="search" data-signals-filter placeholder="Filter by name" aria-label="Filter the signals by name">
+            <label class="signals-option"><input type="checkbox" data-signals-hidden> Show the names Yosys gave</label>
+            <div class="signals-tree"></div>
+            <p class="error" data-signals-error role="alert"></p>
+            <div class="actions"><button type="submit" value="cancel" class="small">Cancel</button><button type="submit" value="watch" class="small primary">Watch</button></div>
+          </form>
+        </dialog>
       </div>
       </div>
     </section>
