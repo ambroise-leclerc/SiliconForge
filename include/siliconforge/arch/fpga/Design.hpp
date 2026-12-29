@@ -67,9 +67,11 @@ public:
     /// Builds the design of the module `top`, or of the top of the netlist when none is named. What cannot be run is
     /// refused with the JSON Pointer of its cell: a type that is not modelled, a combinational loop, a net two cells
     /// drive, arithmetic wider than 64 bits.
-    [[nodiscard]] static std::expected<Design, DescriptionError> build(const Netlist& netlist, std::string_view top = {});
+    /// `primitives` is the netlist of the primitives of a vendor (see fpga::primitives()): a cell whose type is a module
+    /// the netlist does not define, or only declares, is one of those when the vendor has it.
+    [[nodiscard]] static std::expected<Design, DescriptionError> build(const Netlist& netlist, std::string_view top = {}, const Netlist* primitives = nullptr);
     /// Reads the text of a netlist, then builds its design.
-    [[nodiscard]] static std::expected<Design, DescriptionError> parse(std::string_view json, std::string_view top = {});
+    [[nodiscard]] static std::expected<Design, DescriptionError> parse(std::string_view json, std::string_view top = {}, const Netlist* primitives = nullptr);
 
     [[nodiscard]] std::string_view           name() const noexcept { return topName; }
     [[nodiscard]] std::span<const Port>      ports() const noexcept { return portList; }

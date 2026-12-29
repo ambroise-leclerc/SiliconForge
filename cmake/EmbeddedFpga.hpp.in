@@ -15,4 +15,9 @@ inline const std::pair<std::string_view, std::string_view> descriptions[] = {
 @SILICONFORGE_FPGA_VIEWS@
 };
 inline const std::string_view schema{reinterpret_cast<const char*>(schemaBytes), sizeof(schemaBytes)};
+@SILICONFORGE_FPGA_PRIMITIVE_ARRAYS@
+/// Every fpgas/primitives/<vendor>.json, by the name of the vendor: the primitives its families model, as a netlist.
+inline const std::pair<std::string_view, std::string_view> primitives[] = {
+@SILICONFORGE_FPGA_PRIMITIVE_VIEWS@
+};
 }
