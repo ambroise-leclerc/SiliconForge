@@ -332,6 +332,34 @@ const Scenario theCounterDesignCountsOnSixPins{"The design of the counter exampl
     checkEqual(changes.size(), std::size_t{2});
 }};
 
+const Scenario thePwmDesignWidensItsPulse{"The design of the PWM example widens its pulse at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
+    auto design = fpga::Design::parse(sourceFile("designs/pwm/pwm.json"));
+    require(design);
+    checkEqual(design->statistics().registers, std::size_t{24});  // The phase of 15 bits, the width of 8 and the direction
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    require(chip->configure(std::move(*design), constraints(sourceFile("designs/pwm/tang-nano-4k.cst"))));
+    require(chip->setOscillator("45", 27'000'000));
+    auto* led = chip->pin("IOT7A");  // The pin 10
+    auto* key = chip->pin("IOB5A");  // The pin 15, the key S2
+    require(led != nullptr && key != nullptr);
+    std::vector<Cycles> changes;
+    led->subscribe([&](const Pin&, Cycles at) { changes.push_back(at); });
+    // Icarus Verilog 14.0 on designs/pwm/pwm.v, a clock that rises at the cycles 1, 3, 5...: nothing in the first
+    // period of 65 536 cycles (a width of 0), then pulses of 256, 512 and 768 cycles, each a step of the width wider.
+    chip->run(200'000);
+    check(changes == std::vector<Cycles>{65'535, 65'791, 131'071, 131'583, 196'607, 197'375});
+    then("the key held holds the width: the next pulses are as wide as the one in progress", [&] {
+        key->setExternal(false);
+        chip->run(200'000);  // To the cycle 400 000: three more periods, which would have had pulses of 1024, 1280 and 1536
+        require(changes.size() == 12);
+        checkEqual(changes[7] - changes[6], Cycles{768});
+        checkEqual(changes[9] - changes[8], Cycles{768});
+        checkEqual(changes[11] - changes[10], Cycles{768});
+        checkEqual(changes[8] - changes[6], Cycles{65'536});  // One period of 2^15 clocks
+    });
+}};
+
 const Scenario theHelloDesignPrintsOnASerialLine{"The design of the serial example prints its message at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
     auto design = fpga::Design::parse(sourceFile("designs/hello/hello.json"));
     require(design);
