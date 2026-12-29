@@ -342,6 +342,31 @@ microcontrôleur.
 
 ## Outils
 
+### Ce que l’application trouve sur le poste
+
+L’application n’embarque aucun compilateur ([ADR 0014](adr/0014-cibles-programmables-et-fpga.md), décision 7) : elle
+cherche la chaîne installée et dit ce qui manque (#346). `sf.toolchain()` rend :
+
+```json
+{"ready": true, "suite": null, "suiteVariable": "SILICONFORGE_OSS_CAD_SUITE", "problem": null,
+ "tools": [{"name": "yosys", "role": "…", "needed": true, "found": true, "path": "…", "version": "Yosys 0.72 …"}]}
+```
+
+- Les programmes cherchés : `yosys` (le seul nécessaire pour exécuter un design), `nextpnr-himbaechel`, `gowin_pack`,
+  `openFPGALoader`, `iverilog` et `ghdl`. Chacun est cherché dans le `PATH` de l’application.
+- Une suite décompressée mais non activée se désigne par la variable `SILICONFORGE_OSS_CAD_SUITE`, le dossier qui
+  contient son `bin` : ses dossiers `bin` et `lib` passent alors en tête du `PATH` donné aux commandes d’un
+  projet, comme le ferait le script `environment` de la suite. Une variable qui ne désigne pas une suite est dite
+  (`problem`).
+- `ready` vaut vrai quand Yosys est là. Sa version est celle qu’il donne à `yosys -V`.
+- Le service (`--saas`) ne lance aucune commande et n’a pas cette fonction ; `sf.mode()` le dit par `build`.
+
+Les commandes d’un projet sont lancées par `process::shell` (`apps/siliconforge/Process.hpp`) : une ligne donnée à
+l’interpréteur du système (`cmd` sous Windows, `sh` ailleurs), dans le dossier du projet, sans entrée, avec une
+limite de temps et une limite sur la sortie gardée ; ce qu’elle a lancé est arrêté avec elle.
+
+### La chaîne retenue
+
 La chaîne ouverte retenue est [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build). Constat sur la
 distribution Windows du 2026-12-28 : Yosys 0.72, Icarus Verilog, nextpnr-himbaechel, `gowin_pack` et openFPGALoader y
 sont ; GHDL et son greffon Yosys n’y sont pas. Le VHDL n’est donc pas disponible de la même façon sur les trois
