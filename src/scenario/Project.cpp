@@ -66,7 +66,7 @@ std::expected<Manifest, DescriptionError> parse(std::string_view text) {
         Json document;
         try {
             document = Json::parse(text);
-        } catch (const Json::parse_error& error) {
+        } catch (const Json::exception& error) {  // A syntax error, or a number no type holds (1e10000)
             fail("", std::format("Not a JSON document: {}", error.what()));
         }
         if (!document.is_object())
@@ -133,14 +133,20 @@ std::expected<Manifest, DescriptionError> parse(std::string_view text) {
         return manifest;
     } catch (const DescriptionError& error) {
         return std::unexpected(error);
+    } catch (const std::exception& error) {  // Nothing else is expected: said, rather than thrown at the caller
+        return std::unexpected(DescriptionError{"", error.what()});
     }
 }
 
 std::expected<Manifest, DescriptionError> read(const std::filesystem::path& directory) {
     const auto      file = directory / std::string{manifestName};
     std::error_code error;
-    if (!std::filesystem::exists(file, error))
+    const auto      status = std::filesystem::status(file, error);
+    // No file is a project without a manifest; a file that cannot be looked at is not.
+    if (status.type() == std::filesystem::file_type::not_found)
         return Manifest{};
+    if (error)
+        return std::unexpected(DescriptionError{"", std::format("Cannot look for {}: {}", manifestName, error.message())});
     if (!std::filesystem::is_regular_file(file, error))
         return std::unexpected(DescriptionError{"", std::string{manifestName} + " is not a file"});
     if (const auto size = std::filesystem::file_size(file, error); error || size > maxManifestBytes)
