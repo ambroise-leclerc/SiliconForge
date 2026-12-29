@@ -6,6 +6,7 @@
 
 #include <webfront/testing/Bdd.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -130,6 +131,41 @@ const Scenario theRegistersAgreeWithTheReference{"The registers behave as the re
 
 const Scenario valuesWiderThanAWord{"Values wider than a machine word are computed by pieces", {"fpga", "design"}, [] {
     check(replay("wide.json", "wide.trace") > 50000);
+}};
+
+const Scenario theMemoriesAgreeWithTheReference{"The memories behave as the reference simulator says", {"fpga", "design", "memory"}, [] {
+    // Read at the clock or at once, written by one port or two, by bytes, a table, addresses that start at 4.
+    check(replay("memories.json", "memories.trace") > 50000);
+    auto design = designOf("memories.json");
+    checkEqual(design.memories().size(), std::size_t{7});
+    const auto rom = std::ranges::find(design.memories(), std::string{"rom"}, &Design::Memory::name);
+    require(rom != design.memories().end());
+    checkEqual(rom->width, u32{8});
+    checkEqual(rom->size, u32{16});
+    const auto romIndex = static_cast<std::size_t>(rom - design.memories().begin());
+    checkEqual(design.memoryWord(romIndex, 2), u64{2 * 17 + 3});  // What the source gave it
+    checkEqual(design.memoryWord(romIndex, 16), u64{0});          // Outside
+    const auto shifted = std::ranges::find(design.memories(), std::string{"ram6"}, &Design::Memory::name);
+    require(shifted != design.memories().end());
+    checkEqual(shifted->offset, u64{4});
+    const auto shiftedIndex = static_cast<std::size_t>(shifted - design.memories().begin());
+    checkEqual(design.memoryWord(shiftedIndex, 4), u64{4 + 0x20});
+    checkEqual(design.memoryWord(shiftedIndex, 3), u64{0});  // Below its first address
+    checkEqual(design.statistics().memoryBits, std::size_t{16 * 8 * 5 + 8 * 16 + 8 * 8});
+
+    section("a reset gives a memory its initial content back", [&] {
+        const auto clk = *design.findPort("clk"), we = *design.findPort("we"), waddr = *design.findPort("waddr"), wdata = *design.findPort("wdata");
+        const auto ram1 = static_cast<std::size_t>(std::ranges::find(design.memories(), std::string{"ram1"}, &Design::Memory::name) - design.memories().begin());
+        require(design.settle());
+        design.set(we, 1);
+        design.set(waddr, 5);
+        design.set(wdata, 0xEE);
+        design.drive(clk, 0, true);
+        require(design.settle());
+        checkEqual(design.memoryWord(ram1, 5), u64{0xEE});
+        design.reset();
+        checkEqual(design.memoryWord(ram1, 5), u64{5 * 3 + 1});
+    });
 }};
 
 const Scenario oneSourceThreeNetlists{"One source mapped three ways gives one behaviour", {"fpga", "design"}, [] {
@@ -263,9 +299,10 @@ const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the c
         checkEqual(refusal(netlist(in, gate("back", "$_AND_", "3", "3", "2"))).path, std::string{"/modules/top/cells/back"});
     });
     section("a type that is not modelled", [&] {
-        const auto error = refusal(netlist(in, R"("ram": {"type": "$mem_v2", "connections": {"RD_DATA": [3], "RD_ADDR": [2]}})"));
+        const auto error = refusal(netlist(in, R"("ram": {"type": "$memrd", "connections": {"DATA": [3], "ADDR": [2]}})"));
         checkEqual(error.path, std::string{"/modules/top/cells/ram"});
-        check(error.message.find("$mem_v2") != std::string::npos);
+        check(error.message.find("memory -nomap") != std::string::npos);  // What to do about it
+        check(!Design::parse(netlist(in, R"("t": {"type": "$tribuf", "connections": {"A": [2], "EN": [2], "Y": [3]}})")));
         check(!Design::parse(netlist(in, gate("t", "$_TBUF_", "2", "2", "3"))));
         check(!Design::parse(netlist(in, R"("f": {"type": "$_DFFSR_PPP_", "connections": {"C": [2], "S": [2], "R": [2], "D": [2], "Q": [3]}})")));
     });
