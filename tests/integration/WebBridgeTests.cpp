@@ -507,6 +507,25 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     check(answer.at("manifest").is_null());
     checkEqual(answer.at("problem").at("path"), "/sources/0");
     check(answer.at("problem").at("message").get<std::string>().contains(".."));
+
+    // A manifest that is a link out of the working directory is not read: the page is told, and given nothing of it.
+    const auto elsewhere = std::filesystem::temp_directory_path() / "siliconforge-bridge-project-elsewhere.json";
+    { std::ofstream{elsewhere} << R"({"formatVersion": 1, "environment": "fpga", "board": "tang-nano-4k"})"; }
+    std::filesystem::remove(directory / "siliconforge.json");
+    std::error_code linking;
+    std::filesystem::create_symlink(elsewhere, directory / "siliconforge.json", linking);
+    if (!linking) {  // Making a link needs a privilege a machine may not give
+        answer = project();
+        check(answer.at("manifest").is_null());
+        check(!answer.at("problem").is_null());
+        std::filesystem::remove(directory / "siliconforge.json");
+    }
+    std::filesystem::remove(elsewhere);
+    // A manifest larger than a manifest may be is not read either.
+    { std::ofstream{directory / "siliconforge.json"} << std::string(siliconforge::project::maxManifestBytes + 1, ' '); }
+    answer = project();
+    check(answer.at("manifest").is_null());
+    check(answer.at("problem").at("message").get<std::string>().contains("Larger"));
     std::error_code error;
     std::filesystem::remove_all(directory, error);
 }};

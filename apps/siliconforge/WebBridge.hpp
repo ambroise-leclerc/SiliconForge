@@ -2465,8 +2465,21 @@ private:
         // microcontroller project); it is null when the file is wrong, and `problem` then says where and why
         // ({"path", "message"}). Read at each call: the editor, the agent or the terminal may have changed the file.
         app.cppFunction("sf.project", [this] {
-            const auto     read = siliconforge::project::read(workspace);
-            nlohmann::json answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
+            // Read as every file of the project is (sources: inside the working directory, links that leave it refused,
+            // at most the size a manifest may have), then checked.
+            nlohmann::json  answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
+            std::error_code error;
+            const auto      found = std::filesystem::symlink_status(workspace / std::string{siliconforge::project::manifestName}, error);
+            if (found.type() == std::filesystem::file_type::not_found) {
+                answer["manifest"] = siliconforge::project::Manifest{}.toJson();  // A project without a manifest
+                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            }
+            const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
+            if (!text) {
+                answer["problem"] = {{"path", ""}, {"message", text.error().message}};
+                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            }
+            const auto read = siliconforge::project::parse(*text);
             if (read)
                 answer["manifest"] = read->toJson();
             else
