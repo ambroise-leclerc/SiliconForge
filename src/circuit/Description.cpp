@@ -1550,16 +1550,27 @@ std::expected<void, LoadError> validateBoard(const Json& board) {
         const auto width  = board.at("size").at(0).get<int>(), height = board.at("size").at(1).get<int>();
         // The pins of every microcontroller that the board carries must be in its package.
         std::vector<std::set<int>> packages;
+        std::vector<std::set<int>> banks;  // The I/O banks of each of them, for those whose pins say theirs
         for (std::size_t m = 0; m < board.at("mcu").size(); ++m) {
-            std::set<int> numbers;
+            std::set<int> numbers, groups;
             try {
-                for (const auto& pin : mcu::builtinDescription(board.at("mcu")[m].get<std::string>()).at("package").at("pins"))
+                for (const auto& pin : mcu::builtinDescription(board.at("mcu")[m].get<std::string>()).at("package").at("pins")) {
                     numbers.insert(pin.at("n").get<int>());
+                    if (pin.contains("bank") && pin.at("bank").is_number_integer())
+                        groups.insert(pin.at("bank").get<int>());
+                }
             } catch (const std::exception&) {
                 fail(at("/mcu", m), "Unknown microcontroller: " + board.at("mcu")[m].get<std::string>());
             }
             packages.push_back(std::move(numbers));
+            banks.push_back(std::move(groups));
         }
+        // The supply the board gives a bank is that of a bank every chip it carries has.
+        if (board.contains("banks"))
+            for (const auto& [bank, volts] : board.at("banks").items())
+                for (std::size_t m = 0; m < banks.size(); ++m)
+                    if (!banks[m].contains(std::stoi(bank)))
+                        fail(child("/banks", bank), "The " + board.at("mcu")[m].get<std::string>() + " has no I/O bank " + bank);
         std::set<std::string>            names;
         std::set<std::pair<int, int>>    places;
         std::set<int>                    pinsUsed;

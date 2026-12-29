@@ -177,3 +177,112 @@ const Scenario thePartsOfTheTangNano4kFollowTheDesign{"The LED and the keys sold
         });
     });
 }};
+
+const Scenario thePinsOfABankAreAtItsVoltage{"The pins of an I/O bank drive, are pulled up and read at the voltage the board gives the bank", {"circuit", "board", "fpga", "tang", "bank"}, [] {
+    const auto* board = circuit::BoardLibrary::builtin().find("tang-nano-4k");
+    require(board != nullptr);
+    // The schematic of the Tang Nano 4K: VCCO2 at 2.5 V, VCCO3 at 1.8 V, the banks 0 and 1 at 3.3 V as the chip.
+    check(board->at("banks") == Json({{"2", 2.5}, {"3", 1.8}}));
+
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    auto design = fpga::Design::parse(sourceFile("tests/data/fpga/blink.json"));
+    require(design);
+    // The clock and the LED where the board has them; the button on a free pin of the bank 3, pulled up by the chip;
+    // two bits of the counter as outputs of the bank 3 (pin 16) and of the bank 1 (pin 39).
+    auto constraints = fpga::Constraints::parseCst(R"(IO_LOC "clk" 45;
+IO_LOC "led" 10;
+IO_LOC "button" 13;
+IO_PORT "button" PULL_MODE=UP;
+IO_LOC "count[0]" 16;
+IO_LOC "count[1]" 39;
+)");
+    require(constraints);
+    require(chip->configure(std::move(*design), *constraints));
+    require(chip->setOscillator("45", 27'000'000));
+    auto model = circuit::Circuit::create(onTheTangNano4k(), circuit::Library::builtin());
+    require(model);
+    auto& circuit = **model;
+    require(circuit.attach(*chip));
+    for (auto& pin : chip->pins())
+        pin.subscribeDrive([&](const Pin&, Cycles) { circuit.update(); });
+    circuit.update();
+    check(circuit.supplyVoltage() == approx(3.3));  // The chip, and the rail of the circuit
+
+    then("an output of the bank 3 is high at 1.8 V, one of the bank 1 at 3.3 V", [&] {
+        double high3 = 0, high1 = 0;
+        for (int step = 0; step < 16; ++step) {
+            chip->run(1);
+            if (chip->pin("IOB6A")->level())
+                high3 = std::max(high3, circuit.voltageAt("@16").value_or(0));
+            if (chip->pin("IOT26A")->level())
+                high1 = std::max(high1, circuit.voltageAt("@39").value_or(0));
+        }
+        check(high3 == approx(1.8));
+        check(high1 == approx(3.3));
+    });
+    then("the pull-up of an input of the bank 3 holds it at 1.8 V", [&] {
+        check(chip->pin("IOB4A")->hasPullUp());
+        check(circuit.voltageAt("@13").value_or(0) == approx(1.8));
+        check(chip->pin("IOB4A")->level());
+    });
+    then("1 V is a high level for an input of the bank 3, and a low one for an input of the bank 0", [&] {
+        require(circuit.force("IOB4A", 1.0));  // The button, bank 3: above half of 1.8 V
+        check(chip->pin("IOB4A")->level());
+        require(circuit.force("IOB4A", 0.8));
+        check(!chip->pin("IOB4A")->level());
+        require(circuit.force("IOB4A", std::nullopt));
+        check(chip->pin("IOB4A")->level());
+        require(circuit.force("IOT5B", 1.0));  // The pin 9, bank 0, an input no port uses: below half of 3.3 V
+        check(!chip->pin("IOT5B")->level());
+        require(circuit.force("IOT5B", 1.8));
+        check(chip->pin("IOT5B")->level());
+    });
+    then("a board cannot give a supply to a bank its chip does not have", [&] {
+        auto wrong       = *board;
+        wrong["id"]      = "wrong";
+        wrong["banks"]   = {{"7", 1.8}};
+        const auto fits  = circuit::validateBoard(wrong);
+        require(!fits);
+        checkEqual(fits.error().path, std::string{"/banks/7"});
+    });
+}};
+
+const Scenario twoHighOutputsOfDifferentBanksAreNotAtTheSameLevel{"Two high outputs of banks at different voltages, wired together, fight each other", {"circuit", "board", "fpga", "tang", "bank"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    auto design = fpga::Design::parse(sourceFile("tests/data/fpga/blink.json"));
+    require(design);
+    auto constraints = fpga::Constraints::parseCst("IO_LOC \"clk\" 45;\nIO_LOC \"button\" 13;\nIO_PORT \"button\" PULL_MODE=UP;\nIO_LOC \"count[0]\" 16;\nIO_LOC \"count[1]\" 39;\n");
+    require(constraints);
+    require(chip->configure(std::move(*design), *constraints));
+    require(chip->setOscillator("45", 27'000'000));
+    auto description     = onTheTangNano4k();
+    description["wires"] = Json::array({{{"id", "wire-1"}, {"from", "@16"}, {"to", "@39"}, {"color", "yellow"}}});
+    require(circuit::validateCircuit(description));
+    auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+    require(model);
+    auto& circuit = **model;
+    require(circuit.attach(*chip));
+    for (auto& pin : chip->pins())
+        pin.subscribeDrive([&](const Pin&, Cycles) { circuit.update(); });
+    circuit.update();
+    // The pin 16 is in the bank 3 (1.8 V), the pin 39 in the bank 1 (3.3 V): both high, the net is between the two, and
+    // each of the 16 values of the counter is one of the four cases.
+    bool bothHigh = false, bothLow = false;
+    for (int step = 0; step < 32; ++step) {
+        chip->run(1);
+        const auto low   = chip->pin("IOB6A")->level(), high = chip->pin("IOT26A")->level();
+        const auto volts = circuit.voltageAt("@16").value_or(-1);
+        if (low && high) {
+            bothHigh = true;
+            check(volts > 1.9);
+            check(volts < 3.2);
+        } else if (!low && !high) {
+            bothLow = true;
+            check(volts == approx(0.0));
+        }
+    }
+    check(bothHigh);
+    check(bothLow);
+}};
