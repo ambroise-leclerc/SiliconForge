@@ -279,9 +279,9 @@ std::vector<Diagnostic> ledReversed(const Facts& facts) {
         if (!(a.groundVia && (!c.pinsVia.empty() || c.supplyVia)))
             continue;
         // A resistor between a pin and the ground (the pull-down of the LED pin of a Tang Nano 4K, #343) puts each of the
-        // two beyond resistors of the other. The side a net is on is then the nearer one, counted in resistors: the
-        // LED is turned round when its anode is nearer to the ground than to any source, and its cathode nearer to a
-        // source than to the ground.
+        // two beyond a resistor of the other. The side a net is on is then the nearer one, counted in resistors (see
+        // Net::sourceHops): the LED is turned round when its anode is nearer to the ground than to any source, and its
+        // cathode nearer to a source than to the ground.
         if (a.groundHops >= a.sourceHops || c.sourceHops >= c.groundHops)
             continue;
         found.push_back({"led-reversed", "info", {part.id}, {part.terminals[0].hole, part.terminals[1].hole},

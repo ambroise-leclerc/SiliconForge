@@ -3844,7 +3844,8 @@ diagnostics::Facts Circuit::facts() const {
         net.pinsVia   = net.pins;
         net.supplyVia = net.supply;
         net.groundVia = net.ground;
-        net.sourceHops = net.pins.empty() && !net.supply ? diagnostics::Net::unreachable : 0;
+        // The ground is never a source, whatever pin is plugged on it.
+        net.sourceHops = !net.ground && (net.supply || !net.pins.empty()) ? 0 : diagnostics::Net::unreachable;
         net.groundHops = net.ground ? 0 : diagnostics::Net::unreachable;
     }
     for (bool grown = true; grown;) {
@@ -3866,8 +3867,12 @@ diagnostics::Facts Circuit::facts() const {
                     }
                 if (pair.first->supplyVia && !to.supplyVia) { to.supplyVia = true; grown = true; }
                 if (pair.first->groundVia && !to.groundVia) { to.groundVia = true; grown = true; }
-                if (pair.first->sourceHops + 1 < to.sourceHops) { to.sourceHops = pair.first->sourceHops + 1; grown = true; }
-                if (pair.first->groundHops + 1 < to.groundHops) { to.groundHops = pair.first->groundHops + 1; grown = true; }
+                // A path stops at a net that holds its potential: no source is reached through the ground, and the ground
+                // is not reached through a source.
+                const auto& from      = *pair.first;
+                const bool  isSource  = !from.ground && (from.supply || !from.pins.empty());
+                if (!from.ground && from.sourceHops + 1 < to.sourceHops) { to.sourceHops = from.sourceHops + 1; grown = true; }
+                if (!isSource && from.groundHops + 1 < to.groundHops) { to.groundHops = from.groundHops + 1; grown = true; }
             }
         }
     }

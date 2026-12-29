@@ -33,7 +33,7 @@ dg::Net net(bool rail = false, bool supply = false, std::vector<std::string> pin
     result.pinsVia     = result.pins;
     result.supplyVia   = result.supply;
     result.groundVia   = result.ground;
-    result.sourceHops  = result.supply || !result.pins.empty() ? 0 : dg::Net::unreachable;
+    result.sourceHops  = !result.ground && (result.supply || !result.pins.empty()) ? 0 : dg::Net::unreachable;
     result.groundHops  = result.ground ? 0 : dg::Net::unreachable;
     result.connections = connections;
     result.driven      = driven || rail || !result.pins.empty();
@@ -143,13 +143,16 @@ const Scenario aLedTurnedRoundIsNoted{"A LED with its anode to the ground and it
         base.groundHops = groundHops;
         return base;
     };
-    facts.nets = {beside(net(false, false, {"D13"}), 0, 1), beside(net(true, false), 1, 0)};
+    facts.nets = {beside(net(false, false, {"D13"}), 0, 1), beside(net(true, false), dg::Net::unreachable, 0)};
     check(dg::ledReversed(facts).empty());
     // The other way round, it is still seen: the anode on the ground, the cathode on the pin.
-    facts.nets = {beside(net(true, false), 1, 0), beside(net(false, false, {"D13"}), 0, 1)};
+    facts.nets = {beside(net(true, false), dg::Net::unreachable, 0), beside(net(false, false, {"D13"}), 0, 1)};
     check(dg::ledReversed(facts).size() == 1);
-    // ...and with a series resistor on the side of the ground: the anode is one resistor from the ground, two from the pin.
-    facts.nets = {beside(net(), 2, 1), beside(net(false, false, {"D13"}), 0, 1)};
+    // ...and with a series resistor on the side of the ground: the anode is one resistor from the ground.
+    facts.nets = {beside(net(), dg::Net::unreachable, 1), beside(net(false, false, {"D13"}), 0, 1)};
+    check(dg::ledReversed(facts).size() == 1);
+    // A pin plugged on the ground does not make the ground a source: the anode there, the cathode on another pin.
+    facts.nets = {net(true, false, {"D2"}), net(false, false, {"D13"})};
     check(dg::ledReversed(facts).size() == 1);
 }};
 
