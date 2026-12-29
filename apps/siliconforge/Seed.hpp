@@ -3,6 +3,9 @@
 #include "EmbeddedFirmware.hpp"
 
 #include <siliconforge/circuit/Circuit.hpp>
+#include <siliconforge/scenario/Project.hpp>
+
+#include <nlohmann/json.hpp>
 
 #include <array>
 #include <expected>
@@ -16,7 +19,8 @@
 /// What a new working directory of the service holds (ADR 0012): the editor can only change files that exist and the
 /// bench only runs the scenarios of scenarios/, and a session has neither a terminal nor a way to create files. An
 /// empty directory gets the C sources of the examples in src/, and the scenario of the demonstration with the circuit
-/// and the firmware it names, laid out as in the source tree.
+/// and the firmware it names, laid out as in the source tree. Its manifest (siliconforge.json, #306) says what it is: a
+/// microcontroller project on an ATmega328P, with those sources and that firmware.
 namespace siliconforge::app::seed {
 
 /// Fills `directory` when it is empty; one that holds anything is left as it is. Returns why it could not be filled.
@@ -45,7 +49,15 @@ namespace siliconforge::app::seed {
     for (const auto& [relative, bytes] : files)
         if (auto written = write(relative, bytes); !written)
             return written;
-    return {};
+    nlohmann::json sources = nlohmann::json::array();
+    for (const auto& [name, text] : embedded::sources)
+        sources.push_back("src/" + std::string{name});
+    const nlohmann::json manifest{{"formatVersion", siliconforge::project::formatVersion},
+                                  {"environment", "mcu"},
+                                  {"chip", "atmega328p"},
+                                  {"sources", std::move(sources)},
+                                  {"firmware", "firmware/prebuilt/pwm_setpoint.hex"}};
+    return write(std::filesystem::path{std::string{siliconforge::project::manifestName}}, manifest.dump(2) + "\n");
 }
 
 }  // namespace siliconforge::app::seed

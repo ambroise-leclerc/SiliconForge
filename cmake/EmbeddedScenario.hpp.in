@@ -5,4 +5,9 @@ inline constexpr unsigned char scenarioSchemaBytes[] = {
 @SILICONFORGE_SCENARIO_SCHEMA_BYTES@
 };
 inline const std::string_view scenarioSchema{reinterpret_cast<const char*>(scenarioSchemaBytes), sizeof scenarioSchemaBytes};
+inline constexpr unsigned char projectSchemaBytes[] = {
+@SILICONFORGE_PROJECT_SCHEMA_BYTES@
+};
+/// schemas/project.schema.json: the manifest of a project (#306).
+inline const std::string_view projectSchema{reinterpret_cast<const char*>(projectSchemaBytes), sizeof projectSchemaBytes};
 }

@@ -4,6 +4,7 @@
 #include "../../apps/siliconforge/Bench.hpp"
 #include "../../apps/siliconforge/Seed.hpp"
 
+#include <algorithm>
 #include <webfront/testing/Bdd.hpp>
 
 #include <filesystem>
@@ -526,6 +527,20 @@ const Scenario aNewWorkspaceOfTheServiceIsSeeded{"A new working directory of the
         require(app::seed::fill(root));
         then("it holds the C sources of the examples for the editor", [&] {
             checkEqual(text(root / "src" / "blink.c"), std::string{app::embedded::source("blink.c")});
+        });
+        then("its manifest says what it is: a microcontroller project, with its sources and the firmware of its scenario", [&] {
+            const auto manifest = siliconforge::project::read(root);
+            if (!manifest)
+                fail(manifest.error().path, ": ", manifest.error().message);
+            check(manifest->declared);
+            checkEqual(manifest->environment, std::string{"mcu"});
+            checkEqual(manifest->chip, std::string{"atmega328p"});
+            checkEqual(manifest->firmware, std::string{"firmware/prebuilt/pwm_setpoint.hex"});
+            check(std::ranges::find(manifest->sources, std::string{"src/blink.c"}) != manifest->sources.end());
+            // Every file it names is there.
+            check(fs::exists(root / manifest->firmware));
+            for (const auto& source : manifest->sources)
+                check(fs::exists(root / source));
         });
         then("its scenario runs on its bench, within the bounds and the quota of a session", [&] {
             const app::bench::Workspace session{root, {.root = root, .maxSeconds = 60, .maxEvents = 1000000}, {.bytes = 16 * 1024 * 1024, .files = 256}};

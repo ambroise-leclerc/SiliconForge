@@ -119,9 +119,13 @@ de courant (port ou banque). La tension d’alimentation vient de la puce, et de
   "build": [
     "yosys -q -p \"read_verilog rtl/top.v; synth -top top; write_json build/top.json\""
   ],
-  "design": "build/top.json"
+  "design": "build/top.json",
+  "constraints": "tang-nano-4k.cst"
 }
 ```
+
+Le manifeste nomme aussi les contraintes qui placent le design (`constraints`), ajoutées à la réalisation (#306) :
+une netliste ne se charge pas sans elles. Le guide est [PROJECT.md](../PROJECT.md).
 
 Sans manifeste, le projet est un projet de microcontrôleur, comme aujourd’hui. Un scénario de banc nomme `firmware`
 ou `design` ; la session enregistre l’un ou l’autre.
