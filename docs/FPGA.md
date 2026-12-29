@@ -40,8 +40,8 @@ SiliconForge ne lance pas Yosys : il charge la netlist, comme il charge un fichi
 
 Limites actuelles, refusées à la compilation avec le nom de la cellule et sa position dans le source :
 
-- un tampon à trois états dont la sortie n’est pas un port du sommet (un bus interne), ou deux tampons sur le même
-  bit d’un port ;
+- un tampon à trois états dont la sortie n’est pas un port du sommet (un bus interne), deux tampons sur le même bit
+  d’un port, ou un seul tampon à cheval sur un port bidirectionnel et un port de sortie ;
 - les mémoires dont les mots dépassent 64 bits, celles qu’on écrit sans horloge, les ports plus larges qu’un mot, et
   les accès non rassemblés (`$memrd`, `$memwr` : lancer `memory -nomap` dans Yosys) ;
 - les primitives d’un fabricant (PLL, oscillateur interne, BSRAM) ;

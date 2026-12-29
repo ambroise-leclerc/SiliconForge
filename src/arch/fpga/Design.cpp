@@ -317,7 +317,14 @@ private:
         if (type == "$tribuf" || type == "$_TBUF_") {
             // On a bidirectional port its net is the input the pin is read by, and it writes no word. On an output it
             // writes what the design reads of that output: the level it drives, 0 when it releases (see tribuf()).
-            if (nets && !nets->empty() && std::ranges::none_of(*nets, [&](u32 one) { return driver.contains(root(one)); }))
+            if (!nets || nets->empty())
+                return;
+            const auto read = static_cast<std::size_t>(std::ranges::count_if(*nets, [&](u32 one) { return driver.contains(root(one)); }));
+            // One buffer over bits of both kinds would write some of its bits and not the others: refused, rather
+            // than read as nothing the bits of the output.
+            if (read != 0 && read != nets->size())
+                unsupported(flat, "A tristate buffer drives bits of a bidirectional port and bits of an output: one buffer for each");
+            if (read == 0)
                 flat.outSlots = allocate(*nets, flat.pointer, per(flat));
             return;
         }
