@@ -29,6 +29,11 @@ public:
     ~Device() override;
 
     [[nodiscard]] std::string_view name() const noexcept override { return deviceName; }
+    /// The family of the vendor ("gowin.gw1ns-4"), which names its primitives; empty when the description has none.
+    [[nodiscard]] std::string_view family() const noexcept { return familyName; }
+    /// Makes a design of the text of a netlist for this chip: a cell that is a primitive of its vendor (an I/O buffer
+    /// of Gowin) is the one the vendor models (#344); any other chip refuses it. configure() then takes the design.
+    [[nodiscard]] std::expected<Design, DescriptionError> build(std::string_view netlist) const;
     [[nodiscard]] std::string_view architecture() const noexcept override { return "fpga"; }
     [[nodiscard]] u64              clockHz() const noexcept override { return timeBase; }
     [[nodiscard]] std::string_view chipJson() const noexcept override { return chip; }
@@ -108,6 +113,7 @@ private:
     void                                     show(std::size_t index, bool always);
 
     std::string                         deviceName;
+    std::string                         familyName;
     std::string                         chip;
     u64                                 timeBase{1};
     double                              supply{3.3};
@@ -132,5 +138,9 @@ private:
 [[nodiscard]] nlohmann::json                builtinDescription(std::string_view name);
 /// Creates a built-in FPGA by name, case-insensitively ("gw1nsr-4c"). Null for an unknown name.
 [[nodiscard]] std::unique_ptr<Device> create(std::string_view name);
+/// The primitives the vendor of a family models, as a netlist of generic cells (fpgas/primitives/<vendor>.json): the
+/// vendor is what comes before the first dot of the family ("gowin" of "gowin.gw1ns-4"). Null for a vendor that has
+/// none.
+[[nodiscard]] const Netlist* primitives(std::string_view family);
 
 }  // namespace siliconforge::fpga

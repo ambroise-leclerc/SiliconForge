@@ -11,6 +11,9 @@ yosys -q -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memor
 A design that releases a pin (`assign sda = oe ? 1'b0 : 1'bz;`, a bidirectional port) needs the `tribuf` pass, which
 makes a tristate buffer of it: `proc; tribuf; opt; memory -nomap; opt`.
 
+A design may instantiate the I/O buffers of Gowin (`IBUF`, `OBUF`, `TBUF`, `IOBUF`): declare them from the library of
+Yosys (`read_verilog -lib +/gowin/cells_sim.v`) and drop the unused ones (`hierarchy -check -top <top> -purge_lib`).
+
 | Design | Board | What it does |
 |---|---|---|
 | `blink` | Sipeed Tang Nano 4K (`tang-nano-4k.cst`) | The LED of the board (pin 10) blinks with a period of 0.62 s; the key S2 (pin 15) holds it off |

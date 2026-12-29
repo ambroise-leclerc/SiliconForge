@@ -751,6 +751,102 @@ IO_LOC "lows[0]" 22;
     });
 }};
 
+const Scenario theIoBuffersOfGowinAreModelled{"A design that instantiates the I/O buffers of Gowin runs on a Gowin chip, which models them", {"fpga", "device", "primitives"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    checkEqual(std::string{chip->family()}, std::string{"gowin.gw1ns-4"});
+    // The primitives are those of the vendor: what comes before the first dot of the family.
+    require(fpga::primitives("gowin.gw1ns-4") != nullptr);
+    check(fpga::primitives("gowin.gw1n-9") == fpga::primitives("gowin.gw1ns-4"));
+    check(fpga::primitives("gowin") == fpga::primitives("gowin.gw1ns-4"));
+    check(fpga::primitives("lattice.ice40") == nullptr);
+    check(fpga::primitives("") == nullptr);
+    for (const char* name : {"IBUF", "OBUF", "TBUF", "IOBUF"}) {
+        const auto note = info(name);
+        check(fpga::primitives("gowin")->module(name) != nullptr);
+    }
+
+    const auto netlist = sourceFile("tests/data/fpga/gowin_io.json");
+    auto       design  = chip->build(netlist);
+    if (!design)
+        fail(design.error().path, ": ", design.error().message);
+    checkEqual(design->statistics().releasableBits, std::size_t{2});  // The pads of the TBUF and of the IOBUF
+    require(chip->configure(std::move(*design), constraints(R"(IO_LOC "pad_in" 13;
+IO_LOC "release_n" 14;
+IO_LOC "pad_out" 16;
+IO_LOC "pad_tri" 17;
+IO_LOC "pad_io" 18;
+IO_PORT "pad_io" PULL_MODE=UP;
+IO_LOC "io_seen" 19;
+)")));
+    auto* in      = chip->pin("IOB4A");
+    auto* release = chip->pin("IOB4B");
+    auto* out     = chip->pin("IOB6A");
+    auto* tri     = chip->pin("IOB6B");
+    auto* io      = chip->pin("IOB13A");
+    auto* seen    = chip->pin("IOB13B");
+    require(in && release && out && tri && io && seen);
+
+    then("an IBUF and an OBUF are wires: the output pad shows the inverse of the input pad, as the design asks", [&] {
+        in->setExternal(true);
+        release->setExternal(false);
+        chip->run(1);
+        check(out->isOutput());
+        check(!out->level());
+        in->setExternal(false);
+        chip->run(1);
+        check(out->level());
+    });
+    then("a TBUF drives its pad while OEN is low, and releases it while OEN is high", [&] {
+        in->setExternal(true);
+        release->setExternal(false);
+        chip->run(1);
+        check(tri->isOutput());
+        check(tri->level());
+        release->setExternal(true);
+        chip->run(1);
+        check(!tri->isOutput());
+        release->setExternal(false);
+        in->setExternal(false);
+        chip->run(1);
+        check(tri->isOutput());
+        check(!tri->level());
+    });
+    then("an IOBUF pulls its pad low or releases it, and its output is what the pad shows", [&] {
+        // OEN is `in`: high, the pad is released and its pull-up holds it high; low, the pad is driven with 0.
+        in->setExternal(true);
+        release->setExternal(false);
+        chip->run(1);
+        check(!io->isOutput());
+        check(io->hasPullUp());
+        check(io->level());
+        check(seen->level());
+        io->setExternal(false);  // Another device on the line
+        chip->run(1);
+        check(!seen->level());
+        io->setExternal(std::nullopt);
+        in->setExternal(false);
+        chip->run(1);
+        check(io->isOutput());
+        check(!io->level());
+        check(!seen->level());
+    });
+    then("without the primitives of a vendor, the same netlist is refused at the first of them", [&] {
+        const auto alone = fpga::Design::parse(netlist);
+        require(!alone);
+        check(alone.error().path.starts_with("/modules/gowin_io/cells/"));
+        check(alone.error().message.starts_with("Not a module of the netlist, and not a primitive that is modelled: "));
+    });
+    then("a primitive the vendor does not model yet is refused by its name", [&] {
+        const auto pll = chip->build(R"({"modules": {"top": {"attributes": {"top": "00000000000000000000000000000001"},
+            "ports": {"clk": {"direction": "input", "bits": [2]}, "fast": {"direction": "output", "bits": [3]}},
+            "cells": {"pll": {"type": "rPLL", "connections": {"CLKIN": [2], "CLKOUT": [3]}}}, "netnames": {}}}})");
+        require(!pll);
+        checkEqual(pll.error().path, std::string{"/modules/top/cells/pll"});
+        check(pll.error().message.ends_with("rPLL"));
+    });
+}};
+
 const Scenario aTraceIsReadAsItRecords{"A trace is read as it records: by the number of its changes, within a limit, a capture at a time", {"fpga", "device", "trace"}, [] {
     auto chip = fpga::create("gw1nsr-4c");
     require(chip->configure(blink(), constraints(tangNano4k)));

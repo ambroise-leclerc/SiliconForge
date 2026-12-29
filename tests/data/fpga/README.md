@@ -16,6 +16,10 @@ a vendor: what the engine runs (ADR 0014). `alu` is also mapped to gates (`alu.g
 `tristate.json` is `tristate.v` through the `tribuf` pass, which makes tristate buffers of the pins that are released
 (the command is at the head of the source); it has no trace: its pins are checked on the chip (#345).
 
+`gowin_io.json` is `gowin_io.v`, which instantiates the I/O buffers of Gowin: they stay black boxes in the netlist,
+and a Gowin chip runs its own model of each (`fpgas/primitives/gowin.v`, #344). The command is at the head of the
+source.
+
 `values.json` is written before the memories are collected: it shows how Yosys writes texts, ranges and a memory.
 
 ## Traces

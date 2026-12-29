@@ -826,7 +826,7 @@ struct Scenario::State {
             return;
         }
         // Parsed again for each run: a design is consumed by the chip it configures.
-        auto built  = fpga::Design::parse(design->first);
+        auto built  = static_cast<fpga::Device&>(chip).build(design->first);
         auto placed = fpga::Constraints::parseCst(design->second);
         (void)static_cast<fpga::Device&>(chip).configure(std::move(*built), *placed);
     }
@@ -909,7 +909,7 @@ void Scenario::State::parseDesign(const Json& document, const std::filesystem::p
     };
     auto [netlistFile, netlist]         = read("netlist", "netlist");
     auto [constraintsFile, constraints] = read("constraints", "constraints");
-    auto built = fpga::Design::parse(netlist);
+    auto built = target->build(netlist);  // With the primitives of the vendor of the chip
     if (!built)
         reject(Problem::Cause::Unreadable, built.error().path, built.error().message, netlistFile);
     const auto placed = fpga::Constraints::parseCst(constraints);

@@ -44,7 +44,8 @@ Limites actuelles, refusées à la compilation avec le nom de la cellule et sa p
   d’un port, ou un seul tampon à cheval sur un port bidirectionnel et un port de sortie ;
 - les mémoires dont les mots dépassent 64 bits, celles qu’on écrit sans horloge, les ports plus larges qu’un mot, et
   les accès non rassemblés (`$memrd`, `$memwr` : lancer `memory -nomap` dans Yosys) ;
-- les primitives d’un fabricant (PLL, oscillateur interne, BSRAM) ;
+- les primitives d’un fabricant qui ne sont pas encore modélisées : PLL, oscillateur interne, BSRAM (les tampons
+  d’E/S de Gowin le sont, voir « Primitives d’un fabricant ») ;
 - l’arithmétique, les comparaisons d’ordre et les décalages de plus de 64 bits (la logique bit à bit, les
   multiplexeurs, les égalités, les réductions et les registres n’ont pas de limite) ;
 - les registres à mise à un et à zéro séparées (`$dffsr`), à chargement asynchrone (`$aldff`) ;
@@ -52,6 +53,28 @@ Limites actuelles, refusées à la compilation avec le nom de la cellule et sa p
 
 La simulation a deux états : un bit indéfini (`x`), en haute impédance (`z`) ou que rien ne pilote se lit 0 ; le
 design les compte (`Design::statistics()`).
+
+### Primitives d’un fabricant
+
+Un design peut instancier des primitives du fabricant de la puce (#344). Chaque fabricant a son registre :
+`fpgas/primitives/<fabricant>.v` décrit chaque primitive modélisée par un module de cellules génériques, et Yosys en
+fait la netliste embarquée `fpgas/primitives/<fabricant>.json`. Le fabricant est ce qui précède le premier point de
+`family` dans la description de la puce (`gowin` pour `gowin.gw1ns-4`).
+
+| Gowin | Rôle |
+| --- | --- |
+| `IBUF`, `OBUF` | Tampons d’entrée et de sortie : des fils |
+| `TBUF` | Sortie pilotée tant que `OEN` est bas, relâchée quand il est haut |
+| `IOBUF` | Broche bidirectionnelle : pilotée avec `I` tant que `OEN` est bas ; `O` est ce que la broche montre |
+
+- Dans le flux de synthèse, les primitives se déclarent depuis la bibliothèque de Yosys et restent des boîtes noires
+  dans la netliste : `read_verilog -lib +/gowin/cells_sim.v; read_verilog top.v; hierarchy -check -top top -purge_lib;
+  proc; opt; write_json top.json`. La puce exécute son propre modèle de chacune.
+- `Device::build(netliste)` construit le design avec les primitives du fabricant de la puce ; le chargement dans la
+  fenêtre et le banc passent par là. `Design::parse` seul n’en connaît aucune.
+- Une primitive que le fabricant n’a pas dans son registre est refusée par son nom, à sa cellule.
+- Ajouter une primitive : écrire son module dans le `.v`, relancer la commande Yosys en tête du fichier. Une primitive
+  qui a besoin du temps (oscillateur, PLL) ne s’écrit pas ainsi : elle demande que la puce lui donne une horloge.
 
 ### Trois états
 
