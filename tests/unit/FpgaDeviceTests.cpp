@@ -635,6 +635,13 @@ const Scenario aTristateBufferInsideADesignIsRefused{"A tristate buffer that dri
     const auto  two   = refused(twice, R"("d": {"direction": "input", "bits": [2]}, "oe": {"direction": "input", "bits": [3]}, "y": {"direction": "inout", "bits": [4]})");
     checkEqual(two.path, std::string{"/modules/top/cells/second"});
     check(two.message.starts_with("Two tristate buffers drive the same bit of the port y"));
+
+    // One buffer of two bits, over a bit of a bidirectional port and a bit of an output.
+    const char* mixed = R"("both": {"type": "$tribuf", "parameters": {"WIDTH": "10"}, "connections": {"A": [2, 2], "EN": [3], "Y": [4, 5]}})";
+    const auto  split = refused(mixed, R"("d": {"direction": "input", "bits": [2]}, "oe": {"direction": "input", "bits": [3]},
+                                         "io": {"direction": "inout", "bits": [4]}, "y": {"direction": "output", "bits": [5]})");
+    checkEqual(split.path, std::string{"/modules/top/cells/both"});
+    check(split.message.starts_with("A tristate buffer drives bits of a bidirectional port and bits of an output"));
 }};
 
 const Scenario aPinIsDrivenOrReleasedByTheDesign{"A pin is driven or released by the design, and a released pin is an input again", {"fpga", "device", "tristate"}, [] {
