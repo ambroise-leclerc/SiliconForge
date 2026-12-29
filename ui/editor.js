@@ -250,7 +250,8 @@ window.SiliconForgeEditor = (root, host) => {
     }),
     /**
      * Marks the lines the tools of a build named: [{path, line, severity, message}], which replace those of the build
-     * before. The marks of a file are drawn in its gutter, and follow its text as it is edited.
+     * before. The marks of a file are drawn in its gutter, and follow its text as it is edited. The lines are those of
+     * the files as they are saved.
      */
     mark(list) {
       marks.clear();
@@ -258,6 +259,10 @@ window.SiliconForgeEditor = (root, host) => {
         if (!marks.has(path)) marks.set(path, []);
         marks.get(path).push({line: line >= 1 ? line : 1, severity: severity === "error" ? "error" : "warning", message: String(message ?? "")});
       }
+      // A build reads the files as they are saved: in a file that holds edits not saved yet, the lines it named are
+      // those of the saved text, and are brought to where the edits moved them.
+      for (const [path, buffer] of buffers)
+        if (marks.has(path) && dirty(buffer)) moveMarks(path, buffer.base, path === current?.path && mode === "edit" && conflict === null ? $("[data-view=text]").value : buffer.text);
       ++marksRevision;
       drawGutter();
     },
