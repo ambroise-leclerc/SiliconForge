@@ -18,6 +18,7 @@
 #include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/arch/fpga/Trace.hpp>
 #include <siliconforge/scenario/Project.hpp>
+#include "Build.hpp"
 #include "Toolchain.hpp"
 
 #include "DesignFile.hpp"
@@ -78,6 +79,8 @@ inline constexpr std::string_view unknownScenario  = "siliconforge.unknownScenar
 inline constexpr std::string_view unknownRun       = "siliconforge.unknownRun";        ///< sf.bench.open: no evidence of that name in sf.bench.list().runs.
 inline constexpr std::string_view evidenceNotKept  = "siliconforge.evidenceNotKept";   ///< sf.bench.run: the run finished but its files could not be written.
 inline constexpr std::string_view unknownSignal    = "siliconforge.unknownSignal";     ///< sf.design.watch: message is "<name>: <reason>"; nothing is watched differently.
+inline constexpr std::string_view invalidProject   = "siliconforge.invalidProject";    ///< sf.build: the manifest is wrong; message is "<path>: <reason>".
+inline constexpr std::string_view nothingToBuild   = "siliconforge.nothingToBuild";    ///< sf.build: the project has no manifest, or its manifest names no command.
 inline constexpr std::string_view overLimit        = "siliconforge.overLimit";         ///< A limit of the session (Capabilities): the message names it.
 // sf.files.*: see project::code, which holds unknownFile, notText, tooLarge, fileChanged, notEditable and writeFailed.
 }  // namespace error_code
@@ -1253,6 +1256,96 @@ private:
         changed();
     }
 
+    /// The manifest of the project (siliconforge.json at the root of the working directory, #306), or what is wrong with
+    /// it. Read as every file of the project is (sources: inside the working directory, at most the size a manifest may
+    /// have); a link is refused wherever it leads, as project::read() refuses it. A project without a file has the
+    /// manifest of a microcontroller project, with `declared` false.
+    [[nodiscard]] std::expected<siliconforge::project::Manifest, DescriptionError> projectManifest() const {
+        std::error_code error;
+        const auto      found = std::filesystem::symlink_status(workspace / std::string{siliconforge::project::manifestName}, error);
+        if (found.type() == std::filesystem::file_type::not_found)
+            return siliconforge::project::Manifest{};
+        if (found.type() == std::filesystem::file_type::symlink)
+            return std::unexpected(DescriptionError{"", std::string{siliconforge::project::manifestName} + " is a link: the manifest is a file of the project"});
+        const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
+        if (!text)
+            return std::unexpected(DescriptionError{"", text.error().message});
+        return siliconforge::project::parse(*text);
+    }
+
+public:
+    /// Builds the project (#346): runs the commands of its manifest in the working directory, reads the messages of the
+    /// tools as diagnostics, and loads what the manifest names when every command ended well. `request` is JSON,
+    /// {"approve": [commands]}: the commands the person was shown and agreed to run. Returns JSON:
+    ///  - {"status": "approval", "commands": [...]} when what is approved is not what the manifest names now: nothing
+    ///    ran, and the page shows these commands before it asks again;
+    ///  - {"status": "built" | "failed" | "notLoaded", "steps", "diagnostics", "toolchain", "loaded", "problem"} once the
+    ///    commands ran: `failed` when one did not end well (the following ones did not run), `notLoaded` when they
+    ///    all did but what the manifest names could not be loaded (`problem` says why); `loaded` names what was.
+    /// Refused with invalidProject (a wrong manifest) or nothingToBuild.
+    [[nodiscard]] std::string build(const std::string& request) {
+        const auto manifest = projectManifest();
+        if (!manifest)
+            throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
+        if (manifest->build.empty())
+            throw webfront::BridgeError{std::string{error_code::nothingToBuild},
+                                        manifest->declared ? std::string{"The manifest names no command (\"build\")"}
+                                                           : "The project has no manifest (" + std::string{siliconforge::project::manifestName} + ")"};
+        const auto dump  = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
+        const auto asked = nlohmann::json::parse(request, nullptr, false);
+        if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
+            return dump({{"status", "approval"}, {"commands", manifest->build}});
+
+        const auto chain   = toolchain::discover();
+        const auto outcome = build::run(manifest->build, workspace, chain.environment);
+        nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
+        for (const auto& step : outcome.steps)
+            steps.push_back(step.toJson());
+        for (const auto& diagnostic : outcome.diagnostics)
+            diagnostics.push_back(diagnostic.toJson());
+        nlohmann::json answer{{"status", "failed"},
+                              {"steps", std::move(steps)},
+                              {"diagnostics", std::move(diagnostics)},
+                              {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}},
+                              {"loaded", nullptr},
+                              {"problem", nullptr}};
+        if (!outcome.ok(manifest->build.size()))
+            return dump(answer);
+        answer["status"] = "built";
+        // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
+        const auto refuse = [&](std::string why) {
+            answer["status"]  = "notLoaded";
+            answer["problem"] = std::move(why);
+            return dump(answer);
+        };
+        const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
+        if ((manifest->design.empty() && manifest->firmware.empty()) || manifest->chip.empty())
+            return dump(answer);  // Nothing to load, or no chip to say where: built is all there is to say
+        if (shown != manifest->chip)
+            return refuse(std::format("The project targets {}, the window shows {}: nothing was loaded", manifest->chip, shown.empty() ? "another chip" : shown));
+        try {
+            if (!manifest->design.empty()) {
+                const auto netlist = sources.readBytes(manifest->design, limit), constraints = sources.readBytes(manifest->constraints, limit);
+                if (!netlist || !constraints)
+                    return refuse(!netlist ? netlist.error().message : constraints.error().message);
+                installDesign(std::filesystem::path{manifest->design}.filename().string(), *netlist, *constraints);
+                answer["loaded"] = {{"design", manifest->design}, {"constraints", manifest->constraints}};
+            } else {
+                const auto bytes = sources.readBytes(manifest->firmware, limit);
+                if (!bytes)
+                    return refuse(bytes.error().message);
+                loadFirmware(std::filesystem::path{manifest->firmware}.filename().string(),
+                             std::span{reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()});
+                answer["loaded"] = {{"firmware", manifest->firmware}};
+            }
+        } catch (const webfront::BridgeError& error) {
+            return refuse(error.what());
+        }
+        return dump(answer);
+    }
+
+private:
     /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
     /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
     void installDesign(std::string name, std::string_view netlist, std::string_view constraints) {
@@ -2471,32 +2564,20 @@ private:
         // microcontroller project); it is null when the file is wrong, and `problem` then says where and why
         // ({"path", "message"}). Read at each call: the editor, the agent or the terminal may have changed the file.
         app.cppFunction("sf.project", [this] {
-            // Read as every file of the project is (sources: inside the working directory, links that leave it refused,
-            // at most the size a manifest may have), then checked.
-            nlohmann::json  answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
-            std::error_code error;
-            const auto      found = std::filesystem::symlink_status(workspace / std::string{siliconforge::project::manifestName}, error);
-            if (found.type() == std::filesystem::file_type::not_found) {
-                answer["manifest"] = siliconforge::project::Manifest{}.toJson();  // A project without a manifest
-                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-            }
-            // A link is refused wherever it leads, as project::read() refuses it: the manifest is a file of the project.
-            if (found.type() == std::filesystem::file_type::symlink) {
-                answer["problem"] = {{"path", ""}, {"message", std::string{siliconforge::project::manifestName} + " is a link: the manifest is a file of the project"}};
-                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-            }
-            const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
-            if (!text) {
-                answer["problem"] = {{"path", ""}, {"message", text.error().message}};
-                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-            }
-            const auto read = siliconforge::project::parse(*text);
-            if (read)
+            nlohmann::json answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
+            if (const auto read = projectManifest())
                 answer["manifest"] = read->toJson();
             else
                 answer["problem"] = {{"path", read.error().path}, {"message", read.error().message}};
             return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
         });
+        // sf.build(JSON {"approve": [commands]}) runs the commands of the manifest, then loads what the manifest names (#346).
+        // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
+        if (capabilities.build)
+            app.cppFunction("sf.build", [this](std::string request) {
+                namespace ex = webfront::networking::ex;
+                return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(request)) | ex::then([this](std::string asked) { return build(asked); }));
+            });
         app.cppFunction("sf.files.list", [this, json] { return json(sources.list()); });
         app.cppFunction("sf.files.read", [this, reply](std::string path) { return reply(sources.read(path)); });
         app.cppFunction("sf.files.version", [this, reply](std::string path) { return reply(sources.version(path)); });
