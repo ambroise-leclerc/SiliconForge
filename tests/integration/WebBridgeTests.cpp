@@ -488,6 +488,8 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     // No file: a microcontroller project, with nothing else said.
     auto answer = project();
     checkEqual(answer.at("file"), "siliconforge.json");
+    // Where the project is, on the workstation: the page keeps by project the commands the person agreed to run (#346).
+    check(std::filesystem::equivalent(std::filesystem::path{std::u8string{reinterpret_cast<const char8_t*>(answer.at("root").get<std::string>().c_str())}}, directory));
     check(answer.at("problem").is_null());
     checkEqual(answer.at("manifest").at("declared"), false);
     checkEqual(answer.at("manifest").at("environment"), "mcu");
@@ -569,6 +571,31 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
     const auto      build = [&](const Json& request) { return Json::parse(bridge.build(request.dump())); };
     check(std::ranges::find(web.registered, std::string{"sf.build"}) != web.registered.end());
 
+    then("a message names its file as the editor does: from the project, whatever the tool wrote; a file outside it has none", [&] {
+        const auto inside  = (directory / "rtl" / "top.v").generic_string();
+        const auto quote   = [](const std::string& text) {
+#if defined(_WIN32)
+            return "echo " + text;
+#else
+            return "echo '" + text + "'";
+#endif
+        };
+        const std::vector<std::string> printed{quote(inside + ":3: ERROR: named by its whole path"), quote("./rtl/../rtl/top.v:4: Warning: named with a detour"),
+                                               quote("../elsewhere/lib.v:5: Warning: outside the project"), quote("ERROR: without a place")};
+        manifest(printed);
+        const auto diagnostics = build({{"approve", printed}}).at("diagnostics");
+        require(diagnostics.size() == 4);
+        checkEqual(diagnostics[0].at("path"), "rtl/top.v");
+        checkEqual(diagnostics[0].at("file"), inside);  // As the tool wrote it
+        checkEqual(diagnostics[0].at("line"), 3);
+        checkEqual(diagnostics[1].at("path"), "rtl/top.v");
+        check(diagnostics[2].at("path").is_null());
+        check(diagnostics[3].at("path").is_null());
+        // The place of the project is a whole path: the page keeps by it what the person agreed to run.
+        const auto root = Json::parse(web.call("sf.project")).at("root").get<std::string>();
+        check(std::filesystem::path{root}.is_absolute());
+        manifest(commands);
+    });
     then("nothing runs before the commands are approved: the page is given them to show", [&] {
         const auto asked = build(Json::object());
         checkEqual(asked.at("status"), "approval");
@@ -583,6 +610,9 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         const auto built = build({{"approve", commands}});
         checkEqual(built.at("status"), "notLoaded");
         check(built.at("problem").get<std::string>().contains("targets gw1nsr-4c"));
+        // The manifest the commands were those of comes with the outcome, as sf.project gives it.
+        check(built.at("manifest") == Json::parse(web.call("sf.project")).at("manifest"));
+        check(built.at("manifest").at("build") == Json(commands));
         check(built.at("loaded").is_null());
         check(std::filesystem::exists(directory / "build" / "top.json"));
         checkEqual(built.at("steps").size(), std::size_t{3});
@@ -597,7 +627,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("steps")[0].at("exitCode"), 0);
         check(built.at("steps")[0].at("output").get<std::string>().contains("something to see"));
         require(built.at("diagnostics").size() == 1);
-        check(built.at("diagnostics")[0] == Json({{"file", "rtl/blink.v"}, {"line", 4}, {"column", 0}, {"severity", "warning"}, {"message", "something to see"}}));
+        check(built.at("diagnostics")[0] == Json({{"file", "rtl/blink.v"}, {"path", "rtl/blink.v"}, {"line", 4}, {"column", 0}, {"severity", "warning"}, {"message", "something to see"}}));
         check(built.at("toolchain").at("ready").is_boolean());
         // The chip runs the design of the project.
         const auto top = simulation.access([](core::Device& chip) { return std::string{dynamic_cast<fpga::Device&>(chip).design()->name()}; });
@@ -1233,6 +1263,7 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             check(!registered(web, "sf.agent.drive"));
             check(!bridge.agentUrl());
             check(!registered(web, "sf.toolchain"));  // Nor a function that would run a command of the machine (#346)
+            check(!nlohmann::json::parse(web.call("sf.project")).contains("root"));  // Nor the place of the session on the server
             check(!registered(web, "sf.build"));
         });
         then("the emulation, the editor and the bench are still there", [&] {

@@ -1,0 +1,216 @@
+// Building the project from the window (#346): the Build section of a project that says how it is built, the commands
+// shown before they run, the messages of the tools and what each command printed, and a message that opens its file at
+// its line. The test runs in a project directory made by tests/BuildProject.cmake: a design for a Tang Nano 4K, already
+// synthesized, and a manifest whose command only prints what a tool would.
+jasmine.getEnv().configure({random: false});
+jasmine.DEFAULT_TIMEOUT_INTERVAL = 60000;
+
+describe("Building the project from the window", () => {
+  const sf = () => window.siliconForge;
+  const build = () => sf().build;
+  const panel = () => document.getElementById("build");
+  const readout = (name) => panel().querySelector(`[data-readout=${name}]`);
+  const approval = () => build().approval;
+  const shown = () => [...approval().querySelectorAll("[data-list=commands] code")].map((code) => code.textContent);
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  /** Answers the dialog that shows the commands, once it is open. */
+  const answer = async (value) => {
+    await until(() => approval().open, "the commands shown");
+    approval().querySelector(`button[value=${value}]`).click();
+  };
+  /** Rewrites the manifest as the person would in the Sources tab. */
+  const manifest = async (change) => {
+    await sf().editor.open("siliconforge.json");
+    const text = sf().editor.text;
+    sf().editor.text = typeof change === "function" ? JSON.stringify(change(JSON.parse(text)), null, 2) : change;
+    await sf().editor.save();
+    return text;
+  };
+  /** Rewrites the manifest as a terminal or an agent would, then comes back to the Bench tab, where it is read again. */
+  const outside = async (project) => {
+    const version = JSON.parse(await webFront.cppFunction("sf.files.version")("siliconforge.json")).version;
+    await webFront.cppFunction("sf.files.write")("siliconforge.json", JSON.stringify(project), version);
+    document.getElementById("editor-toggle").click();
+    document.getElementById("bench-tab").click();
+  };
+  const first = "echo rtl/top.v:9: Warning: the counter is wider than it needs";
+
+  it("is offered for a project whose manifest names commands", async () => {
+    await until(() => sf().mode !== null && build() !== null, "the session");
+    const project = await build().refresh();
+    expect(project.manifest.build).toEqual([first]);
+    expect(panel().hidden).toBe(false);
+    expect(readout("commands").textContent).toBe("1 command");
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(false);
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(true);
+    expect(sf().mode.build).toBe(true);
+    build().forget();
+  });
+
+  it("shows the commands before they run, and runs nothing without a yes", async () => {
+    panel().querySelector("[data-action=build]").click();
+    await answer("cancel");
+    await until(() => !build().building, "the build given up");
+    expect(shown()).toEqual([first]);
+    expect(build().result).toBeNull();
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(true);
+    // Asked by the page, the answer says what was not agreed to.
+    const asked = build().build();
+    await answer("cancel");
+    expect(await asked).toEqual({status: "approval", commands: [first]});
+  });
+
+  it("runs them with a yes, and says that the design is for another chip than the one of the window", async () => {
+    // The window opens on a microcontroller: the project is built, and nothing is loaded in it.
+    const built = build().build();
+    await answer("run");
+    const result = await built;
+    expect(result.status).toBe("notLoaded");
+    expect(result.problem).toContain("The project targets gw1nsr-4c");
+    expect(readout("verdict").textContent).toBe("built, not loaded");
+    expect(readout("loaded").textContent).toContain("nothing was loaded");
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(false);
+  });
+
+  it("does not ask again for the same commands, loads the design and shows the messages of the tools", async () => {
+    await sf().selectMcu("gw1nsr-4c");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C", 20000);
+    const result = await build().build();
+    expect(approval().open).toBe(false);
+    expect(result.status).toBe("built");
+    expect(result.loaded).toEqual({design: "top.json", constraints: "tang-nano-4k.cst"});
+    await sf().waitFor((state) => state.design?.top === "blink", 20000);
+    expect(readout("verdict").textContent).toBe("built");
+    expect(readout("loaded").textContent).toBe("Loaded top.json with tang-nano-4k.cst.");
+    const messages = [...panel().querySelectorAll("[data-list=diagnostics] li")];
+    expect(messages.length).toBe(1);
+    expect(messages[0].classList.contains("warning")).toBe(true);
+    expect(messages[0].querySelector("button").textContent).toBe("rtl/top.v:9");
+    expect(result.diagnostics[0].path).toBe("rtl/top.v");
+    expect(messages[0].querySelector(".build-message").textContent).toBe("the counter is wider than it needs");
+    expect(readout("no-diagnostics").hidden).toBe(true);
+    expect(readout("toolchain").hidden).toBe(true);  // Built: whether Yosys is there is not the matter
+    const steps = [...panel().querySelectorAll("[data-list=steps] details")];
+    expect(steps.length).toBe(1);
+    expect(steps[0].open).toBe(false);  // It succeeded: its output is a click away
+    expect(steps[0].querySelector("code").textContent).toBe(first);
+    expect(steps[0].querySelector("pre").textContent).toContain("rtl/top.v:9: Warning");
+  });
+
+  it("opens the file of a message at its line", async () => {
+    const area = document.querySelector("#editor [data-view=text]");
+    const selected = () => area.value.slice(area.selectionStart, area.selectionEnd);
+    panel().querySelector("[data-list=diagnostics] button").click();
+    await until(() => sf().editor.state.path === "rtl/top.v" && !document.getElementById("editor").hidden && area.selectionEnd > area.selectionStart, "the source shown at its line");
+    expect(selected()).toBe("    always @(posedge clk)");
+    // The Sources tab was showing the changes of the file: the message shows its text, where the line is.
+    area.setSelectionRange(0, 0);
+    await sf().editor.view("diff");
+    expect(sf().editor.state.view).toBe("diff");
+    document.getElementById("bench-tab").click();
+    panel().querySelector("[data-list=diagnostics] button").click();
+    await until(() => sf().editor.state.view === "edit" && area.selectionEnd > area.selectionStart, "the text shown at its line");
+    expect(selected()).toBe("    always @(posedge clk)");
+    expect(document.getElementById("editor").hidden).toBe(false);
+  });
+
+  it("asks again when the commands change, stops at the one that fails and shows what it printed", async () => {
+    const commands = ["echo rtl/top.v:2: ERROR: syntax error", "exit 3", "echo never"];
+    expect(readout("stale").hidden).toBe(true);
+    await manifest((project) => ({...project, build: commands}));
+    // The result shown is of the manifest before: it says so until the project is built again.
+    await until(() => !readout("stale").hidden, "the result said to be of the manifest before");
+    expect(readout("verdict").dataset.status).toBe("stale");
+    expect(panel().querySelector(".section-summary").textContent).toContain("before the manifest changed");
+    document.getElementById("bench-tab").click();
+    const built = build().build();
+    await until(() => approval().open, "the commands shown");
+    expect(shown()).toEqual(commands);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("build-approval");
+    await answer("run");
+    const result = await built;
+    expect(result.status).toBe("failed");
+    expect(result.steps.map((step) => step.exitCode)).toEqual([0, 3]);
+    expect(result.manifest).toEqual(build().project.manifest);  // The manifest it was built from: the one of now
+    expect(readout("verdict").textContent).toBe("failed");
+    expect(readout("verdict").dataset.status).toBe("failed");
+    expect(readout("stale").hidden).toBe(true);
+    // A design that was not built: said when this machine has no Yosys, which may be why.
+    expect(readout("toolchain").hidden).toBe(result.toolchain.ready);
+    expect(readout("commands").textContent).toBe("3 commands");
+    const steps = [...panel().querySelectorAll("[data-list=steps] details")];
+    expect(steps.map((step) => step.open)).toEqual([false, true]);
+    expect(steps[1].querySelector("summary").textContent).toContain("exit 3");
+    const messages = [...panel().querySelectorAll("[data-list=diagnostics] li")];
+    expect(messages.map((message) => message.classList.contains("error"))).toEqual([true]);
+    expect(messages[0].querySelector(".build-message").textContent).toBe("syntax error");
+    panel().scrollIntoView({block: "start"});
+    if (window.webFrontCapture) await webFrontCapture.screenshot("build");
+  });
+
+  it("says what is wrong in a manifest, and offers nothing to run", async () => {
+    await manifest((project) => ({...project, formatVersion: 2}));
+    await build().refresh();
+    expect(readout("error").hidden).toBe(false);
+    expect(readout("error").textContent).toContain("siliconforge.json");
+    expect(readout("error").textContent).toContain("formatVersion");
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
+    // Asked all the same, the build is refused: what the build before it showed is no longer shown as its outcome.
+    expect(await build().build()).toBeNull();
+    expect(build().result).toBeNull();
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(true);
+    expect(readout("error").textContent).toContain("formatVersion");
+  });
+
+  it("is not there for a project that names no command", async () => {
+    await manifest((project) => ({formatVersion: 1, environment: project.environment, board: project.board}));
+    await until(() => panel().hidden, "the section gone");  // Saved in the Sources tab: read again without being asked
+  });
+
+  it("comes with the commands a manifest gains, without the window being opened again", async () => {
+    await manifest((project) => ({...project, build: ["echo built"]}));
+    await until(() => !panel().hidden && readout("commands").textContent === "1 command", "the section back");
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(false);
+    // Written by something else than the Sources tab (a terminal, an agent): read when the Bench tab is shown.
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-4k", build: ["echo one", "echo two"]});
+    await until(() => readout("commands").textContent === "2 commands", "the commands read again");
+  });
+
+  it("keeps the outcome of a build in view when its commands are removed, and says why nothing more is built", async () => {
+    const built = build().build();
+    await answer("run");
+    expect((await built).status).toBe("built");
+    expect((await built).loaded).toBeNull();  // The manifest names nothing to load
+    // Commands that are shown and not agreed to change nothing of what the build before showed.
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-4k", build: ["echo three"]});
+    await until(() => !readout("stale").hidden, "the outcome said to be of the manifest before");
+    const declined = build().build();
+    await answer("cancel");
+    expect((await declined).status).toBe("approval");
+    expect(build().result.status).toBe("built");
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(false);
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-4k"});
+    await until(() => readout("commands").textContent === "no command", "the commands gone");
+    expect(readout("stale").hidden).toBe(false);
+    expect(panel().hidden).toBe(false);
+    expect(panel().querySelector("[data-section=details]").hidden).toBe(false);
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
+    expect(readout("commands").textContent).toBe("no command");
+    // Asked all the same: refused, and the reason stays in view though the manifest is read again.
+    expect(await build().build()).toBeNull();
+    expect(panel().hidden).toBe(false);
+    expect(readout("error").hidden).toBe(false);
+    expect(readout("error").textContent).toContain("names no command");
+    await build().refresh();
+    expect(readout("error").textContent).toContain("names no command");
+    // Another manifest: what was said of the one before is said no more, and there is nothing left to show.
+    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-9k"});
+    await until(() => panel().hidden, "the section gone");
+  });
+});
