@@ -55,6 +55,8 @@ public:
     [[nodiscard]] u64 next() const noexcept { return dropped + recorded.size(); }
     /// The value each followed signal had just before the change `number` (before the oldest held when `number` is
     /// older): what a reader that starts there draws until the signal changes. Empty for a signal that had none yet.
+    /// A signal that did not change since is worth what it is worth now; for the others the changes are read back from
+    /// there, which is short when they change often: a reader that follows the capture does not scan it whole.
     [[nodiscard]] std::vector<std::string> valuesBefore(u64 number) const;
     /// Gives `visit` at most `most` changes from the number `from` (from the oldest held when `from` is older), and
     /// returns the number to read from next time.
@@ -78,6 +80,7 @@ private:
         u32         width{0};
         std::string value;  ///< As last recorded, most significant bit first
         std::string before; ///< Before the oldest change held: the value of the last change the limit let go
+        u64         changed{0};  ///< The number after its last change: 0 when it has none in this capture
     };
     struct Change {
         Cycles      at{0};
