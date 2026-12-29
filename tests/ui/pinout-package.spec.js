@@ -146,11 +146,19 @@ describe("Pinout by package", () => {
     await until(() => facts().includes("Designblink"), "the design named");
     expect(facts()).toEqual(["Designblink", "Cells2", "Registers24 bits", "Ports3"]);
     expect($("arch").textContent).toBe("FPGA");
+    // The section is named after what it shows, for who reads it and for who hears it (#352).
+    expect($("cpu-title").textContent).toBe("Design");
+    expect($("cpu-title").closest(".panel").getAttribute("aria-label")).toBe("Design");
+    expect(sf().sections.get("cpu").toggle.getAttribute("aria-label")).toBe("Design: show or fold");
+    expect($("bench-tab").title).toBe("The bench and the design");
     await webFront.cppFunction("sf.pause")();
   });
 
   it("draws the 100 pins of a TQFP on four sides too, and a DIP again after it", async () => {
     await show("atmega2560", "ATmega2560");
+    await until(() => $("cpu-title").textContent === "CPU", "the section named CPU again");
+    expect($("cpu-title").closest(".panel").getAttribute("aria-label")).toBe("CPU");
+    expect(sf().sections.get("cpu").toggle.getAttribute("aria-label")).toBe("CPU: show or fold");
     expect(pinout().classList.contains("po-flat")).toBe(true);
     expect(pinout().querySelectorAll(".po-number").length).toBe(100);
     const chip = body(), at = (n) => middle(numberBox(n));
