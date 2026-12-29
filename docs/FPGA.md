@@ -1,0 +1,104 @@
+# FPGA : netlists, designs et puces
+
+Un FPGA est, pour SiliconForge, une puce sans processeur ([ADR 0014](adr/0014-cibles-programmables-et-fpga.md)) : ses
+broches sont celles de son boîtier, et ce qu’elles font est le *design* dont on l’a configuré. Ce document décrit ce
+qui existe aujourd’hui dans `arch/fpga` et ce qui n’y est pas encore.
+
+## Du source au design
+
+Le « firmware » d’un FPGA est une netlist que Yosys écrit en JSON, après une synthèse générique qui s’arrête avant
+toute cellule d’un fabricant :
+
+```sh
+yosys -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
+```
+
+SiliconForge ne lance pas Yosys : il charge la netlist, comme il charge un fichier HEX pour un microcontrôleur.
+
+| Étape | Classe | Rôle |
+|---|---|---|
+| Lecture | `fpga::Netlist` | La netlist telle que Yosys l’écrit : modules, ports, cellules, signaux, mémoires déclarées. Une erreur est située par son pointeur JSON |
+| Compilation | `fpga::Design` | La hiérarchie instanciée, les cellules ordonnées, les registres groupés par horloge. On pilote ses entrées, on appelle `settle()`, on lit ses sorties |
+| Puce | `fpga::Device` | Un `core::Device` : le design placé sur les broches du boîtier par un fichier de contraintes, cadencé par l’oscillateur de la carte |
+
+## Ce que le moteur exécute
+
+- Les opérateurs mot à mot de Yosys : `$not`, `$pos`, `$neg`, `$and`, `$or`, `$xor`, `$xnor`, `$reduce_*`,
+  `$logic_*`, `$add`, `$sub`, `$mul`, `$div`, `$mod`, `$divfloor`, `$modfloor`, `$shl`, `$sshl`, `$shr`, `$sshr`,
+  `$shift`, `$shiftx`, `$lt`, `$le`, `$eq`, `$ne`, `$eqx`, `$nex`, `$ge`, `$gt`, `$mux`, `$pmux`, `$bmux`, `$lut`,
+  `$concat`, `$slice`, `$buf`.
+- Les portes élémentaires `$_BUF_`, `$_NOT_`, `$_AND_`, `$_NAND_`, `$_OR_`, `$_NOR_`, `$_XOR_`, `$_XNOR_`,
+  `$_ANDNOT_`, `$_ORNOT_`, `$_MUX_`, `$_NMUX_`, `$_AOI3_`, `$_OAI3_`, `$_AOI4_`, `$_OAI4_`.
+- Les registres `$dff`, `$dffe`, `$adff`, `$adffe`, `$sdff`, `$sdffe`, `$sdffce` et leurs équivalents `$_DFF…_`,
+  `$_DFFE…_`, `$_SDFF…_`, `$_SDFFE…_`, `$_SDFFCE…_` ; les verrous `$dlatch` et `$_DLATCH_?_`.
+- Une hiérarchie de modules ; les valeurs initiales des registres (`init`) ; les horloges dérivées.
+
+Limites actuelles, refusées à la compilation avec le nom de la cellule et sa position dans le source :
+
+- les mémoires (`$mem_v2`, `$memrd`, `$memwr`) et les trois états (`$tribuf`, ports bidirectionnels) ;
+- les primitives d’un fabricant (PLL, oscillateur interne, BSRAM) ;
+- l’arithmétique, les comparaisons d’ordre et les décalages de plus de 64 bits (la logique bit à bit, les
+  multiplexeurs, les égalités, les réductions et les registres n’ont pas de limite) ;
+- les registres à mise à un et à zéro séparées (`$dffsr`), à chargement asynchrone (`$aldff`) ;
+- une boucle combinatoire, un fil à deux pilotes.
+
+La simulation a deux états : un bit indéfini (`x`), en haute impédance (`z`) ou que rien ne pilote se lit 0 ; le
+design les compte (`Design::statistics()`).
+
+## Puces décrites
+
+`fpgas/<nom>.json` suit `schemas/fpga.schema.json` et est embarqué dans l’exécutable.
+
+| Puce | Boîtier | E/S | LUT4 | Registres | Carte |
+|---|---|---:|---:|---:|---|
+| GW1NSR-4C | QFN48P | 39 | 4 608 | 3 456 | Sipeed Tang Nano 4K |
+| GW1NR-9 | QFN88P | 71 | 8 640 | 6 480 | Sipeed Tang Nano 9K |
+
+Ces descriptions sont produites par `tools/apicula2json/apicula2json.py` à partir de la base de puces de
+[Project Apicula](https://github.com/YosysHQ/apicula) : noms des broches, banque, fonctions spéciales, et décompte des
+ressources. La base ne recense que les E/S utilisateur ; les autres broches du boîtier (alimentations, masses) sont
+marquées comme telles sans être distinguées.
+
+`clockHz` est la base de temps de la simulation (54 MHz) : la demi-période de tout oscillateur doit en être un nombre
+entier de cycles, ce qui est le cas du quartz de 27 MHz des deux cartes.
+
+## Placer un design
+
+Un fichier de contraintes Gowin (`.cst`) dit où va chaque bit de chaque port :
+
+```text
+IO_LOC "clk" 45;
+IO_LOC "led" 10;
+IO_PORT "button" PULL_MODE=UP;
+IO_LOC "button" 15;
+```
+
+`fpga::Constraints::parseCst` lit `IO_LOC` (numéro de broche ou nom, `IOT7A`) et le `PULL_MODE` de `IO_PORT` ; les
+autres instructions ne disent rien que la simulation utilise. Un tirage vers le haut est celui de la broche ; un tirage
+vers le bas est lu mais non modélisé : une broche n’en a pas dans SiliconForge, et une entrée que rien ne pilote se
+lit déjà basse. `Device::configure(design, contraintes)` refuse, à la
+ligne de la contrainte, un port absent du design, une broche que le boîtier n’a pas ou qu’un autre bit occupe, un
+port large sans indice, un port bidirectionnel.
+
+`Device::setOscillator("45", 27'000'000)` alimente une broche par une horloge, comme le fait le quartz de la carte.
+L’horloge atteint le design sans passer par la broche : un instrument posé sur cette broche ne la voit pas.
+
+## Vérification
+
+`tests/data/fpga/` contient des sources Verilog, les netlists que Yosys en a faites et, pour chacune, la trace de
+référence calculée par Icarus Verilog à partir du **source** ; le moteur rejoue les mêmes entrées sur la **netlist**
+et doit lire les mêmes sorties (`tests/unit/FpgaDesignTests.cpp`, `tests/data/fpga/README.md`). Les tests n’ont besoin
+ni de Yosys ni d’Icarus.
+
+## Vitesse
+
+Mesure du 2026-12-29 sur le poste de développement (Windows, MSVC, Release) : le clignotant de `tests/data/fpga`
+(un compteur de 4 bits, trois sorties sur des broches) cadencé à 27 MHz demande 4,4 s pour une seconde simulée,
+soit environ 12 millions de fronts par seconde. Le moteur n’a pas encore été optimisé (#328).
+
+## Outils
+
+La chaîne ouverte retenue est [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build). Constat sur la
+distribution Windows du 2026-12-28 : Yosys 0.72, Icarus Verilog, nextpnr-himbaechel, `gowin_pack` et openFPGALoader y
+sont ; GHDL et son greffon Yosys n’y sont pas. Le VHDL n’est donc pas disponible de la même façon sur les trois
+systèmes avec cette seule distribution.

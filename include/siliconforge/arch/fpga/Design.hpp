@@ -28,6 +28,8 @@ public:
         Direction   direction{Direction::Input};
         u32         width{0};
         bool        isSigned{false};
+        int         offset{0};    ///< The index of its least significant bit in the source (`[7:4]` has 4)
+        bool        upto{false};  ///< Declared `[low:high]` in the source
     };
     /// A name of the source, or of Yosys, anywhere in the hierarchy: "uart.tx.counter".
     struct Signal {
@@ -56,6 +58,8 @@ public:
     [[nodiscard]] std::optional<std::size_t> findPort(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<std::size_t> findSignal(std::string_view name) const noexcept;
     [[nodiscard]] const Statistics&          statistics() const noexcept { return stats; }
+    /// The bit of a port that the source calls `[index]`, as drive() and level() count them; nothing when it has none.
+    [[nodiscard]] std::optional<u32> position(std::size_t port, int index) const noexcept;
 
     /// Applies a level to one bit of an input port. Nothing propagates before settle(). A bit of an output is ignored.
     void drive(std::size_t port, u32 bit, bool level) noexcept;

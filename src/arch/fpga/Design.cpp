@@ -879,7 +879,7 @@ private:
             Nets nets;
             for (const auto& bit : declared.bits)
                 nets.push_back(net(bit, bound));
-            design.portList.push_back({declared.name, declared.direction, static_cast<u32>(nets.size()), declared.isSigned});
+            design.portList.push_back({declared.name, declared.direction, static_cast<u32>(nets.size()), declared.isSigned, declared.offset, declared.upto});
             design.portBits.push_back(bitsOf(nets));
         }
     }
@@ -992,6 +992,16 @@ std::optional<std::size_t> Design::findPort(std::string_view name) const noexcep
 std::optional<std::size_t> Design::findSignal(std::string_view name) const noexcept {
     const auto found = std::ranges::find(signalList, name, &Signal::name);
     return found == signalList.end() ? std::nullopt : std::optional{static_cast<std::size_t>(found - signalList.begin())};
+}
+
+std::optional<u32> Design::position(std::size_t port, int index) const noexcept {
+    if (port >= portList.size())
+        return std::nullopt;
+    // `[7:4]` lists its bits from 4 up; `[0:3]` lists them from 3 down.
+    const auto& declared = portList[port];
+    const auto  width    = static_cast<long long>(declared.width);
+    const auto  place    = declared.upto ? declared.offset + width - 1 - index : static_cast<long long>(index) - declared.offset;
+    return place >= 0 && place < width ? std::optional{static_cast<u32>(place)} : std::nullopt;
 }
 
 u64 Design::read(const Operand& operand) const noexcept {
