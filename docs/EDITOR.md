@@ -23,10 +23,21 @@ sans perdre ni écraser ce que l’autre vient de faire. La décision est décri
   fichiers texte UTF-8 de moins de 1 Mio s’ouvrent ; un fichier binaire ou trop gros ne montre que ses différences.
 - **Coloration syntaxique.** Le texte est coloré par [Prism](https://prismjs.com) selon le nom du fichier : C et C++
   (`.c`, `.h`, `.cpp`, `.hpp`, `.ino`...), Python, JSON, Bash, CMake (`CMakeLists.txt`, `.cmake`), JavaScript, CSS,
-  HTML et XML, Markdown, YAML, Makefile, TOML, INI et Rust ; un autre fichier reste en texte simple. Au-delà de
+  HTML et XML, Markdown, YAML, Makefile, TOML, INI, Rust, Verilog et SystemVerilog (`.v`, `.vh`, `.sv`, `.svh`) et
+  VHDL (`.vhd`, `.vhdl`) ; un autre fichier reste en texte simple. Au-delà de
   200 000 caractères le texte n'est plus coloré, pour que la frappe reste fluide. Le `<textarea>` reste le champ
   d'édition (curseur, sélection, copier-coller, accessibilité) : son texte est transparent et une copie colorée est
   dessinée dessous, défilant avec lui. Les couleurs suivent le thème clair ou sombre.
+- **Numéros de ligne.** La marge à gauche du texte numérote les lignes et défile avec lui.
+- **Marques d’une construction.** Les lignes que les outils de la dernière construction ont nommées
+  ([Construire le projet](PROJECT.md#construire-le-projet)) sont marquées dans la marge et soulignées d’une bande :
+  rouge pour une erreur, ambre pour un avertissement, avec le message au survol. La barre de l’éditeur dit combien
+  le fichier en a, et **Next** va à la suivante en disant son message. Les marques suivent le texte quand on l’édite
+  (une ligne ajoutée au-dessus les décale) et sont remplacées par celles de la construction suivante. Un texte repris
+  du disque ne les déplace pas : elles se recalent à la construction suivante.
+
+  ![L’éditeur sur un source Verilog : la ligne 9, qu’un avertissement de la construction nomme, est marquée](images/hdl-editor.png)
+
 - **Différences.** L’onglet **Changes** montre le diff unifié du fichier enregistré contre le dernier commit
   (`git diff HEAD`), sans les modifications non enregistrées du tampon. Un fichier non suivi s’affiche entièrement
   ajouté ; un fichier supprimé s’affiche en diff seul.

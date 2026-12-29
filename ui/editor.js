@@ -36,6 +36,7 @@ window.SiliconForgeEditor = (root, host) => {
     c: "c", h: "c", cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", hh: "cpp", hxx: "cpp", ino: "cpp", py: "python", json: "json", sh: "bash", bash: "bash",
     cmake: "cmake", js: "javascript", mjs: "javascript", css: "css", html: "markup", htm: "markup", xml: "markup", svg: "markup", md: "markdown",
     yml: "yaml", yaml: "yaml", mk: "makefile", toml: "toml", ini: "ini", cfg: "ini", rs: "rust",
+    v: "verilog", vh: "verilog", sv: "verilog", svh: "verilog", vhd: "vhdl", vhdl: "vhdl",
   };
   const maxHighlighted = 200000;  // Characters: beyond that the text stays plain, so that typing stays smooth.
   let drawn = null;               // [text, language] of the highlighted copy.
@@ -50,8 +51,94 @@ window.SiliconForgeEditor = (root, host) => {
     return dot > 0 ? languages[name.slice(dot + 1).toLowerCase()] ?? null : null;
   }
 
+  // The lines a tool of the last build named (mark()), by file: [{line, severity, message}]. They follow the text as
+  // it is edited (moveMarks) and go with the next build.
+  const marks = new Map();
+  let marksRevision = 0;
+  let gutterDrawn = "";
+
+  /** The marks of the file shown, one per line: its worst severity and its messages. */
+  function marksShown() {
+    const list = current && !current.error && !current.deleted ? marks.get(current.path) ?? [] : [];
+    const byLine = new Map();
+    for (const mark of list) {
+      const at = byLine.get(mark.line) ?? {line: mark.line, severity: mark.severity, messages: []};
+      if (mark.severity === "error") at.severity = "error";
+      at.messages.push(`${mark.severity}: ${mark.message}`);
+      byLine.set(mark.line, at);
+    }
+    return [...byLine.values()].sort((a, b) => a.line - b.line);
+  }
+
+  /** Redraws the numbers of the lines and the marks when the number of lines, the file or the marks changed. */
+  function drawGutter() {
+    const text = $("[data-view=text]").value;
+    let count = 1;
+    for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) ++count;
+    const key = `${count}:${marksRevision}:${current?.path ?? ""}`;
+    if (key === gutterDrawn) return;
+    gutterDrawn = key;
+    const lines = $("[data-view=lines]");
+    if (lines.dataset.count !== String(count)) {
+      lines.textContent = Array.from({length: count}, (_, index) => index + 1).join("\n");
+      lines.dataset.count = String(count);
+    }
+    $("[data-view=code]").style.setProperty("--gutter-digits", String(Math.max(2, String(count).length)));
+    const shown = marksShown();
+    const drawn = (className) => shown.map((mark) => {
+      const element = document.createElement("span");
+      element.className = `${className} ${mark.severity}`;
+      element.style.setProperty("--line", String(Math.min(Math.max(mark.line, 1), count)));
+      element.dataset.line = String(mark.line);
+      if (className === "editor-mark") element.title = mark.messages.join("\n");
+      return element;
+    });
+    $("[data-view=marks]").replaceChildren(...drawn("editor-mark"));
+    $("[data-view=bands]").replaceChildren(...drawn("editor-band"));
+    // Said in the bar too, with a way to go from one to the next: the gutter is not read by a screen reader.
+    const errors = shown.filter((mark) => mark.severity === "error").length, warnings = shown.length - errors;
+    const problems = $("[data-readout=problems]");
+    problems.textContent = [errors ? `${errors} error${errors > 1 ? "s" : ""}` : null, warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : null].filter(Boolean).join(" · ");
+    problems.dataset.worst = errors ? "error" : "warning";
+    $("[data-view=problems]").hidden = shown.length === 0;
+  }
+
+  /**
+   * Keeps the marks of a file on their lines when its text goes from `before` to `after`: those above what changed stay,
+   * those below move with the lines added or removed, those in what changed stay in it.
+   */
+  function moveMarks(path, before, after) {
+    const list = marks.get(path);
+    if (!list?.length || before === after) return;
+    const a = before.split("\n"), b = after.split("\n");
+    let top = 0;
+    while (top < a.length && top < b.length && a[top] === b[top]) ++top;
+    let bottom = 0;
+    while (bottom < a.length - top && bottom < b.length - top && a[a.length - 1 - bottom] === b[b.length - 1 - bottom]) ++bottom;
+    for (const mark of list) {
+      if (mark.line <= top) continue;
+      if (mark.line > a.length - bottom) mark.line += b.length - a.length;
+      else mark.line = Math.min(b.length, Math.max(top + 1, Math.min(mark.line, b.length - bottom)));
+    }
+    ++marksRevision;
+  }
+
+  /** Puts the caret on a line of the text (from 1) and brings it in view. */
+  function selectLine(line) {
+    const area = $("[data-view=text]");
+    const lines = area.value.split("\n");
+    const index = Math.min(Math.max(line, 1), lines.length) - 1;
+    const start = lines.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0);
+    area.focus({preventScroll: true});
+    area.setSelectionRange(start, start + lines[index].length);
+    const height = parseFloat(getComputedStyle(area).lineHeight) || 16;
+    area.scrollTop = Math.max(0, (index - 3) * height);
+    syncScroll();
+  }
+
   /** Redraws the colored copy when the text or the language changed. */
   function highlight() {
+    drawGutter();
     const code = $("[data-view=highlight]");
     const area = $("[data-view=text]");
     const text = area.value;
@@ -71,6 +158,7 @@ window.SiliconForgeEditor = (root, host) => {
     const pre = $("[data-view=highlight]").parentElement;
     pre.scrollTop = area.scrollTop;
     pre.scrollLeft = area.scrollLeft;
+    $("[data-view=gutter]").scrollTop = area.scrollTop;
   }
   const dirty = (buffer) => buffer && buffer.error === null && !buffer.deleted && buffer.text !== buffer.base;
 
@@ -157,17 +245,35 @@ window.SiliconForgeEditor = (root, host) => {
       const area = $("[data-view=text]");
       if (!current || current.error || current.deleted || conflict !== null) return api;  // No text to show a line of
       if (mode !== "edit") await view("edit");  // The changes were shown: the line is one of the text
-      if (!(line >= 1)) return api;
-      const lines = area.value.split("\n");
-      const index = Math.min(line, lines.length) - 1;
-      const start = lines.slice(0, index).reduce((sum, text) => sum + text.length + 1, 0);
-      area.focus({preventScroll: true});
-      area.setSelectionRange(start, start + lines[index].length);
-      const height = parseFloat(getComputedStyle(area).lineHeight) || 16;
-      area.scrollTop = Math.max(0, (index - 3) * height);
-      area.dispatchEvent(new Event("scroll"));
+      if (line >= 1) selectLine(line);
       return api;
     }),
+    /**
+     * Marks the lines the tools of a build named: [{path, line, severity, message}], which replace those of the build
+     * before. The marks of a file are drawn in its gutter, and follow its text as it is edited.
+     */
+    mark(list) {
+      marks.clear();
+      for (const {path, line, severity, message} of list) {
+        if (!marks.has(path)) marks.set(path, []);
+        marks.get(path).push({line: line >= 1 ? line : 1, severity: severity === "error" ? "error" : "warning", message: String(message ?? "")});
+      }
+      ++marksRevision;
+      drawGutter();
+    },
+    /** The marks of the file shown, one per line: [{line, severity, messages}]. */
+    get marks() { return marksShown(); },
+    /** Goes to the next marked line after the caret (the first one after the last), and says its messages. */
+    nextProblem() {
+      const shown = marksShown();
+      if (shown.length === 0 || mode !== "edit") return null;
+      const area = $("[data-view=text]");
+      const at = area.value.slice(0, area.selectionStart).split("\n").length;
+      const next = shown.find((mark) => mark.line > at) ?? shown[0];
+      selectLine(next.line);
+      api.say(`Line ${next.line}: ${next.messages.join("; ")}`);
+      return next;
+    },
     save: () => enqueue(save),
     keepMine: () => enqueue(() => resolve("mine")),
     useDisk: () => enqueue(() => resolve("disk")),
@@ -384,6 +490,7 @@ window.SiliconForgeEditor = (root, host) => {
   function edit(value) {
     if (!current || current.error || current.deleted || conflict !== null) throw new Error("No file to edit");
     said = "";
+    moveMarks(current.path, current.text, value);
     current.text = value;
     $("[data-view=text]").value = value;
     highlight();
@@ -558,7 +665,8 @@ window.SiliconForgeEditor = (root, host) => {
 
   function close() { show(false); }
 
-  $("[data-view=text]").addEventListener("input", () => {
+  $("[data-view=text]").addEventListener("input", (event) => {
+    if (current && !current.error && !current.deleted && conflict === null && mode === "edit") moveMarks(current.path, current.text, event.target.value);
     syncBuffer(); renderBar(); renderList();
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(highlight);
@@ -573,6 +681,7 @@ window.SiliconForgeEditor = (root, host) => {
   // What the page said goes with the next gesture in the editor.
   for (const type of ["pointerdown", "keydown"]) root.addEventListener(type, () => { if (said) { said = ""; renderBar(); } }, true);
   $("[data-action=save]").addEventListener("click", () => api.save().catch(fail));
+  $("[data-action=next-problem]").addEventListener("click", () => api.nextProblem());
   $("[data-action=refresh]").addEventListener("click", () => api.poll().catch(fail));
   $("[data-action=close]").addEventListener("click", close);
   $("[data-action=keep-mine]").addEventListener("click", () => api.keepMine().catch(fail));
