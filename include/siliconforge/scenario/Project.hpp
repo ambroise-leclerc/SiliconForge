@@ -46,7 +46,8 @@ struct Manifest {
 [[nodiscard]] std::expected<Manifest, DescriptionError> parse(std::string_view text);
 
 /// The manifest of the project in `directory`: its `siliconforge.json`, or the manifest of a project that has none.
-/// A file that cannot be read, or is larger than maxManifestBytes, is an error at the path "".
+/// A file that cannot be read, is larger than maxManifestBytes, or is a link (it would lead outside the directory), is
+/// an error at the path "".
 [[nodiscard]] std::expected<Manifest, DescriptionError> read(const std::filesystem::path& directory);
 
 /// Whether `file` names a file inside a project: relative, with forward slashes, no "." or ".." part, no drive, no
