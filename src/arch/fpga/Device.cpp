@@ -177,6 +177,7 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
     }
     loaded   = std::move(design);
     bindings = std::move(next);
+    trace    = nullptr;  // It followed the signals of the design that is gone
     for (std::size_t port = 0; port < loaded->ports().size(); ++port)
         if (loaded->ports()[port].direction == Direction::Output)
             loaded->watch(port);
@@ -184,8 +185,15 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
     return {};
 }
 
+void Device::record(Trace* next) {
+    trace = loaded ? next : nullptr;
+    if (trace)
+        trace->sample(*loaded, clock);  // The values it starts from
+}
+
 void Device::unconfigure() {
     loaded.reset();
+    trace = nullptr;
     std::ranges::fill(bindings, std::nullopt);
     stable = true;
     for (auto& pin : pinList)
@@ -228,6 +236,8 @@ void Device::start() {
     pending = false;
     if (!stable)
         return release();
+    if (trace)
+        trace->sample(*loaded, clock);
     for (std::size_t index = 0; index < pinList.size(); ++index)
         if (auto& bound = bindings[index]; bound && bound->output) {
             bound->level = loaded->level(bound->port, bound->bit);
@@ -265,6 +275,8 @@ void Device::settle() {
             stable = false;
             return release();
         }
+        if (trace)
+            trace->sample(*loaded, clock);
         if (!loaded->takeChange())
             continue;
         for (std::size_t index = 0; index < pinList.size(); ++index)

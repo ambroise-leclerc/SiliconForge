@@ -1,0 +1,121 @@
+#include <siliconforge/arch/fpga/Trace.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <map>
+#include <optional>
+
+namespace siliconforge::fpga {
+namespace {
+/// The identifier of a variable in a VCD: printable characters, the shortest first.
+std::string code(std::size_t index) {
+    std::string result;
+    do {
+        result.push_back(static_cast<char>('!' + index % 94));
+        index /= 94;
+    } while (index != 0);
+    return result;
+}
+
+/// An instant in femtoseconds: whole seconds exactly, the rest rounded.
+u64 femtoseconds(Cycles cycles, u64 clockHz) {
+    constexpr u64 perSecond = 1'000'000'000'000'000;
+    if (clockHz == 0)
+        return cycles;
+    return cycles / clockHz * perSecond + static_cast<u64>(std::llround(static_cast<double>(cycles % clockHz) * 1e15 / static_cast<double>(clockHz)));
+}
+
+/// A name a VCD accepts: no blank.
+std::string identifier(std::string_view name) {
+    std::string result{name};
+    std::ranges::replace_if(result, [](unsigned char c) { return c <= ' '; }, '_');
+    return result;
+}
+
+/// The signals of one scope, and the scopes under it, by name.
+struct Scope {
+    std::vector<std::size_t>     variables;  ///< Indices of the followed signals
+    std::map<std::string, Scope> scopes;
+};
+}  // namespace
+
+bool Trace::add(const Design& design, std::string_view signal) {
+    const auto index = design.findSignal(signal);
+    if (!index || std::ranges::any_of(followed, [&](const Followed& known) { return known.signal == *index; }))
+        return false;
+    followed.push_back({*index, std::string{signal}, design.signals()[*index].width, {}});
+    return true;
+}
+
+void Trace::addAll(const Design& design, bool hidden) {
+    for (const auto& signal : design.signals())
+        if (hidden || !signal.hidden)
+            (void)add(design, signal.name);
+}
+
+void Trace::sample(const Design& design, Cycles at) {
+    std::string value;
+    for (std::size_t index = 0; index < followed.size(); ++index) {
+        auto& one = followed[index];
+        value.assign(one.width, '0');
+        for (u32 bit = 0; bit < one.width; ++bit)
+            if (design.signalLevel(one.signal, bit))
+                value[one.width - 1 - bit] = '1';
+        if (value == one.value)
+            continue;
+        one.value = value;
+        recorded.push_back({at, static_cast<u32>(index), value});
+    }
+}
+
+void Trace::clear() noexcept {
+    recorded.clear();
+    for (auto& one : followed)
+        one.value.clear();
+}
+
+std::string Trace::vcd(u64 clockHz) const {
+    // The scopes follow the path of the signals: "uart.tx.counter" is `counter` in `tx` in `uart`.
+    Scope                    top;
+    std::vector<std::string> local(followed.size());  // The name of each signal in its scope
+    for (std::size_t index = 0; index < followed.size(); ++index) {
+        auto*            scope = &top;
+        std::string_view path  = followed[index].name;
+        // A name Yosys gave can hold dots of its own ("$add$top.v:3$1"): only the path of the instances is cut.
+        while (!path.starts_with('$')) {
+            const auto dot = path.find('.');
+            if (dot == std::string_view::npos)
+                break;
+            scope = &scope->scopes[std::string{path.substr(0, dot)}];
+            path.remove_prefix(dot + 1);
+        }
+        scope->variables.push_back(index);
+        local[index] = identifier(path);
+    }
+    std::string out = "$version SiliconForge $end\n$timescale 1 fs $end\n";
+    const auto  write = [&](const auto& self, const Scope& scope, std::string_view name) -> void {
+        out += std::format("$scope module {} $end\n", identifier(name));
+        for (const auto index : scope.variables) {
+            const auto& one = followed[index];
+            out += one.width == 1 ? std::format("$var wire 1 {} {} $end\n", code(index), local[index])
+                                  : std::format("$var wire {} {} {} [{}:0] $end\n", one.width, code(index), local[index], one.width - 1);
+        }
+        for (const auto& [inner, child] : scope.scopes)
+            self(self, child, inner);
+        out += "$upscope $end\n";
+    };
+    write(write, top, "top");
+    out += "$enddefinitions $end\n";
+    std::optional<Cycles> now;
+    for (const auto& change : recorded) {
+        if (now != change.at) {
+            now = change.at;
+            out += std::format("#{}\n", femtoseconds(change.at, clockHz));
+        }
+        out += change.value.size() == 1 ? std::format("{}{}\n", change.value, code(change.followed)) : std::format("b{} {}\n", change.value, code(change.followed));
+    }
+    return out;
+}
+
+}  // namespace siliconforge::fpga

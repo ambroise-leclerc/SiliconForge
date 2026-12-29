@@ -31,11 +31,16 @@ SiliconForge ne lance pas Yosys : il charge la netlist, comme il charge un fichi
   `$_ANDNOT_`, `$_ORNOT_`, `$_MUX_`, `$_NMUX_`, `$_AOI3_`, `$_OAI3_`, `$_AOI4_`, `$_OAI4_`.
 - Les registres `$dff`, `$dffe`, `$adff`, `$adffe`, `$sdff`, `$sdffe`, `$sdffce` et leurs équivalents `$_DFF…_`,
   `$_DFFE…_`, `$_SDFF…_`, `$_SDFFE…_`, `$_SDFFCE…_` ; les verrous `$dlatch` et `$_DLATCH_?_`.
+- Les mémoires que Yosys a rassemblées en une cellule (`$mem_v2`) : contenu initial, ports de lecture cadencés (avec
+  validation, remises à zéro, transparence à une écriture au même front) ou immédiats, un ou plusieurs ports
+  d’écriture cadencés avec validation bit à bit, adresses qui ne commencent pas à zéro.
 - Une hiérarchie de modules ; les valeurs initiales des registres (`init`) ; les horloges dérivées.
 
 Limites actuelles, refusées à la compilation avec le nom de la cellule et sa position dans le source :
 
-- les mémoires (`$mem_v2`, `$memrd`, `$memwr`) et les trois états (`$tribuf`, ports bidirectionnels) ;
+- les trois états (`$tribuf`, ports bidirectionnels) ;
+- les mémoires dont les mots dépassent 64 bits, celles qu’on écrit sans horloge, les ports plus larges qu’un mot, et
+  les accès non rassemblés (`$memrd`, `$memwr` : lancer `memory -nomap` dans Yosys) ;
 - les primitives d’un fabricant (PLL, oscillateur interne, BSRAM) ;
 - l’arithmétique, les comparaisons d’ordre et les décalages de plus de 64 bits (la logique bit à bit, les
   multiplexeurs, les égalités, les réductions et les registres n’ont pas de limite) ;
@@ -82,6 +87,13 @@ port large sans indice, un port bidirectionnel.
 
 `Device::setOscillator("45", 27'000'000)` alimente une broche par une horloge, comme le fait le quartz de la carte.
 L’horloge atteint le design sans passer par la broche : un instrument posé sur cette broche ne la voit pas.
+
+## Observer les signaux internes
+
+`fpga::Trace` suit des signaux du design par leur nom, avec leur chemin dans la hiérarchie (`uart.tx.counter`) et leur
+largeur ; `Device::record(&trace)` les relève chaque fois que le design se stabilise, et `Trace::vcd(clockHz)` écrit
+un fichier VCD qu’un visualiseur de chronogrammes (GTKWave, Surfer) ouvre. `Design::memories()` et
+`Design::memoryWord()` donnent le contenu des mémoires.
 
 ## Vérification
 
