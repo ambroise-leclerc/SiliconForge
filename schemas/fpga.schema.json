@@ -54,7 +54,7 @@
       }
     },
     "oscillators": {
-      "description": "Clocks fed to pins when nothing else says: what the reference board of the chip wires. A board that carries the chip gives its own.",
+      "description": "The clocks the reference board of the chip feeds to its pins (the 27 MHz crystal of a Tang Nano). The chip itself has none: they are what a new circuit made for this chip starts with (chip.oscillators of the circuit).",
       "type": "array",
       "items": {
         "type": "object",

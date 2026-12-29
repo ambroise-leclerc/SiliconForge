@@ -114,15 +114,27 @@ const Scenario anFpgaIsAFamily{"The family fpga builds a device, which is not a 
         checkEqual(refused([](Json& d) { d["inputThresholds"] = {{"low", 0.7}, {"high", 0.3}}; }), std::string{"/inputThresholds/low"});
     });
 
-    section("the oscillators of a description clock its pins from the start", [&] {
-        auto description           = fpga::builtinDescription("gw1nsr-4c");
-        description["oscillators"] = Json::array({{{"pin", "45"}, {"hz", 27'000'000}}});
-        require(mcu::validate(description));
+    section("the oscillators of a description are those of its reference board: the chip alone has no clock", [&] {
+        const auto description = fpga::builtinDescription("gw1nsr-4c");
+        // The crystal of a Tang Nano 4K, which a circuit made for this chip starts with.
+        check(description.at("oscillators") == Json::array({{{"pin", "45"}, {"hz", 27'000'000}}}));
+        check(fpga::builtinDescription("gw1nr-9").at("oscillators") == Json::array({{{"pin", "52"}, {"hz", 27'000'000}}}));
         fpga::Device chip{description};
         require(chip.configure(blink(), constraints(tangNano4k)));
         chip.pin("IOB5A")->setExternal(true);
+        const auto count = *chip.design()->findPort("count");
         chip.run(40);
-        check(chip.design()->value(*chip.design()->findPort("count")) > 0);
+        checkEqual(chip.design()->value(count), u64{0});  // Nothing clocks it
+        require(chip.setOscillator("45", 27'000'000));  // The board, or the circuit, says so
+        chip.run(40);
+        check(chip.design()->value(count) > 0);
+        // Every oscillator removed, the clock input follows its pin again: pulled up, which is one last edge when the
+        // oscillator was low, and none after.
+        chip.clearOscillators();
+        chip.run(1);
+        const auto stopped = chip.design()->value(count);
+        chip.run(40);
+        checkEqual(chip.design()->value(count), stopped);
     });
 }};
 

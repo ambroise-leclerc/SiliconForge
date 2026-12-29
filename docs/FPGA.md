@@ -67,7 +67,8 @@ marquées comme telles sans être distinguées.
 `clockHz` est la base de temps de la simulation (54 MHz) : la demi-période de tout oscillateur doit en être un nombre
 entier de cycles, ce qui est le cas du quartz de 27 MHz des deux cartes. `oscillators` dit l’horloge que la carte de
 référence de la puce amène sur une broche : 27 MHz sur la broche 45 du GW1NSR-4C (Tang Nano 4K) et sur la broche 52 du
-GW1NR-9 (Tang Nano 9K). La puce est ainsi cadencée dès qu’un design place son horloge sur cette broche.
+GW1NR-9 (Tang Nano 9K). La puce seule n’a pas d’horloge : c’est le circuit qui la lui donne (`chip.oscillators`,
+`{"pin": 45, "hz": 27000000}`), et un circuit créé pour cette puce commence avec celle de sa carte de référence.
 
 ## Placer un design
 
@@ -108,8 +109,10 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
 Le design chargé est gardé avec la session, comme un firmware (`.session/design.json` : la netlist et les contraintes
 en un document) ; à la réouverture, la puce est configurée de nouveau.
 
-Limites actuelles dans la fenêtre : l’entrée « Open firmware » du menu natif ne choisit qu’un fichier, le design se charge par le bouton
-de la page ; les sorties sont modélisées sous 5 V comme celles d’un microcontrôleur, alors que ces puces sont en
+Dans la fenêtre native, l’entrée du menu qui ouvre un firmware ouvre le design : deux dialogues du système, la
+netlist puis les contraintes.
+
+Limites actuelles dans la fenêtre : les sorties sont modélisées sous 5 V comme celles d’un microcontrôleur, alors que ces puces sont en
 3,3 V (#304) ; le débogueur et les registres n’ont rien à montrer pour un FPGA.
 
 ## Observer les signaux internes

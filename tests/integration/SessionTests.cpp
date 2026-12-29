@@ -256,7 +256,7 @@ const Scenario theDesignOfAnFpgaIsKeptWithItsSession{"The design of an FPGA is k
     const std::string constraints = "IO_LOC \"in\" 13;\nIO_LOC \"out\" 14;\n";
     auto              state       = fullState();
     state.mcu                     = session::SavedMcu{"gw1nsr-4c", {}};
-    state.firmware                = session::SavedFirmware{"through.json", app::design::pack(netlist, constraints)};
+    state.firmware                = session::SavedFirmware{"through.json", design::pack(netlist, constraints)};
     check(state.firmware->design());
     check(!state.firmware->elf());
     check(!fullState().firmware->design());  // An Intel HEX text is not one
@@ -270,23 +270,23 @@ const Scenario theDesignOfAnFpgaIsKeptWithItsSession{"The design of an FPGA is k
     checkEqual(read.state.mcu->catalog.value_or(""), "gw1nsr-4c");
     checkEqual(read.state.firmware->name, "through.json");
     require(read.state.firmware->design());
-    const auto files = app::design::unpack(read.state.firmware->bytes);
+    const auto files = design::unpack(read.state.firmware->bytes);
     require(files.has_value());
     checkEqual(files->netlist, netlist);
     checkEqual(files->constraints, constraints);
 
     // What was kept configures the chip the session comes back to.
-    auto chip = mcu::createDevice(*read.state.mcu->catalog);
+    auto chip = siliconforge::mcu::createDevice(*read.state.mcu->catalog);
     require(chip != nullptr);
-    require(app::design::configure(*chip, files->netlist, files->constraints).has_value());
+    require(design::configure(*chip, files->netlist, files->constraints).has_value());
     check(chip->pin("IOB4B")->isOutput());
     // On a microcontroller it is refused, and said to be so; a document that is not a design gives nothing.
-    auto       avr     = mcu::createDevice("atmega328p");
-    const auto refused = app::design::configure(*avr, files->netlist, files->constraints);
+    auto       avr     = siliconforge::mcu::createDevice("atmega328p");
+    const auto refused = design::configure(*avr, files->netlist, files->constraints);
     require(!refused);
     check(refused.error().notAnFpga);
     const std::string other = R"({"name": "not a design"})";
-    check(!app::design::unpack(std::vector<std::uint8_t>{other.begin(), other.end()}));
+    check(!design::unpack(std::vector<std::uint8_t>{other.begin(), other.end()}));
 
     // A firmware saved after it takes the place of its own kind, and the design file goes.
     require(writer.save(fullState()));

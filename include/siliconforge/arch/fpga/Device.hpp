@@ -62,6 +62,8 @@ public:
     /// number of cycles of the time base. The clock reaches the design without going through the pin: an instrument on
     /// that pin does not see it.
     [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
+    /// Removes every oscillator: the pins they fed follow the circuit again.
+    void clearOscillators();
 
     /// Records the signals a trace follows each time the design settles, from now on; null stops. The trace is not
     /// owned: it outlives the device, or is taken away first. Configuring another design takes it away, and a reset
