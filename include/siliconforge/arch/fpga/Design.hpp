@@ -37,10 +37,18 @@ public:
         u32         width{0};
         bool        hidden{false};  ///< Named by Yosys
     };
+    /// A memory of the design: "fifo.store", words of `width` bits at the addresses `offset` to `offset + size - 1`.
+    struct Memory {
+        std::string name;
+        u32         width{0};
+        u32         size{0};
+        u64         offset{0};
+    };
     struct Statistics {
         std::size_t cells{0};          ///< Cells of the netlist, the instances of modules left out
         std::size_t registers{0};      ///< Bits of the edge-triggered registers
         std::size_t latches{0};        ///< Bits of the level-sensitive latches
+        std::size_t memoryBits{0};     ///< Bits of the memories
         std::size_t undrivenBits{0};   ///< Bits read that nothing drives: they read 0
         std::size_t undefinedBits{0};  ///< Bits read that the netlist gives as x or z: they read 0
     };
@@ -55,6 +63,9 @@ public:
     [[nodiscard]] std::string_view           name() const noexcept { return topName; }
     [[nodiscard]] std::span<const Port>      ports() const noexcept { return portList; }
     [[nodiscard]] std::span<const Signal>    signals() const noexcept { return signalList; }
+    [[nodiscard]] std::span<const Memory>    memories() const noexcept { return memoryList; }
+    /// The word of a memory at an address; 0 outside the memory.
+    [[nodiscard]] u64 memoryWord(std::size_t memory, u64 address) const noexcept;
     [[nodiscard]] std::optional<std::size_t> findPort(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<std::size_t> findSignal(std::string_view name) const noexcept;
     [[nodiscard]] const Statistics&          statistics() const noexcept { return stats; }
@@ -111,6 +122,7 @@ private:
         ReduceAnd, ReduceOr, ReduceXor, ReduceXnor, LogicNot, LogicAnd, LogicOr,
         Neg, Add, Sub, Mul, Div, Mod, DivFloor, ModFloor, Shl, Shr, Sshr, Shift, Lt, Le, Eq, Ne, Ge, Gt,
         Latch,
+        MemoryRead,
     };
     /// A combinational cell, or a part of one: it writes one word.
     struct Node {
@@ -125,7 +137,7 @@ private:
         Operand a, b, c, d;
         Source  select;           ///< Mux: the choice; Latch: the enable
         u32     out{0};
-        u32     extra{0};         ///< Pmux and Bmux: the first of their choices; Lut: the first word of its table
+        u32     extra{0};         ///< Pmux and Bmux: the first of their choices; Lut: the first word of its table; MemoryRead: its memory
         u32     extraCount{0};
         u64     mask{0};
         u32     fanFirst{0};      ///< The nodes that read `out`
@@ -149,11 +161,27 @@ private:
         bool    hasAsyncReset{false}, asyncResetPolarity{true};
         Source  asyncReset;
         u64     asyncResetValue{0};
+        /// A read port of a memory that is clocked: its data is the word at `address`, and what the write ports listed
+        /// in `transparent` write there at the same edge.
+        u32     memory{noMemory};
+        Operand address;
+        u32     transparentFirst{0}, transparentCount{0};
+    };
+    static constexpr u32 noMemory = 0xFFFFFFFF;
+    /// A write port of a memory: at its edge, the bits of `enable` take those of `data` in the word at `address`.
+    struct MemoryWrite {
+        u32     memory{0};
+        Operand address, data, enable;
+    };
+    struct PendingWrite {
+        u32 memory;
+        u64 address, data, enable;
     };
     struct ClockDomain {
         Source           clock;
         bool             last{false};
         std::vector<u32> rising, falling;  ///< Registers
+        std::vector<u32> risingWrites, fallingWrites;  ///< Write ports of memories
     };
     /// The registers one signal resets, whatever the clock.
     struct AsyncDomain {
@@ -169,6 +197,7 @@ private:
     [[nodiscard]] u64  read(const Operand& operand) const noexcept;
     [[nodiscard]] u64  read(const Bits& bits) const noexcept;
     [[nodiscard]] u64  evaluate(const Node& node) const noexcept;
+    [[nodiscard]] u64  sampleMemory(const Register& port) const noexcept;
     bool               write(u32 slot, u64 value) noexcept;
     void               propagate() noexcept;
     bool               settle(bool clocked);
@@ -190,6 +219,13 @@ private:
     std::vector<Choice>      choices;
     std::vector<u64>         tables;
     std::vector<Register>    registers;
+    std::vector<Memory>           memoryList;
+    std::vector<std::vector<u64>> memoryWords, memoryInitial;
+    std::vector<std::vector<u32>> memoryReaders;  ///< The nodes that read each memory at once
+    std::vector<MemoryWrite>      memoryWrites;
+    std::vector<u32>              transparent;    ///< Write ports, by read port
+    std::vector<u32>              triggeredWrites;
+    std::vector<PendingWrite>     sampledWrites;
     std::vector<std::pair<u32, u64>> latchInitial;  ///< The word of each latch, and the value it starts with
     std::vector<ClockDomain> clockDomains;
     std::vector<AsyncDomain> asyncDomains;

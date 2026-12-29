@@ -293,6 +293,8 @@ private:
 
     /// The name of the port a cell writes, and whether it keeps a state.
     static std::string_view outputOf(std::string_view type) {
+        if (type == "$mem_v2")
+            return "RD_DATA";
         if (type.starts_with("$_DFF") || type.starts_with("$_SDFF") || type.starts_with("$_DLATCH"))
             return "Q";
         static constexpr std::string_view stateful[]{"$dff", "$dffe", "$adff", "$adffe", "$sdff", "$sdffe", "$sdffce", "$dlatch"};
@@ -301,14 +303,28 @@ private:
 
     void outputs(Flat& flat) {
         // A cell that has neither the output of the cells modelled here is one that is not: a memory, a tristate buffer.
-        const auto* nets = find(flat, outputOf(flat.cell->type));
+        const auto& type = flat.cell->type;
+        const auto* nets = find(flat, outputOf(type));
+        if (type == "$mem_v2") {
+            // One word per read port; a memory that is only written has none.
+            if (const auto width = parameter(flat, "WIDTH", 0); width == 0 || width > 64)
+                unsupported(flat, "A memory has words of 1 to 64 bits");
+            flat.outSlots = allocate(nets ? *nets : Nets{}, flat.pointer, per(flat));
+            return;
+        }
+        if (type.starts_with("$mem"))
+            unsupported(flat, "The accesses of a memory are not collected (run `memory -nomap` in Yosys)");
         if (!nets || nets->empty())
-            unsupported(flat, "Cell type not supported: " + flat.cell->type);
+            unsupported(flat, "Cell type not supported: " + type);
         flat.outSlots = allocate(*nets, flat.pointer, per(flat));
     }
 
     /// The bits of an output that share a word.
-    static std::size_t per(const Flat& flat) { return flat.split ? 1 : 64; }
+    static std::size_t per(const Flat& flat) {
+        if (flat.cell->type == "$mem_v2")
+            return static_cast<std::size_t>(parameter(flat, "WIDTH", 64));
+        return flat.split ? 1 : 64;
+    }
     static bool        isLatch(std::string_view type) { return type == "$dlatch" || type.starts_with("$_DLATCH"); }
 
     /// A cell that works bit by bit is one node per word, and a node is ordered as a whole: when a bit of its output
@@ -477,6 +493,8 @@ private:
         const auto out = flat.outSlots.empty() ? 0 : flat.outSlots.front();
         const auto get = [&](std::string_view name) -> const Nets& { return port(flat, name); };
 
+        if (type == "$mem_v2")
+            return memory(flat);
         if (type == "$dlatch")
             return latch(flat, isSet(flat, "EN_POLARITY"));
         if (outputOf(type) == "Q")
@@ -714,24 +732,118 @@ private:
                 made.asyncResetValue    = resetValue(index * 64, width);
             }
             const auto clock = reads(controls.clock);
-            dependencies.clear();  // A register reads at the edge: it orders nothing
-            const auto id = static_cast<u32>(design.registers.size());
-            design.registers.push_back(made);
-            registerSlot.emplace(made.q, id);
-            design.stats.registers += width;
+            place(made, clock, controls.clockPolarity, width);
+        }
+    }
+    Design::ClockDomain& domainOf(Source clock) {
+        auto domain = std::ranges::find(design.clockDomains, clock, &Design::ClockDomain::clock);
+        if (domain == design.clockDomains.end())
+            domain = design.clockDomains.insert(domain, Design::ClockDomain{clock, false, {}, {}, {}, {}});
+        return *domain;
+    }
+    /// Adds a register of `width` bits to the design: to its clock, and to the signal that resets it without one.
+    void place(const Design::Register& made, Source clock, bool clockPolarity, std::size_t width) {
+        dependencies.clear();  // A register reads at the edge: it orders nothing
+        const auto id = static_cast<u32>(design.registers.size());
+        design.registers.push_back(made);
+        registerSlot.emplace(made.q, id);
+        design.stats.registers += width;
+        auto& domain = domainOf(clock);
+        (clockPolarity ? domain.rising : domain.falling).push_back(id);
+        if (made.hasAsyncReset) {
+            auto async = std::ranges::find_if(design.asyncDomains, [&](const auto& candidate) {
+                return candidate.signal == made.asyncReset && candidate.polarity == made.asyncResetPolarity;
+            });
+            if (async == design.asyncDomains.end())
+                async = design.asyncDomains.insert(async, Design::AsyncDomain{made.asyncReset, made.asyncResetPolarity, {}});
+            async->registers.push_back(id);
+        }
+    }
 
-            auto domain = std::ranges::find(design.clockDomains, clock, &Design::ClockDomain::clock);
-            if (domain == design.clockDomains.end())
-                domain = design.clockDomains.insert(domain, Design::ClockDomain{clock, false, {}, {}});
-            (controls.clockPolarity ? domain->rising : domain->falling).push_back(id);
-            if (made.hasAsyncReset) {
-                auto async = std::ranges::find_if(design.asyncDomains, [&](const auto& candidate) {
-                    return candidate.signal == made.asyncReset && candidate.polarity == made.asyncResetPolarity;
-                });
-                if (async == design.asyncDomains.end())
-                    async = design.asyncDomains.insert(async, Design::AsyncDomain{made.asyncReset, made.asyncResetPolarity, {}});
-                async->registers.push_back(id);
+    /// A memory Yosys collected in one cell: its content, its read ports (clocked, or at once) and its write ports.
+    void memory(const Flat& flat) {
+        const auto width = parameter(flat, "WIDTH", 0), size = parameter(flat, "SIZE", 0), offset = parameter(flat, "OFFSET", 0);
+        const auto abits = parameter(flat, "ABITS", 0), readPorts = parameter(flat, "RD_PORTS", 0), writePorts = parameter(flat, "WR_PORTS", 0);
+        if (size == 0 || size > (u64{1} << 24))
+            unsupported(flat, "A memory has 1 to 16 777 216 words");
+        if (abits == 0 || abits > 32 || readPorts > 1024 || writePorts > 1024)
+            unsupported(flat, "A memory has addresses of 1 to 32 bits, and at most 1024 ports of each kind");
+        if (slice(flat, "RD_WIDE_CONTINUATION", 0, 64) != 0 || slice(flat, "WR_WIDE_CONTINUATION", 0, 64) != 0)
+            unsupported(flat, "A port of a memory wider than its words is not supported");
+        const auto bits = [&](std::string_view name, u64 expected) -> const Nets& {
+            const auto& nets = port(flat, name);
+            if (nets.size() != expected)
+                unsupported(flat, "The port " + std::string{name} + " of this memory is " + std::to_string(expected) + " bits wide");
+            return nets;
+        };
+        const auto& readAddress  = bits("RD_ADDR", readPorts * abits);
+        const auto& readClock    = bits("RD_CLK", readPorts);
+        const auto& readEnable   = bits("RD_EN", readPorts);
+        const auto& readReset    = bits("RD_SRST", readPorts);
+        const auto& readClear    = bits("RD_ARST", readPorts);
+        const auto& writeAddress = bits("WR_ADDR", writePorts * abits);
+        const auto& writeData    = bits("WR_DATA", writePorts * width);
+        const auto& writeEnable  = bits("WR_EN", writePorts * width);
+        const auto& writeClock   = bits("WR_CLK", writePorts);
+        (void)bits("RD_DATA", readPorts * width);
+
+        const auto id = static_cast<u32>(design.memoryList.size());
+        // "\\ram" is how Yosys writes the name the source gave; the cell has it too, with the path of its instance.
+        design.memoryList.push_back({flat.path, static_cast<u32>(width), static_cast<u32>(size), offset});
+        std::vector<u64> words(size);
+        for (u64 word = 0; word < size; ++word)
+            words[word] = slice(flat, "INIT", word * width, width);  // An undefined bit reads 0
+        design.memoryInitial.push_back(words);
+        design.memoryWords.push_back(std::move(words));
+        design.memoryReaders.emplace_back();
+        design.stats.memoryBits += size * width;
+
+        const auto part       = [](const Nets& nets, u64 index, u64 length) { return std::span{nets}.subspan(index * length, length); };
+        const auto firstWrite = static_cast<u32>(design.memoryWrites.size());
+        for (u64 index = 0; index < writePorts; ++index) {
+            if (slice(flat, "WR_CLK_ENABLE", index, 1) == 0)
+                unsupported(flat, "A memory written without a clock is not supported");
+            design.memoryWrites.push_back({id, operand(part(writeAddress, index, abits)), operand(part(writeData, index, width)), operand(part(writeEnable, index, width))});
+            const auto clock = reads(writeClock[index]);
+            dependencies.clear();  // A write happens at the edge: it orders nothing
+            auto& domain = domainOf(clock);
+            (slice(flat, "WR_CLK_POLARITY", index, 1) != 0 ? domain.risingWrites : domain.fallingWrites).push_back(firstWrite + static_cast<u32>(index));
+        }
+        for (u64 index = 0; index < readPorts; ++index) {
+            const auto address = part(readAddress, index, abits);
+            if (slice(flat, "RD_CLK_ENABLE", index, 1) == 0) {
+                // Read at once: a node, which the writes of the memory make dirty.
+                auto& made = node(Op::MemoryRead, flat.outSlots[index], maskOf(width));
+                made.a     = operand(address);
+                made.extra = id;
+                done();
+                continue;
             }
+            Design::Register made;
+            made.q                 = flat.outSlots[index];
+            made.mask              = maskOf(width);
+            made.memory            = id;
+            made.address           = operand(address);
+            made.initial           = slice(flat, "RD_INIT_VALUE", index * width, width);
+            made.hasEnable         = true;
+            made.enable            = reads(readEnable[index]);
+            made.hasSyncReset      = true;
+            made.syncReset         = reads(readReset[index]);
+            made.syncResetValue    = slice(flat, "RD_SRST_VALUE", index * width, width);
+            made.enableOverReset   = slice(flat, "RD_CE_OVER_SRST", index, 1) != 0;
+            // A reset that is tied low is none: no signal to watch at each round.
+            if (root(readClear[index]) != constZero) {
+                made.hasAsyncReset   = true;
+                made.asyncReset      = reads(readClear[index]);
+                made.asyncResetValue = slice(flat, "RD_ARST_VALUE", index * width, width);
+            }
+            made.transparentFirst = static_cast<u32>(design.transparent.size());
+            for (u64 write = 0; write < writePorts; ++write)
+                if (slice(flat, "RD_TRANSPARENCY_MASK", index * writePorts + write, 1) != 0)
+                    design.transparent.push_back(firstWrite + static_cast<u32>(write));
+            made.transparentCount = static_cast<u32>(design.transparent.size()) - made.transparentFirst;
+            const auto clock      = reads(readClock[index]);
+            place(made, clock, slice(flat, "RD_CLK_POLARITY", index, 1) != 0, width);
         }
     }
     void registers(const Flat& flat) {
@@ -954,6 +1066,9 @@ private:
             design.slotFanCount[slot] = static_cast<u32>(readers[slot].size());
         }
         design.dirty.assign(count, 0);
+        for (u32 index = 0; index < count; ++index)
+            if (design.nodes[index].op == Op::MemoryRead)
+                design.memoryReaders[design.nodes[index].extra].push_back(index);
     }
 
     const Netlist&                   netlist;
@@ -1131,6 +1246,7 @@ u64 Design::evaluate(const Node& node) const noexcept {
         case Op::Eq: return raw == read(node.b);
         case Op::Ne: return raw != read(node.b);
         case Op::Latch: return bit(node.select) == node.polarity ? raw : slots[node.out];
+        case Op::MemoryRead: return memoryWord(node.extra, raw);
         default: break;
     }
     const auto a      = node.aSigned ? signExtend(raw, node.aWidth) : raw;
@@ -1183,6 +1299,27 @@ u64 Design::evaluate(const Node& node) const noexcept {
     }
 }
 
+u64 Design::memoryWord(std::size_t memory, u64 address) const noexcept {
+    if (memory >= memoryList.size())
+        return 0;
+    const auto index = address - memoryList[memory].offset;  // Below the first address, it wraps beyond the size
+    return index < memoryList[memory].size ? memoryWords[memory][index] : 0;
+}
+
+u64 Design::sampleMemory(const Register& port) const noexcept {
+    const auto address = read(port.address);
+    auto       value   = memoryWord(port.memory, address);
+    // A write at this address at this edge shows in what is read, for the ports that are transparent to it.
+    for (u32 index = 0; index < port.transparentCount; ++index) {
+        const auto& write = memoryWrites[transparent[port.transparentFirst + index]];
+        if (read(write.address) != address)
+            continue;
+        const auto enable = read(write.enable);
+        value             = (value & ~enable) | (read(write.data) & enable);
+    }
+    return value;
+}
+
 void Design::propagate() noexcept {
     while (dirtyFrom < dirtyTo) {
         const auto index = dirtyFrom++;
@@ -1204,6 +1341,7 @@ void Design::reset() {
         slots[one.q] = one.initial;
     for (const auto& [slot, value] : latchInitial)
         slots[slot] = value;
+    memoryWords = memoryInitial;
     std::ranges::fill(dirty, u8{1});
     dirtyFrom  = 0;
     dirtyTo    = static_cast<u32>(nodes.size());
@@ -1233,6 +1371,7 @@ bool Design::settle(bool clocked) {
         if (moved)
             continue;
         triggered.clear();
+        triggeredWrites.clear();
         for (auto& domain : clockDomains) {
             const auto now = bit(domain.clock);
             if (now == domain.last)
@@ -1242,6 +1381,8 @@ bool Design::settle(bool clocked) {
                 continue;
             const auto& edge = now ? domain.rising : domain.falling;
             triggered.insert(triggered.end(), edge.begin(), edge.end());
+            const auto& writes = now ? domain.risingWrites : domain.fallingWrites;
+            triggeredWrites.insert(triggeredWrites.end(), writes.begin(), writes.end());
         }
         // Every register clocked in this round takes its data before any of them shows its new value.
         sampled.resize(triggered.size());
@@ -1253,11 +1394,35 @@ bool Design::settle(bool clocked) {
                 sampled[index] = current;
             else if (one.hasSyncReset && bit(one.syncReset) == one.syncResetPolarity && (enabled || !one.enableOverReset))
                 sampled[index] = one.syncResetValue;
+            else if (!enabled)
+                sampled[index] = current;
             else
-                sampled[index] = enabled ? read(one.d) & one.mask : current;
+                sampled[index] = (one.memory == noMemory ? read(one.d) : sampleMemory(one)) & one.mask;
+        }
+        // The writes take their address and their data at the same instant: a read at this edge saw the word before.
+        sampledWrites.clear();
+        for (const auto id : triggeredWrites) {
+            const auto& write = memoryWrites[id];
+            sampledWrites.push_back({write.memory, read(write.address), read(write.data), read(write.enable)});
         }
         for (std::size_t index = 0; index < triggered.size(); ++index)
             moved |= write(registers[triggered[index]].q, sampled[index]);
+        // In the order of the ports: of two that write one word, the later one has the last word.
+        for (const auto& pending : sampledWrites) {
+            const auto index = pending.address - memoryList[pending.memory].offset;
+            if (index >= memoryList[pending.memory].size)
+                continue;
+            auto&      word = memoryWords[pending.memory][index];
+            const auto next = (word & ~pending.enable) | (pending.data & pending.enable);
+            if (next == word)
+                continue;
+            word = next;
+            for (const auto reader : memoryReaders[pending.memory]) {
+                dirty[reader] = 1;
+                dirtyFrom     = std::min(dirtyFrom, reader);
+                dirtyTo       = std::max(dirtyTo, reader + 1);
+            }
+        }
         if (!moved && dirtyFrom >= dirtyTo)
             return true;
     }
