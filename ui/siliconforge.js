@@ -20,6 +20,7 @@
   let circuit = null;  // The circuit the chip is plugged in (sf.circuit()), null for a bare board
   let catalog = null;  // The promise of the component catalog (sf.catalog()), fetched once
   let instruments = null;
+  let designSignals = null;  // The signals of the design of an FPGA, as a device of the bench (ui/design-signals.js, #347)
   let devices = null;
   let bench = null;
   let terminal = null;
@@ -222,6 +223,8 @@
       get shortcuts() { return shortcuts; },
     },
     get instruments() { return instruments; },
+    /** The signals of the design of an FPGA (#347): `watch(names)`, `signals()`, `sync()`, `lanes()`, `samples(name)`, `bitsAt(name, s)`, `set`, `view`. */
+    get designSignals() { return designSignals; },
     /**
      * The cost of the frames (#308): `start()` begins a measure, `frames` counts the frames rendered since, `stop()` ends it and returns `{frames, cost, perFrame}`,
      * `cost` being the milliseconds spent since `start()` in the reading of the frames (`parse`) and in each consumer
@@ -1391,6 +1394,10 @@
   applyTheme(theme);
   prefs.onRestore("siliconforge.theme", (kept) => { if (kept === "light" || kept === "dark") applyTheme(kept); });
   instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
+  designSignals = window.SiliconForgeDesignSignals($("instruments").querySelector("[data-device-group=signals]"), {
+    call, get state() { return state; },
+    leave: () => devices?.show(devices.visible.filter((device) => device !== "signals")),
+  });
   // The channel pointed at lights its ring on the leg and the whole net of that leg.
   const lightChannel = (pin) => { breadboardView?.board.lightChannel(pin); circuitEditor?.lightPinNet(pin); };
   instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else lightChannel(pin); };
