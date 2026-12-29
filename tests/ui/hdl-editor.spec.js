@@ -157,6 +157,20 @@ describe("The editor for a design", () => {
     expect(editor().state.dirty).toBe(false);
   });
 
+  it("puts the marks of a build where the edits not saved yet moved the lines", async () => {
+    // The build reads the file as it is saved; the editor holds two lines more above the line it names.
+    const before = editor().text;
+    editor().text = "// one\n// two\n" + before;
+    expect(editor().state.dirty).toBe(true);
+    const result = await build();
+    expect(result.diagnostics.map((entry) => entry.line)).toEqual([9]);
+    expect(editor().marks.map((mark) => mark.line)).toEqual([11]);
+    editor().text = before;
+    expect(editor().marks.map((mark) => mark.line)).toEqual([9]);
+    await frame();
+    expect(editor().state.dirty).toBe(false);
+  });
+
   it("replaces the marks by those of the next build: an error, then none", async () => {
     await commands(["echo rtl/top.v:3: ERROR: syntax error", "echo rtl/top.v:3: Warning: and a warning on the same line", "echo rtl/blink.vhd:7:5: no declaration for clk", "exit 1"]);
     const failed = await build();

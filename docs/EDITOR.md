@@ -33,7 +33,9 @@ sans perdre ni écraser ce que l’autre vient de faire. La décision est décri
   ([Construire le projet](PROJECT.md#construire-le-projet)) sont marquées dans la marge et soulignées d’une bande :
   rouge pour une erreur, ambre pour un avertissement, avec le message au survol. La barre de l’éditeur dit combien
   le fichier en a, et **Next** va à la suivante en disant son message. Les marques suivent le texte quand on l’édite
-  (une ligne ajoutée au-dessus les décale) et sont remplacées par celles de la construction suivante. Un texte repris
+  (une ligne ajoutée au-dessus les décale) et sont remplacées par celles de la construction suivante. Une construction
+  lit les fichiers tels qu’ils sont enregistrés : dans un fichier qui a des modifications non enregistrées, ses marques
+  sont reportées là où ces modifications ont déplacé les lignes. Un texte repris
   du disque ne les déplace pas : elles se recalent à la construction suivante.
 
   ![L’éditeur sur un source Verilog : la ligne 9, qu’un avertissement de la construction nomme, est marquée](images/hdl-editor.png)
