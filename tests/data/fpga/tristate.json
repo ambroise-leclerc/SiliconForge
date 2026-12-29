@@ -1,0 +1,259 @@
+{
+  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
+  "modules": {
+    "tristate": {
+      "attributes": {
+        "src": "tristate.v:5.1-22.10",
+        "top": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "clk": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "oe": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "d": {
+          "direction": "input",
+          "bits": [ 4 ]
+        },
+        "sda": {
+          "direction": "inout",
+          "bits": [ 5 ]
+        },
+        "seen": {
+          "direction": "output",
+          "bits": [ 5 ]
+        },
+        "q": {
+          "direction": "output",
+          "bits": [ 6 ]
+        },
+        "bus_oe": {
+          "direction": "input",
+          "bits": [ 7 ]
+        },
+        "bus": {
+          "direction": "inout",
+          "bits": [ 8, 9 ]
+        },
+        "lows": {
+          "direction": "output",
+          "bits": [ 10, 11, 12, 13 ]
+        }
+      },
+      "cells": {
+        "$auto$ff.cc:338:slice$12": {
+          "hide_name": 1,
+          "type": "$dffe",
+          "parameters": {
+            "CLK_POLARITY": "00000000000000000000000000000001",
+            "EN_POLARITY": "00000000000000000000000000000000",
+            "WIDTH": "00000000000000000000000000000100"
+          },
+          "attributes": {
+            "src": "tristate.v:14.23-14.27|tristate.v:20.5-21.39"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "EN": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 2 ],
+            "D": [ 14, 15, 16, 17 ],
+            "EN": [ 5 ],
+            "Q": [ 10, 11, 12, 13 ]
+          }
+        },
+        "$tristate.v:16$ternary$1": {
+          "hide_name": 1,
+          "type": "$tribuf",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "tristate.v:16.19-16.32"
+          },
+          "port_directions": {
+            "A": "input",
+            "EN": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 4 ],
+            "EN": [ 3 ],
+            "Y": [ 5 ]
+          }
+        },
+        "$tristate.v:18$ternary$2": {
+          "hide_name": 1,
+          "type": "$tribuf",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "tristate.v:18.19-18.35"
+          },
+          "port_directions": {
+            "A": "input",
+            "EN": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "1" ],
+            "EN": [ 3 ],
+            "Y": [ 6 ]
+          }
+        },
+        "$tristate.v:19$not$3": {
+          "hide_name": 1,
+          "type": "$not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "tristate.v:19.32-19.34"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 4 ],
+            "Y": [ 18 ]
+          }
+        },
+        "$tristate.v:19$ternary$4": {
+          "hide_name": 1,
+          "type": "$tribuf",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "tristate.v:19.19-19.43"
+          },
+          "port_directions": {
+            "A": "input",
+            "EN": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 18, 4 ],
+            "EN": [ 7 ],
+            "Y": [ 8, 9 ]
+          }
+        },
+        "$tristate.v:21$add$7": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000100",
+            "Y_WIDTH": "00000000000000000000000000000100"
+          },
+          "attributes": {
+            "src": "tristate.v:21.27-21.38"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 10, 11, 12, 13 ],
+            "B": [ "1", "0", "0", "0" ],
+            "Y": [ 14, 15, 16, 17 ]
+          }
+        }
+      },
+      "netnames": {
+        "$tristate.v:19$not$3_Y": {
+          "hide_name": 1,
+          "bits": [ 18 ],
+          "attributes": {
+            "src": "tristate.v:19.32-19.34"
+          }
+        },
+        "$tristate.v:21$add$7_Y": {
+          "hide_name": 1,
+          "bits": [ 14, 15, 16, 17 ],
+          "attributes": {
+            "src": "tristate.v:21.27-21.38"
+          }
+        },
+        "bus": {
+          "hide_name": 0,
+          "bits": [ 8, 9 ],
+          "attributes": {
+            "src": "tristate.v:13.23-13.26"
+          }
+        },
+        "bus_oe": {
+          "hide_name": 0,
+          "bits": [ 7 ],
+          "attributes": {
+            "src": "tristate.v:12.23-12.29"
+          }
+        },
+        "clk": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "tristate.v:6.23-6.26"
+          }
+        },
+        "d": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "tristate.v:8.23-8.24"
+          }
+        },
+        "lows": {
+          "hide_name": 0,
+          "bits": [ 10, 11, 12, 13 ],
+          "attributes": {
+            "src": "tristate.v:14.23-14.27",
+            "init": "0000"
+          }
+        },
+        "oe": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "tristate.v:7.23-7.25"
+          }
+        },
+        "q": {
+          "hide_name": 0,
+          "bits": [ 6 ],
+          "attributes": {
+            "src": "tristate.v:11.23-11.24"
+          }
+        },
+        "sda": {
+          "hide_name": 0,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "tristate.v:9.23-9.26"
+          }
+        },
+        "seen": {
+          "hide_name": 0,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "tristate.v:10.23-10.27"
+          }
+        }
+      }
+    }
+  }
+}
