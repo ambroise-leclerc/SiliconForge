@@ -241,6 +241,28 @@ const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clo
         check(!chip->design()->level(clk, 0));
     });
 
+    section("the clock a pin already has goes on as it runs, and only the others are removed", [&] {
+        chip->run(1);  // The oscillator is high: half a period in
+        const auto clk = *chip->design()->findPort("clk");
+        check(chip->design()->level(clk, 0));
+        require(chip->setOscillator("45", 27'000'000));  // The same clock again
+        check(chip->design()->level(clk, 0));            // Not started again from its low level
+        changes.clear();
+        chip->run(100);
+        // The edges it would have had: the LED changed last at the cycle 95, and changes every 16 cycles.
+        check(changes == std::vector<Cycles>{111, 127, 143, 159, 175, 191});
+        require(chip->setOscillator("13", 13'500'000));  // Another one, on another pin
+        const std::string kept[] = {"45"};
+        chip->keepOscillators(kept);
+        changes.clear();
+        chip->run(64);
+        checkEqual(changes.size(), std::size_t{4});  // Still clocked at 27 MHz
+        chip->keepOscillators({});
+        changes.clear();
+        chip->run(64);
+        check(changes.empty());
+    });
+
     section("the oscillator can be removed, and must fit the time base", [&] {
         require(chip->setOscillator("45", 0));
         changes.clear();

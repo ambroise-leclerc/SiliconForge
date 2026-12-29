@@ -59,13 +59,16 @@ public:
     [[nodiscard]] const Design* design() const noexcept { return loaded ? &*loaded : nullptr; }
 
     /// Feeds a clock of `hz` to a pin, as an oscillator of the board does; 0 removes it. Its half period must be a whole
-    /// number of cycles of the time base. The clock reaches the design without going through the pin: an instrument on
+    /// number of cycles of the time base. A pin that already has this very clock keeps it as it runs: its phase is not
+    /// started again. The clock reaches the design without going through the pin: an instrument on
     /// that pin does not see it.
     [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
     /// Whether setOscillator() would take this clock on this pin, without changing anything.
     [[nodiscard]] std::expected<void, DescriptionError> checkOscillator(std::string_view pin, u64 hz) const;
     /// Removes every oscillator: the pins they fed follow the circuit again.
     void clearOscillators();
+    /// Removes the oscillators of the pins that are not among `pins` (numbers or names), and leaves the others running.
+    void keepOscillators(std::span<const std::string> pins);
 
     /// Records the signals a trace follows each time the design settles, from now on; null stops. The trace is not
     /// owned: it outlives the device, or is taken away first. Configuring another design takes it away, and a reset
