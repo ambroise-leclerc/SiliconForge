@@ -82,7 +82,11 @@ describe("The signals of a design in the window", () => {
     filter.dispatchEvent(new Event("input", {bubbles: true}));
     await until(() => boxes().length === 4, "the whole list again");
     expect(boxes().find((box) => box.value === "counter").checked).toBe(true);  // What was ticked stays ticked
-    boxes().find((box) => box.value === "led").click();
+    // ...even while a filter hides it: the LED is ticked with the counter out of the list, and both are watched.
+    filter.value = "led";
+    filter.dispatchEvent(new Event("input", {bubbles: true}));
+    await until(() => boxes().length === 1 && boxes()[0].value === "led", "the filter on the LED");
+    boxes()[0].click();
     chooser.querySelector("button[value=watch]").click();
     await until(() => !chooser.open, "the chooser closed");
     await until(() => rows().length === 2, "the rows of the signals");
@@ -159,6 +163,13 @@ describe("The signals of a design in the window", () => {
     await call("sf.run");
     await until(() => signals().now > before + 0.001, "the capture going on", 20000);
     await call("sf.pause");
+    // A view that follows reads the latest changes, not all of them: what the counter did before those it holds is
+    // not known, and is not given a value.
+    await until(() => signals().samples("counter").t.length > 0, "changes held");
+    const held = signals().samples("counter");
+    expect(held.since).toBeLessThanOrEqual(held.t[0]);
+    expect(signals().bitsAt("counter", held.since - 1e-7)).toBe("");
+    expect(signals().bitsAt("counter", held.t[0])).toBe(held.v[0]);
   });
 
   it("exports what was recorded as a VCD file, and stops watching a signal from its row", async () => {
@@ -180,13 +191,25 @@ describe("The signals of a design in the window", () => {
   });
 
   it("goes on in the next design with the signals it still has, and ends with the FPGA", async () => {
+    // A view that looks back sees it too, with the same number of signals: the LED alone, in both designs.
+    await signals().watch(["led"]);
+    signals().set({live: false, right: signals().now});
+    const shown = signals().epoch;
+    await sf().loadExample("fpga_hello");
+    await sf().waitFor((state) => state.design?.top === "hello" && state.running, 20000);
+    await until(() => signals().epoch !== shown, "the capture of the new design");
+    expect(rows().map((row) => row.dataset.signal)).toEqual(["led"]);
+    await call("sf.pause");
+    // The design of the serial example has a LED, and no counter: of the two, the LED is watched on.
+    await signals().watch(["led"]);
+    await sf().loadExample("fpga_blink");
+    await sf().waitFor((state) => state.design?.top === "blink" && state.running, 20000);
+    await call("sf.pause");
     await signals().watch(["counter", "led"]);
     await sf().loadExample("fpga_hello");
     await sf().waitFor((state) => state.design?.top === "hello" && state.running, 20000);
     await call("sf.pause");
-    // The design of the serial example has a LED, and no counter.
     expect((await signals().signals()).watched).toEqual(["led"]);
-    await signals().sync();
     await until(() => rows().length === 1 && rows()[0].dataset.signal === "led", "the row of the LED");
     // Back to a microcontroller: nothing is watched, and the device is no longer offered.
     await sf().loadExample("blink");

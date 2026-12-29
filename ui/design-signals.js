@@ -25,7 +25,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // Capture --------------------------------------------------------------------------------------------------------
   const capture = {
     epoch: -1, cursor: 0, now: 0, clockHz: 54e6,
-    signals: [],  // {name, width, t: seconds[], v: bits[], before: bits or ""}: `before` is its value until t[0]
+    // {name, width, t: seconds[], v: bits[], before: bits or "", since: seconds}: `before` is its value from `since`
+    // until t[0]; what it did before `since` is not held (changes missed, or dropped here beyond maxSamples).
+    signals: [],
   };
   const view = {
     span: 2e-6,   // Seconds across the plot
@@ -44,7 +46,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const again = read.epoch !== capture.epoch || !sameSignals(read.signals) || read.from !== capture.cursor;
     if (again) {
       // Another capture, other signals, or changes missed: what was drawn does not join what comes.
-      capture.signals = read.signals.map((signal, index) => ({name: signal.name, width: signal.width, t: [], v: [], before: read.values?.[index] ?? ""}));
+      const clockHz = read.clockHz || capture.clockHz;
+      const since = (read.changes.length ? read.changes[0][0] : read.now) / clockHz;  // `values` are those of just before
+      capture.signals = read.signals.map((signal, index) => ({name: signal.name, width: signal.width, t: [], v: [], before: read.values?.[index] ?? "", since}));
       capture.epoch = read.epoch;
     }
     capture.clockHz = read.clockHz || capture.clockHz;
@@ -59,11 +63,19 @@ window.SiliconForgeDesignSignals = (root, host) => {
       if (signal.t.length <= maxSamples) continue;
       const drop = signal.t.length - maxSamples / 2;
       signal.before = signal.v[drop - 1];
+      signal.since = signal.t[drop - 1];
       signal.t.splice(0, drop);
       signal.v.splice(0, drop);
     }
     capture.cursor = read.next;
     return read.changes.length > 0;
+  }
+
+  /** Whether the capture the application holds is another one than the one drawn (another design, a reset, another
+   *  choice made elsewhere): asked without reading any change, by a cursor beyond the last one. */
+  async function stale() {
+    const probe = JSON.parse(await host.call("sf.design.changes", JSON.stringify({epoch: capture.epoch, cursor: Number.MAX_SAFE_INTEGER})));
+    return probe.epoch !== capture.epoch || !sameSignals(probe.signals);
   }
 
   let polling = null;
@@ -96,7 +108,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
     }
     return low - 1;
   };
+  /** The bits of `signal` at `time`: "" before it had a value, and for an instant whose history is not held. */
   const bitsAt = (signal, time) => {
+    if (time < signal.since) return "";
     const index = indexAt(signal, time);
     return index < 0 ? signal.before : signal.v[index];
   };
@@ -210,9 +224,11 @@ window.SiliconForgeDesignSignals = (root, host) => {
     }
     capture.signals.forEach((signal, row) => {
       const top = row * rowHeight + 5, bottom = (row + 1) * rowHeight - 5, middle = (top + bottom) / 2;
-      let index = indexAt(signal, from);
+      // Nothing is drawn before the instant the history is held from: what the signal did then is not known.
+      let start = Math.max(from, signal.since);
+      if (start >= to) return;
+      let index = indexAt(signal, start);
       let bits = index < 0 ? signal.before : signal.v[index];
-      let start = from;
       const last = indexAt(signal, to);
       const dense = last - index > width;  // More changes than pixels: a band, the values cannot be told apart
       context.strokeStyle = trace;
@@ -221,7 +237,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
       if (dense) {
         context.globalAlpha = 0.45;
         context.fillStyle = trace;
-        context.fillRect(0, top, width, bottom - top);
+        context.fillRect(Math.max(0, x(start)), top, width - Math.max(0, x(start)), bottom - top);
         context.globalAlpha = 1;
         return;
       }
@@ -283,9 +299,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   function fillChooser() {
     const filter = chooser.querySelector("[data-signals-filter]").value.trim().toLowerCase();
     const hidden = chooser.querySelector("[data-signals-hidden]").checked;
-    const ticked = new Set([...chooser.querySelectorAll("input[name=signal]:checked")].map((input) => input.value));
-    const chosen = chooser.dataset.filled ? ticked : new Set(listed.watched);
-    chooser.dataset.filled = "1";
+    const chosen = ticking;
     const tree = {signals: [], scopes: new Map()};
     for (const signal of listed.signals) {
       if (signal.hidden && !hidden && !chosen.has(signal.name)) continue;
@@ -311,9 +325,11 @@ window.SiliconForgeDesignSignals = (root, host) => {
     if (!list.children.length) list.append(h("p", {class: "hint"}, listed.signals.length ? "No signal of that name." : "This design has no signal."));
   }
 
+  /** What is ticked in the chooser, in the order it was ticked: a filter hides boxes, it does not untick them. */
+  let ticking = new Set();
   async function openChooser() {
     listed = JSON.parse(await host.call("sf.design.signals"));
-    delete chooser.dataset.filled;
+    ticking = new Set(listed.watched);
     chooser.querySelector("[data-signals-filter]").value = "";
     chooser.querySelector("[data-signals-error]").textContent = "";
     fillChooser();
@@ -321,12 +337,15 @@ window.SiliconForgeDesignSignals = (root, host) => {
   }
 
   chooser.addEventListener("input", (event) => { if (event.target.matches("[data-signals-filter], [data-signals-hidden]")) fillChooser(); });
+  chooser.addEventListener("change", (event) => {
+    if (!event.target.matches("input[name=signal]")) return;
+    if (event.target.checked) ticking.add(event.target.value); else ticking.delete(event.target.value);
+  });
   chooser.querySelector("form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (event.submitter?.value === "cancel") { chooser.close(); return; }
-    // The signals ticked, those watched first in their order: a signal added goes below the others.
-    const ticked = [...chooser.querySelectorAll("input[name=signal]:checked")].map((input) => input.value);
-    const names = [...listed.watched.filter((name) => ticked.includes(name)), ...ticked.filter((name) => !listed.watched.includes(name))];
+    // The signals ticked, shown by the filter or not; those watched first in their order: a signal added goes below.
+    const names = [...listed.watched.filter((name) => ticking.has(name)), ...[...ticking].filter((name) => !listed.watched.includes(name))];
     try {
       await watch(names);
       chooser.close();
@@ -373,6 +392,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // The capture is read while the device is shown and something is watched: a view that looks back reads once more
   // when the design stops, to hold what was recorded since.
   let wasRunning = false;
+  let ticks = 0;
   setInterval(() => {
     if (root.hidden || !root.isConnected) return;
     const state = host.state;
@@ -381,6 +401,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const watched = state?.design?.watched ?? 0;
     if (!watched && !capture.signals.length) { draw(); return; }
     if (view.live || (wasRunning && !state?.running) || watched !== capture.signals.length) poll(!view.live);
+    // A view that looks back does not read what the design does meanwhile; it still sees, twice a second, that what
+    // it shows is of another capture, and reads that one.
+    else if (++ticks % 5 === 0) stale().then((other) => { if (other) poll(true); }, () => {});
     wasRunning = Boolean(state?.running);
   }, 100);
 
@@ -399,11 +422,13 @@ window.SiliconForgeDesignSignals = (root, host) => {
     sync: async () => { await poll(true); paint(); },
     /** What is drawn: the name of each signal, its width, and its value at the right edge, as it is written. */
     lanes: () => capture.signals.map((signal) => ({name: signal.name, width: signal.width, value: written(bitsAt(signal, timeWindow()[1]))})),
-    /** The changes held of a signal: {t: seconds[], v: bits[], before: bits}. */
-    samples: (name) => capture.signals.find((signal) => signal.name === name) ?? {t: [], v: [], before: ""},
+    /** The changes held of a signal: {t: seconds[], v: bits[], before: bits, since: seconds}; nothing is known of it before `since`. */
+    samples: (name) => capture.signals.find((signal) => signal.name === name) ?? {t: [], v: [], before: "", since: 0},
     /** The bits of a signal at an instant of the board, "" before it had a value. */
     bitsAt: (name, seconds) => { const signal = capture.signals.find((other) => other.name === name); return signal ? bitsAt(signal, seconds) : ""; },
     get now() { return capture.now; },
+    /** The number of the capture drawn: another one after a reset, another design or another choice of signals. */
+    get epoch() { return capture.epoch; },
     openChooser,
     chooser,
     /** The instant written under a division of the plot, for a division of that many seconds. */
