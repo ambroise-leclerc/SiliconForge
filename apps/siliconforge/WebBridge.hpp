@@ -15,6 +15,7 @@
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/core/loader/ProgramImage.hpp>
 #include <siliconforge/instruments/SignalRecorder.hpp>
+#include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/scenario/Scenario.hpp>
 
@@ -64,6 +65,8 @@ inline constexpr std::string_view invalidCircuit   = "siliconforge.invalidCircui
 inline constexpr std::string_view unknownComponent = "siliconforge.unknownComponent";  ///< sf.component.set, sf.component.move, sf.circuit.edit: no such component or state.
 inline constexpr std::string_view invalidValue     = "siliconforge.invalidValue";      ///< sf.component.set: read-only state or value out of bounds.
 inline constexpr std::string_view unknownExample   = "siliconforge.unknownExample";    ///< sf.loadExample: not in sf.examples.
+inline constexpr std::string_view invalidDesign    = "siliconforge.invalidDesign";     ///< sf.loadDesign: message is "<netlist or constraints><path>: <reason>".
+inline constexpr std::string_view notAnFpga        = "siliconforge.notAnFpga";         ///< sf.loadDesign: the chip is not one a design configures.
 inline constexpr std::string_view invalidPlacement = "siliconforge.invalidPlacement";  ///< sf.component.move: message is "<JSON path>: <reason>".
 inline constexpr std::string_view invalidEdit      = "siliconforge.invalidEdit";       ///< sf.circuit.edit: message is "<JSON pointer>: <rule>".
 inline constexpr std::string_view unknownScenario  = "siliconforge.unknownScenario";   ///< sf.bench.run: not in sf.bench.list().scenarios.
@@ -81,6 +84,9 @@ struct Example {
     std::string_view firmware;
     std::string_view description;
     std::string_view analyser = {};  ///< JSON: how to set the logic analyser to watch what the firmware does ({"pins", "trigger", "rising", "span"}).
+    /// For an FPGA: the constraints that place the design ("blink/tang-nano-4k.cst" of designs/); `firmware` is then its
+    /// netlist ("blink/blink.json").
+    std::string_view constraints = {};
 };
 inline constexpr Example examples[] = {
     {"demo", "Blink + breathing LED", "arduino-demo", "demo.hex", "Red LED at 1 Hz on D13, green LED breathing with a 7.8 kHz PWM on D6"},
@@ -114,6 +120,9 @@ inline constexpr Example examples[] = {
      R"({"pins": ["D9"], "trigger": "D9", "rising": true, "span": 0.0225})"},
     {"ws2812_rainbow", "WS2812 rainbow", "ws2812-rainbow", "ws2812_rainbow.hex", "Eight addressable LEDs on D6, each bit timed to the cycle: the colours go round",
      R"({"pins": ["D6"], "trigger": "D6", "rising": true, "span": 0.0001})"},
+    {"fpga_blink", "FPGA blink", "fpga-blink", "blink/blink.json",
+     "A GW1NSR-4C wired as a Tang Nano 4K: its 27 MHz clock divided by a counter blinks the LED of the pin 10; the key of the pin 15 holds it off", {},
+     "blink/tang-nano-4k.cst"},
     {"thermostat", "Thermostat DS18B20 + relay", "thermostat", "thermostat.hex", "A DS18B20 on D4 read over 1-Wire once a second, a relay on D5 that heats below 23.5 degrees, the temperature on the serial port"},
     {"timer0_isr", "Timer interrupt", "arduino-demo", "timer0_isr.hex", "A Timer0 interrupt service routine toggling a pin"},
     {"attiny424_tca", "ATtiny424: TCA0 and USART", "attiny424-demo", "attiny424_tca.hex", "On an ATtiny424, the TCA0 interrupt toggles PA7 at 500 Hz through PORT.OUTTGL; USART0 counts the overflows",
@@ -1081,6 +1090,34 @@ private:
         changed();
     }
 
+    /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
+    /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
+    void installDesign(std::string name, std::string_view netlist, std::string_view constraints) {
+        auto design = fpga::Design::parse(netlist);
+        if (!design)
+            throw webfront::BridgeError{std::string{error_code::invalidDesign}, "netlist" + design.error().path + ": " + design.error().message};
+        const auto placed = fpga::Constraints::parseCst(constraints);
+        if (!placed)
+            throw webfront::BridgeError{std::string{error_code::invalidDesign}, "constraints" + placed.error().path + ": " + placed.error().message};
+        simulation.pause();
+        simulation.access([&](core::Device& device) {
+            auto* chip = dynamic_cast<fpga::Device*>(&device);
+            if (!chip)
+                throw webfront::BridgeError{std::string{error_code::notAnFpga}, std::string{device.name()} + " is not an FPGA: it has no design to load"};
+            if (auto configured = chip->configure(std::move(*design), *placed); !configured)
+                throw webfront::BridgeError{std::string{error_code::invalidDesign}, "constraints" + configured.error().path + ": " + configured.error().message};
+            if (circuit)
+                circuit->restart();
+            restartActivity(device);
+            restartCapture(device);
+            std::scoped_lock lock{clientsMutex};
+            firmwareName = std::move(name);
+            firmwareBytes.clear();  // A design is not kept with the session yet: it is loaded again after a restart
+            resetSerialOffsetsLocked();
+        });
+        changed();
+    }
+
     /// Serves components/<type>/render.js from the component library (ADR 0005): a dynamic route, since the modules
     /// are embedded in the binary and not files of the interface directory.
     void serveRenderers() {
@@ -1839,25 +1876,27 @@ private:
                 return std::string{mcu.chipJson()};
             });
         });
+        // The chips of the catalogue: the microcontrollers, then the chips of the other families (the FPGAs).
         app.cppFunction("sf.mcus", [] {
             std::vector<std::string> names;
-            for (auto name : mcu::available())
+            for (auto name : mcu::availableDevices())
                 names.emplace_back(name);
             return names;
         });
         // What each chip of the catalogue is, for the cards that offer it (#312): its name, its environment, its family,
-        // its package and its clock. A JSON array, in the order of sf.mcus.
+        // its package and its clock. A JSON array: the microcontrollers in the order of sf.mcus, then the FPGAs.
         app.cppFunction("sf.targets", [] {
             auto targets = nlohmann::json::array();
-            for (auto id : mcu::available()) {
-                const auto device = mcu::create(id);
+            for (auto id : mcu::availableDevices()) {
+                const auto device = mcu::createDevice(id);
                 if (!device)
                     continue;
                 const auto chip = nlohmann::json::parse(device->chipJson(), nullptr, false);
                 const bool described = chip.is_object();
                 targets.push_back({{"id", std::string{id}},
                                    {"name", std::string{device->name()}},
-                                   {"environment", "mcu"},
+                                   // A chip that runs a program is a microcontroller; one that a design configures is an FPGA.
+                                   {"environment", device->processor() ? "mcu" : "fpga"},
                                    {"architecture", std::string{device->architecture()}},
                                    {"package", described ? chip.value("package", std::string{}) : std::string{}},
                                    {"pins", described && chip.contains("pins") ? chip.at("pins").size() : std::size_t{0}},
@@ -2048,7 +2087,8 @@ private:
         app.cppFunction("sf.examples", [] {
             auto list = nlohmann::json::array();
             for (const auto& example : examples) {
-                list.push_back({{"id", example.id}, {"title", example.title}, {"circuit", example.circuit}, {"firmware", example.firmware}, {"description", example.description}});
+                list.push_back({{"id", example.id}, {"title", example.title}, {"circuit", example.circuit}, {"firmware", example.firmware}, {"description", example.description},
+                                {"environment", example.constraints.empty() ? "mcu" : "fpga"}});
                 if (!example.analyser.empty())
                     list.back()["analyser"] = nlohmann::json::parse(example.analyser);
             }
@@ -2078,6 +2118,21 @@ private:
         });
         app.cppFunction("sf.loadExample", [this](std::string id) {
             const auto example = std::ranges::find(examples, id, &Example::id);
+            if (example != std::end(examples) && !example->constraints.empty()) {
+                // A design for an FPGA: the circuit brings its chip, then the design configures it.
+                const auto netlist = embedded::design(example->firmware), constraints = embedded::design(example->constraints);
+                if (netlist.empty() || constraints.empty())
+                    throw webfront::BridgeError{std::string{error_code::unknownExample}, "Unknown example: " + id};
+                simulation.pause();
+                simulation.reset();
+                useCircuit(circuit::builtinDescription(example->circuit), std::string{example->circuit},
+                           Document{"builtin", {}, {}, circuit::builtinDescription(example->circuit)});
+                const auto slash = example->firmware.rfind('/');
+                installDesign(std::string{example->firmware.substr(slash == std::string_view::npos ? 0 : slash + 1)}, netlist, constraints);
+                simulation.run();
+                changed();
+                return;
+            }
             const auto hex     = example == std::end(examples) ? std::string_view{} : embedded::firmware(example->firmware);
             if (hex.empty())
                 throw webfront::BridgeError{std::string{error_code::unknownExample}, "Unknown example: " + id};
@@ -2228,6 +2283,12 @@ private:
             checkSize("firmware", bytes.size(), capabilities.firmwareLimit);
             loadFirmware(std::move(name), bytes);
         });
+        // A design for the FPGA in use: the netlist Yosys wrote (JSON) and the constraints that place it (.cst), as texts.
+        app.cppFunction("sf.loadDesign", [this](std::string name, std::string netlist, std::string constraints) {
+            checkSize("netlist", netlist.size(), capabilities.firmwareLimit);
+            checkSize("constraints", constraints.size(), capabilities.jsonLimit);
+            installDesign(std::move(name), netlist, constraints);
+        });
         app.cppFunction("sf.addBreakpoint", [this](double address) {
             simulation.access([&](core::Device& mcu) { processorOf(mcu).debugger().addBreakpoint(static_cast<Address>(address)); });
         });
@@ -2373,6 +2434,7 @@ private:
                 {"clockHz", mcu.clockHz()},
                 {"cycles", now},
                 {"processor", processor != nullptr},  // False for a chip that executes no program: no pc, no registers
+                {"environment", processor ? "mcu" : "fpga"},
                 {"pc", processor ? nlohmann::json(processor->programCounter()) : nlohmann::json(nullptr)},
                 {"running", simulation.isRunning()},
                 {"speed", simulation.speedFactor()},
@@ -2395,6 +2457,16 @@ private:
                 {"diagnosticsRevision", diagnosticsRevision},
                 {"frame", ++frameCounter}  // Consecutive numbers received by a client prove that no frame was skipped.
             };
+            // What the FPGA is configured with: null without a design.
+            if (const auto* chip = dynamic_cast<const fpga::Device*>(&mcu)) {
+                state["design"] = nullptr;
+                if (const auto* design = chip->design()) {
+                    const auto& counts = design->statistics();
+                    state["design"]    = {{"top", design->name()},        {"cells", counts.cells},           {"registers", counts.registers},
+                                          {"latches", counts.latches},   {"memoryBits", counts.memoryBits}, {"ports", design->ports().size()},
+                                          {"settled", chip->settled()}};
+                }
+            }
             state["stop"] = reason ? nlohmann::json(toString(*reason)) : nlohmann::json(nullptr);
             state["pins"] = nlohmann::json::array();
             for (std::size_t index = 0; index < mcu.pins().size(); ++index) {

@@ -274,7 +274,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const environments = [
     {id: "mcu", title: "Microcontroller", detail: "A chip, its firmware and the circuit around them.",
      glyph: `<rect x="9" y="5" width="14" height="22" rx="2"/><path d="M9 9H5M9 14H5M9 19H5M9 24H5M23 9h4M23 14h4M23 19h4M23 24h4"/>`},
-    {id: "fpga", title: "FPGA", detail: "Gowin on a Tang Nano 4K or 9K, described in Verilog or VHDL.", soon: "With the FPGA engine",
+    {id: "fpga", title: "FPGA", detail: "A Gowin chip of a Tang Nano 4K or 9K, the design Yosys made of your Verilog, and the circuit around them.", soon: "With the FPGA engine",
      glyph: `<rect x="5" y="5" width="22" height="22" rx="2"/><path d="M12.3 5v22M19.7 5v22M5 12.3h22M5 19.7h22"/>`},
     {id: "riscv", title: "RISC-V", detail: "A 32-bit core and its peripherals.", soon: "Planned",
      glyph: `<rect x="8" y="8" width="16" height="16" rx="2"/><rect x="13" y="13" width="6" height="6"/><path d="M12 8V4M20 8V4M12 28v-4M20 28v-4M8 12H4M8 20H4M28 12h-4M28 20h-4"/>`},
@@ -393,27 +393,60 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
           return label;
         }));
         lengths.hidden = standalone(preselected);
+        // An adapter longer than a half board asks for the long one: the 44 columns of a QFN-88, on 60.
+        const widest = Math.max(0, ...boards.filter((board) => board.mount !== "standalone").map((board) => board.size?.[0] ?? 0));
+        const length = form.elements.namedItem("board-length");
+        if (widest > 28 && length.value === "30") length.value = "60";
       };
       mcu.addEventListener("change", () => { filling = fillSupport(); });
       filling = fillSupport();
       // The environment, then its chips (#312). The list of the microcontrollers stays the model: a tile chooses in it, and
       // a choice made in the list checks its tile. Without what the chips are (an older application), the list is shown.
-      const environment = choiceGroup("sf-choices-environment", "Environment", environments.map((entry) => choiceTile("environment", entry.id, {...entry, soon: entry.soon ?? null, checked: entry.id === "mcu"})));
+      // An environment that has chips in the catalogue can be chosen; the others are shown as what is coming.
+      const described = [...mcu.options].map((option) => ({option, target: targets.find((target) => target.id === option.value) ?? null}));
+      const environmentOf = (id) => described.find(({option}) => option.value === id)?.target?.environment ?? "mcu";
+      const offered = new Set(described.map(({option}) => environmentOf(option.value)));
+      const current = environmentOf(mcu.value);
+      const environment = choiceGroup("sf-choices-environment", "Environment", environments.map((entry) => choiceTile("environment", entry.id,
+        {...entry, soon: offered.has(entry.id) ? null : entry.soon ?? null, checked: entry.id === current})));
       const about = document.createElement("p");
       about.className = "sf-choice-about";
-      about.textContent = environments[0].detail;
-      const described = [...mcu.options].map((option) => ({option, target: targets.find((target) => target.id === option.value) ?? null}));
       const tiled = targets.length > 0;
-      const chips = choiceGroup("sf-choices-chip", "Microcontroller", described.map(({option, target}) => choiceTile("chip", option.value, {
-        title: target?.name ?? option.textContent,
-        caption: target ? [target.package, `${target.pins} pins`, megahertz(target.clockHz)].filter(Boolean).join(" · ") : "A description loaded from a file",
-        glyph: packageGlyph(target?.package), checked: option.value === mcu.value})));
+      const chips = choiceGroup("sf-choices-chip", "Microcontroller", described.map(({option, target}) => {
+        const tile = choiceTile("chip", option.value, {
+          title: target?.name ?? option.textContent,
+          // A chip that has no clock of its own says the time base it is simulated with nowhere: its board gives the clock.
+          caption: target ? [target.package, `${target.pins} pins`, target.environment === "fpga" ? "" : megahertz(target.clockHz)].filter(Boolean).join(" · ") : "A description loaded from a file",
+          glyph: packageGlyph(target?.package), checked: option.value === mcu.value});
+        tile.dataset.environment = target?.environment ?? "mcu";
+        return tile;
+      }));
+      /** Shows the chips of an environment, and chooses its first one when the chip chosen is of another. */
+      const showEnvironment = (id) => {
+        const entry = environments.find((candidate) => candidate.id === id) ?? environments[0];
+        about.textContent = entry.detail;
+        chips.querySelector("legend").textContent = entry.title;
+        for (const tile of chips.querySelectorAll("label.sf-choice")) tile.hidden = tile.dataset.environment !== entry.id;
+        if (environmentOf(mcu.value) === entry.id) return;
+        const first = described.find(({option}) => environmentOf(option.value) === entry.id);
+        if (!first) return;
+        mcu.value = first.option.value;
+        mcu.dispatchEvent(new Event("change", {bubbles: true}));
+      };
+      environment.addEventListener("change", (event) => { if (event.target.name === "environment") showEnvironment(event.target.value); });
+      showEnvironment(current);
       chips.addEventListener("change", (event) => {
         if (event.target.name !== "chip" || mcu.value === event.target.value) return;
         mcu.value = event.target.value;
         mcu.dispatchEvent(new Event("change", {bubbles: true}));
       });
-      mcu.addEventListener("change", () => { for (const radio of chips.querySelectorAll("input[name=chip]")) radio.checked = radio.value === mcu.value; });
+      mcu.addEventListener("change", () => {
+        for (const radio of chips.querySelectorAll("input[name=chip]")) radio.checked = radio.value === mcu.value;
+        // A chip chosen in the list brings its environment with it.
+        const chosen = environmentOf(mcu.value);
+        const radio = environment.querySelector(`input[name=environment][value=${chosen}]`);
+        if (radio && !radio.checked) { radio.checked = true; showEnvironment(chosen); }
+      });
       const list = field("Microcontroller", mcu);
       list.hidden = tiled;
       chips.hidden = !tiled;

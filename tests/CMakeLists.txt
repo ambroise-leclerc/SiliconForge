@@ -296,6 +296,9 @@ if(SILICONFORGE_BUILD_APP)
         # A chip without a processor in the window (#305): an FPGA selected, its frames, what only a processor does.
         webfront_add_jasmine_test(NAME UI-Fpga TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/fpga.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        # An FPGA project in the window (#337): the New card, the adapter, a design loaded, the example that blinks.
+        webfront_add_jasmine_test(NAME UI-FpgaProject TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/fpga-project.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
         # The cost of a frame, by consumer of the page (#308): the reference of docs/benchmarks/ui-render-cost.json.
         webfront_add_jasmine_test(NAME UI-RenderCost TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/render-cost.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
