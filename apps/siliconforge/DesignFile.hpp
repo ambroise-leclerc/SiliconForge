@@ -45,7 +45,10 @@ struct Problem {
 
 /// Configures the chip with a design, when it is an FPGA and the design fits it.
 [[nodiscard]] inline std::expected<void, Problem> configure(core::Device& device, std::string_view netlist, std::string_view constraints) {
-    auto built = fpga::Design::parse(netlist);
+    // The chip makes the design: the primitives of its vendor are those it models. A chip that is no FPGA has none,
+    // and the netlist is still read, so that what is wrong with it is said before what is wrong with the chip.
+    auto* family = dynamic_cast<fpga::Device*>(&device);
+    auto  built  = family ? family->build(netlist) : fpga::Design::parse(netlist);
     if (!built)
         return std::unexpected(Problem{false, "netlist" + built.error().path + ": " + built.error().message});
     const auto placed = fpga::Constraints::parseCst(constraints);

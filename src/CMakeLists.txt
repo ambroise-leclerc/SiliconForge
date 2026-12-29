@@ -170,6 +170,22 @@ foreach(_fpga_file IN LISTS _fpga_files)
     string(APPEND SILICONFORGE_FPGA_VIEWS "    {\"${_fpga}\", view(description_${_fpga_id})},\n")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_fpga_file}")
 endforeach()
+# The primitives a vendor's families model (#344): fpgas/primitives/<vendor>.json, a netlist of generic cells that
+# Yosys made of fpgas/primitives/<vendor>.v, embedded under the name of the vendor.
+file(GLOB _primitive_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/fpgas/primitives/*.json")
+list(SORT _primitive_files)
+set(SILICONFORGE_FPGA_PRIMITIVE_ARRAYS "")
+set(SILICONFORGE_FPGA_PRIMITIVE_VIEWS "")
+set(_primitive_id 0)
+foreach(_primitive_file IN LISTS _primitive_files)
+    get_filename_component(_vendor "${_primitive_file}" NAME_WLE)
+    math(EXPR _primitive_id "${_primitive_id} + 1")
+    siliconforge_embed_bytes("${_primitive_file}" _primitive_bytes)
+    string(APPEND SILICONFORGE_FPGA_PRIMITIVE_ARRAYS
+        "inline constexpr unsigned char primitives_${_primitive_id}[] = {\n${_primitive_bytes}\n};\n")
+    string(APPEND SILICONFORGE_FPGA_PRIMITIVE_VIEWS "    {\"${_vendor}\", view(primitives_${_primitive_id})},\n")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_primitive_file}")
+endforeach()
 siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/fpga.schema.json" SILICONFORGE_FPGA_SCHEMA_BYTES)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/schemas/fpga.schema.json")
 configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedFpga.hpp.in"

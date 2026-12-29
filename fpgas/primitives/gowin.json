@@ -1,0 +1,268 @@
+{
+  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
+  "modules": {
+    "IBUF": {
+      "attributes": {
+        "src": "gowin.v:8.1-10.10",
+        "cells_not_processed": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "I": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "O": {
+          "direction": "output",
+          "bits": [ 2 ]
+        }
+      },
+      "cells": {
+      },
+      "netnames": {
+        "I": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin.v:8.24-8.25"
+          }
+        },
+        "O": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin.v:8.39-8.40"
+          }
+        }
+      }
+    },
+    "IOBUF": {
+      "attributes": {
+        "src": "gowin.v:24.1-27.10",
+        "cells_not_processed": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "I": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "OEN": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "O": {
+          "direction": "output",
+          "bits": [ 4 ]
+        },
+        "IO": {
+          "direction": "inout",
+          "bits": [ 4 ]
+        }
+      },
+      "cells": {
+        "$auto$tribuf.cc:79:mux_to_tribufs$3": {
+          "hide_name": 1,
+          "type": "$not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "gowin.v:25.17-25.31"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 3 ],
+            "Y": [ 5 ]
+          }
+        },
+        "$gowin.v:25$ternary$2": {
+          "hide_name": 1,
+          "type": "$tribuf",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "gowin.v:25.17-25.31"
+          },
+          "port_directions": {
+            "A": "input",
+            "EN": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 2 ],
+            "EN": [ 5 ],
+            "Y": [ 4 ]
+          }
+        }
+      },
+      "netnames": {
+        "$auto$rtlil.cc:3143:Not$4": {
+          "hide_name": 1,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "gowin.v:25.17-25.31"
+          }
+        },
+        "I": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin.v:24.25-24.26"
+          }
+        },
+        "IO": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "gowin.v:24.70-24.72"
+          }
+        },
+        "O": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "gowin.v:24.56-24.57"
+          }
+        },
+        "OEN": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "gowin.v:24.39-24.42"
+          }
+        }
+      }
+    },
+    "OBUF": {
+      "attributes": {
+        "src": "gowin.v:13.1-15.10",
+        "cells_not_processed": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "I": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "O": {
+          "direction": "output",
+          "bits": [ 2 ]
+        }
+      },
+      "cells": {
+      },
+      "netnames": {
+        "I": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin.v:13.24-13.25"
+          }
+        },
+        "O": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin.v:13.39-13.40"
+          }
+        }
+      }
+    },
+    "TBUF": {
+      "attributes": {
+        "src": "gowin.v:18.1-20.10",
+        "cells_not_processed": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "I": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "OEN": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "O": {
+          "direction": "output",
+          "bits": [ 4 ]
+        }
+      },
+      "cells": {
+        "$auto$tribuf.cc:79:mux_to_tribufs$5": {
+          "hide_name": 1,
+          "type": "$not",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000001",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "gowin.v:19.16-19.30"
+          },
+          "port_directions": {
+            "A": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 3 ],
+            "Y": [ 5 ]
+          }
+        },
+        "$gowin.v:19$ternary$1": {
+          "hide_name": 1,
+          "type": "$tribuf",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "gowin.v:19.16-19.30"
+          },
+          "port_directions": {
+            "A": "input",
+            "EN": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 2 ],
+            "EN": [ 5 ],
+            "Y": [ 4 ]
+          }
+        }
+      },
+      "netnames": {
+        "$auto$rtlil.cc:3143:Not$6": {
+          "hide_name": 1,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "gowin.v:19.16-19.30"
+          }
+        },
+        "I": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin.v:18.24-18.25"
+          }
+        },
+        "O": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "gowin.v:18.55-18.56"
+          }
+        },
+        "OEN": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "gowin.v:18.38-18.41"
+          }
+        }
+      }
+    }
+  }
+}
