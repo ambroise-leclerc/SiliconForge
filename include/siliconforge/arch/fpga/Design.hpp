@@ -1,0 +1,202 @@
+#pragma once
+
+#include <siliconforge/arch/fpga/Netlist.hpp>
+
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace siliconforge::fpga {
+
+/// A netlist made runnable (ADR 0014, #325): its hierarchy instantiated, its cells ordered so that each is evaluated
+/// after what it reads, its registers grouped by the signal that clocks them.
+///
+/// The simulation has two states: a bit is 0 or 1. An undefined or high impedance bit of the netlist reads 0, and so
+/// does a net nothing drives; statistics() counts them. A register starts with the value the source gave it (`init`),
+/// 0 otherwise.
+///
+/// Nothing here knows time: the owner drives the inputs, calls settle(), and reads the outputs. A clock is an input
+/// like another, and a register takes its data when settle() sees the edge of its clock.
+class Design {
+public:
+    struct Port {
+        std::string name;
+        Direction   direction{Direction::Input};
+        u32         width{0};
+        bool        isSigned{false};
+    };
+    /// A name of the source, or of Yosys, anywhere in the hierarchy: "uart.tx.counter".
+    struct Signal {
+        std::string name;
+        u32         width{0};
+        bool        hidden{false};  ///< Named by Yosys
+    };
+    struct Statistics {
+        std::size_t cells{0};          ///< Cells of the netlist, the instances of modules left out
+        std::size_t registers{0};      ///< Bits of the edge-triggered registers
+        std::size_t latches{0};        ///< Bits of the level-sensitive latches
+        std::size_t undrivenBits{0};   ///< Bits read that nothing drives: they read 0
+        std::size_t undefinedBits{0};  ///< Bits read that the netlist gives as x or z: they read 0
+    };
+
+    /// Builds the design of the module `top`, or of the top of the netlist when none is named. What cannot be run is
+    /// refused with the JSON Pointer of its cell: a type that is not modelled, a combinational loop, a net two cells
+    /// drive, arithmetic wider than 64 bits.
+    [[nodiscard]] static std::expected<Design, DescriptionError> build(const Netlist& netlist, std::string_view top = {});
+    /// Reads the text of a netlist, then builds its design.
+    [[nodiscard]] static std::expected<Design, DescriptionError> parse(std::string_view json, std::string_view top = {});
+
+    [[nodiscard]] std::string_view           name() const noexcept { return topName; }
+    [[nodiscard]] std::span<const Port>      ports() const noexcept { return portList; }
+    [[nodiscard]] std::span<const Signal>    signals() const noexcept { return signalList; }
+    [[nodiscard]] std::optional<std::size_t> findPort(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<std::size_t> findSignal(std::string_view name) const noexcept;
+    [[nodiscard]] const Statistics&          statistics() const noexcept { return stats; }
+
+    /// Applies a level to one bit of an input port. Nothing propagates before settle(). A bit of an output is ignored.
+    void drive(std::size_t port, u32 bit, bool level) noexcept;
+    /// Applies a value to an input port, its low 64 bits when it is wider.
+    void set(std::size_t port, u64 value) noexcept;
+    [[nodiscard]] bool level(std::size_t port, u32 bit) const noexcept;
+    /// The value of a port, its low 64 bits when it is wider.
+    [[nodiscard]] u64  value(std::size_t port) const noexcept;
+    [[nodiscard]] bool signalLevel(std::size_t signal, u32 bit) const noexcept;
+    [[nodiscard]] u64  signalValue(std::size_t signal) const noexcept;
+
+    /// From now on, a change of this port is reported by takeChange().
+    void watch(std::size_t port);
+    /// True when a bit of a watched port is not what it was at the last call (or when it began to be watched).
+    [[nodiscard]] bool takeChange() noexcept;
+
+    /// Power-on: the registers take their initial values and the inputs read 0. Nothing is computed yet: the owner
+    /// drives the inputs as the board holds them, then calls settle(). That first settle() clocks no register: the level
+    /// a clock has at power-on is not an edge. A design just built is in this state.
+    void reset();
+    /// Propagates what was driven: the combinational cells, then the registers whose clock has an edge, until nothing
+    /// changes. False when the design does not settle (it oscillates): its state is then of no use.
+    bool settle();
+
+private:
+    friend class Builder;
+
+    /// Where a bit lives: a bit of a 64-bit word. The word 0 holds the constants: its bit 0 reads 0, its bit 1 reads 1.
+    struct Source {
+        u32 slot{0};
+        u8  bit{0};
+        friend bool operator==(const Source&, const Source&) = default;
+    };
+    /// Consecutive bits of one word, placed in the value of an operand.
+    struct Piece {
+        u64 mask;
+        u32 slot;
+        u8  from;
+        u8  to;
+    };
+    /// What a cell reads: constants and pieces, at most 64 bits.
+    struct Operand {
+        u64 constant{0};
+        u32 first{0};
+        u32 count{0};
+    };
+    enum class Op : u8 {
+        Buf, Not, And, Or, Xor, Xnor, Nand, Nor, AndNot, OrNot, Mux, Nmux, Aoi3, Oai3, Aoi4, Oai4, Pmux, Bmux, Lut,
+        ReduceAnd, ReduceOr, ReduceXor, ReduceXnor, LogicNot, LogicAnd, LogicOr,
+        Neg, Add, Sub, Mul, Div, Mod, DivFloor, ModFloor, Shl, Shr, Sshr, Shift, Lt, Le, Eq, Ne, Ge, Gt,
+        Latch,
+    };
+    /// A combinational cell, or a part of one: it writes one word.
+    struct Node {
+        Op      op{Op::Buf};
+        bool    aSigned{false};   ///< A is sign-extended to 64 bits before the operation
+        bool    bSigned{false};
+        bool    signedOp{false};  ///< The comparison or the division is signed
+        bool    polarity{true};   ///< Latch: the level of its enable that lets the data through
+        u8      aWidth{0};
+        u8      bWidth{0};
+        u8      shiftWidth{0};    ///< Shr and Shift: the width the logical shift works on
+        Operand a, b, c, d;
+        Source  select;           ///< Mux: the choice; Latch: the enable
+        u32     out{0};
+        u32     extra{0};         ///< Pmux and Bmux: the first of their choices; Lut: the first word of its table
+        u32     extraCount{0};
+        u64     mask{0};
+        u32     fanFirst{0};      ///< The nodes that read `out`
+        u32     fanCount{0};
+    };
+    struct Choice {
+        Source  select;
+        Operand value;
+    };
+    /// At most 64 bits of an edge-triggered register.
+    struct Register {
+        u32     q{0};
+        u64     mask{0};
+        u64     initial{0};
+        Operand d;
+        bool    hasEnable{false}, enablePolarity{true};
+        Source  enable;
+        bool    hasSyncReset{false}, syncResetPolarity{true}, enableOverReset{false};
+        Source  syncReset;
+        u64     syncResetValue{0};
+        bool    hasAsyncReset{false}, asyncResetPolarity{true};
+        Source  asyncReset;
+        u64     asyncResetValue{0};
+    };
+    struct ClockDomain {
+        Source           clock;
+        bool             last{false};
+        std::vector<u32> rising, falling;  ///< Registers
+    };
+    /// The registers one signal resets, whatever the clock.
+    struct AsyncDomain {
+        Source           signal;
+        bool             polarity{true};
+        std::vector<u32> registers;
+    };
+    struct Bits {
+        std::vector<Source> bits;
+    };
+
+    [[nodiscard]] bool bit(Source source) const noexcept { return ((slots[source.slot] >> source.bit) & 1u) != 0; }
+    [[nodiscard]] u64  read(const Operand& operand) const noexcept;
+    [[nodiscard]] u64  read(const Bits& bits) const noexcept;
+    [[nodiscard]] u64  evaluate(const Node& node) const noexcept;
+    bool               write(u32 slot, u64 value) noexcept;
+    void               propagate() noexcept;
+    bool               settle(bool clocked);
+
+    std::string         topName;
+    std::vector<Port>   portList;
+    std::vector<Bits>   portBits;
+    std::vector<Signal> signalList;
+    std::vector<Bits>   signalBits;
+    Statistics          stats;
+
+    std::vector<u64>         slots;
+    std::vector<u8>          inputSlot;   ///< 1 for the words an input port writes
+    std::vector<u8>          watched;     ///< 1 for the words a watched port reads
+    std::vector<u32>         slotFanFirst, slotFanCount;  ///< Nodes that read each word, in `fanout`
+    std::vector<u32>         fanout;
+    std::vector<Piece>       pieces;
+    std::vector<Node>        nodes;       ///< In evaluation order
+    std::vector<Choice>      choices;
+    std::vector<u64>         tables;
+    std::vector<Register>    registers;
+    std::vector<std::pair<u32, u64>> latchInitial;  ///< The word of each latch, and the value it starts with
+    std::vector<ClockDomain> clockDomains;
+    std::vector<AsyncDomain> asyncDomains;
+    std::vector<u8>          dirty;       ///< Per node
+    u32                      dirtyFrom{0}, dirtyTo{0};
+    bool                     changed{false};  ///< A word a watched port reads was written
+    bool                     poweringOn{true};
+    std::vector<Source>      watchedBits;
+    std::vector<u8>          watchedLevels;   ///< What takeChange() last saw of them
+    std::vector<u32>         triggered;   ///< Scratch of settle()
+    std::vector<u64>         sampled;
+};
+
+}  // namespace siliconforge::fpga

@@ -153,9 +153,10 @@ add_library(SiliconForge_avr STATIC
 add_library(SiliconForge::avr ALIAS SiliconForge_avr)
 target_link_libraries(SiliconForge_avr PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options)
 
-# FPGA family (ADR 0014): the netlist Yosys writes is read here; nothing of a vendor.
+# FPGA family (ADR 0014): the netlist Yosys writes is read here, and made a design that runs; nothing of a vendor.
 add_library(SiliconForge_fpga STATIC
-    arch/fpga/Netlist.cpp)
+    arch/fpga/Netlist.cpp
+    arch/fpga/Design.cpp)
 add_library(SiliconForge::fpga ALIAS SiliconForge_fpga)
 target_link_libraries(SiliconForge_fpga PUBLIC SiliconForge::core PRIVATE SiliconForge_options nlohmann_json::nlohmann_json nlohmann_json_schema_validator)
 target_include_directories(SiliconForge_fpga PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
