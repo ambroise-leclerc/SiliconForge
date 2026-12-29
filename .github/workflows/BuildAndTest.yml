@@ -29,7 +29,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
-            ca-certificates curl git cmake ninja-build gcc-16 g++-16 gcc-avr avr-libc binutils-avr make libwebkitgtk-6.0-dev xvfb xauth
+            ca-certificates curl git cmake ninja-build gcc-16 g++-16 gcc-avr avr-libc binutils-avr make libwebkitgtk-6.0-dev xvfb xauth time procps
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
@@ -37,9 +37,24 @@ jobs:
           key: cpm-${{ hashFiles('CMakeLists.txt', 'src/CMakeLists.txt', 'tools/CMakeLists.txt', 'tests/CMakeLists.txt') }}
           restore-keys: cpm-
       - name: Configure
-        run: mkdir -p build && cd build && cmake .. -G Ninja -DSILICONFORGE_WARNINGS_AS_ERRORS=ON -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+        # Each compilation says what it took (GNU time: its peak memory in kB and its seconds), after its line of the
+        # build: this job has been killed, or has run past its time limit, in the last and heaviest compilations.
+        run: >
+          mkdir -p build && cd build &&
+          cmake .. -G Ninja -DSILICONFORGE_WARNINGS_AS_ERRORS=ON -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+          "-DCMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/time;-f;peak-kB=%M,seconds=%e"
       - name: Build
-        run: cmake --build build
+        # The memory of the machine and its three largest processes, every 30 seconds: a build that stalls shows where.
+        run: |
+          (while sleep 30; do
+             echo "--- $(date -u +%H:%M:%S) $(free -m | awk 'NR==2 {printf "memory %s MB used of %s, %s available", $3, $2, $7} NR==3 {printf "; swap %s MB used of %s", $3, $2}')"
+             ps -eo rss,etimes,args --sort=-rss | awk 'NR>1 && NR<=4 {printf "    %d MB, %d s: %s\n", $1/1024, $2, substr($0, index($0,$3), 110)}'
+           done) &
+          sampler=$!
+          status=0
+          cmake --build build || status=$?
+          kill $sampler 2>/dev/null || true
+          exit $status
       - name: Test
         run: cd build && ctest --output-on-failure -LE ui
       - name: Speed of the electrical model
