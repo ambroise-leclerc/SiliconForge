@@ -20,6 +20,9 @@ struct Capabilities {
     bool terminal{true};
     /// The MCP server of the agent (`sf.agent.drive`, ADR 0011), served on a loopback address only.
     bool agent{true};
+    /// The synthesis toolchain of the machine and the commands of a project (`sf.toolchain`, `sf.build`, ADR 0014
+    /// decision 7): the service runs no command.
+    bool build{true};
     /// Largest JSON description the page may send (`sf.loadMcu`, `sf.loadCircuit`), in bytes, and largest circuit its edits
     /// may make, written compactly (a session saves it and reads it back under the same limit); 0 for no limit.
     std::size_t jsonLimit{0};
@@ -47,6 +50,7 @@ struct Capabilities {
         return {.mode           = "saas",
                 .terminal       = false,
                 .agent          = false,
+                .build          = false,
                 .jsonLimit      = 256 * 1024,
                 .firmwareLimit  = 1024 * 1024,
                 .historyBytes   = 4 * 1024 * 1024,
@@ -64,6 +68,7 @@ struct Capabilities {
         return {{"mode", mode},
                 {"terminal", terminal},
                 {"agent", agent},
+                {"build", build},
                 {"jsonLimit", limit(jsonLimit)},
                 {"firmwareLimit", limit(firmwareLimit)},
                 {"historyBytes", limit(historyBytes)},

@@ -1120,6 +1120,7 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             check(std::ranges::none_of(web.registered, [](const std::string& name) { return name.starts_with("sf.terminal."); }));
             check(!registered(web, "sf.agent.drive"));
             check(!bridge.agentUrl());
+            check(!registered(web, "sf.toolchain"));  // Nor a function that would run a command of the machine (#346)
         });
         then("the emulation, the editor and the bench are still there", [&] {
             for (const auto* name : {"sf.run", "sf.loadFirmware", "sf.loadCircuit", "sf.files.read", "sf.files.write", "sf.bench.run", "sf.agent.state"})
@@ -1130,6 +1131,7 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             checkEqual(mode.at("mode"), "saas");
             checkEqual(mode.at("terminal"), false);
             checkEqual(mode.at("agent"), false);
+            checkEqual(mode.at("build"), false);
             checkEqual(mode.at("maxSpeed"), 1.0);
             checkEqual(mode.at("jsonLimit"), 256 * 1024);
             checkEqual(mode.at("firmwareLimit"), 1024 * 1024);
@@ -1143,6 +1145,13 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             const auto mode = nlohmann::json::parse(web.mode());
             checkEqual(mode.at("mode"), "workstation");
             checkEqual(mode.at("terminal"), true);
+            checkEqual(mode.at("build"), true);
+            check(registered(web, "sf.toolchain"));
+            // What it finds depends on the machine: the answer has its shape, with Yosys first and needed.
+            const auto chain = nlohmann::json::parse(web.call("sf.toolchain"));
+            check(chain.at("ready").is_boolean());
+            checkEqual(chain.at("tools")[0].at("name"), "yosys");
+            checkEqual(chain.at("tools")[0].at("needed"), true);
             check(mode.at("maxSpeed").is_null());
             check(mode.at("firmwareLimit").is_null());
         });
