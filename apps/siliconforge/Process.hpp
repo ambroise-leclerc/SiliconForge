@@ -13,7 +13,11 @@
 /// A command of a project run to its end (ADR 0014, decision 7, #346): one line, given to the shell of the system (the
 /// command interpreter on Windows, `sh` elsewhere) in a directory, with an environment, a time limit and a limit on
 /// what is kept of its output. Both of its streams are read as one text. It has no input, and the processes it started
-/// are ended with it.
+/// are ended with it: all of them on Windows (a job holds them), those of its process group elsewhere (a descendant
+/// that makes a session or a group of its own, as `setsid` does, is not followed).
+///
+/// A program that was found is run by run(), by its path and with its arguments as they are: no shell reads them, so
+/// that nothing in a path is expanded and no other program of that name is found first.
 ///
 /// Only the workstation runs commands: the service has no function that reaches this (Capabilities::build).
 namespace siliconforge::app::process {
@@ -26,10 +30,37 @@ struct Result {
     bool        truncated{false};  ///< The command wrote more than the limit
 };
 
-/// Runs `command` in `directory`. Whatever the outcome, nothing of it is left running when this returns. The command
-/// is UTF-8 (it comes from a manifest, or is made from paths written as UTF-8); the environment is as the system gave
-/// it to this process (terminal::currentEnvironment()).
-[[nodiscard]] inline Result shell(const std::string& command, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
+namespace detail {
+/// What is started: the shell with a line it reads (`program` empty), or a program with its arguments.
+struct Start {
+    std::string              line;       ///< For the shell: the command, UTF-8
+    std::filesystem::path    program;    ///< Else: the program...
+    std::vector<std::string> arguments;  ///< ...and its arguments, UTF-8
+};
+
+#if defined(_WIN32)
+/// An argument as the C runtime of a program reads its command line: between quotes, a quote and the backslashes
+/// before it escaped.
+[[nodiscard]] inline std::wstring quoted(const std::wstring& argument) {
+    std::wstring result{L'"'};
+    std::size_t  backslashes = 0;
+    for (const auto c : argument) {
+        if (c == L'\\') {
+            ++backslashes;
+        } else {
+            if (c == L'"')
+                result.append(backslashes + 1, L'\\');
+            backslashes = 0;
+        }
+        result.push_back(c);
+    }
+    result.append(backslashes, L'\\');
+    result.push_back(L'"');
+    return result;
+}
+#endif
+
+[[nodiscard]] inline Result start(const Start& what, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
                                   std::chrono::milliseconds timeout, std::size_t limit) {
     Result     result;
     const auto keep = [&](const char* bytes, std::size_t count) {
@@ -84,8 +115,28 @@ struct Result {
         block += system(name + "=" + value) + L'\0';
     block += L'\0';
     const auto   comspec = terminal::findVariable(environment, "COMSPEC");
-    // /s with the whole line between quotes: the interpreter takes it as it is written, quotes included.
-    std::wstring line = L"\"" + (comspec ? system(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"" + wide(command) + L"\"";
+    // A batch script (the shim some installations put in the PATH) is no executable: the interpreter runs it.
+    const auto   extension = terminal::variableName(what.program.extension().string());
+    const bool   script    = extension == ".CMD" || extension == ".BAT";
+    std::wstring line;
+    if (what.program.empty()) {
+        // /s with the whole line between quotes: the interpreter takes it as it is written, quotes included.
+        line = L"\"" + (comspec ? system(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"" + wide(what.line) + L"\"";
+    } else if (script) {
+        // A script is read by the interpreter, named by its whole path between quotes: nothing is looked for. What the
+        // interpreter would read in an argument (a quote, a variable, a redirection) is refused rather than escaped.
+        for (const auto& argument : what.arguments)
+            if (argument.find_first_of("\"%^&|<>!()") != std::string::npos)
+                return result;
+        line = L"\"" + (comspec ? system(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"\"" + what.program.wstring() + L"\"";
+        for (const auto& argument : what.arguments)
+            line += L" " + wide(argument);
+        line += L"\"";
+    } else {
+        line = quoted(what.program.wstring());
+        for (const auto& argument : what.arguments)
+            line += L" " + quoted(wide(argument));
+    }
 
     STARTUPINFOEXW startup{};
     startup.StartupInfo.cb         = sizeof startup;
@@ -95,7 +146,8 @@ struct Result {
     startup.StartupInfo.hStdError  = write.value;
     startup.lpAttributeList        = attributes;
     PROCESS_INFORMATION information{};
-    const auto          created = ::CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE,
+    // A program is named by its path: nothing is looked for, in the directory or in the PATH.
+    const auto          created = ::CreateProcessW(what.program.empty() || script ? nullptr : what.program.c_str(), line.data(), nullptr, nullptr, TRUE,
                                                    CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, block.data(),
                                                    directory.empty() ? nullptr : directory.c_str(), &startup.StartupInfo, &information);
     ::DeleteProcThreadAttributeList(attributes);
@@ -159,8 +211,12 @@ struct Result {
     for (auto& variable : variables)
         envp.push_back(variable.data());
     envp.push_back(nullptr);
-    std::string        program = "/bin/sh", option = "-c", line = command;
-    std::vector<char*> argv{program.data(), option.data(), line.data(), nullptr};
+    std::string              program = what.program.empty() ? std::string{"/bin/sh"} : what.program.string();
+    std::vector<std::string> arguments = what.program.empty() ? std::vector<std::string>{"-c", what.line} : what.arguments;
+    std::vector<char*>       argv{program.data()};
+    for (auto& argument : arguments)
+        argv.push_back(argument.data());
+    argv.push_back(nullptr);
 
     posix_spawn_file_actions_t actions;
     ::posix_spawn_file_actions_init(&actions);
@@ -229,6 +285,23 @@ struct Result {
         result.exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
     return result;
 #endif
+}
+}  // namespace detail
+
+/// Runs `command` in `directory`, read by the shell of the system. Whatever the outcome, what it started is ended
+/// when this returns (see above for what that covers). The command is UTF-8 (it comes from a manifest); the environment
+/// is as the system gave it to this process (terminal::currentEnvironment()).
+[[nodiscard]] inline Result shell(const std::string& command, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
+                                  std::chrono::milliseconds timeout, std::size_t limit) {
+    return detail::start({command, {}, {}}, directory, environment, timeout, limit);
+}
+
+/// Runs the program at `program` with `arguments`, without a shell: the program is that file and no other, and its
+/// arguments reach it as they are. On Windows a batch script (.cmd, .bat) can only be run by the interpreter: it is
+/// named by its whole path, and it is not started with an argument the interpreter would read (a quote, %, &, |...).
+[[nodiscard]] inline Result run(const std::filesystem::path& program, std::vector<std::string> arguments, const std::filesystem::path& directory,
+                                const std::map<std::string, std::string>& environment, std::chrono::milliseconds timeout, std::size_t limit) {
+    return detail::start({{}, program, std::move(arguments)}, directory, environment, timeout, limit);
 }
 
 }  // namespace siliconforge::app::process
