@@ -922,6 +922,14 @@ body[data-environment="fpga"] .leds { display: none; }
 .build-diagnostic.error .build-severity { color: var(--error); }
 .build-diagnostic.warning .build-severity { color: var(--warn); }
 .build-diagnostic button.link, .build-place { font-family: var(--mono); }
+.build-usage { border-collapse: collapse; font-size: var(--text-s); }
+.build-usage th { text-align: left; font-weight: 400; padding: 2px 12px 2px 0; }
+.build-usage td { padding: 2px 10px 2px 0; }
+.build-usage .value { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.build-usage meter { width: 90px; height: 10px; vertical-align: middle; }
+.build-usage .over, .build-usage .over .note { color: var(--error); }
+.build-cells { font-size: var(--text-s); }
+.build-cells summary { min-height: 28px; line-height: 28px; cursor: pointer; color: var(--muted); }
 .build-step { font-size: var(--text-s); border-top: 1px solid var(--panel-edge); }
 .build-step:first-child { border-top: 0; }
 .build-step summary { min-height: 28px; line-height: 28px; cursor: pointer; overflow-wrap: anywhere; }

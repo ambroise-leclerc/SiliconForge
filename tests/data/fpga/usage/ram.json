@@ -1,0 +1,53 @@
+{
+   "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
+   "invocation": "stat -json ",
+   "modules": {
+      "\\ram": {
+         "num_wires":         55,
+         "num_wire_bits":     127,
+         "num_pub_wires":     55,
+         "num_pub_wire_bits": 127,
+         "num_ports":         6,
+         "num_port_bits":     36,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         56,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "ALU": 8,
+            "DFF": 8,
+            "GND": 1,
+            "IBUF": 20,
+            "LUT1": 1,
+            "OBUF": 16,
+            "SPX9": 1,
+            "VCC": 1
+         }
+      }
+   },
+      "design": {
+         "num_wires":         55,
+         "num_wire_bits":     127,
+         "num_pub_wires":     55,
+         "num_pub_wire_bits": 127,
+         "num_ports":         6,
+         "num_port_bits":     36,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         56,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "ALU": 8,
+            "DFF": 8,
+            "GND": 1,
+            "IBUF": 20,
+            "LUT1": 1,
+            "OBUF": 16,
+            "SPX9": 1,
+            "VCC": 1
+         }
+      }
+}
+

@@ -15,6 +15,7 @@ window.SiliconForgeBuild = (root, host) => {
     element.append(...children);
     return element;
   };
+  const usageNames = {luts: "LUTs", registers: "Registers", blockRams: "Block RAMs", plls: "PLLs"};
   const prefs = window.SiliconForgePrefs;
   const approvedKey = "siliconforge.build.approved";  // {root of a project: the commands agreed to for it}
 
@@ -79,6 +80,34 @@ window.SiliconForgeBuild = (root, host) => {
       // Said only where it may be the cause: a design that was not built, on a machine without Yosys.
       const missing = $("[data-readout=toolchain]");
       missing.hidden = !(result.status === "failed" && result.toolchain?.ready === false && result.manifest?.environment === "fpga");
+      // What the design uses of the chip, when the manifest names the report of the synthesis: each resource the chip
+      // counts with what it holds, one that does not fit said so; the cells by type a click away.
+      const usage = result.usage ?? null;
+      $("[data-section=usage]").hidden = !usage;
+      if (usage) {
+        $("[data-readout=usage-file]").textContent = usage.file;
+        const problem = $("[data-readout=usage-problem]");
+        problem.hidden = !usage.problem;
+        problem.textContent = usage.problem ? `${usage.file}: ${usage.problem}` : "";
+        $("[data-list=usage]").replaceChildren(...usage.resources.map((resource) => {
+          const known = resource.available !== null;
+          const share = known && resource.available > 0 ? 100 * resource.used / resource.available : null;
+          const row = h("tr", {class: resource.over ? "over" : ""},
+            h("th", {scope: "row"}, usageNames[resource.name] ?? resource.name),
+            h("td", {class: "value"}, known ? `${resource.used} / ${resource.available}` : String(resource.used)),
+            h("td", {class: "value"}, share === null ? "" : `${resource.used === 0 ? "0" : share.toFixed(share < 10 ? 1 : 0)} %`));
+          const bar = h("td", {class: "bar"});
+          if (known && resource.available > 0)
+            bar.append(h("meter", {min: 0, max: resource.available, value: Math.min(resource.used, resource.available), "aria-label": `${usageNames[resource.name] ?? resource.name} used`}));
+          row.append(bar, h("td", {class: "note"}, resource.over ? "does not fit" : ""));
+          return row;
+        }));
+        const cells = Object.entries(usage.cells ?? {}).sort(([a], [b]) => a.localeCompare(b));
+        $("[data-section=cells]").hidden = cells.length === 0;
+        $("[data-list=cells]").replaceChildren(...cells.map(([type, count]) => h("tr", {}, h("th", {scope: "row"}, type), h("td", {class: "value"}, String(count)))));
+        const luts = usage.resources.find((resource) => resource.name === "luts");
+        if (luts && !stale) summary += luts.available !== null ? ` · ${luts.used} / ${luts.available} LUT` : ` · ${luts.used} LUT`;
+      }
       // The messages of the tools: one that names a file opens it at its line.
       $("[data-list=diagnostics]").replaceChildren(...result.diagnostics.map((entry) => {
         const place = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ""}${entry.column ? `:${entry.column}` : ""}` : "";
