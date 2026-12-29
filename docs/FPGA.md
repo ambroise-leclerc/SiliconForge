@@ -65,7 +65,9 @@ ressources. La base ne recense que les E/S utilisateur ; les autres broches du b
 marquées comme telles sans être distinguées.
 
 `clockHz` est la base de temps de la simulation (54 MHz) : la demi-période de tout oscillateur doit en être un nombre
-entier de cycles, ce qui est le cas du quartz de 27 MHz des deux cartes.
+entier de cycles, ce qui est le cas du quartz de 27 MHz des deux cartes. `oscillators` dit l’horloge que la carte de
+référence de la puce amène sur une broche : 27 MHz sur la broche 45 du GW1NSR-4C (Tang Nano 4K) et sur la broche 52 du
+GW1NR-9 (Tang Nano 9K). La puce est ainsi cadencée dès qu’un design place son horloge sur cette broche.
 
 ## Placer un design
 
@@ -87,6 +89,26 @@ port large sans indice, un port bidirectionnel.
 
 `Device::setOscillator("45", 27'000'000)` alimente une broche par une horloge, comme le fait le quartz de la carte.
 L’horloge atteint le design sans passer par la broche : un instrument posé sur cette broche ne la voit pas.
+
+## Dans la fenêtre
+
+- **Nouveau projet.** La carte « New » propose l’environnement FPGA et ses puces. Une puce est posée sur la carte
+  d’adaptation de son boîtier (`boards/breakout-qfn48`, `boards/breakout-qfn88`) : deux rangées de broches au pas de la
+  plaque, chaque broche du boîtier sur la broche de même numéro. La QFN-88 occupe 44 colonnes et demande la plaque
+  de 60.
+- **Charger un design.** À la place du firmware, « Load design… » prend deux fichiers choisis ensemble : la netlist
+  que Yosys a écrite (`.json`) et ses contraintes (`.cst`). Ce qui ne convient pas est dit avec son endroit
+  (`netlist/modules/top/cells/ram: …`, `constraints/3: …`). Côté pont : `sf.loadDesign(nom, netlist, contraintes)`,
+  refusé avec `siliconforge.invalidDesign` ou `siliconforge.notAnFpga`.
+- **Trame d’état.** `environment` vaut `fpga`, `processor` est faux, et `design` dit ce que la puce exécute
+  (`top`, `cells`, `registers`, `latches`, `memoryBits`, `ports`, `settled`), `null` sans design.
+- **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : un GW1NSR-4C câblé comme une Tang Nano 4K, une
+  LED sur la broche 10 qui clignote avec une période de 0,62 s, une touche sur la broche 15 qui la retient éteinte.
+
+Limites actuelles dans la fenêtre : le design chargé n’est pas enregistré avec la session (il faut le recharger après
+un redémarrage) ; l’entrée « Open firmware » du menu natif ne choisit qu’un fichier, le design se charge par le bouton
+de la page ; les sorties sont modélisées sous 5 V comme celles d’un microcontrôleur, alors que ces puces sont en
+3,3 V (#304) ; le débogueur et les registres n’ont rien à montrer pour un FPGA.
 
 ## Observer les signaux internes
 

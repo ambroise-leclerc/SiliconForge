@@ -39,5 +39,7 @@ bool addFamily(const Family& family);
 /// Builds the microcontroller of a description; one whose family builds a device without a processor is refused at
 /// "/architecture".
 [[nodiscard]] std::expected<std::unique_ptr<Mcu>, LoadError> loadJson(std::string_view text);
+/// The description of a built-in chip, by its name: a microcontroller of builtinNames(), or a built-in chip of another
+/// family (an FPGA). Throws std::invalid_argument for an unknown name.
 [[nodiscard]] nlohmann::json                                 builtinDescription(std::string_view name);
 }  // namespace siliconforge::mcu

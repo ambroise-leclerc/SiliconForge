@@ -113,6 +113,8 @@
     // The functions that load or select something reject with an Error whose `code` is one of the siliconforge.* codes
     // of WebBridge.hpp; for a description the message starts with the JSON path of the fault.
     loadMcu: (text) => call("sf.loadMcu", text),
+    /** Configures the FPGA in use: the netlist Yosys wrote (JSON text) and the constraints that place it (.cst text). */
+    loadDesign: (name, netlist, constraints) => call("sf.loadDesign", name, netlist, constraints),
     selectMcu: (name) => call("sf.selectMcu", name),
     /** The circuit the chip is plugged in, with the MCU pin of each component; null for a bare board. */
     circuit: async () => JSON.parse(await call("sf.circuit")),
@@ -462,9 +464,24 @@
     }
     $("run-label").textContent = s.running ? "Pause" : "Run";
     $("run").dataset.state = s.running ? "running" : "paused";
-    $("chip").textContent = `${s.mcu} · ${s.clockHz / 1e6} MHz`;
+    // The clock of a microcontroller is its own; an FPGA has the one its board gives it, which the frame does not say:
+    // its clockHz is the time base of the simulation, not a frequency to show.
+    $("chip").textContent = s.processor === false ? s.mcu : `${s.mcu} · ${s.clockHz / 1e6} MHz`;
     syncMcuSelection(s);
-    $("firmware").textContent = s.firmware || "no firmware";
+    // A chip that a design configures has no firmware: the same place says its design, and loads one.
+    const fpga = s.processor === false;
+    $("firmware").textContent = s.firmware || (fpga ? "no design" : "no firmware");
+    if (document.body.dataset.environment !== (s.environment ?? "mcu")) {
+      document.body.dataset.environment = s.environment ?? "mcu";
+      $("firmware").title = fpga ? "Design" : "Firmware";
+      const input = $("firmware-file"), label = input.parentElement;
+      input.accept = fpga ? ".json,.cst" : ".hex,.ihx,.elf";
+      input.multiple = fpga;
+      label.firstChild.textContent = fpga ? "Load design…\n            " : "Load firmware…\n            ";
+      label.title = fpga ? "Load a design: the netlist Yosys wrote (.json) and its constraints (.cst), chosen together" : "Load an Intel HEX or ELF firmware";
+      label.closest(".project-group").querySelector("h3").textContent = fpga ? "Design" : "Firmware";
+      $("step").disabled = fpga;  // Nothing to execute one instruction of
+    }
     $("time").textContent = formatTime(s.cycles / s.clockHz);
     $("cycles").textContent = `${s.cycles.toLocaleString()} cycles`;
 
@@ -984,9 +1001,26 @@
       if (isCircuit) await loadCircuitFile(file, text); else await loadMcuFile(file);
     });
     Object.assign(fileLoaders, {firmware: loadFirmwareFile, circuit: (file) => loadCircuitFile(file), mcu: loadMcuFile});
+    /** A design is two files chosen together: the netlist (.json) and the constraints that place it (.cst). */
+    const loadDesignFiles = async (files) => {
+      const netlist = files.find((file) => /\.json$/i.test(file.name)), constraints = files.find((file) => /\.cst$/i.test(file.name));
+      if (!netlist || !constraints) {
+        showFirmwareError(new Error("A design is two files chosen together: the netlist Yosys wrote (.json) and its constraints (.cst)"));
+        return;
+      }
+      try {
+        await api.loadDesign(netlist.name, await netlist.text(), await constraints.text());
+        showFirmwareError(null);
+        await api.run();
+      } catch (error) {
+        showFirmwareError(new Error(`Cannot load ${netlist.name}: ${error.message}`));
+      }
+    };
     $("firmware-file").addEventListener("change", async (event) => {
-      if (event.target.files[0]) await loadFirmwareFile(event.target.files[0]);
+      const files = [...event.target.files];
       event.target.value = "";
+      if (state?.processor === false) await loadDesignFiles(files);
+      else if (files[0]) await loadFirmwareFile(files[0]);
     });
     $("serial-form").addEventListener("submit", (event) => {
       event.preventDefault();

@@ -294,8 +294,10 @@ const Scenario aDipoleOnOneNetDoesNothing{"A dipole with both ends on the same n
 const Scenario theDemonstrationCircuitsAreClean{"The circuits provided have no error and no warning", {"circuit", "diagnostics"}, [] {
     for (const auto& name : circuit::builtinNames()) {
         const auto note = info(name);
-        auto device = mcu::create(circuit::builtinDescription(name).at("chip").at("mcu").get<std::string>());
+        // The chip of the circuit, of any family: a microcontroller, or the FPGA of fpga-blink.
+        auto device = mcu::createDevice(circuit::builtinDescription(name).at("chip").at("mcu").get<std::string>());
         auto model  = build(circuit::builtinDescription(name));
+        require(device != nullptr);
         require(model->attach(*device));
         for (const auto& diagnostic : model->diagnose()) {
             const auto what = info(diagnostic.rule + ": " + diagnostic.message);

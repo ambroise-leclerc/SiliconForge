@@ -64,7 +64,7 @@ const Scenario everyCommittedCircuitIsValidBuiltIn{"Every committed circuit is v
         const auto name = entry.path().stem().string();
         checkEqual(*loaded, circuit::builtinDescription(name));
         names.push_back(name);
-        auto device = mcu::create(loaded->at("chip").at("mcu").get<std::string>());  // Outlives the circuit plugged in it.
+        auto device = mcu::createDevice(loaded->at("chip").at("mcu").get<std::string>());  // Of any family; outlives the circuit plugged in it.
         auto model  = build(*loaded);
         require(device);
         require(model->attach(*device));
