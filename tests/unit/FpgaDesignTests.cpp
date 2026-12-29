@@ -127,6 +127,13 @@ const Scenario theOperatorsAgreeWithTheReference{"The operators of Verilog compu
 const Scenario theRegistersAgreeWithTheReference{"The registers behave as the reference simulator says", {"fpga", "design"}, [] {
     // Enables, resets of both kinds, both edges, a ripple counter clocked by its own bits, a latch, a state machine.
     check(replay("registers.json", "registers.trace") > 50000);
+    // Two ways to settle an edge, both replayed against the reference: in rounds when a register clocks another or is
+    // reset without a clock (this design), in one pass when every clock is an input (the blinker, the memories).
+    check(!designOf("registers.json").statistics().inputClocks);
+    check(!designOf("alu.json").statistics().inputClocks);  // A reset without a clock
+    check(designOf("blink.json").statistics().inputClocks);
+    check(designOf("memories.json").statistics().inputClocks);
+    check(designOf("wide.json").statistics().inputClocks);
 }};
 
 const Scenario valuesWiderThanAWord{"Values wider than a machine word are computed by pieces", {"fpga", "design"}, [] {

@@ -53,6 +53,9 @@ public:
         std::size_t memoryBits{0};     ///< Bits of the memories
         std::size_t undrivenBits{0};   ///< Bits read that nothing drives: they read 0
         std::size_t undefinedBits{0};  ///< Bits read that the netlist gives as x or z: they read 0
+        /// Every clock is an input of the design and no signal resets a register without a clock: an edge is then
+        /// settled in one pass, since what the registers show after it cannot make another edge.
+        bool        inputClocks{false};
     };
 
     /// Builds the design of the module `top`, or of the top of the netlist when none is named. What cannot be run is
@@ -232,6 +235,9 @@ private:
     bool               write(u32 slot, u64 value) noexcept;
     void               propagate() noexcept;
     bool               settle(bool clocked);
+    bool               settleInputClocks(bool clocked);
+    [[nodiscard]] u64  sample(const Register& one) const noexcept;
+    void               commitWrites() noexcept;
 
     std::string         topName;
     std::vector<Port>   portList;
@@ -267,6 +273,7 @@ private:
     std::vector<Source>      watchedBits;
     std::vector<u8>          watchedLevels;   ///< What takeChange() last saw of them
     std::vector<u32>         triggered;   ///< Scratch of settle()
+    std::vector<u32>         edges;       ///< Scratch of settleInputClocks(): the domains whose clock has an edge
     std::vector<u64>         sampled;
 };
 
