@@ -247,3 +247,42 @@ IO_LOC "count[1]" 39;
         checkEqual(fits.error().path, std::string{"/banks/7"});
     });
 }};
+
+const Scenario twoHighOutputsOfDifferentBanksAreNotAtTheSameLevel{"Two high outputs of banks at different voltages, wired together, fight each other", {"circuit", "board", "fpga", "tang", "bank"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    auto design = fpga::Design::parse(sourceFile("tests/data/fpga/blink.json"));
+    require(design);
+    auto constraints = fpga::Constraints::parseCst("IO_LOC \"clk\" 45;\nIO_LOC \"button\" 13;\nIO_PORT \"button\" PULL_MODE=UP;\nIO_LOC \"count[0]\" 16;\nIO_LOC \"count[1]\" 39;\n");
+    require(constraints);
+    require(chip->configure(std::move(*design), *constraints));
+    require(chip->setOscillator("45", 27'000'000));
+    auto description     = onTheTangNano4k();
+    description["wires"] = Json::array({{{"id", "wire-1"}, {"from", "@16"}, {"to", "@39"}, {"color", "yellow"}}});
+    require(circuit::validateCircuit(description));
+    auto model = circuit::Circuit::create(description, circuit::Library::builtin());
+    require(model);
+    auto& circuit = **model;
+    require(circuit.attach(*chip));
+    for (auto& pin : chip->pins())
+        pin.subscribeDrive([&](const Pin&, Cycles) { circuit.update(); });
+    circuit.update();
+    // The pin 16 is in the bank 3 (1.8 V), the pin 39 in the bank 1 (3.3 V): both high, the net is between the two, and
+    // each of the 16 values of the counter is one of the four cases.
+    bool bothHigh = false, bothLow = false;
+    for (int step = 0; step < 32; ++step) {
+        chip->run(1);
+        const auto low   = chip->pin("IOB6A")->level(), high = chip->pin("IOT26A")->level();
+        const auto volts = circuit.voltageAt("@16").value_or(-1);
+        if (low && high) {
+            bothHigh = true;
+            check(volts > 1.9);
+            check(volts < 3.2);
+        } else if (!low && !high) {
+            bothLow = true;
+            check(volts == approx(0.0));
+        }
+    }
+    check(bothHigh);
+    check(bothLow);
+}};
