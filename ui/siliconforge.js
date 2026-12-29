@@ -828,8 +828,19 @@
     debug?.update(s);
   }
 
+  /** The section is the CPU of a microcontroller, or the design of a chip that has no processor (#352). */
+  function nameCpuSection(fpga) {
+    const title = fpga ? "Design" : "CPU";
+    if ($("cpu-title").textContent === title) return;
+    $("cpu-title").textContent = title;
+    $("cpu-title").closest(".panel").setAttribute("aria-label", title);
+    sections.get("cpu")?.toggle.setAttribute("aria-label", `${title}: show or fold`);
+    $("bench-tab").title = fpga ? "The bench and the design" : "The bench, the serial monitor and the CPU";
+  }
+
   function renderCpu(s) {
     $("arch").textContent = s.arch.toUpperCase();
+    nameCpuSection(s.processor === false);
     if (s.processor === false) { renderDesign(s); return; }
     const special = s.registers.filter(([name]) => !/^R\d+$/.test(name));
     $("special").innerHTML = special
