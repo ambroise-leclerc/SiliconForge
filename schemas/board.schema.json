@@ -34,7 +34,7 @@
           "pin": {"description": "The pin of the package that the point is wired to.", "type": "integer", "minimum": 1},
           "net": {"description": "A fixed potential (VIN is not powered by this simulator). The one at the voltage of the chip is the supply rail of the circuit.", "enum": ["5V", "3V3", "2V5", "1V8", "GND", "VIN"]},
           "sameAs": {"description": "The name of another point that this one is wired to on the board (SDA is D20): they are one node, and one pin.", "type": "string", "pattern": "^[A-Za-z0-9+_-]{1,16}$"},
-          "internal": {"description": "A node of the board without a connector (the anode of its LED): the parts soldered on the board use it, a wire cannot.", "type": "boolean"},
+          "internal": {"description": "A node of the board without a connector (the anode of its LED): the parts soldered on the board use it, a wire cannot. It may be a pin of the package that reaches no connector, or a supply of the board.", "type": "boolean"},
           "at": {
             "description": "Column and row in steps of 2.54 mm from the top left corner of the board (absent for an internal point). On a plug-in board, the column is the offset from chip.column and the row is 0 (row e of the breadboard) or 2 (row f).",
             "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0, "maximum": 199}
