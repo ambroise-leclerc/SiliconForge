@@ -1323,12 +1323,11 @@ public:
 
         // The directories of what the manifest says the commands write (a design, a firmware, a report) are made first:
         // a tool does not make the directory of its output, and no command that would is read alike by the command
-        // interpreter of Windows and by sh. One that cannot be made is left to the command to say.
+        // interpreter of Windows and by sh. Made as the folders of a file the editor writes: none through a link that
+        // leads out of the project. One that is not made is left to the command to say.
         for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage})
-            if (const auto parent = project::detail::fromUtf8(*written).parent_path(); !parent.empty()) {
-                std::error_code ignored;
-                std::filesystem::create_directories(sources.directory() / parent, ignored);
-            }
+            if (!written->empty())
+                (void)sources.makeFoldersOf(*written);
         const auto chain   = toolchain::discover();
         const auto outcome = build::run(manifest->build, workspace, chain.environment);
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
