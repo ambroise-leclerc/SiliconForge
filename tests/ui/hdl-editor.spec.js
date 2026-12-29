@@ -122,6 +122,14 @@ describe("The editor for a design", () => {
     expect(editor().state.notice).toBe("Line 9: warning: the counter is wider than it needs");
     // From the last one, the next is the first.
     expect(editor().nextProblem().line).toBe(9);
+    // The changes of the file were shown: Next shows its text, where the line is.
+    area().setSelectionRange(0, 0);
+    await editor().view("diff");
+    expect($("[data-view=problems]").hidden).toBe(false);
+    $("[data-action=next-problem]").click();
+    expect(editor().state.view).toBe("edit");
+    expect(area().value.slice(area().selectionStart, area().selectionEnd)).toBe("    always @(posedge clk)");
+    expect($("[data-view=code]").hidden).toBe(false);
   });
 
   it("keeps a mark on its line as the text is edited above, below and on it", async () => {
