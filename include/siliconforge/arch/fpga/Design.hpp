@@ -76,6 +76,33 @@ public:
 
     /// Applies a level to one bit of an input port. Nothing propagates before settle(). A bit of an output is ignored.
     void drive(std::size_t port, u32 bit, bool level) noexcept;
+
+    /// One bit of an input port, found once: what a caller that drives it at every clock edge keeps (#328). It also
+    /// knows the edges nothing follows: the falling edge of a clock that only clocks registers on its rising one.
+    /// Ask for it after the ports are watched: a watched bit follows every edge.
+    struct Input {
+        u32  slot{0};
+        u64  mask{0};  ///< 0 for a bit that cannot be driven
+        u32  domain{0xFFFFFFFF};  ///< The clock domain it clocks, when it is a clock
+        bool quietRise{false}, quietFall{false};
+        explicit operator bool() const noexcept { return mask != 0; }
+    };
+    [[nodiscard]] Input input(std::size_t port, u32 bit) const noexcept;
+    /// Applies a level through its handle. True when settle() has something to do; false when the level is the one the
+    /// bit had, or when nothing follows this edge: the design is then as settled as it was.
+    bool drive(const Input& input, bool level) noexcept {
+        const auto value = level ? slots[input.slot] | input.mask : slots[input.slot] & ~input.mask;
+        if (value == slots[input.slot])
+            return false;
+        if (level ? input.quietRise : input.quietFall) {
+            slots[input.slot] = value;
+            if (input.domain != 0xFFFFFFFF)
+                clockDomains[input.domain].last = level;
+            return poweringOn;  // The first settle() is still due
+        }
+        (void)write(input.slot, value);
+        return true;
+    }
     /// Applies a value to an input port, its low 64 bits when it is wider.
     void set(std::size_t port, u64 value) noexcept;
     [[nodiscard]] bool level(std::size_t port, u32 bit) const noexcept;
@@ -86,6 +113,8 @@ public:
 
     /// From now on, a change of this port is reported by takeChange().
     void watch(std::size_t port);
+    /// From now on, a change of this bit of a port is reported by takeChange().
+    void watch(std::size_t port, u32 bit);
     /// True when a bit of a watched port is not what it was at the last call (or when it began to be watched).
     [[nodiscard]] bool takeChange() noexcept;
 
