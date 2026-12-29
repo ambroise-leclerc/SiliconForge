@@ -113,7 +113,8 @@ Une fois les commandes lancées, la réponse est :
   par `SILICONFORGE_OSS_CAD_SUITE`, y est trouvée par le nom de ses programmes.
 - Les dossiers de ce que le manifeste dit écrit (`design`, `firmware`, `usage`) sont créés avant les commandes : un
   outil ne crée pas le dossier de sa sortie, et aucune commande qui le ferait n’est lue de la même façon par `cmd` et
-  par `sh`.
+  par `sh`. Une commande qui crée elle-même ce dossier doit tenir quand il existe (`mkdir -p`, `if not exist`) : un
+  `mkdir build` nu échoue, comme il échouerait de toute façon à la deuxième construction.
 - Chaque commande a dix minutes et un mébioctet de sortie gardée ; au-delà elle est arrêtée, ou sa sortie coupée
   (`truncated`).
 - **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
