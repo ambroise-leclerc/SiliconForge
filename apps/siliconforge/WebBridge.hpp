@@ -1291,14 +1291,17 @@ public:
     [[nodiscard]] nlohmann::json pathInProject(const std::string& file) const {
         if (file.empty())
             return nullptr;
-        const auto      root  = std::filesystem::absolute(sources.directory());
-        auto            named = project::detail::fromUtf8(file);
+        // Both are spelt the same way before they are compared: links followed, or neither when that cannot be done.
         std::error_code error;
+        auto            named = project::detail::fromUtf8(file);
         if (!named.is_absolute())
-            named = root / named;
-        auto resolved = std::filesystem::weakly_canonical(named, error);  // The spelling of the directory, links followed
-        if (error)
-            resolved = named.lexically_normal();
+            named = sources.directory() / named;
+        auto root     = std::filesystem::weakly_canonical(sources.directory(), error);
+        auto resolved = error ? std::filesystem::path{} : std::filesystem::weakly_canonical(named, error);
+        if (error) {
+            root     = std::filesystem::absolute(sources.directory()).lexically_normal();
+            resolved = std::filesystem::absolute(named).lexically_normal();
+        }
         const auto relative = resolved.lexically_relative(root);
         if (relative.empty() || relative == std::filesystem::path{"."} || *relative.begin() == std::filesystem::path{".."})
             return nullptr;
