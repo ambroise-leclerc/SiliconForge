@@ -75,10 +75,12 @@ window.SiliconForgeBuild = (root, host) => {
       $("[data-list=diagnostics]").replaceChildren(...result.diagnostics.map((entry) => {
         const place = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ""}${entry.column ? `:${entry.column}` : ""}` : "";
         const item = h("li", {class: `build-diagnostic ${entry.severity}`}, h("span", {class: "build-severity"}, entry.severity));
-        if (place) {
+        if (place && entry.path) {  // A file of the project: the editor opens it by its path from the project
           const link = h("button", {type: "button", class: "link", title: "Open the file at this line in the editor"}, place);
-          link.addEventListener("click", () => host.reveal?.(entry.file, entry.line));
+          link.addEventListener("click", () => host.reveal?.(entry.path, entry.line));
           item.append(" ", link);
+        } else if (place) {  // A file of the tool, outside the project: named, with nothing to open
+          item.append(" ", h("span", {class: "build-place"}, place));
         }
         item.append(" ", h("span", {class: "build-message"}, entry.message));
         return item;

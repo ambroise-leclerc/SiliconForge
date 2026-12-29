@@ -920,7 +920,7 @@ body[data-environment="fpga"] .leds { display: none; }
 .build-severity { font-weight: 700; text-transform: uppercase; font-size: var(--text-xs); }
 .build-diagnostic.error .build-severity { color: var(--error); }
 .build-diagnostic.warning .build-severity { color: var(--warn); }
-.build-diagnostic button.link { font-family: var(--mono); }
+.build-diagnostic button.link, .build-place { font-family: var(--mono); }
 .build-step { font-size: var(--text-s); border-top: 1px solid var(--panel-edge); }
 .build-step:first-child { border-top: 0; }
 .build-step summary { min-height: 28px; line-height: 28px; cursor: pointer; overflow-wrap: anywhere; }

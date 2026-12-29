@@ -571,6 +571,31 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
     const auto      build = [&](const Json& request) { return Json::parse(bridge.build(request.dump())); };
     check(std::ranges::find(web.registered, std::string{"sf.build"}) != web.registered.end());
 
+    then("a message names its file as the editor does: from the project, whatever the tool wrote; a file outside it has none", [&] {
+        const auto inside  = (directory / "rtl" / "top.v").generic_string();
+        const auto quote   = [](const std::string& text) {
+#if defined(_WIN32)
+            return "echo " + text;
+#else
+            return "echo '" + text + "'";
+#endif
+        };
+        const std::vector<std::string> printed{quote(inside + ":3: ERROR: named by its whole path"), quote("./rtl/../rtl/top.v:4: Warning: named with a detour"),
+                                               quote("../elsewhere/lib.v:5: Warning: outside the project"), quote("ERROR: without a place")};
+        manifest(printed);
+        const auto diagnostics = build({{"approve", printed}}).at("diagnostics");
+        require(diagnostics.size() == 4);
+        checkEqual(diagnostics[0].at("path"), "rtl/top.v");
+        checkEqual(diagnostics[0].at("file"), inside);  // As the tool wrote it
+        checkEqual(diagnostics[0].at("line"), 3);
+        checkEqual(diagnostics[1].at("path"), "rtl/top.v");
+        check(diagnostics[2].at("path").is_null());
+        check(diagnostics[3].at("path").is_null());
+        // The place of the project is a whole path: the page keeps by it what the person agreed to run.
+        const auto root = Json::parse(web.call("sf.project")).at("root").get<std::string>();
+        check(std::filesystem::path{root}.is_absolute());
+        manifest(commands);
+    });
     then("nothing runs before the commands are approved: the page is given them to show", [&] {
         const auto asked = build(Json::object());
         checkEqual(asked.at("status"), "approval");
@@ -599,7 +624,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("steps")[0].at("exitCode"), 0);
         check(built.at("steps")[0].at("output").get<std::string>().contains("something to see"));
         require(built.at("diagnostics").size() == 1);
-        check(built.at("diagnostics")[0] == Json({{"file", "rtl/blink.v"}, {"line", 4}, {"column", 0}, {"severity", "warning"}, {"message", "something to see"}}));
+        check(built.at("diagnostics")[0] == Json({{"file", "rtl/blink.v"}, {"path", "rtl/blink.v"}, {"line", 4}, {"column", 0}, {"severity", "warning"}, {"message", "something to see"}}));
         check(built.at("toolchain").at("ready").is_boolean());
         // The chip runs the design of the project.
         const auto top = simulation.access([](core::Device& chip) { return std::string{dynamic_cast<fpga::Device&>(chip).design()->name()}; });

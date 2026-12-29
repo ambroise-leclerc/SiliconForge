@@ -97,7 +97,7 @@ Une fois les commandes lancées, la réponse est :
 
 ```json
 {"status": "built", "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
- "diagnostics": [{"file": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
+ "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
  "toolchain": {"ready": true, "suite": null}, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
 ```
 
@@ -115,6 +115,8 @@ Une fois les commandes lancées, la réponse est :
 - **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
   `Warning: …` de Yosys, `fichier:ligne: error: …` et `syntax error` d’Icarus Verilog, `fichier:ligne:colonne:` de
   GHDL. Un message sans endroit (`ERROR: Module … is not part of the design`) a un fichier vide et la ligne 0.
+  `file` est ce que l’outil a écrit ; `path` est le même fichier nommé depuis le dossier du projet, comme l’éditeur
+  le nomme, ou `null` quand il est hors du projet (une bibliothèque de l’outil).
 - Le chargement se fait dans la puce de la fenêtre si c’est celle du projet ; sinon rien n’est chargé, et la réponse
   le dit.
 - Refusé d’emblée : un manifeste faux (`siliconforge.invalidProject`), un projet sans manifeste ou sans commande

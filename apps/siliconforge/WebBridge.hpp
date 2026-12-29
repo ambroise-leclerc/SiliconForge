@@ -1285,6 +1285,26 @@ public:
     ///    commands ran: `failed` when one did not end well (the following ones did not run), `notLoaded` when they
     ///    all did but what the manifest names could not be loaded (`problem` says why); `loaded` names what was.
     /// Refused with invalidProject (a wrong manifest) or nothingToBuild.
+    /// The file a tool named, as the editor names the files of the project: from its directory, with forward slashes. A
+    /// tool may name it from the directory it ran in, or by its whole path. Null for a file outside the project (a
+    /// library of the tool) and for a message that names none.
+    [[nodiscard]] nlohmann::json pathInProject(const std::string& file) const {
+        if (file.empty())
+            return nullptr;
+        const auto      root  = std::filesystem::absolute(sources.directory());
+        auto            named = project::detail::fromUtf8(file);
+        std::error_code error;
+        if (!named.is_absolute())
+            named = root / named;
+        auto resolved = std::filesystem::weakly_canonical(named, error);  // The spelling of the directory, links followed
+        if (error)
+            resolved = named.lexically_normal();
+        const auto relative = resolved.lexically_relative(root);
+        if (relative.empty() || relative == std::filesystem::path{"."} || *relative.begin() == std::filesystem::path{".."})
+            return nullptr;
+        return project::detail::toUtf8(relative);
+    }
+
     [[nodiscard]] std::string build(const std::string& request) {
         const auto manifest = projectManifest();
         if (!manifest)
@@ -1303,8 +1323,11 @@ public:
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
         for (const auto& step : outcome.steps)
             steps.push_back(step.toJson());
-        for (const auto& diagnostic : outcome.diagnostics)
-            diagnostics.push_back(diagnostic.toJson());
+        for (const auto& diagnostic : outcome.diagnostics) {
+            auto entry    = diagnostic.toJson();
+            entry["path"] = pathInProject(diagnostic.file);  // What the editor opens; `file` stays as the tool wrote it
+            diagnostics.push_back(std::move(entry));
+        }
         nlohmann::json answer{{"status", "failed"},
                               {"steps", std::move(steps)},
                               {"diagnostics", std::move(diagnostics)},
@@ -2582,8 +2605,10 @@ private:
         // ({"path", "message"}). Read at each call: the editor, the agent or the terminal may have changed the file.
         app.cppFunction("sf.project", [this] {
             nlohmann::json answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
-            if (capabilities.build)  // Where the project is: what the page keeps of it (the commands agreed to) is kept by project
-                answer["root"] = project::detail::toUtf8(workspace);
+            // Where the project is, as a whole path whatever the directory the application was started with: what the
+            // page keeps of a project (the commands agreed to) is kept by it, and must not be found by another project.
+            if (capabilities.build)
+                answer["root"] = project::detail::toUtf8(std::filesystem::absolute(sources.directory()));
             if (const auto read = projectManifest())
                 answer["manifest"] = read->toJson();
             else
