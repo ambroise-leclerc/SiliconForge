@@ -18,6 +18,7 @@
 #include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/arch/fpga/Trace.hpp>
 #include <siliconforge/scenario/Project.hpp>
+#include "Toolchain.hpp"
 
 #include "DesignFile.hpp"
 #include <siliconforge/mcu/Registry.hpp>
@@ -2460,6 +2461,11 @@ private:
                 throw webfront::BridgeError{result.error().code, result.error().message};
             return json(*result);
         };
+        // The synthesis toolchain of the machine (#346): {"ready", "suite", "suiteVariable", "problem", "tools": [{"name",
+        // "role", "needed", "found", "path", "version"}]}. Looked for at each call: a suite may have been installed since.
+        // The service runs no command, and does not have this function.
+        if (capabilities.build)
+            app.cppFunction("sf.toolchain", [] { return toolchain::discover().toJson().dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); });
         // The manifest of the project (siliconforge.json at the root of the working directory, #306): {"file", "manifest",
         // "problem"}. `manifest` is what the project says of itself, with `declared` false when it has no file (a
         // microcontroller project); it is null when the file is wrong, and `problem` then says where and why
