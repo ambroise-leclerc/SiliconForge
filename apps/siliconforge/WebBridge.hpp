@@ -367,7 +367,6 @@ public:
     static constexpr std::size_t maxSerialPerFrame = 64 * 1024;
     /// Samples returned by one call of sf.signals; the page calls again while it is behind.
     static constexpr std::size_t maxSignalsPerCall = 32 * 1024;
-    static constexpr double      supplyVoltage     = 5.0;
 
 private:
     using Renames = std::map<std::string, std::string>;  ///< Id of a part -> its id after a rename
@@ -441,6 +440,7 @@ private:
     };
 
     void observe(core::Device& mcu) {
+        supplyVoltage = mcu.supplyVoltage();
         std::vector<Activity> prepared(mcu.pins().size());
         for (std::size_t index = 0; index < mcu.pins().size(); ++index) {
             auto& pin = mcu.pins()[index];
@@ -452,7 +452,7 @@ private:
                     circuit->update();
             });
             pin.subscribeSignal([this, index](const Pin& p, Cycles at) {
-                recorder.record(static_cast<u16>(index), at, p.state(), p.voltage(supplyVoltage));
+                recorder.record(static_cast<u16>(index), at, p.state(), p.voltage(supplyVoltage.load()));
             });
         }
         activity = std::move(prepared);
@@ -465,7 +465,7 @@ private:
     void restartCapture(core::Device& mcu) {
         recorder.restart();
         for (std::size_t index = 0; index < mcu.pins().size(); ++index)
-            recorder.record(static_cast<u16>(index), mcu.cycles(), mcu.pins()[index].state(), mcu.pins()[index].voltage(supplyVoltage));
+            recorder.record(static_cast<u16>(index), mcu.cycles(), mcu.pins()[index].state(), mcu.pins()[index].voltage(mcu.supplyVoltage()));
     }
 
     static bool sameName(std::string_view a, std::string_view b) {
@@ -1579,8 +1579,8 @@ private:
                    [this](const Json& arguments) {
                        const auto pin   = mcp::text(arguments, "pin");
                        const auto volts = mcp::number(arguments, "volts");
-                       if (volts < 0 || volts > supplyVoltage)
-                           throw mcp::ToolError{std::format("volts is between 0 and {} V", supplyVoltage)};
+                       if (const double supply = supplyVoltage.load(); volts < 0 || volts > supply)
+                           throw mcp::ToolError{std::format("volts is between 0 and {} V", supply)};
                        if (!setVoltage(pin, volts))
                            throw mcp::ToolError{"No pin " + pin};
                        return Json{{"pin", pin}, {"volts", volts}};
@@ -1618,7 +1618,7 @@ private:
                                                {"label", pin.label()},
                                                {"level", pin.state() == PinState::High ? "high" : pin.state() == PinState::Low ? "low" : "floating"},
                                                {"output", pin.isOutput()},
-                                               {"volts", std::round(pin.voltage(supplyVoltage) * 1000.0) / 1000.0}});
+                                               {"volts", std::round(pin.voltage(mcu.supplyVoltage()) * 1000.0) / 1000.0}});
                            return Json{{"pins", std::move(pins)}};
                        });
                    }});
@@ -1893,7 +1893,7 @@ private:
         return simulation.access([&](core::Device& mcu) {
             auto* pin = mcu.pin(name);
             if (pin && (!circuit || !circuit->drive(name, volts)))
-                pin->setVoltage(volts, supplyVoltage);
+                pin->setVoltage(volts, mcu.supplyVoltage());
             return pin != nullptr;
         });
     }
@@ -2329,7 +2329,7 @@ private:
                 if (!pin)
                     return false;
                 const auto forced = level == 0 || level == 1 ? std::optional<bool>{level == 1} : std::nullopt;
-                if (!circuit || !circuit->force(name, forced ? std::optional{*forced ? supplyVoltage : 0.0} : std::nullopt))
+                if (!circuit || !circuit->force(name, forced ? std::optional{*forced ? mcu.supplyVoltage() : 0.0} : std::nullopt))
                     pin->setExternal(forced);
                 return true;
             });
@@ -2495,6 +2495,7 @@ private:
                 {"cycles", now},
                 {"processor", processor != nullptr},  // False for a chip that executes no program: no pc, no registers
                 {"environment", processor ? "mcu" : "fpga"},
+                {"supplyVoltage", mcu.supplyVoltage()},
                 {"pc", processor ? nlohmann::json(processor->programCounter()) : nlohmann::json(nullptr)},
                 {"running", simulation.isRunning()},
                 {"speed", simulation.speedFactor()},
@@ -2540,7 +2541,7 @@ private:
                     {"output", pin.isOutput()},
                     {"pullUp", pin.hasPullUp()},
                     {"duty", std::round(sample.duty * 1000.0) / 1000.0},
-                    {"volts", std::round(pin.voltage(supplyVoltage) * 1000.0) / 1000.0},
+                    {"volts", std::round(pin.voltage(mcu.supplyVoltage()) * 1000.0) / 1000.0},
                     {"edges", sample.edges}
                 });
                 // What the electrical model says the pin carries (#137): positive when it gives.
@@ -2631,6 +2632,9 @@ private:
     std::optional<webfront::http::RouteTable::Registration> boardRenderers;  ///< boards/<id>/render.js (#129)
     std::vector<mcp::Tool>               agent;        // The tools of the agent (agentTools()).
     std::optional<terminal::AgentServer> agentServer;  // Set when the MCP is served (loopback only).
+    /// The voltage that feeds the chip being observed (#304): what a probe applies at most, what a pin forced high is at.
+    /// Written when a chip is installed, read by the tools of the agent from their own thread.
+    std::atomic<double>                supplyVoltage{5.0};
     std::atomic<bool>                  agentDrives{true};  // False: the person keeps the controls (sf.agent.drive).
     std::shared_ptr<applicationmcp::Gate>                   applicationMcpGate{std::make_shared<applicationmcp::Gate>()};
     std::unique_ptr<webfront::mcp::Service>                 applicationMcpService;  // Served with `agentServer`.

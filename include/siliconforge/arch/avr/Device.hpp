@@ -27,6 +27,9 @@ public:
     [[nodiscard]] std::string_view architecture() const noexcept override {
         return "avr";
     }
+    [[nodiscard]] double supplyVoltage() const noexcept override {
+        return supply;
+    }
     [[nodiscard]] std::string_view chipJson() const noexcept override {
         return chip;
     }
@@ -101,7 +104,7 @@ private:
     std::string                                      deviceName;
     std::string                                      chip;
     u64                                              clock;
-    double                                           supplyVoltage;
+    double                                           supply;
     Scheduler                                        scheduler;
     Debugger                                         debug;
     InterruptController                              interrupts;

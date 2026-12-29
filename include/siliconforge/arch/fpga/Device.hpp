@@ -32,7 +32,7 @@ public:
     [[nodiscard]] std::string_view architecture() const noexcept override { return "fpga"; }
     [[nodiscard]] u64              clockHz() const noexcept override { return timeBase; }
     [[nodiscard]] std::string_view chipJson() const noexcept override { return chip; }
-    [[nodiscard]] double           supplyVoltage() const noexcept { return supply; }
+    [[nodiscard]] double           supplyVoltage() const noexcept override { return supply; }
 
     /// Power-on: the design restarts with its initial values, the oscillators with a low level, and time from zero. The
     /// design stays configured and the pins keep the levels the circuit gives them.

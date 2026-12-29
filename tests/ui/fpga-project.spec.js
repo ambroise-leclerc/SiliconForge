@@ -100,6 +100,9 @@ describe("An FPGA project in the window", () => {
     expect($("firmware-file").multiple).toBe(true);
     expect($("firmware-file").parentElement.textContent.trim()).toBe("Load design…");
     expect($("step").disabled).toBe(true);
+    // The chip is fed with 3.3 V: the state says so, and the supply rail of its board carries it (#304).
+    expect(sf().state.supplyVoltage).toBe(3.3);
+    expect(sf().circuitEditor.net("T+5").label).toBe("3.3 V");
     // Nor a serial port of its own, nor the LEDs of an Arduino board: the monitor and the lamps are not shown.
     expect(getComputedStyle(document.querySelector(".panel.serial")).display).toBe("none");
     expect(getComputedStyle(document.querySelector(".leds")).display).toBe("none");
@@ -170,6 +173,7 @@ describe("An FPGA project in the window", () => {
     expect($("firmware-file").multiple).toBe(false);
     expect($("firmware-file").parentElement.textContent.trim()).toBe("Load firmware…");
     expect($("step").disabled).toBe(false);
+    expect(sf().state.supplyVoltage).toBe(5);
     expect(getComputedStyle(document.querySelector(".panel.serial")).display).not.toBe("none");
     expect(getComputedStyle(document.querySelector(".leds")).display).not.toBe("none");
     expect(sf().state.design).toBeUndefined();
