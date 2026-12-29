@@ -2,6 +2,9 @@
 #include "EmbeddedScenario.hpp"
 #include "Sha256.hpp"
 #include "VcdClock.hpp"
+#include <siliconforge/arch/fpga/Constraints.hpp>
+#include <siliconforge/arch/fpga/Design.hpp>
+#include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/circuit/Tft.hpp>
 #include <siliconforge/mcu/Registry.hpp>
@@ -244,7 +247,30 @@ Cycles parseDuration(const Json& value, const std::string& path, u64 clockHz) {
     return unit == "cycles" ? static_cast<Cycles>(number) : static_cast<Cycles>(std::llround(duration * static_cast<double>(clockHz)));
 }
 
-std::optional<std::size_t> pinIndex(Mcu& mcu, std::string_view name) {
+/// The oscillators the circuit gives its chip (`chip.oscillators`): an FPGA takes its clock from them; a chip that has
+/// its own clock ignores them. What is wrong with the first one that does not fit, with its place in the circuit.
+std::optional<std::pair<std::string, std::string>> feedOscillators(core::Device& device, const Json& circuitDescription) {
+    auto* chip = dynamic_cast<fpga::Device*>(&device);
+    if (!chip || !circuitDescription.contains("chip") || !circuitDescription.at("chip").contains("oscillators"))
+        return std::nullopt;
+    const auto& oscillators = circuitDescription.at("chip").at("oscillators");
+    for (std::size_t index = 0; index < oscillators.size(); ++index) {
+        const auto pin = std::to_string(oscillators[index].at("pin").get<unsigned>());
+        if (auto fed = chip->setOscillator(pin, oscillators[index].at("hz").get<u64>()); !fed)
+            return std::pair{std::format("/chip/oscillators/{}", index), fed.error().message};
+    }
+    return std::nullopt;
+}
+
+/// Forgets a stop asked of a run that had already ended: the next run would return at once.
+void forgetStopRequest(core::Device& device) {
+    if (auto* processor = device.processor())
+        (void)processor->debugger().takeStopRequest();
+    else
+        (void)device.run(0);  // A chip without a processor takes the request at the start of a run: one of no cycle
+}
+
+std::optional<std::size_t> pinIndex(core::Device& mcu, std::string_view name) {
     auto* pin = mcu.pin(name);
     if (!pin)
         return std::nullopt;
@@ -258,7 +284,7 @@ double numericValue(const Json& value) {
 /// What the scenario refers to, resolved against an MCU plugged in its circuit.
 class Checker {
 public:
-    Checker(Mcu& mcu, circuit::Circuit& model, const Json& circuitDescription, std::string circuitFile)
+    Checker(core::Device& mcu, circuit::Circuit& model, const Json& circuitDescription, std::string circuitFile)
         : mcu(mcu), model(model), description(circuitDescription), circuitFile(std::move(circuitFile)) {}
 
     /// The description of a state entry an interactive change may target, checked against the type's bounds.
@@ -360,7 +386,7 @@ private:
         return entry;
     }
 
-    Mcu&              mcu;
+    core::Device&     mcu;
     circuit::Circuit& model;
     const Json&       description;
     std::string       circuitFile;
@@ -481,7 +507,7 @@ void measurePin(Measurement& result, const std::vector<PinChange>& changes, PinS
 
 namespace {
 
-std::string vcd(Mcu& mcu, const std::vector<PinState>& initial, const std::vector<std::vector<Transition>>& history, Cycles end) {
+std::string vcd(core::Device& mcu, const std::vector<PinState>& initial, const std::vector<std::vector<Transition>>& history, Cycles end) {
     const detail::VcdClock clock{mcu.clockHz()};
     std::string            out = std::format("$comment SiliconForge bench trace, {} Hz clock{} $end\n",
                                   mcu.clockHz(),
@@ -679,6 +705,8 @@ struct Scenario::State {
     Json                                                      circuitDescription;
     std::string                                               mcuName;
     ProgramImage                                              image;
+    /// The design of a scenario that names one instead of a firmware: its netlist and its constraints, as read.
+    std::optional<std::pair<std::string, std::string>>        design;
     std::vector<std::tuple<std::string, std::string, double>> initialComponents;
     std::vector<std::pair<std::string, double>>               initialProbes;
     std::vector<Step>                                         steps;
@@ -687,7 +715,7 @@ struct Scenario::State {
     // One run.
     std::size_t                          events{0};      ///< Pin changes and serial bytes recorded.
     bool                                 saturated{false};  ///< More than bounds.maxEvents: the run was asked to stop.
-    std::unique_ptr<Mcu>                 device;
+    std::unique_ptr<core::Device>        device;
     std::unique_ptr<circuit::Circuit>    model;
     std::vector<std::vector<Transition>> history;
     std::vector<std::vector<Cycles>>     transmitted;  ///< Per serial port, the cycle of each byte of output().
@@ -715,7 +743,7 @@ struct Scenario::State {
     void count() {
         if (bounds.maxEvents && !saturated && ++events > *bounds.maxEvents) {
             saturated = true;
-            device->debugger().requestStop();
+            device->requestStop();
         }
     }
 
@@ -727,17 +755,18 @@ struct Scenario::State {
     void notice(Cycles at) {
         if (watch && !satisfiedAt && watch()) {
             satisfiedAt = at;
-            device->debugger().requestStop();
+            device->requestStop();
         }
     }
 
-    /// A fresh MCU plugged in a fresh circuit, with the initial state applied and the firmware loaded.
+    /// A fresh chip plugged in a fresh circuit, with the initial state applied and the firmware or the design loaded.
     void setUp() {
         model.reset();
-        device       = mcu::create(mcuName);
+        device       = mcu::createDevice(mcuName);
         auto created = circuit::Circuit::create(circuitDescription);
         model        = std::move(*created);
         (void)model->attach(*device);
+        (void)feedOscillators(*device, circuitDescription);  // Checked when the scenario was prepared
         history.assign(device->pins().size(), {});
         for (auto& pin : device->pins()) {
             const auto index = static_cast<std::size_t>(&pin - device->pins().data());
@@ -770,7 +799,7 @@ struct Scenario::State {
             (void)model->restore(id, entry, value);
         for (const auto& [pin, volts] : initialProbes)
             model->force(pin, volts);
-        device->load(image);
+        load(*device);
         model->restart();
         for (auto& changes : history)
             changes.clear();
@@ -778,14 +807,28 @@ struct Scenario::State {
             log.clear();
         events    = 0;
         saturated = false;
-        (void)device->debugger().takeStopRequest();
+        forgetStopRequest(*device);
         stateHistory.assign(watchedStates.size(), {});
         recordStates(0);
         watch = {};
         satisfiedAt.reset();
     }
 
+    /// Loads what the scenario runs in a chip parse() checked it against: the firmware in its processor, or the design.
+    void load(core::Device& chip) const {
+        if (!design) {
+            chip.processor()->load(image);
+            return;
+        }
+        // Parsed again for each run: a design is consumed by the chip it configures.
+        auto built  = fpga::Design::parse(design->first);
+        auto placed = fpga::Constraints::parseCst(design->second);
+        (void)static_cast<fpga::Device&>(chip).configure(std::move(*built), *placed);
+    }
+
     void parse(const Json& document, const std::filesystem::path& directory);
+    void parseFirmware(const Json& document, const std::filesystem::path& directory, core::Device& chip);
+    void parseDesign(const Json& document, const std::filesystem::path& directory, core::Device& chip);
 
     /// The file `reference` of the scenario, relative to `directory`, within the bounds: a scenario of a confined session
     /// names a file under its root, by a relative path that stays there once normalized, without a link on the way.
@@ -819,6 +862,60 @@ std::filesystem::path Scenario::State::input(const std::filesystem::path& direct
     return walked;
 }
 
+void Scenario::State::parseFirmware(const Json& document, const std::filesystem::path& directory, core::Device& chip) {
+    if (!chip.processor())
+        reject(Problem::Cause::Resource, "/firmware", std::format("{} runs no firmware: the scenario names its design (\"design\")", chip.name()));
+    const auto firmwareFile = document.at("firmware").get<std::string>();
+    const auto firmwarePath = input(directory, firmwareFile, "/firmware");
+    const auto firmwareData = readFile(firmwarePath);
+    if (!firmwareData)
+        reject(Problem::Cause::Unreadable, "/firmware", std::format("Cannot read the firmware {}", firmwareFile));
+    inputs.push_back({"firmware", firmwareFile, hash(*firmwareData)});
+    auto loaded = loadProgram(firmwarePath);
+    if (!loaded)
+        reject(Problem::Cause::Unreadable, loaded.error().line ? std::format("/line/{}", loaded.error().line) : "", loaded.error().message, firmwareFile);
+    image = std::move(*loaded);
+    // The device checks every segment against its memories before it changes anything.
+    try {
+        chip.processor()->load(image);
+    } catch (const std::exception& error) {
+        u64 end = 0;
+        for (const auto& segment : image.segments)
+            end = std::max(end, u64{segment.address} + segment.bytes.size());
+        reject(Problem::Cause::Capacity,
+               "",
+               std::format("{} cannot load this firmware (it ends at {:#x}): {}", chip.name(), end, error.what()),
+               firmwareFile);
+    }
+}
+
+void Scenario::State::parseDesign(const Json& document, const std::filesystem::path& directory, core::Device& chip) {
+    auto* target = dynamic_cast<fpga::Device*>(&chip);
+    if (!target)
+        reject(Problem::Cause::Resource, "/design", std::format("{} is not an FPGA: it has no design to load, the scenario names its firmware (\"firmware\")", chip.name()));
+    const auto read = [&](const char* member, const char* role) {
+        const auto file = document.at("design").at(member).get<std::string>();
+        const auto path = std::format("/design/{}", member);
+        auto       text = readFile(input(directory, file, path));
+        if (!text)
+            reject(Problem::Cause::Unreadable, path, std::format("Cannot read the {} {}", role, file));
+        inputs.push_back({role, file, hash(*text)});
+        return std::pair{file, std::move(*text)};
+    };
+    auto [netlistFile, netlist]         = read("netlist", "netlist");
+    auto [constraintsFile, constraints] = read("constraints", "constraints");
+    auto built = fpga::Design::parse(netlist);
+    if (!built)
+        reject(Problem::Cause::Unreadable, built.error().path, built.error().message, netlistFile);
+    const auto placed = fpga::Constraints::parseCst(constraints);
+    if (!placed)
+        reject(Problem::Cause::Unreadable, placed.error().path, placed.error().message, constraintsFile);
+    // The chip checks every constraint against its package and the ports of the design before it changes anything.
+    if (auto configured = target->configure(std::move(*built), *placed); !configured)
+        reject(Problem::Cause::Resource, configured.error().path, configured.error().message, constraintsFile);
+    design = std::pair{std::move(netlist), std::move(constraints)};
+}
+
 void Scenario::State::parse(const Json& document, const std::filesystem::path& directory) {
     name = document.at("name").get<std::string>();
 
@@ -833,35 +930,18 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
         reject(Problem::Cause::Wiring, description.error().path, description.error().message, circuitFile);
     circuitDescription = std::move(*description);
     mcuName            = circuit::targetMcu(circuitDescription);
-    auto checkMcu      = mcu::create(mcuName);
+    auto checkMcu      = mcu::createDevice(mcuName);
     if (!checkMcu) {
         std::string known;
-        for (const auto available : mcu::available())
+        for (const auto available : mcu::availableDevices())
             known += std::format("{}{}", known.empty() ? "" : ", ", available);
-        reject(Problem::Cause::Resource, "/chip/mcu", std::format("Unknown microcontroller {} (available: {})", mcuName, known), circuitFile);
+        reject(Problem::Cause::Resource, "/chip/mcu", std::format("Unknown chip {} (available: {})", mcuName, known), circuitFile);
     }
-    const auto firmwareFile = document.at("firmware").get<std::string>();
-    const auto firmwarePath = input(directory, firmwareFile, "/firmware");
-    const auto firmwareData = readFile(firmwarePath);
-    if (!firmwareData)
-        reject(Problem::Cause::Unreadable, "/firmware", std::format("Cannot read the firmware {}", firmwareFile));
-    inputs.push_back({"firmware", firmwareFile, hash(*firmwareData)});
-    auto loaded = loadProgram(firmwarePath);
-    if (!loaded)
-        reject(Problem::Cause::Unreadable, loaded.error().line ? std::format("/line/{}", loaded.error().line) : "", loaded.error().message, firmwareFile);
-    image = std::move(*loaded);
-    // The device checks every segment against its memories before it changes anything.
-    try {
-        checkMcu->load(image);
-    } catch (const std::exception& error) {
-        u64 end = 0;
-        for (const auto& segment : image.segments)
-            end = std::max(end, u64{segment.address} + segment.bytes.size());
-        reject(Problem::Cause::Capacity,
-               "",
-               std::format("{} cannot load this firmware (it ends at {:#x}): {}", checkMcu->name(), end, error.what()),
-               firmwareFile);
-    }
+    // What it runs: a firmware in a processor, or a design in an FPGA.
+    if (document.contains("design"))
+        parseDesign(document, directory, *checkMcu);
+    else
+        parseFirmware(document, directory, *checkMcu);
 
     // The chip on the board.
     auto checkModel = circuit::Circuit::create(circuitDescription);
@@ -869,6 +949,8 @@ void Scenario::State::parse(const Json& document, const std::filesystem::path& d
         reject(Problem::Cause::Wiring, checkModel.error().path, checkModel.error().message, circuitFile);
     if (auto attached = (*checkModel)->attach(*checkMcu); !attached)
         reject(Problem::Cause::Wiring, attached.error().path, attached.error().message, circuitFile);
+    if (const auto wrong = feedOscillators(*checkMcu, circuitDescription))
+        reject(Problem::Cause::Wiring, wrong->first, wrong->second, circuitFile);
     const auto clockHz = checkMcu->clockHz();
     Checker    check{*checkMcu, **checkModel, circuitDescription, circuitFile};
 
@@ -1138,8 +1220,11 @@ Report Scenario::run() {
         initial.push_back(pin.state());
 
     const auto stopped = [&](StopReason reason) {
-        const auto symbol = device.symbolAt(device.programCounter());
-        return std::format("The MCU stopped ({}) at PC {:#06x}{}{}", stopName(reason), device.programCounter(), symbol.empty() ? "" : " in ", symbol);
+        const auto* processor = device.processor();
+        if (!processor)
+            return std::format("The chip stopped ({})", stopName(reason));
+        const auto symbol = processor->symbolAt(processor->programCounter());
+        return std::format("The MCU stopped ({}) at PC {:#06x}{}{}", stopName(reason), processor->programCounter(), symbol.empty() ? "" : " in ", symbol);
     };
     // A run that may be cancelled advances in slices: the same instructions, with a question between two of them.
     constexpr Cycles slice     = Cycles{1} << 20;
@@ -1302,7 +1387,7 @@ Report Scenario::run() {
                         }
                     }
                     s.watch = {};
-                    (void)device.debugger().takeStopRequest();  // A condition met by the last event of a run left one
+                    forgetStopRequest(device);  // A condition met by the last event of a run left one
                     if (!failure) {
                         if (s.satisfiedAt && *s.satisfiedAt <= deadline) {
                             record.end    = std::max(*s.satisfiedAt, begin);

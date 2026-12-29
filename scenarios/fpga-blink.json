@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "name": "FPGA blink",
+  "description": "The LED of a GW1NSR-4C blinks: its 27 MHz clock divided by a 24-bit counter, a period of 0.62 s. The key held down holds it off.",
+  "circuit": "../circuits/fpga-blink.json",
+  "design": {"netlist": "../designs/blink/blink.json", "constraints": "../designs/blink/tang-nano-4k.cst"},
+  "steps": [
+    {"label": "On after half a period", "waitFor": {"pin": "IOT7A", "state": "high"}, "timeout": "311ms"},
+    {"label": "Off after a period", "waitFor": {"pin": "IOT7A", "state": "low"}, "timeout": "311ms"},
+    {"label": "Hold the key", "set": {"component": "key", "state": "pressed", "value": true}},
+    {"label": "The counter is held at zero", "wait": "1ms"},
+    {"label": "Release the key", "set": {"component": "key", "state": "pressed", "value": false}},
+    {"label": "On again half a period after the key", "waitFor": {"pin": "IOT7A", "state": "high"}, "timeout": "311ms"}
+  ]
+}
