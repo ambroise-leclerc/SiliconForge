@@ -475,6 +475,70 @@ const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processo
     check(latest["supplyVoltage"].get<double>() == approx(3.3));
 }};
 
+const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the manifest of the project, or what is wrong with it", {"app", "bridge", "project"}, [] {
+    const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-project";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", std::nullopt, nullptr, {}, directory};
+    using Json = nlohmann::json;
+    const auto project = [&] { return Json::parse(web.call("sf.project")); };
+
+    // No file: a microcontroller project, with nothing else said.
+    auto answer = project();
+    checkEqual(answer.at("file"), "siliconforge.json");
+    check(answer.at("problem").is_null());
+    checkEqual(answer.at("manifest").at("declared"), false);
+    checkEqual(answer.at("manifest").at("environment"), "mcu");
+
+    // The file is read at each call: written, it is what the project says of itself.
+    { std::ofstream{directory / "siliconforge.json"} << R"({"formatVersion": 1, "environment": "fpga", "board": "tang-nano-9k", "sources": ["rtl/top.v"], "top": "top",
+                                                         "design": "build/top.json", "constraints": "tang-nano-9k.cst"})"; }
+    answer = project();
+    check(answer.at("problem").is_null());
+    checkEqual(answer.at("manifest").at("declared"), true);
+    checkEqual(answer.at("manifest").at("chip"), "gw1nr-9");  // The chip its board carries
+    checkEqual(answer.at("manifest").at("design"), "build/top.json");
+
+    // Wrong, it is not given: the page is told where and why.
+    { std::ofstream{directory / "siliconforge.json"} << R"({"formatVersion": 1, "environment": "fpga", "sources": ["../top.v"]})"; }
+    answer = project();
+    check(answer.at("manifest").is_null());
+    checkEqual(answer.at("problem").at("path"), "/sources/0");
+    check(answer.at("problem").at("message").get<std::string>().contains(".."));
+
+    // A manifest that is a link out of the working directory is not read: the page is told, and given nothing of it.
+    const auto elsewhere = std::filesystem::temp_directory_path() / "siliconforge-bridge-project-elsewhere.json";
+    { std::ofstream{elsewhere} << R"({"formatVersion": 1, "environment": "fpga", "board": "tang-nano-4k"})"; }
+    std::filesystem::remove(directory / "siliconforge.json");
+    std::error_code linking;
+    std::filesystem::create_symlink(elsewhere, directory / "siliconforge.json", linking);
+    if (!linking) {  // Making a link needs a privilege a machine may not give
+        answer = project();
+        check(answer.at("manifest").is_null());
+        check(answer.at("problem").at("message").get<std::string>().contains("is a link"));
+        std::filesystem::remove(directory / "siliconforge.json");
+        // A link to a file inside the working directory is refused as well: the same rule as project::read().
+        { std::ofstream{directory / "other.json"} << R"({"formatVersion": 1, "environment": "mcu"})"; }
+        std::filesystem::create_symlink(directory / "other.json", directory / "siliconforge.json", linking);
+        if (!linking) {
+            answer = project();
+            check(answer.at("manifest").is_null());
+            check(answer.at("problem").at("message").get<std::string>().contains("is a link"));
+            std::filesystem::remove(directory / "siliconforge.json");
+        }
+    }
+    std::filesystem::remove(elsewhere);
+    // A manifest larger than a manifest may be is not read either.
+    { std::ofstream{directory / "siliconforge.json"} << std::string(siliconforge::project::maxManifestBytes + 1, ' '); }
+    answer = project();
+    check(answer.at("manifest").is_null());
+    check(answer.at("problem").at("message").get<std::string>().contains("Larger"));
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+}};
+
 const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the design of an FPGA: they are listed, chosen and read as they change", {"app", "bridge", "fpga"}, [] {
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;

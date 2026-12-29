@@ -227,10 +227,14 @@ target_include_directories(SiliconForge_circuit PRIVATE "${CMAKE_CURRENT_BINARY_
 # Bench scenarios (ADR 0010): the engine shared by siliconforge bench and the window.
 siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/scenario.schema.json" SILICONFORGE_SCENARIO_SCHEMA_BYTES)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/schemas/scenario.schema.json")
+# The manifest of a project (ADR 0014, decision 5): its schema, with that of the scenarios a project holds.
+siliconforge_embed_bytes("${PROJECT_SOURCE_DIR}/schemas/project.schema.json" SILICONFORGE_PROJECT_SCHEMA_BYTES)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/schemas/project.schema.json")
 configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedScenario.hpp.in"
     "${CMAKE_CURRENT_BINARY_DIR}/generated/EmbeddedScenario.hpp" @ONLY)
 add_library(SiliconForge_scenario STATIC
     scenario/Scenario.cpp
+    scenario/Project.cpp
     scenario/Sha256.cpp
     scenario/VcdClock.cpp)
 add_library(SiliconForge::scenario ALIAS SiliconForge_scenario)

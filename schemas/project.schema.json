@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://siliconforge.dev/schemas/project-v1.schema.json",
+  "title": "SiliconForge project manifest v1",
+  "description": "siliconforge.json at the root of a project (ADR 0014, decision 5): what the project targets, where its sources are, how it is built and what is loaded. A project without a manifest is a microcontroller project.",
+  "type": "object",
+  "required": ["formatVersion", "environment"],
+  "additionalProperties": false,
+  "properties": {
+    "formatVersion": {"const": 1},
+    "environment": {
+      "description": "mcu: a firmware runs on a microcontroller; fpga: a design configures an FPGA.",
+      "enum": ["mcu", "fpga"]
+    },
+    "chip": {
+      "description": "The chip of the catalogue (the name of a file of mcus/ or fpgas/): atmega328p, gw1nsr-4c. Optional when `board` carries one chip only.",
+      "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64
+    },
+    "board": {
+      "description": "The board that carries the chip (the name of a directory of boards/): tang-nano-4k, mega2560.",
+      "type": "string", "pattern": "^[a-z][a-zA-Z0-9-]*$", "maxLength": 64
+    },
+    "sources": {
+      "description": "The source files of the project, relative to its directory, with forward slashes.",
+      "type": "array", "maxItems": 256, "uniqueItems": true, "items": {"$ref": "#/definitions/file"}
+    },
+    "top": {
+      "description": "The top module of a design.",
+      "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$", "maxLength": 128
+    },
+    "build": {
+      "description": "The commands that build the project, run in its directory in this order. SiliconForge does not run them yet: they are what the project says of itself.",
+      "type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
+    "firmware": {
+      "description": "What a microcontroller project loads: an Intel HEX or ELF file, relative to the directory.",
+      "$ref": "#/definitions/file"
+    },
+    "design": {
+      "description": "What an FPGA project loads: the netlist Yosys wrote (JSON), relative to the directory.",
+      "$ref": "#/definitions/file"
+    },
+    "constraints": {
+      "description": "The constraints that place the ports of the design on the pins (a Gowin .cst file), relative to the directory.",
+      "$ref": "#/definitions/file"
+    }
+  },
+  "definitions": {
+    "file": {"type": "string", "minLength": 1, "maxLength": 1024}
+  }
+}

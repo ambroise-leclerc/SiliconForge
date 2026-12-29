@@ -17,6 +17,7 @@
 #include <siliconforge/instruments/SignalRecorder.hpp>
 #include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/arch/fpga/Trace.hpp>
+#include <siliconforge/scenario/Project.hpp>
 
 #include "DesignFile.hpp"
 #include <siliconforge/mcu/Registry.hpp>
@@ -2459,6 +2460,37 @@ private:
                 throw webfront::BridgeError{result.error().code, result.error().message};
             return json(*result);
         };
+        // The manifest of the project (siliconforge.json at the root of the working directory, #306): {"file", "manifest",
+        // "problem"}. `manifest` is what the project says of itself, with `declared` false when it has no file (a
+        // microcontroller project); it is null when the file is wrong, and `problem` then says where and why
+        // ({"path", "message"}). Read at each call: the editor, the agent or the terminal may have changed the file.
+        app.cppFunction("sf.project", [this] {
+            // Read as every file of the project is (sources: inside the working directory, links that leave it refused,
+            // at most the size a manifest may have), then checked.
+            nlohmann::json  answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
+            std::error_code error;
+            const auto      found = std::filesystem::symlink_status(workspace / std::string{siliconforge::project::manifestName}, error);
+            if (found.type() == std::filesystem::file_type::not_found) {
+                answer["manifest"] = siliconforge::project::Manifest{}.toJson();  // A project without a manifest
+                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            }
+            // A link is refused wherever it leads, as project::read() refuses it: the manifest is a file of the project.
+            if (found.type() == std::filesystem::file_type::symlink) {
+                answer["problem"] = {{"path", ""}, {"message", std::string{siliconforge::project::manifestName} + " is a link: the manifest is a file of the project"}};
+                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            }
+            const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
+            if (!text) {
+                answer["problem"] = {{"path", ""}, {"message", text.error().message}};
+                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+            }
+            const auto read = siliconforge::project::parse(*text);
+            if (read)
+                answer["manifest"] = read->toJson();
+            else
+                answer["problem"] = {{"path", read.error().path}, {"message", read.error().message}};
+            return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+        });
         app.cppFunction("sf.files.list", [this, json] { return json(sources.list()); });
         app.cppFunction("sf.files.read", [this, reply](std::string path) { return reply(sources.read(path)); });
         app.cppFunction("sf.files.version", [this, reply](std::string path) { return reply(sources.version(path)); });
