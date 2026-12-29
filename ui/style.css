@@ -826,6 +826,10 @@ small { font-size: var(--text-xs); }
 .bb-seg-off { fill: #2b2f35; }
 
 /* Pinout ------------------------------------------------------------------------------------------------------------ */
+/* A chip that a design configures has no serial port of its own and none of the LEDs of an Arduino board: what shows
+   them is not shown (#342). The page says the environment on its body (ui/siliconforge.js). */
+body[data-environment="fpga"] .panel.serial,
+body[data-environment="fpga"] .leds { display: none; }
 .pinout { font-family: var(--mono); }
 /* A flat pack is drawn at its size, in the middle: its panel scrolls, sideways too when it is narrower (ui/pinout.js). */
 .view svg.po-flat { max-height: none; margin-inline: auto; }
