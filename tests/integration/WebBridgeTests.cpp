@@ -740,6 +740,33 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         manifest(commands);
         check(build({{"approve", commands}}).at("timing").is_null());
     });
+    then("a build that fails after having written its report still gives it; a report left by an earlier build is not its own", [&] {
+        // Place and route fails when a clock misses the frequency asked of it, and has written which by then.
+        { std::ofstream{directory / "prebuilt" / "timing.json", std::ios::binary} << R"({"fmax": {"clk": {"achieved": 81.25, "constraint": 100}}, "utilization": {}})"; }
+#if defined(_WIN32)
+        const std::vector<std::string> failing{"type prebuilt\\timing.json > build\\timing.json", "exit 1"};  // `copy` would keep the time of its source
+#else
+        const std::vector<std::string> failing{"cp prebuilt/timing.json build/timing.json", "exit 1"};
+#endif
+        const auto project = [&](const std::vector<std::string>& build) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"build", build},
+                                                                   {"usage", "build/usage.json"}, {"timing", "build/timing.json"}}.dump();
+        };
+        project(failing);
+        const auto failed = build({{"approve", failing}});
+        checkEqual(failed.at("status"), "failed");
+        require(failed.at("timing").is_object());
+        check(failed.at("timing").at("clocks")[0] == Json({{"name", "clk"}, {"achieved", 81.25}, {"constraint", 100.0}, {"met", false}}));
+        check(failed.at("usage").is_null());  // This build wrote none
+        check(failed.at("loaded").is_null());
+        // The same report, an hour old: the build fails before anything is written, and says nothing of it.
+        std::filesystem::last_write_time(directory / "build" / "timing.json", std::filesystem::file_time_type::clock::now() - std::chrono::hours{1});
+        const std::vector<std::string> first{"exit 1"};
+        project(first);
+        const auto early = build({{"approve", first}});
+        checkEqual(early.at("status"), "failed");
+        check(early.at("timing").is_null());
+    });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});
         checkEqual(rejection([&] { (void)bridge.build("{}"); }).code(), app::error_code::nothingToBuild);

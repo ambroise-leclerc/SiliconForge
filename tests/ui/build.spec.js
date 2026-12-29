@@ -24,6 +24,13 @@ describe("Building the project from the window", () => {
     await until(() => approval().open, "the commands shown");
     approval().querySelector(`button[value=${value}]`).click();
   };
+  /** Builds the project, agreeing to its commands if they are shown. */
+  const run = async () => {
+    const pending = build().build();
+    await until(() => approval().open || !build().building, "the build asked or done");
+    if (approval().open) approval().querySelector("button[value=run]").click();
+    return pending;
+  };
   /** Rewrites the manifest as the person would in the Sources tab. */
   const manifest = async (change) => {
     await sf().editor.open("siliconforge.json");
@@ -189,8 +196,21 @@ describe("Building the project from the window", () => {
     await build().build();
     expect(readout("no-clock").hidden).toBe(false);
     expect(panel().querySelector("[data-section=placed]").hidden).toBe(true);
+    // A build that fails after its report is written (place and route does, on a clock that is not met) shows it.
+    const built1 = build().project.manifest.build;
+    await outside({...build().project.manifest, declared: undefined, chip: undefined, build: ["exit 1"]});
+    await until(() => build().project.manifest.build[0] === "exit 1", "the failing command read");
+    await write("timing.json", JSON.stringify({fmax: {fast: {achieved: 81.25, constraint: 100}}, utilization: {}}));
+    const failed = await run();
+    expect(failed.status).toBe("failed");
+    expect(failed.timing.clocks).toEqual([{name: "fast", achieved: 81.25, constraint: 100, met: false}]);
+    expect(panel().querySelector("[data-section=timing]").hidden).toBe(false);
+    expect(panel().querySelector("[data-list=clocks] tr").textContent).toContain("not met");
+    expect(readout("verdict").textContent).toBe("failed");
+    await outside({...build().project.manifest, declared: undefined, chip: undefined, build: built1});
+    await until(() => build().project.manifest.build[0] === built1[0], "the command back");
     await write("timing.json", "{}");
-    expect((await build().build()).status).toBe("built");
+    expect((await run()).status).toBe("built");
     expect(readout("timing-problem").textContent).toContain("timing.json: Not a report of nextpnr --report");
     expect(readout("no-clock").hidden).toBe(true);
     await write("timing.json", report);
