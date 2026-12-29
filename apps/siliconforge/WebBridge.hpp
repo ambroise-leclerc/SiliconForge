@@ -534,6 +534,11 @@ private:
         auto view   = circuit->view();
         view["id"]  = circuitName;
         circuitView = view.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+        // A pin driven high is at the voltage of its bank on the board of this circuit, which may not be that of the
+        // circuit before: the capture takes its level again, though the pin itself did not change (#304).
+        for (std::size_t index = 0; index < mcu.pins().size(); ++index)
+            if (const auto& pin = mcu.pins()[index]; pin.isOutput() && pin.state() == PinState::High)
+                recorder.record(static_cast<u16>(index), mcu.cycles(), pin.state(), pin.voltage(feedOf(mcu, pin)));
         return std::nullopt;
     }
 
