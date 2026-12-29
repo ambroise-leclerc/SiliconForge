@@ -151,7 +151,13 @@ MSVC, Release), en millions de périodes d’horloge simulées par seconde ; le 
 | `alu` en portes | 8,5 | 11,0 |
 | `memories`, écrites à chaque front | 4,4 | 4,4 |
 
-Le moteur est donc encore plus lent que le temps réel à 27 MHz : une seconde du clignotant demande 1,7 s. Ce qui a
+Une seconde mesure dit où part le temps. La puce cadencée sans design sur son horloge simule 128 millions de
+périodes par seconde : sa boucle coûte 8 ns par période. Le clignotant piloté et stabilisé à chaque front, sans la
+puce, en simule 21,6 millions : 46 ns par période. Le temps est donc dans la stabilisation du design, pas dans la
+puce. Stabiliser en une passe le front d’une horloge qui est une entrée (quand aucun registre n’en cadence un autre
+et qu’aucune remise à zéro n’agit sans horloge) porte le design seul à 25,9 et le clignotant avec sa LED à 18,2.
+
+Le moteur est donc encore plus lent que le temps réel à 27 MHz : une seconde du clignotant demande 1,5 s. Ce qui a
 été gagné : les entrées sont trouvées une fois (`Design::input`), le front qu’aucune cellule ne suit n’est pas
 simulé (le front descendant d’une horloge qui ne cadence que sur son front montant), et seuls les bits qu’une broche
 montre sont surveillés. Une sortie qui bascule à chaque période coûte l’appel de ses observateurs, comme pour un
