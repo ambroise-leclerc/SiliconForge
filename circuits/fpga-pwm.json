@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "name": "FPGA PWM",
+  "description": "A Sipeed Tang Nano 4K beside a breadboard: its LED (pin 10) and a second LED on the breadboard, wired from pin 10 and GND of the board, breathe together under a pulse of varying width. The key S2 (pin 15) holds the width where it is.",
+  "board": {"type": "breadboard", "columns": 30, "layout": "half"},
+  "chip": {"mcu": "gw1nsr-4c", "board": "tang-nano-4k", "oscillators": [{"pin": 45, "hz": 27000000}]},
+  "components": [
+    {"id": "r-led", "type": "resistor", "at": {"a": "c6", "b": "c10"}, "properties": {"resistance": 150}},
+    {
+      "id": "led", "type": "led", "at": {"anode": "d10", "cathode": "d11"},
+      "properties": {"color": "red", "forwardVoltage": 1.8}, "view": {"offset": [-16, -24]}
+    }
+  ],
+  "wires": [
+    {"from": "@10", "to": "a6", "color": "yellow"},
+    {"from": "b11", "to": "@GND", "color": "black"}
+  ]
+}
