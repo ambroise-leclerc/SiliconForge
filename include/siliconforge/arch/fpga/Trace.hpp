@@ -28,7 +28,7 @@ public:
     /// The number of changes recorded, the first values included.
     [[nodiscard]] std::size_t changes() const noexcept { return recorded.size(); }
 
-    /// The VCD of what was recorded. The time of a change is its instant in cycles of `clockHz`, in femtoseconds.
+    /// The VCD of what was recorded. The time of a change is its instant in cycles of `clockHz`, in picoseconds.
     [[nodiscard]] std::string vcd(u64 clockHz) const;
 
 private:
