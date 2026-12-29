@@ -100,6 +100,7 @@ const Scenario aCommandOfAProjectIsRunToItsEnd{"A command of a project is run to
         const auto ran = app::process::run(shown, {"-V", "word"}, folder.path, environment, 20s, 4096);
         check(!app::process::run(shown, {"a & b"}, folder.path, environment, 20s, 4096).started);
         check(!app::process::run(shown, {"%PATH%"}, folder.path, environment, 20s, 4096).started);
+        check(!app::process::run(shown, {"one two"}, folder.path, environment, 20s, 4096).started);  // It would reach the script as two
 #else
         const auto ran = app::process::run(shown, {"$HOME", "`echo no`", "a \"quoted\" word"}, folder.path, environment, 20s, 4096);
 #endif
