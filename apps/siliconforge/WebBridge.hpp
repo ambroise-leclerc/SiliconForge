@@ -16,6 +16,8 @@
 #include <siliconforge/core/loader/ProgramImage.hpp>
 #include <siliconforge/instruments/SignalRecorder.hpp>
 #include <siliconforge/arch/fpga/Device.hpp>
+
+#include "DesignFile.hpp"
 #include <siliconforge/mcu/Registry.hpp>
 #include <siliconforge/scenario/Scenario.hpp>
 
@@ -1093,26 +1095,17 @@ private:
     /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
     /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
     void installDesign(std::string name, std::string_view netlist, std::string_view constraints) {
-        auto design = fpga::Design::parse(netlist);
-        if (!design)
-            throw webfront::BridgeError{std::string{error_code::invalidDesign}, "netlist" + design.error().path + ": " + design.error().message};
-        const auto placed = fpga::Constraints::parseCst(constraints);
-        if (!placed)
-            throw webfront::BridgeError{std::string{error_code::invalidDesign}, "constraints" + placed.error().path + ": " + placed.error().message};
         simulation.pause();
         simulation.access([&](core::Device& device) {
-            auto* chip = dynamic_cast<fpga::Device*>(&device);
-            if (!chip)
-                throw webfront::BridgeError{std::string{error_code::notAnFpga}, std::string{device.name()} + " is not an FPGA: it has no design to load"};
-            if (auto configured = chip->configure(std::move(*design), *placed); !configured)
-                throw webfront::BridgeError{std::string{error_code::invalidDesign}, "constraints" + configured.error().path + ": " + configured.error().message};
+            if (auto configured = design::configure(device, netlist, constraints); !configured)
+                throw webfront::BridgeError{std::string{configured.error().notAnFpga ? error_code::notAnFpga : error_code::invalidDesign}, configured.error().message};
             if (circuit)
                 circuit->restart();
             restartActivity(device);
             restartCapture(device);
             std::scoped_lock lock{clientsMutex};
-            firmwareName = std::move(name);
-            firmwareBytes.clear();  // A design is not kept with the session yet: it is loaded again after a restart
+            firmwareName  = std::move(name);
+            firmwareBytes = design::pack(netlist, constraints);  // Kept with the session, as a firmware is (DesignFile.hpp)
             resetSerialOffsetsLocked();
         });
         changed();

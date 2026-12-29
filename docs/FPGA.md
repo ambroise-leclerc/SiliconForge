@@ -105,8 +105,10 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
 - **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : un GW1NSR-4C câblé comme une Tang Nano 4K, une
   LED sur la broche 10 qui clignote avec une période de 0,62 s, une touche sur la broche 15 qui la retient éteinte.
 
-Limites actuelles dans la fenêtre : le design chargé n’est pas enregistré avec la session (il faut le recharger après
-un redémarrage) ; l’entrée « Open firmware » du menu natif ne choisit qu’un fichier, le design se charge par le bouton
+Le design chargé est gardé avec la session, comme un firmware (`.session/design.json` : la netlist et les contraintes
+en un document) ; à la réouverture, la puce est configurée de nouveau.
+
+Limites actuelles dans la fenêtre : l’entrée « Open firmware » du menu natif ne choisit qu’un fichier, le design se charge par le bouton
 de la page ; les sorties sont modélisées sous 5 V comme celles d’un microcontrôleur, alors que ces puces sont en
 3,3 V (#304) ; le débogueur et les registres n’ont rien à montrer pour un FPGA.
 
