@@ -98,8 +98,13 @@ describe("Pinout by package", () => {
       for (let j = i + 1; j < boxes.length; ++j) if (overlap(boxes[i], boxes[j])) ++collisions;
     }
     expect(collisions).toBe(0);
-    // It is drawn at its size, so that its labels can be read: a label is as high as on a DIP.
+    // It is drawn at its size, so that its labels can be read: a label is as high as on a DIP, in a panel of any width.
     expect(boxes[0].height).toBeGreaterThan(17);
+    const panel = $("pinout"), wide = panel.style.width;
+    panel.style.width = "420px";
+    expect(pinout().querySelector(".po-box rect").getBoundingClientRect().height).withContext("in a narrow panel").toBeGreaterThan(17);
+    expect(panel.scrollWidth).withContext("the narrow panel scrolls sideways").toBeGreaterThan(panel.clientWidth);
+    panel.style.width = wide;
     // The whole drawing is in its view box: nothing is cut.
     const frame = pinout().getBoundingClientRect();
     for (const box of boxes) expect(box.left >= frame.left - 1 && box.right <= frame.right + 1 && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1).toBe(true);
