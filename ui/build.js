@@ -1,0 +1,167 @@
+// Building the project from the window (#346, ADR 0014 decision 7): the commands its manifest names (siliconforge.json)
+// are shown before they run the first time, and again whenever they change; their output and the messages of the tools
+// that name a place in a source are shown, and a message opens its file at its line in the editor.
+"use strict";
+
+window.SiliconForgeBuild = (root, host) => {
+  const $ = (selector) => root.querySelector(selector);
+  const approval = document.getElementById("build-approval");
+  const h = (tag, attributes = {}, ...children) => {
+    const element = document.createElement(tag);
+    for (const [key, value] of Object.entries(attributes)) {
+      if (key === "class") element.className = value;
+      else if (value !== false && value !== null && value !== undefined) element.setAttribute(key, value === true ? "" : value);
+    }
+    element.append(...children);
+    return element;
+  };
+  const prefs = window.SiliconForgePrefs;
+  const approvedKey = "siliconforge.build.approved";  // {root of a project: the commands agreed to for it}
+
+  let project = null;   // What sf.project last said: {file, manifest, problem}
+  let result = null;    // What the last build answered
+  let building = false;
+  let failure = "";
+
+  // The commands the person agreed to run, as they were shown, for each project: asked again when the manifest of the
+  // project names others, and for another project whatever its commands. Without the place of the project, the
+  // agreement lasts as long as the page.
+  let agreed = null;
+  const kept = () => { try { return JSON.parse(prefs.get(approvedKey) ?? "{}") ?? {}; } catch { return {}; } };
+  const approved = () => (project?.root ? kept()[project.root] ?? null : agreed);
+  const approve = (commands) => {
+    agreed = commands;
+    if (!project?.root) return;
+    const all = kept();
+    if (commands) all[project.root] = commands; else delete all[project.root];
+    prefs.set(approvedKey, JSON.stringify(all));
+  };
+
+  function render() {
+    const manifest = project?.manifest ?? null;
+    const commands = manifest?.build ?? [];
+    // The section is there for a project that says how it is built, on a session that may run commands.
+    root.hidden = !host.canBuild() || !(project?.problem || (manifest?.declared && commands.length));
+    if (root.hidden) return;
+    const button = $("[data-action=build]");
+    button.disabled = building || Boolean(project.problem);
+    button.textContent = building ? "Building…" : "Build";
+    $("[data-readout=commands]").textContent = project.problem ? "" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
+    const error = $("[data-readout=error]");
+    const wrong = project.problem ? `${project.file}${project.problem.path ? ` ${project.problem.path}` : ""}: ${project.problem.message}` : failure;
+    error.hidden = !wrong;
+    error.textContent = wrong;
+    const details = $("[data-section=details]");
+    details.hidden = !result || result.status === "approval";
+    let summary = "not built yet";
+    if (building) summary = "building…";
+    else if (result && result.status !== "approval") {
+      const errors = result.diagnostics.filter((entry) => entry.severity === "error").length;
+      const warnings = result.diagnostics.length - errors;
+      const seconds = result.steps.reduce((sum, step) => sum + step.seconds, 0);
+      const said = {built: "built", failed: "failed", notLoaded: "built, not loaded"}[result.status] ?? result.status;
+      summary = [said, `${seconds.toFixed(1)} s`, errors ? `${errors} error${errors > 1 ? "s" : ""}` : null, warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : null]
+        .filter(Boolean).join(" · ");
+      const verdict = $("[data-readout=verdict]");
+      verdict.textContent = said;
+      verdict.dataset.status = result.status;
+      $("[data-readout=loaded]").textContent = result.loaded
+        ? `Loaded ${result.loaded.design ?? result.loaded.firmware}${result.loaded.constraints ? ` with ${result.loaded.constraints}` : ""}.`
+        : result.problem ?? (result.status === "failed" ? "Nothing was loaded." : "");
+      // Said only where it may be the cause: a design that was not built, on a machine without Yosys.
+      const missing = $("[data-readout=toolchain]");
+      missing.hidden = !(result.status === "failed" && result.toolchain?.ready === false && manifest?.environment === "fpga");
+      // The messages of the tools: one that names a file opens it at its line.
+      $("[data-list=diagnostics]").replaceChildren(...result.diagnostics.map((entry) => {
+        const place = entry.file ? `${entry.file}${entry.line ? `:${entry.line}` : ""}${entry.column ? `:${entry.column}` : ""}` : "";
+        const item = h("li", {class: `build-diagnostic ${entry.severity}`}, h("span", {class: "build-severity"}, entry.severity));
+        if (place) {
+          const link = h("button", {type: "button", class: "link", title: "Open the file at this line in the editor"}, place);
+          link.addEventListener("click", () => host.reveal?.(entry.file, entry.line));
+          item.append(" ", link);
+        }
+        item.append(" ", h("span", {class: "build-message"}, entry.message));
+        return item;
+      }));
+      $("[data-readout=no-diagnostics]").hidden = result.diagnostics.length > 0;
+      // What each command printed, the one that failed open.
+      $("[data-list=steps]").replaceChildren(...result.steps.map((step) => {
+        const ended = !step.started ? "could not be started" : step.timedOut ? "ended at its time limit" : `exit ${step.exitCode}`;
+        const ok = step.started && !step.timedOut && step.exitCode === 0;
+        return h("details", {class: `build-step ${ok ? "ok" : "failed"}`, open: !ok},
+          h("summary", {}, h("code", {}, step.command), " ", h("span", {class: "muted"}, `${ended} · ${step.seconds.toFixed(1)} s`)),
+          h("pre", {}, step.output + (step.truncated ? "\n[the rest of the output was not kept]" : "")));
+      }));
+    }
+    host.summarize?.(summary);
+  }
+
+  /** Reads the manifest of the project again: the editor, the agent or the terminal may have changed it. */
+  async function refresh() {
+    if (!host.canBuild()) { project = null; render(); return null; }
+    try {
+      project = JSON.parse(await host.call("sf.project"));
+      failure = "";
+    } catch (error) {
+      failure = error.message ?? String(error);
+    }
+    render();
+    return project;
+  }
+
+  /** Shows the commands and resolves to whether the person agreed to run them. */
+  function ask(commands) {
+    approval.querySelector("[data-list=commands]").replaceChildren(...commands.map((command) => h("li", {}, h("code", {}, command))));
+    return new Promise((resolve) => {
+      const done = () => { approval.removeEventListener("close", done); resolve(approval.returnValue === "run"); };
+      approval.addEventListener("close", done);
+      approval.returnValue = "";
+      approval.showModal();
+    });
+  }
+
+  /** Builds the project: asks before commands the person has not agreed to yet, runs them, shows what they said. */
+  async function build() {
+    if (building) return result;
+    building = true;
+    failure = "";
+    render();
+    try {
+      await refresh();  // The project as it is now: its place names the agreement
+      let answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: approved()})));
+      // The commands are not those agreed to (or none were): shown, and run only with a yes. Asked again if the manifest
+      // changes meanwhile.
+      while (answer.status === "approval") {
+        if (!(await ask(answer.commands))) { result = answer; return result; }
+        approve(answer.commands);
+        answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: answer.commands})));
+      }
+      result = answer;
+    } catch (error) {
+      failure = error.message ?? String(error);
+    } finally {
+      building = false;
+      render();
+    }
+    return result;
+  }
+
+  root.addEventListener("click", (event) => {
+    if (event.target.closest("[data-action=build]")) build();
+    else if (event.target.closest("[data-action=build-refresh]")) refresh();
+  });
+
+  return {
+    /** Reads the manifest again; resolves to {file, manifest, problem}, null in a session that cannot build. */
+    refresh,
+    /** Builds the project; resolves to the answer of sf.build ({status, steps, diagnostics, loaded, problem}). */
+    build,
+    get project() { return project; },
+    get result() { return result; },
+    get building() { return building; },
+    /** The dialog that shows the commands before they run. */
+    approval,
+    /** Forgets the commands agreed to: the next build shows them again. */
+    forget: () => approve(null),
+  };
+};

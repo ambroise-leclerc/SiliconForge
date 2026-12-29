@@ -2582,6 +2582,8 @@ private:
         // ({"path", "message"}). Read at each call: the editor, the agent or the terminal may have changed the file.
         app.cppFunction("sf.project", [this] {
             nlohmann::json answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
+            if (capabilities.build)  // Where the project is: what the page keeps of it (the commands agreed to) is kept by project
+                answer["root"] = project::detail::toUtf8(workspace);
             if (const auto read = projectManifest())
                 answer["manifest"] = read->toJson();
             else
