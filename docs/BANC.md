@@ -51,6 +51,19 @@ Le schéma [`schemas/scenario.schema.json`](../schemas/scenario.schema.json) fai
 `firmware` sont relatifs au fichier du scénario ; la puce du circuit choisit le microcontrôleur. Le firmware est un
 fichier Intel HEX ou ELF.
 
+Pour un FPGA, le scénario nomme `design` à la place de `firmware` : la netliste écrite par Yosys et les contraintes
+qui placent ses ports sur les broches (voir [FPGA](FPGA.md)). L’horloge vient du circuit (`chip.oscillators`).
+[`scenarios/fpga-blink.json`](../scenarios/fpga-blink.json) vérifie le clignotant sur le GW1NSR-4C :
+
+```json
+"circuit": "../circuits/fpga-blink.json",
+"design": {"netlist": "../designs/blink/blink.json", "constraints": "../designs/blink/tang-nano-4k.cst"},
+```
+
+Un scénario nomme l’un ou l’autre, jamais les deux ; un design nommé pour un microcontrôleur, ou un firmware pour
+un FPGA, est refusé avant toute exécution (`resource`). Le rapport cite la netliste et les contraintes parmi ses
+entrées, avec leur empreinte.
+
 Les durées sont du temps simulé : `"250us"`, `"1.5 ms"`, `"2s"`, ou un nombre de cycles d’horloge, `"16000 cycles"`.
 Unités acceptées : `ns`, `us`, `ms`, `s`, `cycles`. Aucune durée ne dépasse une heure simulée.
 

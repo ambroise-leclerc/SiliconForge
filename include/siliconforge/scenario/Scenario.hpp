@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-/// Bench scenarios (ADR 0010): a versioned file references a circuit and a firmware, fixes the initial state, then
+/// Bench scenarios (ADR 0010): a versioned file references a circuit and a firmware (or the design of an FPGA), fixes the initial state, then
 /// orders stimuli, bounded waits and measurements. The command line (`siliconforge bench`) and the window run them
 /// through this engine, so both produce the same report from the same inputs.
 namespace siliconforge::scenario {
@@ -27,7 +27,7 @@ inline constexpr int formatVersion = 1;
 
 /// One input of a run, identified by the SHA-256 of its bytes.
 struct Input {
-    std::string role;  ///< "scenario", "circuit" or "firmware".
+    std::string role;  ///< "scenario", "circuit", then "firmware", or "netlist" and "constraints" for a design.
     std::string path;  ///< As given: on the command line for the scenario, in the scenario for the others.
     std::string sha256;
 };
