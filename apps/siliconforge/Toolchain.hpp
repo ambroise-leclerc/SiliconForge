@@ -103,7 +103,7 @@ struct Toolchain {
     for (auto& tool : found.tools)
         tool.path = terminal::find(tool.name, path);
     if (auto& yosys = found.tools.front(); yosys.path) {
-        const auto asked = process::shell("\"" + yosys.path->string() + "\" -V", {}, environment, std::chrono::seconds{10}, 4096);
+        const auto asked = process::shell("\"" + project::detail::toUtf8(*yosys.path) + "\" -V", {}, environment, std::chrono::seconds{10}, 4096);
         if (asked.started && !asked.timedOut && asked.exitCode == 0)
             yosys.version = asked.output.substr(0, asked.output.find_first_of("\r\n"));
     }

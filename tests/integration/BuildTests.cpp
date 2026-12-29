@@ -42,19 +42,14 @@ void program(const fs::path& directory, const std::string& name, const std::stri
 #endif
 }
 
-/// The environment of the tests, with `directory` alone as its PATH but for what the shell itself needs.
+/// The environment of the tests with `directory` alone as its PATH, and no suite named: what the machine has installed
+/// is not found. The programs of the tests are scripts made of what the shell has built in.
 std::map<std::string, std::string> environmentWith(const fs::path& directory) {
     auto environment = app::terminal::currentEnvironment();
-#if defined(_WIN32)
-    constexpr char separator = ';';
-#else
-    constexpr char separator = ':';
-#endif
-    const auto system = app::terminal::searchPath(environment);
     for (auto it = environment.begin(); it != environment.end();)
         it = app::terminal::variableName(it->first) == "PATH" || app::terminal::variableName(it->first) == app::terminal::variableName(app::toolchain::suiteVariable)
                  ? environment.erase(it) : std::next(it);
-    environment["PATH"] = directory.string() + separator + system;
+    environment["PATH"] = directory.string();
     return environment;
 }
 }  // namespace

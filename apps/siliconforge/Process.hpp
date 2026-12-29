@@ -26,7 +26,9 @@ struct Result {
     bool        truncated{false};  ///< The command wrote more than the limit
 };
 
-/// Runs `command` in `directory`. Whatever the outcome, nothing of it is left running when this returns.
+/// Runs `command` in `directory`. Whatever the outcome, nothing of it is left running when this returns. The command
+/// is UTF-8 (it comes from a manifest, or is made from paths written as UTF-8); the environment is as the system gave
+/// it to this process (terminal::currentEnvironment()).
 [[nodiscard]] inline Result shell(const std::string& command, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
                                   std::chrono::milliseconds timeout, std::size_t limit) {
     Result     result;
@@ -37,12 +39,15 @@ struct Result {
     };
     const auto deadline = std::chrono::steady_clock::now() + timeout;
 #if defined(_WIN32)
-    const auto wide = [](const std::string& text) {
-        const auto   size = ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    // The command is UTF-8; the environment was read in the code page of the system, as its narrow strings are.
+    const auto widen = [](const std::string& text, UINT encoding) {
+        const auto   size = ::MultiByteToWideChar(encoding, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
         std::wstring converted(static_cast<std::size_t>(size), L'\0');
-        ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), converted.data(), size);
+        ::MultiByteToWideChar(encoding, 0, text.data(), static_cast<int>(text.size()), converted.data(), size);
         return converted;
     };
+    const auto wide   = [&](const std::string& text) { return widen(text, CP_UTF8); };
+    const auto system = [&](const std::string& text) { return widen(text, CP_ACP); };
     struct Handle {
         HANDLE value{nullptr};
         ~Handle() { close(); }
@@ -76,11 +81,11 @@ struct Result {
 
     std::wstring block;
     for (const auto& [name, value] : environment)
-        block += wide(name + "=" + value) + L'\0';
+        block += system(name + "=" + value) + L'\0';
     block += L'\0';
     const auto   comspec = terminal::findVariable(environment, "COMSPEC");
     // /s with the whole line between quotes: the interpreter takes it as it is written, quotes included.
-    std::wstring line = L"\"" + (comspec ? wide(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"" + wide(command) + L"\"";
+    std::wstring line = L"\"" + (comspec ? system(*comspec) : std::wstring{L"C:\\Windows\\System32\\cmd.exe"}) + L"\" /d /s /c \"" + wide(command) + L"\"";
 
     STARTUPINFOEXW startup{};
     startup.StartupInfo.cb         = sizeof startup;
