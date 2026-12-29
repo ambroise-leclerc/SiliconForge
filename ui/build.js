@@ -185,6 +185,7 @@ window.SiliconForgeBuild = (root, host) => {
       }
       builtFrom = JSON.stringify(answer.manifest ?? null);  // The manifest the bridge read to run them, not one read since
       result = answer;
+      host.diagnosed?.(answer.diagnostics);  // The editor marks the lines they name, in place of those of the build before
     } catch (error) {
       // Nothing was built: what an earlier build showed is not the outcome of this one.
       result = null;

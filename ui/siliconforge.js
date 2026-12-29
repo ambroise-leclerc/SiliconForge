@@ -1434,6 +1434,8 @@
     summarize: (text) => sections.get("build")?.summarize(text),
     // A message of a tool names a file of the project: shown in the Sources tab, at its line.
     reveal: (file, line) => { side.select("editor"); return editor.reveal(file, line); },
+    // The lines the tools named in the files of the project are marked in the gutter of the editor (#380).
+    diagnosed: (diagnostics) => editor.mark(diagnostics.filter((entry) => entry.path).map(({path, line, severity, message}) => ({path, line, severity, message}))),
   });
   // The manifest is read when the session starts, when it is saved in the Sources tab, when the Bench tab is shown and
   // when the window is come back to (another editor, the terminal or the agent may have written it): a project that

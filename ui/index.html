@@ -40,6 +40,8 @@
   <script src="vendor/prism/prism-toml.min.js" defer></script>
   <script src="vendor/prism/prism-ini.min.js" defer></script>
   <script src="vendor/prism/prism-rust.min.js" defer></script>
+  <script src="vendor/prism/prism-verilog.min.js" defer></script>
+  <script src="vendor/prism/prism-vhdl.min.js" defer></script>
   <script src="avr-disasm.js" defer></script>
   <script src="debug.js" defer></script>
   <script src="bench.js" defer></script>
@@ -489,6 +491,8 @@
             <div class="editor-bar">
               <strong class="editor-file" data-readout="file">No file open</strong>
               <span class="editor-state" data-readout="state"></span>
+              <span class="editor-problems" data-view="problems" hidden><output data-readout="problems"></output>
+                <button class="small" data-action="next-problem" title="Go to the next line a tool of the last build named, and say its message">Next</button></span>
               <span class="tabs" role="tablist" aria-label="View">
                 <button role="tab" class="small" data-mode="edit" aria-selected="true">Edit</button>
                 <button role="tab" class="small" data-mode="diff" aria-selected="false" title="The changes against the last commit">Changes</button>
@@ -500,7 +504,8 @@
               <button class="small" data-action="restore">Restore my text</button>
               <button class="small" data-action="discard">Discard it</button></p>
             <div class="editor-code" data-view="code">
-              <pre class="editor-highlight" aria-hidden="true"><code data-view="highlight"></code></pre>
+              <div class="editor-gutter" data-view="gutter" aria-hidden="true"><div class="editor-gutter-in"><pre data-view="lines">1</pre><div data-view="marks"></div></div></div>
+              <pre class="editor-highlight" aria-hidden="true"><span data-view="bands"></span><code data-view="highlight"></code></pre>
               <textarea class="editor-text" data-view="text" spellcheck="false" wrap="off" aria-label="File content" disabled></textarea>
             </div>
             <pre class="diff" data-view="diff" aria-label="Changes against the last commit" hidden></pre>
