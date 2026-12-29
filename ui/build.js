@@ -138,6 +138,8 @@ window.SiliconForgeBuild = (root, host) => {
       }
       result = answer;
     } catch (error) {
+      // Nothing was built: what an earlier build showed is not the outcome of this one.
+      result = null;
       failure = error.message ?? String(error);
     } finally {
       building = false;
