@@ -1321,6 +1321,14 @@ public:
         if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
             return dump({{"status", "approval"}, {"commands", manifest->build}});
 
+        // The directories of what the manifest says the commands write (a design, a firmware, a report) are made first:
+        // a tool does not make the directory of its output, and no command that would is read alike by the command
+        // interpreter of Windows and by sh. One that cannot be made is left to the command to say.
+        for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage})
+            if (const auto parent = project::detail::fromUtf8(*written).parent_path(); !parent.empty()) {
+                std::error_code ignored;
+                std::filesystem::create_directories(sources.directory() / parent, ignored);
+            }
         const auto chain   = toolchain::discover();
         const auto outcome = build::run(manifest->build, workspace, chain.environment);
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
@@ -1338,18 +1346,39 @@ public:
                               {"steps", std::move(steps)},
                               {"diagnostics", std::move(diagnostics)},
                               {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}},
+                              {"usage", nullptr},
                               {"loaded", nullptr},
                               {"problem", nullptr}};
         if (!outcome.ok(manifest->build.size()))
             return dump(answer);
         answer["status"] = "built";
+        const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        // What the design uses of the chip, when the manifest names the report the synthesis wrote: read whatever
+        // becomes of the loading, and a report that cannot be read does not undo the build.
+        if (!manifest->usage.empty()) {
+            nlohmann::json said{{"file", manifest->usage}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
+            nlohmann::json chip = nlohmann::json::object();
+            try {
+                if (!manifest->chip.empty())
+                    chip = mcu::builtinDescription(manifest->chip);
+            } catch (const std::exception&) {
+                chip = nlohmann::json::object();  // The manifest was checked against the catalogue: not expected
+            }
+            if (const auto report = sources.readBytes(manifest->usage, limit); !report) {
+                said["problem"] = report.error().message;
+            } else if (const auto usage = build::usageOf(*report, chip.value("family", std::string{}), chip.value("resources", nlohmann::json::object())); !usage) {
+                said["problem"] = usage.error();
+            } else {
+                said.update(usage->toJson());
+            }
+            answer["usage"] = std::move(said);
+        }
         // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
         const auto refuse = [&](std::string why) {
             answer["status"]  = "notLoaded";
             answer["problem"] = std::move(why);
             return dump(answer);
         };
-        const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
         const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
         if (manifest->design.empty() && manifest->firmware.empty())
             return dump(answer);  // Nothing to load: built is all there is to say
