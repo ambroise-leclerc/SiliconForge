@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Exemple « FPGA serial hello » : un GW1NSR-4C émet « Hello, FPGA! » à 115 200 bauds depuis une ROM de son design ; l’analyseur logique le décode (#298).
 - Un scénario de banc nomme `design` (netliste et contraintes) à la place de `firmware` pour un FPGA : `siliconforge bench run scenarios/fpga-blink.json` vérifie le clignotant du GW1NSR-4C, et la fenêtre charge le design d’un scénario qu’elle vient d’exécuter (#306).
 - Un FPGA est un environnement à côté du microcontrôleur : la carte « New » propose le GW1NSR-4C (Tang Nano 4K) et le GW1NR-9 (Tang Nano 9K), posés sur une carte d’adaptation de leur boîtier ; « Load design… » charge la netlist que Yosys a faite de votre Verilog et ses contraintes `.cst` ; l’exemple « FPGA blink » fait clignoter une LED du circuit ([guide FPGA](FPGA.md), #337).
 - Moteur FPGA : la netlist JSON de Yosys est lue, aplatie et exécutée à deux états (opérateurs mot à mot, portes, registres, verrous, mémoires `$mem_v2`, hiérarchie), vérifiée contre Icarus Verilog sur des traces enregistrées ; ce qu’il ne sait pas exécuter est refusé avec le nom de la cellule ([guide FPGA](FPGA.md), ADR 0014, #324, #325, #326, #327).
