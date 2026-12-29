@@ -275,6 +275,53 @@ const Scenario aDesignStartsAndRestarts{"A design starts with the values of its 
     });
 }};
 
+const Scenario anEdgeNothingFollows{"An input found once knows the edges nothing follows", {"fpga", "design"}, [] {
+    auto       design = designOf("blink.json");
+    const auto clk = *design.findPort("clk"), button = *design.findPort("button"), count = *design.findPort("count");
+    const auto clock = design.input(clk, 0), held = design.input(button, 0);
+    check(static_cast<bool>(clock));
+    check(!clock.quietRise);  // The counter is clocked on it
+    check(clock.quietFall);   // And nothing is on the other edge
+    check(!static_cast<bool>(design.input(count, 0)));  // An output is not driven
+    check(!static_cast<bool>(design.input(clk, 1)));    // Nor a bit the port does not have
+    check(!design.drive(design.input(count, 0), true));
+
+    check(design.drive(held, true));  // The first settle is due
+    require(design.settle());
+    for (int edge = 1; edge <= 5; ++edge) {
+        check(design.drive(clock, true));    // Something to settle
+        check(!design.drive(clock, true));   // The same level again: nothing
+        require(design.settle());
+        checkEqual(design.value(count), static_cast<u64>(edge));
+        check(!design.drive(clock, false));  // Nothing follows: no settle, and the next rising edge is still one
+        check(!design.level(clk, 0));
+    }
+
+    section("a clock that clocks on both edges has none to skip", [&] {
+        auto both = designOf("registers.json");
+        const auto input = both.input(*both.findPort("clk"), 0);
+        check(!input.quietRise);
+        check(!input.quietFall);
+    });
+
+    section("an input a cell reads, or that a watched output is, is followed on both edges", [&] {
+        auto hierarchy = designOf("hierarchy.json");
+        check(!hierarchy.input(*hierarchy.findPort("a"), 0).quietRise);  // Read by an adder
+        const auto through = *hierarchy.findPort("through");
+        check(hierarchy.input(through, 0).quietRise);  // Only an output under another name: nothing to compute
+        hierarchy.watch(*hierarchy.findPort("passed"));
+        check(!hierarchy.input(through, 0).quietRise);  // Now someone looks at it
+        check(!hierarchy.input(through, 0).quietFall);
+    });
+
+    section("a signal that resets registers without a clock is followed", [&] {
+        auto registers = designOf("registers.json");
+        const auto reset = registers.input(*registers.findPort("rst_n"), 0);
+        check(!reset.quietRise);
+        check(!reset.quietFall);
+    });
+}};
+
 const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the cell that is in the way", {"fpga", "design"}, [] {
     const std::string in = R"("a": {"direction": "input", "bits": [2]}, "y": {"direction": "output", "bits": [3]})";
     const auto        gate = [](const char* name, const char* type, const char* a, const char* b, const char* y) {

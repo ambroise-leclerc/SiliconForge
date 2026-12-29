@@ -132,6 +132,12 @@ if(SILICONFORGE_FIRMWARE_FROM_SOURCE)
     add_dependencies(siliconforge_circuit_bench firmware)
 endif()
 add_test(NAME CircuitBenchSmoke COMMAND siliconforge_circuit_bench --seconds 0.05 --rounds 1)
+
+# The speed of the FPGA engine (#328, docs/benchmarks/fpga-engine.json). A short run keeps it working.
+add_executable(siliconforge_fpga_bench bench/FpgaBench.cpp)
+target_link_libraries(siliconforge_fpga_bench PRIVATE SiliconForge::fpga SiliconForge_options)
+target_compile_definitions(siliconforge_fpga_bench PRIVATE SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+add_test(NAME FpgaBenchSmoke COMMAND siliconforge_fpga_bench --seconds 0.002 --rounds 1)
 set_tests_properties(CircuitBenchSmoke PROPERTIES TIMEOUT 60 LABELS fast)
 
 # The dispatch comparison of docs/MCU-DESCRIPTIONS.md (Linux: CPU affinity, perf). A short run with the same binary in

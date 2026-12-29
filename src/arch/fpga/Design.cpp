@@ -1185,15 +1185,48 @@ u64 Design::signalValue(std::size_t signal) const noexcept {
 }
 
 void Design::watch(std::size_t port) {
-    if (port >= portBits.size())
+    if (port < portBits.size())
+        for (u32 index = 0; index < portBits[port].bits.size(); ++index)
+            watch(port, index);
+}
+
+void Design::watch(std::size_t port, u32 index) {
+    if (port >= portBits.size() || index >= portBits[port].bits.size())
         return;
-    for (const auto source : portBits[port].bits) {
-        if (source.slot == 0)
-            continue;  // A constant never changes
-        watched[source.slot] = 1;
-        watchedBits.push_back(source);
-        watchedLevels.push_back(bit(source));
+    const auto source = portBits[port].bits[index];
+    if (source.slot == 0)
+        return;  // A constant never changes
+    watched[source.slot] = 1;
+    watchedBits.push_back(source);
+    watchedLevels.push_back(bit(source));
+}
+
+Design::Input Design::input(std::size_t port, u32 index) const noexcept {
+    Input result;
+    if (port >= portBits.size() || index >= portBits[port].bits.size())
+        return result;
+    const auto source = portBits[port].bits[index];
+    if (portList[port].direction == Direction::Output || !inputSlot[source.slot])
+        return result;
+    result.slot = source.slot;
+    result.mask = u64{1} << source.bit;
+    // An edge is followed when a cell reads the word of this bit, when a port that is watched is this bit, when it
+    // resets registers without a clock, or when it clocks something on that edge. A register that only takes this bit
+    // as its data reads it when its own clock says so: nothing to do when the bit changes.
+    bool followed = slotFanCount[source.slot] != 0 || watched[source.slot] != 0;
+    for (const auto& domain : asyncDomains)
+        followed = followed || domain.signal == source;
+    bool rise = followed, fall = followed;
+    for (std::size_t domain = 0; domain < clockDomains.size(); ++domain) {
+        if (clockDomains[domain].clock != source)
+            continue;
+        result.domain = static_cast<u32>(domain);
+        rise          = rise || !clockDomains[domain].rising.empty() || !clockDomains[domain].risingWrites.empty();
+        fall          = fall || !clockDomains[domain].falling.empty() || !clockDomains[domain].fallingWrites.empty();
     }
+    result.quietRise = !rise;
+    result.quietFall = !fall;
+    return result;
 }
 
 bool Design::takeChange() noexcept {

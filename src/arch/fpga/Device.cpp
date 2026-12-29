@@ -141,7 +141,8 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
             DescriptionError{"", "The half period of a " + std::to_string(hz) + " Hz clock is not a whole number of cycles of the " + std::to_string(timeBase) + " Hz time base"});
     std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
     if (hz != 0)
-        oscillators.push_back({*index, *half, clock + *half, false});
+        oscillators.push_back({*index, *half, clock + *half, false, {}});
+    resolve();
     // The design sees the level the oscillator starts with; without one, the level of the pin again.
     if (const auto& bound = bindings[*index]; loaded && bound && !bound->output) {
         loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
@@ -178,23 +179,45 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
     loaded   = std::move(design);
     bindings = std::move(next);
     trace    = nullptr;  // It followed the signals of the design that is gone
-    for (std::size_t port = 0; port < loaded->ports().size(); ++port)
-        if (loaded->ports()[port].direction == Direction::Output)
-            loaded->watch(port);
+    outputPins.clear();
+    for (std::size_t pin = 0; pin < bindings.size(); ++pin)
+        if (const auto& bound = bindings[pin]; bound && bound->output) {
+            loaded->watch(bound->port, bound->bit);  // Only what a pin shows
+            outputPins.push_back(pin);
+        }
+    resolve();
     reset();
     return {};
 }
 
+/// Finds once what is driven at each edge: the bit of the design behind each input pin and each oscillator.
+void Device::resolve() {
+    for (auto& bound : bindings)
+        if (bound) {
+            bound->input = loaded && !bound->output ? loaded->input(bound->port, bound->bit) : Design::Input{};
+            // A trace shows every edge of what it follows: none is skipped while it records.
+            if (trace)
+                bound->input.quietRise = bound->input.quietFall = false;
+        }
+    for (auto& oscillator : oscillators) {
+        const auto& bound = bindings[oscillator.pin];
+        oscillator.input  = bound ? bound->input : Design::Input{};
+    }
+}
+
 void Device::record(Trace* next) {
     trace = loaded ? next : nullptr;
+    resolve();
     if (trace)
         trace->sample(*loaded, clock);  // The values it starts from
 }
 
 void Device::unconfigure() {
     loaded.reset();
+    outputPins.clear();
     trace = nullptr;
     std::ranges::fill(bindings, std::nullopt);
+    resolve();
     stable = true;
     for (auto& pin : pinList)
         pin.configure(false, false, false);
@@ -240,19 +263,18 @@ void Device::start() {
         return release();
     if (trace)
         trace->sample(*loaded, clock);
-    for (std::size_t index = 0; index < pinList.size(); ++index)
-        if (auto& bound = bindings[index]; bound && bound->output) {
-            bound->level = loaded->level(bound->port, bound->bit);
-            pinList[index].configure(true, bound->level, false);
-        }
+    for (const auto index : outputPins) {
+        auto& bound  = *bindings[index];
+        bound.level = loaded->level(bound.port, bound.bit);
+        pinList[index].configure(true, bound.level, false);
+    }
     settle();  // What the outputs just driven bring back to the inputs
 }
 
 /// The design did not settle: its outputs mean nothing, and no pin is driven with one.
 void Device::release() {
-    for (std::size_t index = 0; index < pinList.size(); ++index)
-        if (const auto& bound = bindings[index]; bound && bound->output)
-            pinList[index].configure(false, false, false);
+    for (const auto index : outputPins)
+        pinList[index].configure(false, false, false);
 }
 
 void Device::onPin(std::size_t index) {
@@ -262,8 +284,8 @@ void Device::onPin(std::size_t index) {
     // A pin an oscillator feeds follows the oscillator, whatever the circuit does to it.
     if (std::ranges::any_of(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == index; }))
         return;
-    loaded->drive(bound->port, bound->bit, pinList[index].level());
-    pending = true;  // Settled by run(): the circuit may be in the middle of its own update
+    // Settled by run(): the circuit may be in the middle of its own update.
+    pending = loaded->drive(bound->input, pinList[index].level()) || pending;
 }
 
 void Device::settle() {
@@ -281,12 +303,13 @@ void Device::settle() {
             trace->sample(*loaded, clock);
         if (!loaded->takeChange())
             continue;
-        for (std::size_t index = 0; index < pinList.size(); ++index)
-            if (auto& bound = bindings[index]; bound && bound->output)
-                if (const auto level = loaded->level(bound->port, bound->bit); level != bound->level) {
-                    bound->level = level;
-                    pinList[index].configure(true, level, false);  // May call onPin(), which sets `pending`
-                }
+        for (const auto index : outputPins) {
+            auto& bound = *bindings[index];
+            if (const auto level = loaded->level(bound.port, bound.bit); level != bound.level) {
+                bound.level = level;
+                pinList[index].configure(true, level, false);  // May call onPin(), which sets `pending`
+            }
+        }
     }
 }
 
@@ -309,10 +332,9 @@ RunResult Device::run(Cycles budget) {
                 continue;
             oscillator.level = !oscillator.level;
             oscillator.next += oscillator.half;
-            if (const auto& bound = bindings[oscillator.pin]; loaded && bound && !bound->output) {
-                loaded->drive(bound->port, bound->bit, oscillator.level);
-                pending = true;
-            }
+            // An edge nothing follows, such as the falling one of a clock that clocks on its rising one, costs no more.
+            if (oscillator.input)
+                pending = loaded->drive(oscillator.input, oscillator.level) || pending;
         }
         if (pending)
             settle();

@@ -369,6 +369,22 @@ const Scenario theSignalsOfADesignAreTraced{"The internal signals of a design ar
         checkEqual(trace.changes(), std::size_t{2});
     });
 
+    section("a trace sees both edges of a clock, even the one nothing else follows", [&] {
+        fpga::Trace clocked;
+        require(clocked.add(*chip->design(), "clk"));
+        chip->record(&clocked);
+        const auto from = clocked.changes();
+        chip->run(6);  // Three periods: six edges
+        checkEqual(clocked.changes(), from + 6);
+        chip->record(nullptr);
+        // Without the trace the falling edges are skipped again, and the counter still counts.
+        const auto count  = *chip->design()->findPort("count");
+        const auto before = chip->design()->value(count);
+        chip->run(8);
+        checkEqual(chip->design()->value(count), (before + 4) % 16);
+        check(chip->design()->level(*chip->design()->findPort("clk"), 0) == false);  // Its level is kept all the same
+    });
+
     section("a reset starts the recording again, from zero", [&] {
         chip->reset();
         checkEqual(trace.changes(), std::size_t{2});
