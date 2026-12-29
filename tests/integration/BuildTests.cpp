@@ -242,6 +242,18 @@ const Scenario theMessagesOfTheToolsAreDiagnostics{"The messages of the synthesi
         checkEqual(found[2].column, 5);
         checkEqual(found[3].severity, std::string{"warning"});
         checkEqual(found[3].column, 9);
+        // With a column, a message that is called nothing is an error, a remark is left out, and a blank after the
+        // place is not needed.
+        const auto bare = diagnosticsOf("rtl/top.vhd:12:5: no declaration for \"clk\"\n"
+                                        "rtl/top.vhd:12:5: note: declared here\n"
+                                        "rtl/top.vhd:14:9:warning: unused signal\n"
+                                        "rtl/top.vhd:20: analysing\n");
+        require(bare.size() == 2);
+        checkEqual(bare[0].severity, std::string{"error"});
+        checkEqual(bare[0].message, std::string{"no declaration for \"clk\""});
+        checkEqual(bare[0].column, 5);
+        checkEqual(bare[1].severity, std::string{"warning"});
+        checkEqual(bare[1].message, std::string{"unused signal"});
     });
     then("a file named with its drive keeps it, and what is no message is left out", [&] {
         const auto found = diagnosticsOf("C:\\work\\rtl\\top.v:7: ERROR: something\n"

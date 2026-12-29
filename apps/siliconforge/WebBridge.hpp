@@ -1234,10 +1234,12 @@ private:
     }
 
     /// `bytes` is the firmware as it was sent (HEX text or ELF image), kept for the state of the session.
-    void installFirmware(std::string name, const ProgramImage& image, std::span<const std::uint8_t> bytes) {
+    void installFirmware(std::string name, const ProgramImage& image, std::span<const std::uint8_t> bytes, const std::function<void(core::Device&)>& before = {}) {
         simulation.pause();
         try {
             simulation.access([&](core::Device& mcu) {
+                if (before)
+                    before(mcu);  // What the caller needs true of the chip that takes the firmware: it throws otherwise
                 processorOf(mcu).load(image);
                 if (circuit)
                     circuit->restart();
@@ -1322,21 +1324,30 @@ public:
         const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
         if ((manifest->design.empty() && manifest->firmware.empty()) || manifest->chip.empty())
             return dump(answer);  // Nothing to load, or no chip to say where: built is all there is to say
+        const auto other = [&](const std::string& now) {
+            return std::format("The project targets {}, the window shows {}: nothing was loaded", manifest->chip, now.empty() ? "another chip" : now);
+        };
         if (shown != manifest->chip)
-            return refuse(std::format("The project targets {}, the window shows {}: nothing was loaded", manifest->chip, shown.empty() ? "another chip" : shown));
+            return refuse(other(shown));
+        // The chip may be changed while the files are read: it is looked at again where the artefact is installed, under
+        // the lock that installs it.
+        const auto still = [&](core::Device&) {
+            if (mcuId.value_or(std::string{}) != manifest->chip)
+                throw webfront::BridgeError{std::string{error_code::invalidProject}, other(mcuId.value_or(std::string{}))};
+        };
         try {
             if (!manifest->design.empty()) {
                 const auto netlist = sources.readBytes(manifest->design, limit), constraints = sources.readBytes(manifest->constraints, limit);
                 if (!netlist || !constraints)
                     return refuse(!netlist ? netlist.error().message : constraints.error().message);
-                installDesign(std::filesystem::path{manifest->design}.filename().string(), *netlist, *constraints);
+                installDesign(std::filesystem::path{manifest->design}.filename().string(), *netlist, *constraints, still);
                 answer["loaded"] = {{"design", manifest->design}, {"constraints", manifest->constraints}};
             } else {
                 const auto bytes = sources.readBytes(manifest->firmware, limit);
                 if (!bytes)
                     return refuse(bytes.error().message);
                 loadFirmware(std::filesystem::path{manifest->firmware}.filename().string(),
-                             std::span{reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()});
+                             std::span{reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()}, still);
                 answer["loaded"] = {{"firmware", manifest->firmware}};
             }
         } catch (const webfront::BridgeError& error) {
@@ -1348,9 +1359,11 @@ public:
 private:
     /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
     /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
-    void installDesign(std::string name, std::string_view netlist, std::string_view constraints) {
+    void installDesign(std::string name, std::string_view netlist, std::string_view constraints, const std::function<void(core::Device&)>& before = {}) {
         simulation.pause();
         simulation.access([&](core::Device& device) {
+            if (before)
+                before(device);  // What the caller needs true of the chip that takes the design: it throws otherwise
             if (auto configured = design::configure(device, netlist, constraints); !configured)
                 throw webfront::BridgeError{std::string{configured.error().notAnFpga ? error_code::notAnFpga : error_code::invalidDesign}, configured.error().message};
             followDesign(device);  // The signals watched that the new design still has
@@ -2112,13 +2125,13 @@ private:
     }
 
     /// An Intel HEX or ELF image. Rejects with a BridgeError when it cannot be loaded.
-    void loadFirmware(std::string name, std::span<const std::uint8_t> bytes) {
+    void loadFirmware(std::string name, std::span<const std::uint8_t> bytes, const std::function<void(core::Device&)>& before = {}) {
         const auto isElf = bytes.size() >= 4 && bytes[0] == 0x7F && bytes[1] == 'E' && bytes[2] == 'L' && bytes[3] == 'F';
         auto image = isElf ? parseElf(bytes) : parseIntelHex(std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
         if (!image)
             throw webfront::BridgeError{std::string{error_code::invalidFirmware},
                                         image.error().line ? std::format("{} (line {})", image.error().message, image.error().line) : image.error().message};
-        installFirmware(std::move(name), *image, bytes);
+        installFirmware(std::move(name), *image, bytes, before);
     }
 
     void registerFunctions() {

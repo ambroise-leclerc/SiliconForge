@@ -46,7 +46,9 @@ struct Diagnostic {
 ///   ERROR: Module `\sub' referenced in module `\top' ...     (no place)
 ///   rtl/top.v:2: syntax error                                (Icarus Verilog)
 ///   rtl/top.v:5: error: Unknown module type: sub
-///   rtl/top.vhd:12:5: error: ...                             (GHDL: a column)
+///   rtl/top.vhd:12:5: error: ...                             (a column: GHDL, a C compiler)
+///   rtl/top.vhd:12:5: no declaration for "clk"               (GHDL: an error is what it does not call otherwise)
+///   rtl/top.vhd:14:9:warning: ...                            (no blank after the place)
 [[nodiscard]] inline std::vector<Diagnostic> diagnosticsOf(std::string_view output) {
     std::vector<Diagnostic> found;
     // What a message begins with, once its place is read, and what it then is.
@@ -55,8 +57,15 @@ struct Diagnostic {
         std::string_view severity;
         bool             kept;  ///< The prefix is part of the message ("syntax error")
     };
-    static constexpr Kind kinds[] = {{"ERROR: ", "error", false},     {"Error: ", "error", false},   {"error: ", "error", false},
-                                     {"Warning: ", "warning", false}, {"warning: ", "warning", false}, {"syntax error", "error", true}};
+    static constexpr Kind kinds[] = {{"ERROR:", "error", false},     {"Error:", "error", false},   {"error:", "error", false},
+                                     {"Warning:", "warning", false}, {"warning:", "warning", false}, {"syntax error", "error", true}};
+    // What follows a place and is no diagnostic: a remark attached to the one before.
+    static constexpr std::string_view remarks[] = {"note:", "Note:", "info:", "Info:"};
+    const auto                        trimmed   = [](std::string_view text) {
+        while (!text.empty() && text.front() == ' ')
+            text.remove_prefix(1);
+        return text;
+    };
     const auto            kindOf  = [](std::string_view text) -> const Kind* {
         for (const auto& kind : kinds)
             if (text.starts_with(kind.prefix))
@@ -75,7 +84,7 @@ struct Diagnostic {
         if (!line.empty() && line.back() == '\r')
             line.remove_suffix(1);
         if (const auto* kind = kindOf(line); kind && !kind->kept) {  // A message without a place
-            found.push_back({{}, 0, 0, std::string{kind->severity}, std::string{line.substr(kind->prefix.size())}});
+            found.push_back({{}, 0, 0, std::string{kind->severity}, std::string{trimmed(line.substr(kind->prefix.size()))}});
             continue;
         }
         // <file>:<line>: or <file>:<line>:<column>: then the message. The file may hold a colon of its own (a drive):
@@ -93,11 +102,18 @@ struct Diagnostic {
                 column = number(rest.substr(0, third));
                 rest.remove_prefix(third + 1);
             }
-            while (!rest.empty() && rest.front() == ' ')
-                rest.remove_prefix(1);
-            if (const auto* kind = kindOf(rest); kind && colon != 0) {
+            rest = trimmed(rest);
+            if (colon == 0 || rest.empty())
+                continue;
+            if (const auto* kind = kindOf(rest)) {
                 found.push_back({std::string{line.substr(0, colon)}, at, column, std::string{kind->severity},
-                                 std::string{kind->kept ? rest : rest.substr(kind->prefix.size())}});
+                                 std::string{kind->kept ? rest : trimmed(rest.substr(kind->prefix.size()))}});
+                break;
+            }
+            // A place with its column and a message that is called nothing: an error, as GHDL prints them. A remark
+            // is left out. Without a column the line may be anything (a time, a progress), and is left out too.
+            if (column != 0 && std::ranges::none_of(remarks, [&](std::string_view remark) { return rest.starts_with(remark); })) {
+                found.push_back({std::string{line.substr(0, colon)}, at, column, "error", std::string{rest}});
                 break;
             }
         }
