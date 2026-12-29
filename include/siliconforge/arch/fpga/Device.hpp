@@ -3,6 +3,7 @@
 #include <nlohmann/json_fwd.hpp>
 #include <siliconforge/arch/fpga/Constraints.hpp>
 #include <siliconforge/arch/fpga/Design.hpp>
+#include <siliconforge/arch/fpga/Trace.hpp>
 #include <siliconforge/core/Device.hpp>
 
 #include <atomic>
@@ -62,6 +63,11 @@ public:
     /// that pin does not see it.
     [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
 
+    /// Records the signals a trace follows each time the design settles, from now on; null stops. The trace is not
+    /// owned: it outlives the device, or is taken away first. Configuring another design takes it away, and a reset
+    /// empties it: time starts again from zero.
+    void record(Trace* trace);
+
     /// False once the design did not settle (it oscillates): its outputs are then released, until the next reset().
     [[nodiscard]] bool settled() const noexcept { return stable; }
 
@@ -100,6 +106,7 @@ private:
     std::atomic<bool>                   stop{false};
     bool                                pending{false};  ///< An input changed since the design last settled
     bool                                stable{true};
+    Trace*                              trace{nullptr};
 };
 
 /// Validates the description of an FPGA against schemas/fpga.schema.json and the rules a schema cannot say.

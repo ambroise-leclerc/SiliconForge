@@ -326,6 +326,85 @@ const Scenario anOutputThatComesBackToAnInput{"An output wired back to an input 
     check(chip->settled());
 }};
 
+const Scenario theSignalsOfADesignAreTraced{"The internal signals of a design are recorded, and written as a VCD", {"fpga", "device", "trace"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip->configure(blink(), constraints(tangNano4k)));
+    require(chip->setOscillator("45", 27'000'000));
+    chip->pin("IOB5A")->setExternal(true);
+
+    fpga::Trace trace;
+    check(trace.add(*chip->design(), "counter"));
+    check(trace.add(*chip->design(), "led"));
+    check(!trace.add(*chip->design(), "counter"));  // Followed already
+    check(!trace.add(*chip->design(), "nothing"));
+    checkEqual(trace.signals(), std::size_t{2});
+    chip->record(&trace);
+    checkEqual(trace.changes(), std::size_t{2});  // Where they start from
+    chip->run(18);  // Nine rising edges: the counter takes nine values, the LED comes on at the eighth
+    checkEqual(trace.changes(), std::size_t{2 + 9 + 1});
+
+    const auto vcd = trace.vcd(chip->clockHz());
+    check(vcd.starts_with("$version SiliconForge $end\n$timescale 1 ps $end\n$scope module top $end\n"));
+    check(vcd.contains("$var wire 4 ! counter [3:0] $end\n"));
+    check(vcd.contains("$var wire 1 \" led $end\n"));
+    check(vcd.contains("$enddefinitions $end\n#0\nb0000 !\n0\"\n"));
+    // The first edge is at the cycle 1 of 54 MHz: 18 519 ps.
+    check(vcd.contains("#18519\nb0001 !\n"));
+    // The eighth, at the cycle 15: the counter and the LED change together.
+    check(vcd.contains("#277778\nb1000 !\n1\"\n"));
+    // A day of the board is far from the end of what 64 bits of picoseconds hold.
+    fpga::Trace late;
+    late.add(*chip->design(), "led");
+    late.sample(*chip->design(), chip->clockHz() * 86'400);
+    check(late.vcd(chip->clockHz()).contains("#86400000000000000\n"));
+
+    section("a stopped trace records no more, and a cleared one starts again", [&] {
+        chip->record(nullptr);
+        const auto before = trace.changes();
+        chip->run(10);
+        checkEqual(trace.changes(), before);
+        trace.clear();
+        checkEqual(trace.changes(), std::size_t{0});
+        chip->record(&trace);
+        checkEqual(trace.changes(), std::size_t{2});
+    });
+
+    section("a reset starts the recording again, from zero", [&] {
+        chip->reset();
+        checkEqual(trace.changes(), std::size_t{2});
+        chip->run(2);
+        const auto again = trace.vcd(chip->clockHz());
+        check(again.contains("$enddefinitions $end\n#0\nb0000 !\n0\"\n#18519\nb0001 !\n"));
+    });
+
+    section("the signals of the instances are in the scope of their instance", [&] {
+        auto design = fpga::Design::parse(sourceFile("tests/data/fpga/hierarchy.json"));
+        require(design);
+        fpga::Trace all;
+        all.addAll(*design);
+        check(all.signals() > 10);
+        require(design->settle());
+        all.sample(*design, 0);
+        const auto text = all.vcd(1'000'000);
+        check(text.contains("$scope module low $end\n"));
+        check(text.contains("$scope module high $end\n"));
+        check(text.contains(" sum $end\n"));
+        check(text.contains(" y [2:0] $end\n"));
+        // As many scopes opened as closed.
+        const auto count = [&](std::string_view word) {
+            std::size_t found = 0;
+            for (auto at = text.find(word); at != std::string::npos; at = text.find(word, at + 1))
+                ++found;
+            return found;
+        };
+        checkEqual(count("$scope"), count("$upscope"));
+        // The names Yosys gave are left out, unless asked for.
+        fpga::Trace hidden;
+        hidden.addAll(*design, true);
+        check(hidden.signals() >= all.signals());
+    });
+}};
+
 const Scenario aConstraintsFile{"A Gowin constraints file gives the pin and the pull of each bit", {"fpga", "constraints"}, [] {
     const auto parsed = fpga::Constraints::parseCst(R"(// A comment
 IO_PORT "key" PULL_MODE=UP IO_TYPE=LVCMOS18;   # its attributes before its place

@@ -17,6 +17,7 @@ const designs = [
   {name: "comb_ops", steps: 200, flows: {"": word}},
   {name: "registers", clock: "clk", steps: 250, bias: {rst: 0.08, rst_n: 0.92, en: 0.6}, flows: {"": word}},
   {name: "wide", clock: "clk", steps: 50, flows: {"": word}},
+  {name: "memories", clock: "clk", steps: 300, bias: {rst: 0.05, we: 0.5, we2: 0.3, re: 0.7}, flows: {"": word}},
   {name: "alu", clock: "clk", steps: 250, bias: {rst_n: 0.9, en: 0.8},
    flows: {"": word, ".gates": "synth -run :fine; opt; techmap; opt; abc -g all; opt_clean", ".lut": "synth -lut 4; opt_clean"}},
 ];
