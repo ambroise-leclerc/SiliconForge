@@ -282,6 +282,72 @@ const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clo
     });
 }};
 
+const Scenario theHelloDesignPrintsOnASerialLine{"The design of the serial example prints its message at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
+    auto design = fpga::Design::parse(sourceFile("designs/hello/hello.json"));
+    require(design);
+    checkEqual(design->statistics().memoryBits, std::size_t{112});  // The ROM of the message: the 14 characters Yosys keeps of its 16 words
+    check(design->statistics().inputClocks);
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    require(chip->configure(std::move(*design), constraints(sourceFile("designs/hello/tang-nano-4k.cst"))));
+    require(chip->setOscillator("45", 27'000'000));
+    auto* tx  = chip->pin("IOB13A");  // The pin 18
+    auto* led = chip->pin("IOT7A");
+    auto* key = chip->pin("IOB5A");
+    require(tx != nullptr && led != nullptr && key != nullptr);
+    check(tx->isOutput());
+    check(tx->level());  // The line idles high
+
+    std::vector<std::pair<Cycles, bool>> line;
+    tx->subscribe([&](const Pin& pin, Cycles at) { line.push_back({at, pin.level()}); });
+    const auto levelAt = [&](Cycles at) {
+        bool level = true;
+        for (const auto& [when, value] : line) {
+            if (when > at)
+                break;
+            level = value;
+        }
+        return level;
+    };
+    // 8N1 at 234 clocks a bit, two cycles of the time base a clock: what a receiver reads at the middle of each bit.
+    constexpr Cycles bitTime = 2 * 234;
+    std::vector<Cycles> starts;
+    const auto received = [&](Cycles end) {
+        std::string text;
+        Cycles      busyUntil = 0;
+        starts.clear();
+        for (const auto& [at, level] : line) {
+            if (level || at < busyUntil || at + 10 * bitTime > end)
+                continue;
+            starts.push_back(at);
+            char character = 0;
+            for (int bit = 0; bit < 8; ++bit)
+                character = static_cast<char>(character | (levelAt(at + bitTime * static_cast<Cycles>(bit + 1) + bitTime / 2) ? 1 << bit : 0));
+            check(levelAt(at + 9 * bitTime + bitTime / 2));  // The stop bit
+            text      += character;
+            busyUntil  = at + 9 * bitTime + bitTime / 2;
+        }
+        return text;
+    };
+
+    // Icarus Verilog 14.0 on designs/hello/hello.v: the second message begins at its time 13 177 007, the clock rising
+    // at 1, 3, 5... as the oscillator of the chip does in cycles of its time base.
+    chip->run(13'177'007 + 10 * bitTime + 1);
+    checkEqual(received(chip->cycles()), "Hello, FPGA!\r\nH");
+    require(starts.size() == 15);
+    checkEqual(starts[14], Cycles{13'177'007});
+    check(led->level());  // Changed once, at the end of the first gap
+
+    section("the key held down lets the message in progress end, and starts no other", [&] {
+        key->setExternal(false);
+        chip->run(2 * 13'177'007);
+        checkEqual(received(chip->cycles()), "Hello, FPGA!\r\nHello, FPGA!\r\n");
+        key->setExternal(true);
+        chip->run(11 * bitTime + 2 * bitTime);
+        checkEqual(received(chip->cycles()).size(), std::size_t{29});  // Released: the next one begins
+    });
+}};
+
 const Scenario aDesignIsPlacedByItsConstraints{"The constraints place the ports of a design, or say what does not fit", {"fpga", "device"}, [] {
     auto chip = fpga::create("gw1nsr-4c");
     require(chip != nullptr);
