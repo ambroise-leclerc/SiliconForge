@@ -178,6 +178,7 @@ add_library(SiliconForge_fpga STATIC
     arch/fpga/Netlist.cpp
     arch/fpga/Design.cpp
     arch/fpga/Constraints.cpp
+    arch/fpga/Trace.cpp
     arch/fpga/Device.cpp)
 add_library(SiliconForge::fpga ALIAS SiliconForge_fpga)
 target_link_libraries(SiliconForge_fpga PUBLIC SiliconForge::core nlohmann_json::nlohmann_json PRIVATE SiliconForge_options nlohmann_json_schema_validator)
