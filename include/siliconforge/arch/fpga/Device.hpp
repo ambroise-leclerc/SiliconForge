@@ -78,14 +78,14 @@ private:
         bool        output{false};
         bool        pullUp{false};
         bool        level{false};  ///< What an output last drove
-        Design::Input input;       ///< An input, as the design drives it
+        Design::Input input{};     ///< An input, as the design drives it
     };
     struct Oscillator {
         std::size_t pin{0};
         Cycles      half{1};
         Cycles      next{0};
         bool        level{false};
-        Design::Input input;  ///< The bit of the design its pin is placed on, if any
+        Design::Input input{};  ///< The bit of the design its pin is placed on, if any
     };
 
     [[nodiscard]] std::optional<std::size_t> findPin(std::string_view numberOrName) const noexcept;
