@@ -66,13 +66,63 @@ void Trace::sample(const Design& design, Cycles at) {
             continue;
         one.value = value;
         recorded.push_back({at, static_cast<u32>(index), value});
+        one.changed = dropped + recorded.size();
+    }
+    while (most != 0 && recorded.size() > most) {
+        // The change that goes is what its signal is worth until the next one held.
+        followed[recorded.front().followed].before = std::move(recorded.front().value);
+        recorded.pop_front();
+        ++dropped;
     }
 }
 
 void Trace::clear() noexcept {
     recorded.clear();
-    for (auto& one : followed)
+    dropped = 0;
+    ++capture;
+    for (auto& one : followed) {
         one.value.clear();
+        one.before.clear();
+        one.changed = 0;
+    }
+}
+
+std::vector<std::string> Trace::valuesBefore(u64 number) const {
+    std::vector<std::string> values(followed.size());
+    std::vector<char>        sought(followed.size(), 0);
+    std::size_t              left = 0;
+    for (std::size_t index = 0; index < followed.size(); ++index) {
+        const auto& one = followed[index];
+        if (one.changed <= number)
+            values[index] = one.changed <= dropped ? one.before : one.value;  // Its last change is before `number`, or gone
+        else {
+            sought[index] = 1;
+            ++left;
+        }
+    }
+    // The others changed since: their value then is that of their last change before `number`, read back from there.
+    for (auto count = number <= dropped ? u64{0} : std::min<u64>(number - dropped, recorded.size()); count != 0 && left != 0; --count) {
+        const auto& change = recorded[static_cast<std::size_t>(count - 1)];
+        if (sought[change.followed] != 0) {
+            values[change.followed] = change.value;
+            sought[change.followed] = 0;
+            --left;
+        }
+    }
+    for (std::size_t index = 0; index < followed.size(); ++index)
+        if (sought[index] != 0)
+            values[index] = followed[index].before;  // No change held before `number`
+    return values;
+}
+
+void Trace::limit(std::size_t held) {
+    most = held;
+    while (most != 0 && recorded.size() > most) {
+        // The change that goes is what its signal is worth until the next one held.
+        followed[recorded.front().followed].before = std::move(recorded.front().value);
+        recorded.pop_front();
+        ++dropped;
+    }
 }
 
 std::string Trace::vcd(u64 clockHz) const {
@@ -108,12 +158,23 @@ std::string Trace::vcd(u64 clockHz) const {
     write(write, top, "top");
     out += "$enddefinitions $end\n";
     std::optional<Cycles> now;
+    const auto            write1 = [&](std::string_view value, std::size_t index) {
+        out += value.size() == 1 ? std::format("{}{}\n", value, code(index)) : std::format("b{} {}\n", value, code(index));
+    };
+    // The limit let older changes go: the signals start from the values they had then, at the instant of the oldest held.
+    if (dropped != 0 && !recorded.empty()) {
+        now = recorded.front().at;
+        out += std::format("#{}\n", picoseconds(*now, clockHz));
+        for (std::size_t index = 0; index < followed.size(); ++index)
+            if (!followed[index].before.empty())
+                write1(followed[index].before, index);
+    }
     for (const auto& change : recorded) {
         if (now != change.at) {
             now = change.at;
             out += std::format("#{}\n", picoseconds(change.at, clockHz));
         }
-        out += change.value.size() == 1 ? std::format("{}{}\n", change.value, code(change.followed)) : std::format("b{} {}\n", change.value, code(change.followed));
+        write1(change.value, change.followed);
     }
     return out;
 }
