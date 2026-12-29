@@ -18,7 +18,9 @@ bool equalsIgnoringCase(std::string_view a, std::string_view b) {
 
 /// The half period of a clock of `hz`, in cycles of the time base; nothing when it is not a whole number of them.
 std::optional<Cycles> halfPeriod(u64 timeBase, u64 hz) {
-    if (hz == 0 || timeBase % (2 * hz) != 0)
+    // A clock faster than half the time base has no half period of a whole cycle; checked first, so that twice the
+    // frequency cannot overflow.
+    if (hz == 0 || hz > timeBase / 2 || timeBase % (2 * hz) != 0)
         return std::nullopt;
     return timeBase / (2 * hz);
 }
@@ -132,17 +134,17 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
     const auto index = findPin(pin);
     if (!index)
         return std::unexpected(DescriptionError{"", "Not a user I/O of the package: " + std::string{pin}});
-    std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
-    if (hz == 0)
-        return {};
-    const auto half = halfPeriod(timeBase, hz);
+    // Checked before anything changes: a clock that does not fit leaves the one the pin had.
+    const auto half = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
     if (!half)
         return std::unexpected(
             DescriptionError{"", "The half period of a " + std::to_string(hz) + " Hz clock is not a whole number of cycles of the " + std::to_string(timeBase) + " Hz time base"});
-    oscillators.push_back({*index, *half, clock + *half, false});
-    // The design sees the level the oscillator starts with.
+    std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
+    if (hz != 0)
+        oscillators.push_back({*index, *half, clock + *half, false});
+    // The design sees the level the oscillator starts with; without one, the level of the pin again.
     if (const auto& bound = bindings[*index]; loaded && bound && !bound->output) {
-        loaded->drive(bound->port, bound->bit, false);
+        loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
         pending = true;
     }
     return {};
@@ -223,12 +225,21 @@ void Device::start() {
             loaded->drive(bound->port, bound->bit, oscillator.level);
     stable = loaded->settle();
     (void)loaded->takeChange();
+    pending = false;
+    if (!stable)
+        return release();
     for (std::size_t index = 0; index < pinList.size(); ++index)
         if (auto& bound = bindings[index]; bound && bound->output) {
             bound->level = loaded->level(bound->port, bound->bit);
             pinList[index].configure(true, bound->level, false);
         }
-    pending = false;
+}
+
+/// The design did not settle: its outputs mean nothing, and no pin is driven with one.
+void Device::release() {
+    for (std::size_t index = 0; index < pinList.size(); ++index)
+        if (const auto& bound = bindings[index]; bound && bound->output)
+            pinList[index].configure(false, false, false);
 }
 
 void Device::onPin(std::size_t index) {
@@ -248,7 +259,7 @@ void Device::settle() {
         return;
     if (!loaded->settle()) {
         stable = false;
-        return;
+        return release();
     }
     if (!loaded->takeChange())
         return;

@@ -210,6 +210,25 @@ const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clo
         checkEqual(chip->run(10).elapsed, Cycles{10});  // Time still advances
     });
 
+    section("a clock that does not fit leaves the one the pin had", [&] {
+        check(!chip->setOscillator("45", 10'000'000));
+        changes.clear();
+        chip->run(32);
+        checkEqual(changes.size(), std::size_t{2});  // Still clocked at 27 MHz
+    });
+
+    section("without its oscillator, the clock input follows its pin again", [&] {
+        const auto clk = *chip->design()->findPort("clk");
+        chip->run(1);  // The oscillator is high
+        check(chip->design()->level(clk, 0));
+        require(chip->setOscillator("45", 0));
+        chip->run(1);
+        check(chip->design()->level(clk, 0) == chip->pin("IOT13A")->level());  // Pulled up: PULL_MODE=UP
+        chip->pin("IOT13A")->setExternal(false);
+        chip->run(1);
+        check(!chip->design()->level(clk, 0));
+    });
+
     section("the oscillator can be removed, and must fit the time base", [&] {
         require(chip->setOscillator("45", 0));
         changes.clear();
@@ -217,6 +236,8 @@ const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clo
         check(changes.empty());
         check(!chip->setOscillator("45", 10'000'000));  // 2.7 cycles a half period
         check(!chip->setOscillator("99", 27'000'000));
+        check(!chip->setOscillator("45", u64{1} << 63));    // Twice this frequency would wrap
+        check(!chip->setOscillator("45", 54'000'000));  // Faster than half the time base
         require(chip->setOscillator("IOT13A", 13'500'000));  // By the name of the pin: half the speed
         chip->run(100);
         require(changes.size() >= 2);
@@ -260,13 +281,16 @@ const Scenario aDesignIsPlacedByItsConstraints{"The constraints place the ports 
         require(design);
         require(chip->configure(std::move(*design), constraints("IO_LOC \"go\" 13;\nIO_LOC \"q\" 10;")));
         check(chip->settled());
+        check(chip->pin("IOT7A")->isOutput());
         chip->pin("IOB4A")->setExternal(true);
         chip->run(1);
         check(!chip->settled());
+        check(!chip->pin("IOT7A")->isOutput());  // Released: what it would drive means nothing
         // Restarted with the pin still high, the clock of its registers is high from the start: a level is no edge, and
         // nothing moves.
         chip->reset();
         check(chip->settled());
+        check(chip->pin("IOT7A")->isOutput());
     });
 }};
 

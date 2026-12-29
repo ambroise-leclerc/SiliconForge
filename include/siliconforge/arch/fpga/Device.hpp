@@ -47,7 +47,8 @@ public:
     [[nodiscard]] std::span<SerialPort> serialPorts() noexcept override { return {}; }
 
     /// Configures the chip with a design: each constraint places a bit of a port on a pin, by its number ("10") or its
-    /// name ("IOT7A"). The design it had is replaced, and the chip restarts. A constraint that names no port of the
+    /// name ("IOT7A"). A pull-up of a constraint is that of the pin; a pull-down is not modelled: a pin has none, and
+    /// an input nothing drives reads low as it is. The design it had is replaced, and the chip restarts. A constraint that names no port of the
     /// design, a pin the package does not have or that another bit has, or a bidirectional port, is refused at the line
     /// of its constraint ("/3"); the chip then keeps the design it had. A port without a constraint is left unconnected.
     [[nodiscard]] std::expected<void, DescriptionError> configure(Design design, const Constraints& constraints);
@@ -61,7 +62,7 @@ public:
     /// that pin does not see it.
     [[nodiscard]] std::expected<void, DescriptionError> setOscillator(std::string_view pin, u64 hz);
 
-    /// False once the design did not settle (it oscillates): its outputs then stay as they were.
+    /// False once the design did not settle (it oscillates): its outputs are then released, until the next reset().
     [[nodiscard]] bool settled() const noexcept { return stable; }
 
 private:
@@ -81,6 +82,7 @@ private:
 
     [[nodiscard]] std::optional<std::size_t> findPin(std::string_view numberOrName) const noexcept;
     void                                     start();
+    void                                     release();
     void                                     settle();
     void                                     onPin(std::size_t index);
 
