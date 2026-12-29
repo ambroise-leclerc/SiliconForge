@@ -217,6 +217,10 @@ cmake --build build -j
 ./build/apps/siliconforge/siliconforge
 ```
 
+Les fichiers qui incluent le pont de l’application demandent chacun plusieurs gigaoctets de mémoire à la compilation.
+Avec Ninja (`-G Ninja`), deux au plus sont compilés à la fois, quel que soit `-j` ;
+`-DSILICONFORGE_HEAVY_COMPILE_JOBS=<n>` change ce nombre.
+
 Le menu **Open an example…** charge un [firmware précompilé](firmware/README.md) avec son circuit : LED et PWM,
 compteur 7 segments, boutons, écho série, consigne PWM, écran SPI, afficheur LCD 1602 (parallèle et I2C),
 interruptions Timer0. Aucun compilateur AVR n’est nécessaire.
