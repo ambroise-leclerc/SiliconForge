@@ -66,6 +66,7 @@ void Trace::sample(const Design& design, Cycles at) {
             continue;
         one.value = value;
         recorded.push_back({at, static_cast<u32>(index), value});
+        one.changed = dropped + recorded.size();
     }
     while (most != 0 && recorded.size() > most) {
         // The change that goes is what its signal is worth until the next one held.
@@ -82,18 +83,35 @@ void Trace::clear() noexcept {
     for (auto& one : followed) {
         one.value.clear();
         one.before.clear();
+        one.changed = 0;
     }
 }
 
 std::vector<std::string> Trace::valuesBefore(u64 number) const {
     std::vector<std::string> values(followed.size());
-    for (std::size_t index = 0; index < followed.size(); ++index)
-        values[index] = followed[index].before;
-    const auto count = number <= dropped ? u64{0} : std::min<u64>(number - dropped, recorded.size());
-    for (u64 index = 0; index < count; ++index) {
-        const auto& change = recorded[static_cast<std::size_t>(index)];
-        values[change.followed] = change.value;
+    std::vector<char>        sought(followed.size(), 0);
+    std::size_t              left = 0;
+    for (std::size_t index = 0; index < followed.size(); ++index) {
+        const auto& one = followed[index];
+        if (one.changed <= number)
+            values[index] = one.changed <= dropped ? one.before : one.value;  // Its last change is before `number`, or gone
+        else {
+            sought[index] = 1;
+            ++left;
+        }
     }
+    // The others changed since: their value then is that of their last change before `number`, read back from there.
+    for (auto count = number <= dropped ? u64{0} : std::min<u64>(number - dropped, recorded.size()); count != 0 && left != 0; --count) {
+        const auto& change = recorded[static_cast<std::size_t>(count - 1)];
+        if (sought[change.followed] != 0) {
+            values[change.followed] = change.value;
+            sought[change.followed] = 0;
+            --left;
+        }
+    }
+    for (std::size_t index = 0; index < followed.size(); ++index)
+        if (sought[index] != 0)
+            values[index] = followed[index].before;  // No change held before `number`
     return values;
 }
 
