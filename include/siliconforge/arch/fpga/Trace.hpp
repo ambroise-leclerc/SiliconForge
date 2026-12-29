@@ -24,9 +24,9 @@ public:
     void sample(const Design& design, Cycles at);
     /// Forgets what was recorded, not what is followed. What is read afterwards is another capture: epoch() changes.
     void clear() noexcept;
-    /// Holds at most `most` changes from now on, the oldest going first (0: no limit, the default). A trace read as it
+    /// Holds at most `held` changes from now on, the oldest going first (0: no limit, the default). A trace read as it
     /// records, by the window, is bounded this way; one written as a whole is not.
-    void limit(std::size_t most);
+    void limit(std::size_t held);
 
     [[nodiscard]] std::size_t signals() const noexcept { return followed.size(); }
     /// The number of changes held, the first values included.
@@ -58,12 +58,12 @@ public:
     /// A signal that did not change since is worth what it is worth now; for the others the changes are read back from
     /// there, which is short when they change often: a reader that follows the capture does not scan it whole.
     [[nodiscard]] std::vector<std::string> valuesBefore(u64 number) const;
-    /// Gives `visit` at most `most` changes from the number `from` (from the oldest held when `from` is older), and
+    /// Gives `visit` at most `atMost` changes from the number `from` (from the oldest held when `from` is older), and
     /// returns the number to read from next time.
     template <typename Visit>
-    u64 read(u64 from, std::size_t most, Visit&& visit) const {
+    u64 read(u64 from, std::size_t atMost, Visit&& visit) const {
         auto number = from < dropped ? dropped : from;
-        for (std::size_t count = 0; number < next() && count < most; ++number, ++count) {
+        for (std::size_t count = 0; number < next() && count < atMost; ++number, ++count) {
             const auto& change = recorded[static_cast<std::size_t>(number - dropped)];
             visit(Recorded{change.at, change.followed, change.value});
         }
@@ -79,7 +79,7 @@ private:
         std::string name;   ///< With its path: "uart.tx.counter"
         u32         width{0};
         std::string value;  ///< As last recorded, most significant bit first
-        std::string before; ///< Before the oldest change held: the value of the last change the limit let go
+        std::string before{};  ///< Before the oldest change held: the value of the last change the limit let go
         u64         changed{0};  ///< The number after its last change: 0 when it has none in this capture
     };
     struct Change {
