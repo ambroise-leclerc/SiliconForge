@@ -1463,19 +1463,33 @@ private:
         if (report.contains("problem"))
             return "the scenario could not run on the bench: nothing was loaded";
         const auto circuitPath  = circuitOf(report);
-        const auto firmwarePath = firmwareOf(report);
+        // A scenario runs a firmware, or the design of an FPGA: its netlist and its constraints.
+        const auto netlistPath  = inputOf(report, "netlist");
+        const bool isDesign     = !netlistPath.empty();
+        const auto firmwarePath = isDesign ? netlistPath : firmwareOf(report);
         const auto circuitText  = sources.read(circuitPath);
         const auto firmware     = sources.readBytes(firmwarePath, 8u << 20);
-        if (!circuitText || !firmware)
-            return "the circuit or the firmware of " + file + " cannot be read from the project: nothing was loaded";
+        std::string constraints;
+        bool        constraintsRead = true;
+        if (isDesign) {
+            auto text       = sources.readBytes(inputOf(report, "constraints"), 8u << 20);
+            constraintsRead = text.has_value();
+            if (text)
+                constraints = std::move(*text);
+        }
+        if (!circuitText || !firmware || !constraintsRead)
+            return "the circuit or the " + std::string{isDesign ? "design" : "firmware"} + " of " + file + " cannot be read from the project: nothing was loaded";
         auto circuitDescription = circuit::parseDescription(circuitText->at("content").template get<std::string>());
         if (!circuitDescription)
             return "the circuit of " + file + " is not valid here: nothing was loaded";
         try {
             auto clean = *circuitDescription;
             useCircuit(std::move(*circuitDescription), std::filesystem::path{circuitPath}.stem().string(), Document{"loaded", {}, {}, std::move(clean)});
-            loadFirmware(std::filesystem::path{firmwarePath}.filename().string(),
-                         std::span{reinterpret_cast<const std::uint8_t*>(firmware->data()), firmware->size()});
+            if (isDesign)
+                installDesign(std::filesystem::path{firmwarePath}.filename().string(), *firmware, constraints);
+            else
+                loadFirmware(std::filesystem::path{firmwarePath}.filename().string(),
+                             std::span{reinterpret_cast<const std::uint8_t*>(firmware->data()), firmware->size()});
         } catch (const std::exception& error) {
             return std::string{"loading failed: "} + error.what();
         }

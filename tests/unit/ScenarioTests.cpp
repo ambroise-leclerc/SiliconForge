@@ -366,7 +366,7 @@ const Scenario aScenarioThatCannotRunOnThe{"A scenario that cannot run on the be
             });
             document["circuit"] = file.generic_string();
             then("the resource is missing", [&] {
-                expectProblem(document, Resource, "/chip/mcu", "Unknown microcontroller atmega9999", file.generic_string());
+                expectProblem(document, Resource, "/chip/mcu", "Unknown chip atmega9999", file.generic_string());
             });
         });
         when("a step names a component the circuit does not have", [&] {
@@ -955,6 +955,73 @@ const Scenario aBoundedWaitOnAGeneratorState{"A bounded wait on a generator stat
         ])");
         then("the wait reaches its timeout", [&] {
             checkEqual(runOf(document).verdict, scenario::Verdict::Fail);
+        });
+    });
+}};
+
+const Scenario aScenarioRunsTheDesignOfAnFpga{"A scenario runs the design of an FPGA in place of a firmware", {"scenario", "fpga"}, [] {
+    const auto document = Json::parse(std::ifstream{scenarioDir / "fpga-blink.json"});
+
+    given("scenarios/fpga-blink.json", [&] {
+        const auto report = scenario::run(scenarioDir / "fpga-blink.json");
+        const auto note   = info(scenario::toJson(report).dump(2));
+        then("it passes on the GW1NSR-4C of its circuit, with its netlist and its constraints as inputs", [&] {
+            checkEqual(report.verdict, scenario::Verdict::Pass);
+            checkEqual(report.mcu, "GW1NSR-4C");
+            require(report.inputs.size() == 4);
+            checkEqual(report.inputs[1].role, "circuit");
+            checkEqual(report.inputs[2].role, "netlist");
+            checkEqual(report.inputs[2].path, "../designs/blink/blink.json");
+            checkEqual(report.inputs[3].role, "constraints");
+        });
+        then("the LED goes on when the top bit of the 24-bit counter does: 2^23 periods of the 27 MHz clock of the circuit", [&] {
+            require(!report.steps.empty());
+            const auto seconds = static_cast<double>(report.steps.front().end) / static_cast<double>(report.clockHz);
+            check(seconds == approx(8388608.0 / 27e6).margin(1e-6));
+        });
+    });
+
+    given("a design named for a microcontroller", [&] {
+        auto wrong       = document;
+        wrong["circuit"] = "../circuits/arduino-demo.json";
+        then("it is refused where the design is named", [&] {
+            expectProblem(wrong, scenario::Problem::Cause::Resource, "/design", "ATmega328P is not an FPGA");
+        });
+    });
+
+    given("a firmware named for an FPGA", [&] {
+        auto wrong = document;
+        wrong.erase("design");
+        wrong["firmware"] = "../firmware/prebuilt/blink.hex";
+        then("it is refused where the firmware is named", [&] {
+            expectProblem(wrong, scenario::Problem::Cause::Resource, "/firmware", "GW1NSR-4C runs no firmware");
+        });
+    });
+
+    given("a netlist that is missing, constraints that place a port the design does not have", [&] {
+        auto missing                  = document;
+        missing["design"]["netlist"] = "../designs/blink/none.json";
+        const auto other              = std::filesystem::temp_directory_path() / "siliconforge-scenario-other.cst";
+        std::ofstream{other, std::ios::binary} << "IO_LOC \"clk\" 45;\nIO_LOC \"nothing\" 10;\n";
+        auto misplaced                      = document;
+        misplaced["design"]["constraints"] = other.generic_string();
+        then("each is refused at its place, in its file", [&] {
+            expectProblem(missing, scenario::Problem::Cause::Unreadable, "/design/netlist", "Cannot read the netlist");
+            const auto problem = problemOf(misplaced);
+            checkEqual(problem.cause, scenario::Problem::Cause::Resource);
+            checkEqual(problem.file, other.generic_string());
+            check(problem.message.contains("nothing"));
+        });
+    });
+
+    given("neither a firmware nor a design, or both", [&] {
+        auto neither = document;
+        neither.erase("design");
+        auto both        = document;
+        both["firmware"] = "../firmware/prebuilt/blink.hex";
+        then("the schema refuses it", [&] {
+            checkEqual(problemOf(neither).cause, scenario::Problem::Cause::Schema);
+            checkEqual(problemOf(both).cause, scenario::Problem::Cause::Schema);
         });
     });
 }};

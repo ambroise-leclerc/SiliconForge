@@ -2,20 +2,31 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://siliconforge.dev/schemas/scenario-v1.schema.json",
   "title": "SiliconForge bench scenario v1",
-  "description": "A versioned bench scenario (ADR 0010): the circuit and the firmware it runs, the initial state, then stimuli, bounded waits and measurements with their expected values, in order.",
+  "description": "A versioned bench scenario (ADR 0010): the circuit and the firmware or the design it runs, the initial state, then stimuli, bounded waits and measurements with their expected values, in order.",
   "type": "object",
-  "required": ["formatVersion", "name", "circuit", "firmware", "steps"],
+  "required": ["formatVersion", "name", "circuit", "steps"],
+  "oneOf": [{"required": ["firmware"]}, {"required": ["design"]}],
   "additionalProperties": false,
   "properties": {
     "formatVersion": {"const": 1},
     "name": {"type": "string", "minLength": 1},
     "description": {"type": "string"},
-    "circuit": {"type": "string", "minLength": 1, "description": "Circuit file, relative to the scenario file. Its chip chooses the microcontroller."},
-    "firmware": {"type": "string", "minLength": 1, "description": "Intel HEX or ELF file, relative to the scenario file."},
+    "circuit": {"type": "string", "minLength": 1, "description": "Circuit file, relative to the scenario file. Its chip chooses the microcontroller or the FPGA."},
+    "firmware": {"type": "string", "minLength": 1, "description": "Intel HEX or ELF file, relative to the scenario file: what a microcontroller runs."},
+    "design": {
+      "type": "object",
+      "description": "What an FPGA runs, in place of a firmware: the netlist Yosys wrote (write_json) and the constraints that place its ports on the pins (.cst), relative to the scenario file.",
+      "required": ["netlist", "constraints"],
+      "additionalProperties": false,
+      "properties": {
+        "netlist": {"type": "string", "minLength": 1},
+        "constraints": {"type": "string", "minLength": 1}
+      }
+    },
     "initial": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Applied before the firmware starts.",
+      "description": "Applied before the firmware or the design starts.",
       "properties": {
         "components": {
           "type": "object",
