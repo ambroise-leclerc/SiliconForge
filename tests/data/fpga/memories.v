@@ -20,7 +20,8 @@ module memories(
     output reg  [7:0]  enabled_reset,
     output reg  [7:0]  two_writers,
     output reg  [7:0]  offset_q,
-    output wire [7:0]  rom_at_once
+    output wire [7:0]  rom_at_once,
+    output reg  [7:0]  below_zero
 );
     integer i;
 
@@ -85,5 +86,14 @@ module memories(
         if (we && waddr >= 4 && waddr < 12) ram6[waddr] <= wdata;
         if (raddr >= 4 && raddr < 12) offset_q <= ram6[raddr];
         else offset_q <= 8'h00;
+    end
+
+    // Addresses -4 to 3: the range crosses zero.
+    reg [7:0] ram7 [-4:3];
+    wire signed [3:0] signed_raddr = raddr[2:0] - 4'sd4, signed_waddr = waddr[2:0] - 4'sd4;
+    initial for (i = -4; i < 4; i = i + 1) ram7[i] = 8'h40 + i;
+    always @(posedge clk) begin
+        if (we2) ram7[signed_waddr] <= wdata;
+        below_zero <= ram7[signed_raddr];
     end
 endmodule

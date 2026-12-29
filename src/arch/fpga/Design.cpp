@@ -790,7 +790,7 @@ private:
 
         const auto id = static_cast<u32>(design.memoryList.size());
         // "\\ram" is how Yosys writes the name the source gave; the cell has it too, with the path of its instance.
-        design.memoryList.push_back({flat.path, static_cast<u32>(width), static_cast<u32>(size), offset});
+        design.memoryList.push_back({flat.path, static_cast<u32>(width), static_cast<u32>(size), offset & maskOf(abits), static_cast<u32>(abits)});
         std::vector<u64> words(size);
         for (u64 word = 0; word < size; ++word)
             words[word] = slice(flat, "INIT", word * width, width);  // An undefined bit reads 0
@@ -1303,7 +1303,8 @@ u64 Design::evaluate(const Node& node) const noexcept {
 u64 Design::memoryWord(std::size_t memory, u64 address) const noexcept {
     if (memory >= memoryList.size())
         return 0;
-    const auto index = address - memoryList[memory].offset;  // Below the first address, it wraps beyond the size
+    // Addresses count modulo their width: below the first one, the difference wraps beyond the size.
+    const auto index = (address - memoryList[memory].offset) & maskOf(memoryList[memory].addressBits);
     return index < memoryList[memory].size ? memoryWords[memory][index] : 0;
 }
 
@@ -1410,7 +1411,7 @@ bool Design::settle(bool clocked) {
             moved |= write(registers[triggered[index]].q, sampled[index]);
         // In the order of the ports: of two that write one word, the later one has the last word.
         for (const auto& pending : sampledWrites) {
-            const auto index = pending.address - memoryList[pending.memory].offset;
+            const auto index = (pending.address - memoryList[pending.memory].offset) & maskOf(memoryList[pending.memory].addressBits);
             if (index >= memoryList[pending.memory].size)
                 continue;
             auto&      word = memoryWords[pending.memory][index];
