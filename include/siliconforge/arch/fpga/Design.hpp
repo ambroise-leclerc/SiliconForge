@@ -19,6 +19,10 @@ namespace siliconforge::fpga {
 /// does a net nothing drives; statistics() counts them. A register starts with the value the source gave it (`init`),
 /// 0 otherwise.
 ///
+/// High impedance exists at the ports of the top, where a pin is (#345): a tristate buffer (`$tribuf`) whose output is
+/// a bit of a port drives that bit or releases it. Inside the design the bit of a bidirectional port is an input: what
+/// the pin shows, driven by the design or by the circuit. A tristate buffer anywhere else is refused.
+///
 /// Nothing here knows time: the owner drives the inputs, calls settle(), and reads the outputs. A clock is an input
 /// like another, and a register takes its data when settle() sees the edge of its clock.
 class Design {
@@ -53,6 +57,7 @@ public:
         std::size_t memoryBits{0};     ///< Bits of the memories
         std::size_t undrivenBits{0};   ///< Bits read that nothing drives: they read 0
         std::size_t undefinedBits{0};  ///< Bits read that the netlist gives as x or z: they read 0
+        std::size_t releasableBits{0}; ///< Bits of the ports that a tristate buffer drives or releases
         /// Every clock is an input of the design and no signal resets a register without a clock: an edge is then
         /// settled in one pass, since what the registers show after it cannot make another edge.
         bool        inputClocks{false};
@@ -111,6 +116,13 @@ public:
     [[nodiscard]] bool level(std::size_t port, u32 bit) const noexcept;
     /// The value of a port, its low 64 bits when it is wider.
     [[nodiscard]] u64  value(std::size_t port) const noexcept;
+    /// Whether the design can release this bit of a port: a tristate buffer drives it.
+    [[nodiscard]] bool releasable(std::size_t port, u32 bit) const noexcept;
+    /// Whether the design drives this bit now: always, but for a releasable bit whose buffer is disabled.
+    [[nodiscard]] bool drives(std::size_t port, u32 bit) const noexcept;
+    /// The level the design gives the bit when it drives it: what its buffer is given for a releasable bit (level() is
+    /// then what the pin shows, for a bidirectional port), level() for any other.
+    [[nodiscard]] bool driven(std::size_t port, u32 bit) const noexcept;
     [[nodiscard]] bool signalLevel(std::size_t signal, u32 bit) const noexcept;
     [[nodiscard]] u64  signalValue(std::size_t signal) const noexcept;
 
@@ -239,9 +251,17 @@ private:
     [[nodiscard]] u64  sample(const Register& one) const noexcept;
     void               commitWrites() noexcept;
 
+    /// A bit of a port behind a tristate buffer: what the buffer is given, and what enables it.
+    struct Tristate {
+        Source value{};
+        Source enable{};
+    };
+
     std::string         topName;
     std::vector<Port>   portList;
     std::vector<Bits>   portBits;
+    std::vector<Tristate>         tristates;
+    std::vector<std::vector<u32>> portTristates;  ///< Per port, when it has a releasable bit: per bit, 1 + its index in `tristates`, 0 for none
     std::vector<Signal> signalList;
     std::vector<Bits>   signalBits;
     Statistics          stats;

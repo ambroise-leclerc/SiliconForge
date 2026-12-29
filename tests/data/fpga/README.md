@@ -13,6 +13,9 @@ opt`, stops at the generic cells of Yosys (`$add`, `$mux`, `$dff`…), word by w
 a vendor: what the engine runs (ADR 0014). `alu` is also mapped to gates (`alu.gates.json`) and to lookup tables
 (`alu.lut.json`).
 
+`tristate.json` is `tristate.v` through the `tribuf` pass, which makes tristate buffers of the pins that are released
+(the command is at the head of the source); it has no trace: its pins are checked on the chip (#345).
+
 `values.json` is written before the memories are collected: it shows how Yosys writes texts, ranges and a memory.
 
 ## Traces

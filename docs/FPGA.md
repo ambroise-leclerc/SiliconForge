@@ -35,10 +35,13 @@ SiliconForge ne lance pas Yosys : il charge la netlist, comme il charge un fichi
   validation, remises à zéro, transparence à une écriture au même front) ou immédiats, un ou plusieurs ports
   d’écriture cadencés avec validation bit à bit, adresses qui ne commencent pas à zéro.
 - Une hiérarchie de modules ; les valeurs initiales des registres (`init`) ; les horloges dérivées.
+- Les broches pilotées ou relâchées (#345) : un tampon à trois états (`$tribuf`, ou la porte `$_TBUF_`) dont la sortie
+  est un bit d’un port du sommet, et les ports bidirectionnels (`inout`). Voir « Trois états » plus bas.
 
 Limites actuelles, refusées à la compilation avec le nom de la cellule et sa position dans le source :
 
-- les trois états (`$tribuf`, ports bidirectionnels) ;
+- un tampon à trois états dont la sortie n’est pas un port du sommet (un bus interne), ou deux tampons sur le même
+  bit d’un port ;
 - les mémoires dont les mots dépassent 64 bits, celles qu’on écrit sans horloge, les ports plus larges qu’un mot, et
   les accès non rassemblés (`$memrd`, `$memwr` : lancer `memory -nomap` dans Yosys) ;
 - les primitives d’un fabricant (PLL, oscillateur interne, BSRAM) ;
@@ -49,6 +52,28 @@ Limites actuelles, refusées à la compilation avec le nom de la cellule et sa p
 
 La simulation a deux états : un bit indéfini (`x`), en haute impédance (`z`) ou que rien ne pilote se lit 0 ; le
 design les compte (`Design::statistics()`).
+
+### Trois états
+
+La haute impédance existe là où est une broche, et nulle part ailleurs (décision de l’ADR 0014) :
+
+```verilog
+inout wire sda;
+assign sda = oe ? 1'b0 : 1'bz;   // Une ligne à collecteur ouvert, comme en I2C
+wire seen = sda;                 // Ce que la broche montre
+```
+
+- Yosys garde `1'bz` comme une constante d’un multiplexeur ; la passe `tribuf` en fait un tampon à trois états :
+  `proc; tribuf; opt; memory -nomap; opt`. Sans elle, le `z` se lit 0 et la broche est pilotée en permanence (ou la
+  netlist est refusée pour un fil à deux pilotes, quand le port est bidirectionnel).
+- Tampon validé, la broche est une sortie au niveau donné ; tampon invalidé, elle redevient une entrée, avec son
+  tirage si les contraintes en demandent un (`PULL_MODE=UP`).
+- Dans le design, le bit d’un port bidirectionnel se lit comme une entrée : c’est le niveau de la broche, qu’elle soit
+  pilotée par le design ou par le circuit. Un port bidirectionnel sans tampon est une entrée.
+- Un port de sortie relâché par un tampon se lit 0 à l’intérieur du design.
+- `Design::releasable`, `drives` et `driven` disent si un bit peut être relâché, s’il est piloté, et à quel niveau ;
+  `statistics().releasableBits` les compte.
+- Non modélisé : un bus à trois états interne, un état indéfini (`x`), deux tampons sur un même bit.
 
 ## Puces décrites
 
