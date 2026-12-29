@@ -200,6 +200,11 @@ describe("The signals of a design in the window", () => {
     await until(() => signals().epoch !== shown, "the capture of the new design");
     expect(rows().map((row) => row.dataset.signal)).toEqual(["led"]);
     await call("sf.pause");
+    // The time of the new design starts again: the view, still held, looks at its present, where the LED has a value.
+    await signals().sync();
+    expect(signals().view.live).toBe(false);
+    expect(signals().view.right).toBeLessThanOrEqual(signals().now);
+    expect(signals().lanes()).toEqual([{name: "led", width: 1, value: jasmine.stringMatching(/^[01]$/)}]);
     // The design of the serial example has a LED, and no counter: of the two, the LED is watched on.
     await signals().watch(["led"]);
     await sf().loadExample("fpga_blink");
