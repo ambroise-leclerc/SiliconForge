@@ -998,14 +998,30 @@ body[data-environment="fpga"] .leds { display: none; }
 .conflict-versions label { display: flex; flex-direction: column; gap: 3px; min-height: 0; font-size: var(--text-s); font-weight: 650; }
 .conflict-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* The text is a textarea over its own highlighted copy: same box, same font, scrolled together. */
-.editor-code { position: relative; flex: 1; min-height: 0; }
+/* The text is a textarea over its own highlighted copy: same box, same font, scrolled together. On their left, the
+   gutter: the numbers of the lines and the marks of the lines a tool of the last build named, scrolled with them. */
+.editor-code { position: relative; flex: 1; min-height: 0; --gutter: calc(var(--gutter-digits, 2) * 1ch + 18px); }
 .editor-code[hidden] { display: none; }
 .editor-highlight, .editor-text {
-  position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 6px 8px;
-  border: 1px solid var(--panel-edge); border-radius: 6px; font: var(--text-s)/1.45 var(--mono); letter-spacing: 0; tab-size: 4; white-space: pre; word-spacing: 0;
+  position: absolute; inset: 0 0 0 var(--gutter); box-sizing: border-box; width: calc(100% - var(--gutter)); height: 100%; margin: 0; padding: 6px 8px;
+  border: 1px solid var(--panel-edge); border-radius: 0 6px 6px 0; font: var(--text-s)/1.45 var(--mono); letter-spacing: 0; tab-size: 4; white-space: pre; word-spacing: 0;
 }
-.editor-highlight { overflow: hidden; background: var(--bg); color: var(--text); padding-right: 24px; padding-bottom: 24px; pointer-events: none; }
+.editor-gutter {
+  position: absolute; inset: 0 auto 0 0; box-sizing: border-box; width: var(--gutter); overflow: hidden; padding: 6px 0 0;
+  border: 1px solid var(--panel-edge); border-right: 0; border-radius: 6px 0 0 6px; background: var(--panel); color: var(--muted);
+  font: var(--text-s)/1.45 var(--mono); user-select: none;
+}
+.editor-gutter-in { position: relative; padding-bottom: 80px; }
+.editor-gutter pre { margin: 0; padding: 0 8px 0 0; font: inherit; text-align: right; }
+.editor-mark { position: absolute; left: 0; right: 0; top: calc((var(--line) - 1) * 1.45em); height: 1.45em; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.editor-mark.error { border-left-color: var(--error); background: color-mix(in srgb, var(--error) 24%, transparent); }
+.editor-band { position: absolute; z-index: -1; left: 0; width: 200000px; top: calc(6px + (var(--line) - 1) * 1.45em); height: 1.45em; background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.editor-band.error { background: color-mix(in srgb, var(--error) 13%, transparent); }
+.editor-problems { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-s); }
+.editor-problems[hidden] { display: none; }
+.editor-problems output[data-worst=error] { color: var(--error); }
+.editor-problems output[data-worst=warning] { color: var(--warn); }
+.editor-highlight { overflow: hidden; isolation: isolate; background: var(--bg); color: var(--text); padding-right: 24px; padding-bottom: 24px; pointer-events: none; }
 .editor-highlight code { font: inherit; }
 .editor-text { overflow: auto; resize: none; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--text); }
 .editor-text:disabled { opacity: 1; }
