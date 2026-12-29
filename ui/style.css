@@ -601,6 +601,10 @@ small { font-size: var(--text-xs); }
 .mega-reset-body { fill: #cfd4da; stroke: #7b8189; stroke-width: 1; }
 .mega-reset-cap { fill: #c0322a; stroke: #7a1a15; stroke-width: 1; }
 .mega-reset:hover .mega-reset-cap, .mega-reset:focus-visible .mega-reset-cap { fill: #e0463d; }
+/* A Tang Nano board (#343): a black printed circuit with plated holes; its other parts are drawn as those of the Mega. */
+.tang-pcb { fill: #1b1d22; stroke: #07080a; stroke-width: 1.6; }
+.tang-pad { fill: #c9a94e; stroke: #7e6733; stroke-width: .8; }
+.tang-silk .bb-silk { fill: #e8ecf0; }
 .bb-leg[data-forced="high"], .bb-leg[data-forced="low"] { stroke: #2f6fd8; stroke-width: 1.6; }
 .bb-lead { stroke: #9a9ea4; stroke-width: 1.6; fill: none; stroke-linecap: round; }
 .bb-wire-outline { stroke: rgb(0 0 0 / .35); stroke-width: 5.5; fill: none; stroke-linecap: round; }
@@ -1135,6 +1139,7 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 /* Over the bare board, not above it: the board keeps its place and its height (the charter: no permanent panel crops it). */
 .ce-starters { position: absolute; inset: 52px 0 84px; width: max-content; max-width: calc(100% - 24px); margin-inline: auto; overflow: auto; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 8px; pointer-events: none; animation: ce-appear 220ms cubic-bezier(.2, .8, .2, 1); }
 .ce-starters[hidden] { display: none; }
+.ce-starters-low { justify-content: flex-end; }
 .ce-starter-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ce-starter {
   pointer-events: auto; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; width: 210px;
