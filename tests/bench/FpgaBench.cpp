@@ -56,6 +56,34 @@ double measure(const Case& test, double seconds, int rounds) {
 }
 }  // namespace
 
+/// The same clock on the design alone, without the chip: its input driven and settled at each edge. What the chip adds
+/// (its pins, its oscillator, the events of the circuit) is the difference with measure().
+double measureDesign(const std::string& netlist, double seconds, int rounds) {
+    auto design = fpga::Design::parse(dataFile(netlist));
+    if (!design) {
+        std::println(stderr, "{}: cannot be built", netlist);
+        std::exit(1);
+    }
+    const auto clock = design->input(*design->findPort("clk"), 0);
+    if (const auto button = design->findPort("button"))
+        design->set(*button, 1);
+    (void)design->settle();
+    const auto periods = static_cast<std::size_t>(seconds * 27e6);
+    double     best    = 0;
+    for (int round = 0; round < rounds; ++round) {
+        const auto start = std::chrono::steady_clock::now();
+        for (std::size_t period = 0; period < periods; ++period) {
+            if (design->drive(clock, true))
+                (void)design->settle();
+            if (design->drive(clock, false))
+                (void)design->settle();
+        }
+        const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        best               = std::max(best, static_cast<double>(periods) / elapsed / 1e6);
+    }
+    return best;
+}
+
 int main(int argc, char** argv) {
     double seconds = 0.2;
     int    rounds  = 5;
@@ -77,5 +105,8 @@ int main(int argc, char** argv) {
     std::print("{{");
     for (std::size_t index = 0; index < cases.size(); ++index)
         std::print("{}\"{}\": {:.1f}", index ? ", " : "", cases[index].name, measure(cases[index], seconds, rounds));
+    // The chip alone: a clock on a pin no design uses. And the design alone, without the chip.
+    std::print(", \"chip-alone\": {:.1f}", measure({"chip-alone", "blink.json", "IO_LOC \"led\" 10;"}, seconds, rounds));
+    std::print(", \"design-alone\": {:.1f}", measureDesign("blink.json", seconds, rounds));
     std::println("}}");
 }
