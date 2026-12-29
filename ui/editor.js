@@ -429,6 +429,7 @@ window.SiliconForgeEditor = (root, host) => {
       buffer.stale = false;
       conflict = null;
       render();
+      host.saved?.(buffer.path);  // What reads this file (the manifest of the project) reads it again
       await refreshList();
       if (mode === "diff") await loadDiff();
       return true;

@@ -1176,6 +1176,7 @@
         }
         panes.bench.hidden = name !== "bench";
         if (name === "bench") agent?.seen();
+        if (name === "bench") projectBuild?.refresh();  // The manifest may have been written in another tab meanwhile
         // The panels of the terminal and the editor do their own work when they are shown or hidden.
         terminal?.display(name === "terminal");
         editor?.display(name === "editor");
@@ -1434,7 +1435,14 @@
     // A message of a tool names a file of the project: shown in the Sources tab, at its line.
     reveal: (file, line) => { side.select("editor"); return editor.reveal(file, line); },
   });
-  sessionReady.then(() => projectBuild.refresh());
+  // The manifest is read when the session starts, when it is saved in the Sources tab, when the Bench tab is shown and
+  // when the window is come back to (another editor, the terminal or the agent may have written it): a project that
+  // gains commands gains its Build section without being opened again.
+  sessionReady.then(() => {
+    projectBuild.refresh();
+    window.addEventListener("focus", () => projectBuild.refresh());
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) projectBuild.refresh(); });
+  });
   side = sideTabs();
   agent = window.SiliconForgeAgent($("agent"), {
     call, ready: sessionReady,
@@ -1460,7 +1468,10 @@
   });
   exampleGallery = window.SiliconForgeExamples({api, showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); }});
   circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
-  editor = window.SiliconForgeEditor($("editor"), {call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench")});
+  editor = window.SiliconForgeEditor($("editor"), {
+    call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench"),
+    saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },
+  });
   side.restore();
   prefs.onRestore("siliconforge.side", () => side.restore());
   debug = window.SiliconForgeDebug($("debug"), {call, panel: document.querySelector('.side-pane [data-fold="cpu"]')});
