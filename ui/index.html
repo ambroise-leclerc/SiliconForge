@@ -20,6 +20,7 @@
   <script src="instruments.js" defer></script>
   <script src="devices.js" defer></script>
   <script src="design-signals.js" defer></script>
+  <script src="build.js" defer></script>
   <script src="vendor/xterm/xterm.js" defer></script>
   <script src="vendor/xterm/addon-fit.js" defer></script>
   <script src="vendor/prism/prism.min.js" data-manual defer></script>
@@ -164,6 +165,15 @@
   <div id="shorts" class="banner" role="alert" hidden></div>
 
   <div id="drop-veil" class="drop-veil" hidden><p><b>Drop to load</b><span>A firmware (.hex, .ihx, .elf), a circuit or a microcontroller description (.json)</span></p></div>
+  <dialog class="build-approval" id="build-approval" aria-labelledby="build-approval-title">
+    <form method="dialog">
+      <h3 id="build-approval-title">Run the commands of this project?</h3>
+      <p>The manifest of the project (siliconforge.json) names these commands. They run on this machine, in the project directory, with your rights. Run them only if you trust where the project comes from.</p>
+      <ol class="build-commands" data-list="commands"></ol>
+      <p class="hint">Asked again if the commands change.</p>
+      <div class="actions"><button type="submit" value="cancel" class="small" autofocus>Cancel</button><button type="submit" value="run" class="small primary">Run</button></div>
+    </form>
+  </dialog>
   <main class="workspace">
     <section class="panel board" aria-label="Board">
       <h2 class="panel-header">
@@ -355,6 +365,32 @@
           <ul class="bench-inputs" data-list="inputs"></ul>
           <p class="hint"><output data-readout="trace"></output>
             <button class="small" data-action="save-trace" title="Save trace.vcd (GTKWave, PulseView, Surfer)">Save trace</button></p>
+        </div>
+      </section>
+
+      <section class="panel build" id="build" data-fold="build" aria-label="Build" hidden>
+        <h2 class="panel-header">Build <span class="muted" data-readout="commands"></span>
+          <button class="small end" data-action="build-refresh" title="Read the manifest of the project (siliconforge.json) again">Refresh</button>
+          <button class="small primary" data-action="build" title="Run the commands of the manifest of the project, then load what it names">Build</button></h2>
+        <p class="error" role="alert" data-readout="error" hidden></p>
+        <div class="build-result" data-section="details" hidden>
+          <p class="build-title"><output class="verdict" data-readout="verdict"></output> <output data-readout="loaded"></output></p>
+          <p class="hint" data-readout="stale" hidden>The manifest has changed since this build: what follows is of the build before. Build again.</p>
+          <p class="hint" data-readout="toolchain" hidden>Yosys was not found on this machine: install OSS CAD Suite, or name an unpacked one with SILICONFORGE_OSS_CAD_SUITE.</p>
+          <div data-section="usage" hidden>
+            <h3>Usage <span class="muted" data-readout="usage-file"></span></h3>
+            <p class="error" data-readout="usage-problem" hidden></p>
+            <table class="build-usage"><tbody data-list="usage"></tbody></table>
+            <details class="build-cells" data-section="cells" hidden>
+              <summary>Show the cells by type</summary>
+              <table class="build-usage"><tbody data-list="cells"></tbody></table>
+            </details>
+          </div>
+          <h3>Messages</h3>
+          <p class="hint" data-readout="no-diagnostics">No error and no warning.</p>
+          <ol class="build-diagnostics" data-list="diagnostics" aria-live="polite"></ol>
+          <h3>Commands</h3>
+          <div data-list="steps"></div>
         </div>
       </section>
 

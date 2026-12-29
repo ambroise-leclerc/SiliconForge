@@ -18,6 +18,8 @@
 #include <siliconforge/arch/fpga/Device.hpp>
 #include <siliconforge/arch/fpga/Trace.hpp>
 #include <siliconforge/scenario/Project.hpp>
+#include "Build.hpp"
+#include "Toolchain.hpp"
 
 #include "DesignFile.hpp"
 #include <siliconforge/mcu/Registry.hpp>
@@ -77,6 +79,8 @@ inline constexpr std::string_view unknownScenario  = "siliconforge.unknownScenar
 inline constexpr std::string_view unknownRun       = "siliconforge.unknownRun";        ///< sf.bench.open: no evidence of that name in sf.bench.list().runs.
 inline constexpr std::string_view evidenceNotKept  = "siliconforge.evidenceNotKept";   ///< sf.bench.run: the run finished but its files could not be written.
 inline constexpr std::string_view unknownSignal    = "siliconforge.unknownSignal";     ///< sf.design.watch: message is "<name>: <reason>"; nothing is watched differently.
+inline constexpr std::string_view invalidProject   = "siliconforge.invalidProject";    ///< sf.build: the manifest is wrong; message is "<path>: <reason>".
+inline constexpr std::string_view nothingToBuild   = "siliconforge.nothingToBuild";    ///< sf.build: the project has no manifest, or its manifest names no command.
 inline constexpr std::string_view overLimit        = "siliconforge.overLimit";         ///< A limit of the session (Capabilities): the message names it.
 // sf.files.*: see project::code, which holds unknownFile, notText, tooLarge, fileChanged, notEditable and writeFailed.
 }  // namespace error_code
@@ -1230,10 +1234,12 @@ private:
     }
 
     /// `bytes` is the firmware as it was sent (HEX text or ELF image), kept for the state of the session.
-    void installFirmware(std::string name, const ProgramImage& image, std::span<const std::uint8_t> bytes) {
+    void installFirmware(std::string name, const ProgramImage& image, std::span<const std::uint8_t> bytes, const std::function<void(core::Device&)>& before = {}) {
         simulation.pause();
         try {
             simulation.access([&](core::Device& mcu) {
+                if (before)
+                    before(mcu);  // What the caller needs true of the chip that takes the firmware: it throws otherwise
                 processorOf(mcu).load(image);
                 if (circuit)
                     circuit->restart();
@@ -1252,11 +1258,176 @@ private:
         changed();
     }
 
+    /// The manifest of the project (siliconforge.json at the root of the working directory, #306), or what is wrong with
+    /// it. Read as every file of the project is (sources: inside the working directory, at most the size a manifest may
+    /// have); a link is refused wherever it leads, as project::read() refuses it. A project without a file has the
+    /// manifest of a microcontroller project, with `declared` false.
+    [[nodiscard]] std::expected<siliconforge::project::Manifest, DescriptionError> projectManifest() const {
+        std::error_code error;
+        const auto      found = std::filesystem::symlink_status(workspace / std::string{siliconforge::project::manifestName}, error);
+        if (found.type() == std::filesystem::file_type::not_found)
+            return siliconforge::project::Manifest{};
+        if (found.type() == std::filesystem::file_type::symlink)
+            return std::unexpected(DescriptionError{"", std::string{siliconforge::project::manifestName} + " is a link: the manifest is a file of the project"});
+        const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
+        if (!text)
+            return std::unexpected(DescriptionError{"", text.error().message});
+        return siliconforge::project::parse(*text);
+    }
+
+public:
+    /// Builds the project (#346): runs the commands of its manifest in the working directory, reads the messages of the
+    /// tools as diagnostics, and loads what the manifest names when every command ended well. `request` is JSON,
+    /// {"approve": [commands]}: the commands the person was shown and agreed to run. Returns JSON:
+    ///  - {"status": "approval", "commands": [...]} when what is approved is not what the manifest names now: nothing
+    ///    ran, and the page shows these commands before it asks again;
+    ///  - {"status": "built" | "failed" | "notLoaded", "steps", "diagnostics", "toolchain", "loaded", "problem"} once the
+    ///    commands ran: `failed` when one did not end well (the following ones did not run), `notLoaded` when they
+    ///    all did but what the manifest names could not be loaded (`problem` says why); `loaded` names what was.
+    /// Refused with invalidProject (a wrong manifest) or nothingToBuild.
+    /// The file a tool named, as the editor names the files of the project: from its directory, with forward slashes. A
+    /// tool may name it from the directory it ran in, or by its whole path. Null for a file outside the project (a
+    /// library of the tool) and for a message that names none.
+    [[nodiscard]] nlohmann::json pathInProject(const std::string& file) const {
+        if (file.empty())
+            return nullptr;
+        // Both are spelt the same way before they are compared: links followed, or neither when that cannot be done.
+        std::error_code error;
+        auto            named = project::detail::fromUtf8(file);
+        if (!named.is_absolute())
+            named = sources.directory() / named;
+        auto root     = std::filesystem::weakly_canonical(sources.directory(), error);
+        auto resolved = error ? std::filesystem::path{} : std::filesystem::weakly_canonical(named, error);
+        if (error) {
+            root     = std::filesystem::absolute(sources.directory()).lexically_normal();
+            resolved = std::filesystem::absolute(named).lexically_normal();
+        }
+        const auto relative = resolved.lexically_relative(root);
+        if (relative.empty() || relative == std::filesystem::path{"."} || *relative.begin() == std::filesystem::path{".."})
+            return nullptr;
+        return project::detail::toUtf8(relative);
+    }
+
+    [[nodiscard]] std::string build(const std::string& request) {
+        const auto manifest = projectManifest();
+        if (!manifest)
+            throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
+        if (manifest->build.empty())
+            throw webfront::BridgeError{std::string{error_code::nothingToBuild},
+                                        manifest->declared ? std::string{"The manifest names no command (\"build\")"}
+                                                           : "The project has no manifest (" + std::string{siliconforge::project::manifestName} + ")"};
+        const auto dump  = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
+        const auto asked = nlohmann::json::parse(request, nullptr, false);
+        if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
+            return dump({{"status", "approval"}, {"commands", manifest->build}});
+
+        // The directories of what the manifest says the commands write (a design, a firmware, a report) are made first:
+        // a tool does not make the directory of its output, and no command that would is read alike by the command
+        // interpreter of Windows and by sh. Made as the folders of a file the editor writes: none through a link that
+        // leads out of the project. One that is not made is left to the command to say.
+        //
+        // A command that makes the directory itself must hold when the directory is there (`mkdir -p`, `if not exist`):
+        // it is there from the second build on whatever is done here, so a bare `mkdir build` never built twice.
+        for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage})
+            if (!written->empty())
+                (void)sources.makeFoldersOf(*written);
+        const auto chain   = toolchain::discover();
+        const auto outcome = build::run(manifest->build, workspace, chain.environment);
+        nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
+        for (const auto& step : outcome.steps)
+            steps.push_back(step.toJson());
+        for (const auto& diagnostic : outcome.diagnostics) {
+            auto entry    = diagnostic.toJson();
+            entry["path"] = pathInProject(diagnostic.file);  // What the editor opens; `file` stays as the tool wrote it
+            diagnostics.push_back(std::move(entry));
+        }
+        // The manifest these commands and what is loaded are those of: the file may be changed while they run, and the
+        // page must not take the outcome for one of the manifest it reads afterwards.
+        nlohmann::json answer{{"status", "failed"},
+                              {"manifest", manifest->toJson()},
+                              {"steps", std::move(steps)},
+                              {"diagnostics", std::move(diagnostics)},
+                              {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}},
+                              {"usage", nullptr},
+                              {"loaded", nullptr},
+                              {"problem", nullptr}};
+        if (!outcome.ok(manifest->build.size()))
+            return dump(answer);
+        answer["status"] = "built";
+        const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        // What the design uses of the chip, when the manifest names the report the synthesis wrote: read whatever
+        // becomes of the loading, and a report that cannot be read does not undo the build.
+        if (!manifest->usage.empty()) {
+            nlohmann::json said{{"file", manifest->usage}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
+            nlohmann::json chip = nlohmann::json::object();
+            try {
+                if (!manifest->chip.empty())
+                    chip = mcu::builtinDescription(manifest->chip);
+            } catch (const std::exception&) {
+                chip = nlohmann::json::object();  // The manifest was checked against the catalogue: not expected
+            }
+            if (const auto report = sources.readBytes(manifest->usage, limit); !report) {
+                said["problem"] = report.error().message;
+            } else if (const auto usage = build::usageOf(*report, chip.value("family", std::string{}), chip.value("resources", nlohmann::json::object())); !usage) {
+                said["problem"] = usage.error();
+            } else {
+                said.update(usage->toJson());
+            }
+            answer["usage"] = std::move(said);
+        }
+        // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
+        const auto refuse = [&](std::string why) {
+            answer["status"]  = "notLoaded";
+            answer["problem"] = std::move(why);
+            return dump(answer);
+        };
+        const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
+        if (manifest->design.empty() && manifest->firmware.empty())
+            return dump(answer);  // Nothing to load: built is all there is to say
+        // What is named is loaded in the chip the project says it is for: without one, where it goes is not known.
+        if (manifest->chip.empty())
+            return refuse(std::format("The manifest names what to load ({}) but no chip (\"chip\" or \"board\"): nothing was loaded",
+                                      manifest->design.empty() ? manifest->firmware : manifest->design));
+        const auto other = [&](const std::string& now) {
+            return std::format("The project targets {}, the window shows {}: nothing was loaded", manifest->chip, now.empty() ? "another chip" : now);
+        };
+        if (shown != manifest->chip)
+            return refuse(other(shown));
+        // The chip may be changed while the files are read: it is looked at again where the artefact is installed, under
+        // the lock that installs it.
+        const auto still = [&](core::Device&) {
+            if (mcuId.value_or(std::string{}) != manifest->chip)
+                throw webfront::BridgeError{std::string{error_code::invalidProject}, other(mcuId.value_or(std::string{}))};
+        };
+        try {
+            if (!manifest->design.empty()) {
+                const auto netlist = sources.readBytes(manifest->design, limit), constraints = sources.readBytes(manifest->constraints, limit);
+                if (!netlist || !constraints)
+                    return refuse(!netlist ? netlist.error().message : constraints.error().message);
+                installDesign(std::filesystem::path{manifest->design}.filename().string(), *netlist, *constraints, still);
+                answer["loaded"] = {{"design", manifest->design}, {"constraints", manifest->constraints}};
+            } else {
+                const auto bytes = sources.readBytes(manifest->firmware, limit);
+                if (!bytes)
+                    return refuse(bytes.error().message);
+                loadFirmware(std::filesystem::path{manifest->firmware}.filename().string(),
+                             std::span{reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()}, still);
+                answer["loaded"] = {{"firmware", manifest->firmware}};
+            }
+        } catch (const webfront::BridgeError& error) {
+            return refuse(error.what());
+        }
+        return dump(answer);
+    }
+
+private:
     /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
     /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
-    void installDesign(std::string name, std::string_view netlist, std::string_view constraints) {
+    void installDesign(std::string name, std::string_view netlist, std::string_view constraints, const std::function<void(core::Device&)>& before = {}) {
         simulation.pause();
         simulation.access([&](core::Device& device) {
+            if (before)
+                before(device);  // What the caller needs true of the chip that takes the design: it throws otherwise
             if (auto configured = design::configure(device, netlist, constraints); !configured)
                 throw webfront::BridgeError{std::string{configured.error().notAnFpga ? error_code::notAnFpga : error_code::invalidDesign}, configured.error().message};
             followDesign(device);  // The signals watched that the new design still has
@@ -2018,13 +2189,13 @@ private:
     }
 
     /// An Intel HEX or ELF image. Rejects with a BridgeError when it cannot be loaded.
-    void loadFirmware(std::string name, std::span<const std::uint8_t> bytes) {
+    void loadFirmware(std::string name, std::span<const std::uint8_t> bytes, const std::function<void(core::Device&)>& before = {}) {
         const auto isElf = bytes.size() >= 4 && bytes[0] == 0x7F && bytes[1] == 'E' && bytes[2] == 'L' && bytes[3] == 'F';
         auto image = isElf ? parseElf(bytes) : parseIntelHex(std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
         if (!image)
             throw webfront::BridgeError{std::string{error_code::invalidFirmware},
                                         image.error().line ? std::format("{} (line {})", image.error().message, image.error().line) : image.error().message};
-        installFirmware(std::move(name), *image, bytes);
+        installFirmware(std::move(name), *image, bytes, before);
     }
 
     void registerFunctions() {
@@ -2460,37 +2631,34 @@ private:
                 throw webfront::BridgeError{result.error().code, result.error().message};
             return json(*result);
         };
+        // The synthesis toolchain of the machine (#346): {"ready", "suite", "suiteVariable", "problem", "tools": [{"name",
+        // "role", "needed", "found", "path", "version"}]}. Looked for at each call: a suite may have been installed since.
+        // The service runs no command, and does not have this function.
+        if (capabilities.build)
+            app.cppFunction("sf.toolchain", [] { return toolchain::discover().toJson().dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); });
         // The manifest of the project (siliconforge.json at the root of the working directory, #306): {"file", "manifest",
         // "problem"}. `manifest` is what the project says of itself, with `declared` false when it has no file (a
         // microcontroller project); it is null when the file is wrong, and `problem` then says where and why
         // ({"path", "message"}). Read at each call: the editor, the agent or the terminal may have changed the file.
         app.cppFunction("sf.project", [this] {
-            // Read as every file of the project is (sources: inside the working directory, links that leave it refused,
-            // at most the size a manifest may have), then checked.
-            nlohmann::json  answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
-            std::error_code error;
-            const auto      found = std::filesystem::symlink_status(workspace / std::string{siliconforge::project::manifestName}, error);
-            if (found.type() == std::filesystem::file_type::not_found) {
-                answer["manifest"] = siliconforge::project::Manifest{}.toJson();  // A project without a manifest
-                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-            }
-            // A link is refused wherever it leads, as project::read() refuses it: the manifest is a file of the project.
-            if (found.type() == std::filesystem::file_type::symlink) {
-                answer["problem"] = {{"path", ""}, {"message", std::string{siliconforge::project::manifestName} + " is a link: the manifest is a file of the project"}};
-                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-            }
-            const auto text = sources.readBytes(siliconforge::project::manifestName, siliconforge::project::maxManifestBytes);
-            if (!text) {
-                answer["problem"] = {{"path", ""}, {"message", text.error().message}};
-                return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
-            }
-            const auto read = siliconforge::project::parse(*text);
-            if (read)
+            nlohmann::json answer{{"file", siliconforge::project::manifestName}, {"manifest", nullptr}, {"problem", nullptr}};
+            // Where the project is, as a whole path whatever the directory the application was started with: what the
+            // page keeps of a project (the commands agreed to) is kept by it, and must not be found by another project.
+            if (capabilities.build)
+                answer["root"] = project::detail::toUtf8(std::filesystem::absolute(sources.directory()));
+            if (const auto read = projectManifest())
                 answer["manifest"] = read->toJson();
             else
                 answer["problem"] = {{"path", read.error().path}, {"message", read.error().message}};
             return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
         });
+        // sf.build(JSON {"approve": [commands]}) runs the commands of the manifest, then loads what the manifest names (#346).
+        // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
+        if (capabilities.build)
+            app.cppFunction("sf.build", [this](std::string request) {
+                namespace ex = webfront::networking::ex;
+                return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(request)) | ex::then([this](std::string asked) { return build(asked); }));
+            });
         app.cppFunction("sf.files.list", [this, json] { return json(sources.list()); });
         app.cppFunction("sf.files.read", [this, reply](std::string path) { return reply(sources.read(path)); });
         app.cppFunction("sf.files.version", [this, reply](std::string path) { return reply(sources.version(path)); });

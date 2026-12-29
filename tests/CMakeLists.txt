@@ -165,7 +165,7 @@ if(SILICONFORGE_BUILD_APP)
                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}/McuCommandLine -P ${CMAKE_CURRENT_SOURCE_DIR}/McuCliTests.cmake)
     set_tests_properties(McuCommandLine PROPERTIES TIMEOUT 60 LABELS fast)
     add_executable(siliconforge_bridge_tests integration/WebBridgeTests.cpp integration/BenchWindowTests.cpp integration/TerminalTests.cpp integration/ProjectTests.cpp
-        integration/AgentToolsTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp support/Main.cpp)
+        integration/AgentToolsTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp integration/BuildTests.cpp support/Main.cpp)
     add_dependencies(siliconforge_bridge_tests siliconforge)
     siliconforge_heavy_compile(siliconforge_bridge_tests)  # Two of its files include WebBridge.hpp
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
@@ -362,6 +362,15 @@ if(SILICONFORGE_BUILD_APP)
         webfront_add_jasmine_test(NAME UI-CircuitEditorFiles TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/circuit-editor-files.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 400)
         set_tests_properties(UI-CircuitEditorFiles PROPERTIES WORKING_DIRECTORY ${_ui_circuit_files_project} FIXTURES_REQUIRED ui-circuit-files-project)
+        # Building the project from the window (#346): the commands of the manifest shown, run, their messages and output,
+        # in a project directory remade before each run since the test rewrites the manifest.
+        set(_ui_build_project ${CMAKE_CURRENT_BINARY_DIR}/ui-build-project)
+        add_test(NAME UI-Build-Project COMMAND ${CMAKE_COMMAND} -DSOURCE=${PROJECT_SOURCE_DIR} -DPROJECT=${_ui_build_project}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/BuildProject.cmake)
+        set_tests_properties(UI-Build-Project PROPERTIES FIXTURES_SETUP ui-build-project LABELS ui)
+        webfront_add_jasmine_test(NAME UI-Build TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/build.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
+        set_tests_properties(UI-Build PROPERTIES WORKING_DIRECTORY ${_ui_build_project} FIXTURES_REQUIRED ui-build-project)
         webfront_add_jasmine_test(NAME UI-LedRealtime TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/led-realtime.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex)
         # Files chosen in the window: the spec reads its firmware and MCU description from a generated script. The

@@ -505,6 +505,19 @@ public:
         return nlohmann::json{{"version", versionOf(bytes)}};
     }
 
+    /// Makes the folders on the way to the file `name`, for what will write it (a command of a build). The path is
+    /// checked as the one of a file that is read or written: a folder that is a link out of the project is not followed,
+    /// and nothing is made. Returns whether the folders are there.
+    [[nodiscard]] bool makeFoldersOf(std::string_view name) const {
+        const auto target = resolve(name);
+        if (!target)
+            return false;
+        std::error_code error;
+        std::filesystem::create_directories(target->parent_path(), error);
+        const auto again = resolve(name);  // A folder made a link in the meantime would lead elsewhere.
+        return !error && again && *again == *target;
+    }
+
     /// Writes a new file `name` holding `content` ("\n" line ends), the folders on its way included. Refused with
     /// code::fileChanged when something is there already, even when it comes in the meantime: a new file is linked in
     /// place in one step, which never replaces anything: a file system without hard links (FAT) refuses it with

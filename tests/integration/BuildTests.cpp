@@ -1,0 +1,378 @@
+// The commands of a project and the toolchain of the machine (#346, ADR 0014 decision 7): a command is run to its end
+// in a directory, within a time and an output limit; the synthesis programs are found in the PATH, or in an unpacked
+// OSS CAD Suite that a variable names.
+
+#include "../../apps/siliconforge/Build.hpp"
+#include "../../apps/siliconforge/Toolchain.hpp"
+
+#include <webfront/testing/Bdd.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <random>
+#include <string>
+
+using namespace webfront::bdd;
+
+using namespace siliconforge;
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+
+namespace {
+/// A directory of its own, removed with the test.
+struct Folder {
+    fs::path path{fs::temp_directory_path() / std::format("siliconforge-build-{:x}", std::random_device{}())};
+    Folder() { fs::create_directories(path); }
+    ~Folder() {
+        std::error_code error;
+        fs::remove_all(path, error);
+    }
+};
+
+/// A program of that name in `directory` that prints `text`: a script the shell of the system runs.
+void program(const fs::path& directory, const std::string& name, const std::string& text) {
+    fs::create_directories(directory);
+#if defined(_WIN32)
+    std::ofstream{directory / (name + ".cmd")} << "@echo off\r\necho " << text << "\r\n";
+#else
+    const auto file = directory / name;
+    std::ofstream{file} << "#!/bin/sh\necho '" << text << "'\n";
+    fs::permissions(file, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec);
+#endif
+}
+
+/// The environment of the tests with `directory` alone as its PATH, and no suite named: what the machine has installed
+/// is not found. The programs of the tests are scripts made of what the shell has built in.
+std::map<std::string, std::string> environmentWith(const fs::path& directory) {
+    auto environment = app::terminal::currentEnvironment();
+    for (auto it = environment.begin(); it != environment.end();)
+        it = app::terminal::variableName(it->first) == "PATH" || app::terminal::variableName(it->first) == app::terminal::variableName(app::toolchain::suiteVariable)
+                 ? environment.erase(it) : std::next(it);
+    environment["PATH"] = directory.string();
+    return environment;
+}
+}  // namespace
+
+const Scenario aCommandOfAProjectIsRunToItsEnd{"A command of a project is run to its end, in its directory, within its limits", {"app", "build", "process"}, [] {
+    Folder     folder;
+    const auto environment = app::terminal::currentEnvironment();
+
+    then("what it prints on both streams is read as one text, and its exit code is kept", [&] {
+        const auto ran = app::process::shell("echo out && echo err 1>&2", folder.path, environment, 20s, 4096);
+        require(ran.started);
+        check(!ran.timedOut);
+        checkEqual(ran.exitCode, 0);
+        check(ran.output.contains("out"));
+        check(ran.output.contains("err"));
+        check(!ran.truncated);
+        const auto failed = app::process::shell("exit 3", folder.path, environment, 20s, 4096);
+        require(failed.started);
+        checkEqual(failed.exitCode, 3);
+    });
+    then("it runs in the directory it is given", [&] {
+        { std::ofstream{folder.path / "here.txt"} << "found"; }
+#if defined(_WIN32)
+        const auto ran = app::process::shell("type here.txt", folder.path, environment, 20s, 4096);
+#else
+        const auto ran = app::process::shell("cat here.txt", folder.path, environment, 20s, 4096);
+#endif
+        checkEqual(ran.exitCode, 0);
+        check(ran.output.contains("found"));
+    });
+    then("quotes reach the program as they are written", [&] {
+        program(folder.path / "bin", "show", "ran");
+        const auto ran = app::process::shell("\"" + (folder.path / "bin" / "show").string() + "\" \"one two\"", folder.path, environment, 20s, 4096);
+        checkEqual(ran.exitCode, 0);
+        check(ran.output.contains("ran"));
+    });
+    then("a program is run by its path, with its arguments as they are, whatever the directory holds", [&] {
+#if defined(_WIN32)
+        // A program of the same name in the directory the command runs in: the interpreter would find it first.
+        program(folder.path, "show", "the wrong one");
+        const auto shown = folder.path / "bin" / "show.cmd";
+#else
+        const auto shown = folder.path / "bin" / "show";
+#endif
+        program(folder.path / "bin", "show", "the right one");
+#if defined(_WIN32)
+        // The programs of these tests are batch scripts: plain arguments, and none the interpreter would read.
+        const auto ran = app::process::run(shown, {"-V", "word"}, folder.path, environment, 20s, 4096);
+        check(!app::process::run(shown, {"a & b"}, folder.path, environment, 20s, 4096).started);
+        check(!app::process::run(shown, {"%PATH%"}, folder.path, environment, 20s, 4096).started);
+        check(!app::process::run(shown, {"one two"}, folder.path, environment, 20s, 4096).started);  // It would reach the script as two
+#else
+        const auto ran = app::process::run(shown, {"$HOME", "`echo no`", "a \"quoted\" word"}, folder.path, environment, 20s, 4096);
+#endif
+        require(ran.started);
+        checkEqual(ran.exitCode, 0);
+        check(ran.output.contains("the right one"));
+        check(!ran.output.contains("the wrong one"));
+        const auto missing = app::process::run(folder.path / "bin" / "nothing-here", {}, folder.path, environment, 20s, 4096);
+        check(!missing.started);
+    });
+    then("a command that is not one fails, and is said to have started: the shell ran", [&] {
+        const auto ran = app::process::shell("siliconforge-no-such-program-at-all", folder.path, environment, 20s, 4096);
+        require(ran.started);
+        check(ran.exitCode != 0);
+        check(!ran.output.empty());  // What the shell says of it
+    });
+    then("its output is kept up to the limit, and what is beyond is counted as cut", [&] {
+        const auto ran = app::process::shell("echo 0123456789012345678901234567890123456789", folder.path, environment, 20s, 16);
+        checkEqual(ran.exitCode, 0);
+        checkEqual(ran.output, std::string{"0123456789012345"});
+        check(ran.truncated);
+    });
+    then("a command that does not end is ended at its time limit, with what it started", [&] {
+#if defined(_WIN32)
+        const std::string waits = "ping -n 30 127.0.0.1 >nul";
+#else
+        const std::string waits = "sleep 30";
+#endif
+        const auto before = std::chrono::steady_clock::now();
+        const auto ran    = app::process::shell(waits, folder.path, environment, 300ms, 4096);
+        const auto lasted = std::chrono::steady_clock::now() - before;
+        require(ran.started);
+        check(ran.timedOut);
+        check(lasted < 10s);
+    });
+}};
+
+const Scenario theToolchainOfTheMachineIsFound{"The synthesis programs are found in the PATH, and the missing ones are said", {"app", "build", "toolchain"}, [] {
+    Folder folder;
+    given("a PATH without any of them", [&] {
+        const auto found = app::toolchain::discover(environmentWith(folder.path / "empty"));
+        then("nothing can be built, and each program is listed as missing with what it is for", [&] {
+            check(!found.ready());
+            const auto shown = found.toJson();
+            checkEqual(shown.at("ready"), false);
+            check(shown.at("suite").is_null());
+            check(shown.at("problem").is_null());
+            checkEqual(shown.at("suiteVariable"), "SILICONFORGE_OSS_CAD_SUITE");
+            require(shown.at("tools").size() == 6);
+            checkEqual(shown.at("tools")[0].at("name"), "yosys");
+            checkEqual(shown.at("tools")[0].at("needed"), true);
+            checkEqual(shown.at("tools")[0].at("found"), false);
+            check(shown.at("tools")[0].at("path").is_null());
+            check(!shown.at("tools")[0].at("role").get<std::string>().empty());
+        });
+    });
+    given("Yosys in the PATH", [&] {
+        program(folder.path / "tools", "yosys", "Yosys 0.99 (test)");
+        const auto found = app::toolchain::discover(environmentWith(folder.path / "tools"));
+        then("a design can be synthesized, and Yosys says its version", [&] {
+            check(found.ready());
+            const auto& yosys = found.tools.front();
+            require(yosys.path.has_value());
+            checkEqual(yosys.version, std::string{"Yosys 0.99 (test)"});
+            check(!found.tools[1].path.has_value());  // nextpnr is not needed to run a design
+            checkEqual(found.toJson().at("tools")[0].at("found"), true);
+        });
+    });
+    given("an unpacked suite that is not in the PATH, named by its variable", [&] {
+        program(folder.path / "suite" / "bin", "yosys", "Yosys 1.0 (suite)");
+        fs::create_directories(folder.path / "suite" / "lib");
+        auto environment = environmentWith(folder.path / "empty");
+        environment[std::string{app::toolchain::suiteVariable}] = (folder.path / "suite").string();
+        const auto found = app::toolchain::discover(environment);
+        then("its programs are found, and its bin and lib come first in the PATH the commands are run with", [&] {
+            check(found.ready());
+            require(found.suite.has_value());
+            checkEqual(found.tools.front().version, std::string{"Yosys 1.0 (suite)"});
+            const auto path = app::terminal::searchPath(found.environment);
+            check(path.starts_with((folder.path / "suite" / "bin").string()));
+            check(path.contains((folder.path / "suite" / "lib").string()));
+            // A command of a project then runs it by its name.
+            const auto ran = app::process::shell("yosys -V", folder.path, found.environment, 20s, 4096);
+            checkEqual(ran.exitCode, 0);
+            check(ran.output.contains("Yosys 1.0 (suite)"));
+        });
+    });
+    given("a variable that names no suite", [&] {
+        auto environment = environmentWith(folder.path / "empty");
+        environment[std::string{app::toolchain::suiteVariable}] = (folder.path / "nothing").string();
+        const auto found = app::toolchain::discover(environment);
+        then("it is said, and nothing is found", [&] {
+            check(!found.ready());
+            check(!found.suite.has_value());
+            check(found.problem.contains("no bin directory"));
+            check(found.toJson().at("problem").is_string());
+        });
+    });
+}};
+
+const Scenario theMessagesOfTheToolsAreDiagnostics{"The messages of the synthesis tools that name a place are read as diagnostics", {"app", "build", "diagnostics"}, [] {
+    using app::build::diagnosticsOf;
+    then("Yosys: an error and a warning with their file and line, an error and a warning without a place", [&] {
+        // As Yosys 0.72 prints them.
+        const auto found = diagnosticsOf("rtl/syntax.v:2: ERROR: syntax error, unexpected ';'\n"
+                                         "rtl/sem.v:4: Warning: Identifier `\\c' is implicitly declared.\r\n"
+                                         "ERROR: Module `\\sub' referenced in module `\\top' in cell `\\u' is not part of the design.\n"
+                                         "Warning: Latch inferred for signal `\\top.\\b' from process `\\top.$rtl/latch.v:2$proc$1': $auto$proc_dlatch.cc:690:proc_dlatch$15\n");
+        require(found.size() == 4);
+        checkEqual(found[0].file, std::string{"rtl/syntax.v"});
+        checkEqual(found[0].line, 2);
+        checkEqual(found[0].column, 0);
+        checkEqual(found[0].severity, std::string{"error"});
+        checkEqual(found[0].message, std::string{"syntax error, unexpected ';'"});
+        checkEqual(found[1].file, std::string{"rtl/sem.v"});
+        checkEqual(found[1].line, 4);
+        checkEqual(found[1].severity, std::string{"warning"});
+        checkEqual(found[1].message, std::string{"Identifier `\\c' is implicitly declared."});  // The carriage return is not kept
+        check(found[2].file.empty());
+        checkEqual(found[2].line, 0);
+        checkEqual(found[2].severity, std::string{"error"});
+        check(found[2].message.starts_with("Module `\\sub'"));
+        check(found[3].file.empty());  // The place inside the message is that of a process, not of the message
+        checkEqual(found[3].severity, std::string{"warning"});
+    });
+    then("Icarus Verilog and GHDL: a syntax error, an error, a column", [&] {
+        const auto found = diagnosticsOf("rtl/syntax.v:2: syntax error\n"
+                                         "rtl/syntax.v:2: error: Syntax error in continuous assignment\n"
+                                         "2 error(s) during elaboration.\n"
+                                         "rtl/top.vhd:12:5: error: no declaration for \"clk\"\n"
+                                         "rtl/top.vhd:14:9: warning: unused signal\n");
+        require(found.size() == 4);
+        checkEqual(found[0].message, std::string{"syntax error"});
+        checkEqual(found[0].severity, std::string{"error"});
+        checkEqual(found[1].message, std::string{"Syntax error in continuous assignment"});
+        checkEqual(found[2].file, std::string{"rtl/top.vhd"});
+        checkEqual(found[2].line, 12);
+        checkEqual(found[2].column, 5);
+        checkEqual(found[3].severity, std::string{"warning"});
+        checkEqual(found[3].column, 9);
+        // With a column, a message that is called nothing is an error, a remark is left out, and a blank after the
+        // place is not needed.
+        const auto bare = diagnosticsOf("rtl/top.vhd:12:5: no declaration for \"clk\"\n"
+                                        "rtl/top.vhd:12:5: note: declared here\n"
+                                        "rtl/top.vhd:14:9:warning: unused signal\n"
+                                        "rtl/top.vhd:20: analysing\n");
+        require(bare.size() == 2);
+        checkEqual(bare[0].severity, std::string{"error"});
+        checkEqual(bare[0].message, std::string{"no declaration for \"clk\""});
+        checkEqual(bare[0].column, 5);
+        checkEqual(bare[1].severity, std::string{"warning"});
+        checkEqual(bare[1].message, std::string{"unused signal"});
+    });
+    then("a file named with its drive keeps it, and what is no message is left out", [&] {
+        const auto found = diagnosticsOf("C:\\work\\rtl\\top.v:7: ERROR: something\n"
+                                         "Executing Verilog-2005 frontend: rtl/top.v\n"
+                                         "12:30: nothing\n"
+                                         "\n");
+        require(found.size() == 1);
+        checkEqual(found[0].file, std::string{"C:\\work\\rtl\\top.v"});
+        checkEqual(found[0].line, 7);
+        checkEqual(found[0].toJson().at("message"), "something");
+    });
+}};
+
+const Scenario theCommandsOfABuildRunInOrder{"The commands of a build run in order, and stop at the first that fails", {"app", "build", "process"}, [] {
+    Folder     folder;
+    const auto environment = app::terminal::currentEnvironment();
+    then("each one that ran is kept with what it printed and how it ended", [&] {
+        const auto outcome = app::build::run({"echo first", "echo rtl/top.v:3: Warning: unused wire", "exit 4", "echo never"}, folder.path, environment);
+        require(outcome.steps.size() == 3);
+        check(outcome.steps[0].ok());
+        check(outcome.steps[0].result.output.contains("first"));
+        check(!outcome.steps[2].ok());
+        checkEqual(outcome.steps[2].result.exitCode, 4);
+        check(!outcome.ok(4));
+        // The message of the second command is a diagnostic of the build.
+        require(outcome.diagnostics.size() == 1);
+        checkEqual(outcome.diagnostics[0].file, std::string{"rtl/top.v"});
+        checkEqual(outcome.diagnostics[0].line, 3);
+        const auto shown = outcome.steps[2].toJson();
+        checkEqual(shown.at("command"), "exit 4");
+        checkEqual(shown.at("exitCode"), 4);
+        checkEqual(shown.at("timedOut"), false);
+    });
+    then("a build whose commands all end well is one that succeeded", [&] {
+        const auto outcome = app::build::run({"echo one", "echo two"}, folder.path, environment);
+        check(outcome.ok(2));
+        check(!outcome.ok(3));  // Not every command of the manifest
+    });
+    then("a command that does not end is ended, and the build fails there", [&] {
+#if defined(_WIN32)
+        const std::string waits = "ping -n 30 127.0.0.1 >nul";
+#else
+        const std::string waits = "sleep 30";
+#endif
+        const auto outcome = app::build::run({waits, "echo never"}, folder.path, environment, 300ms);
+        require(outcome.steps.size() == 1);
+        check(outcome.steps[0].result.timedOut);
+        check(!outcome.ok(2));
+    });
+}};
+
+const Scenario whatADesignUsesOfAChipIsReadFromTheReportOfYosys{"What a design uses of a chip is read from the report of Yosys, and compared with what the chip holds", {"app", "build", "usage"}, [] {
+    using app::build::usageOf;
+    const auto data = [](const char* name) {
+        std::ifstream file{fs::path{SILICONFORGE_SOURCE_DIR} / "tests" / "data" / "fpga" / "usage" / name, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    // What fpgas/gw1nsr-4c.json says the chip of a Tang Nano 4K holds.
+    const auto holds = nlohmann::json::parse(R"({"luts": 4608, "registers": 3456, "blockRams": 10, "plls": 2})");
+    const auto used = [](const app::build::Usage& usage, std::string_view name) {
+        const auto found = std::ranges::find(usage.resources, name, &app::build::Usage::Resource::name);
+        return found == usage.resources.end() ? std::uint64_t{0} - 1 : found->used;
+    };
+
+    then("the blinking design: 24 adders and 2 tables are 26 LUTs, 24 flip-flops, no memory", [&] {
+        const auto usage = usageOf(data("blink.json"), "gowin.gw1ns-4", holds);
+        require(usage.has_value());
+        checkEqual(usage->cells.at("ALU"), std::uint64_t{24});
+        checkEqual(usage->cells.at("DFFR"), std::uint64_t{24});
+        checkEqual(usage->cells.at("IBUF"), std::uint64_t{2});
+        checkEqual(used(*usage, "luts"), std::uint64_t{26});
+        checkEqual(used(*usage, "registers"), std::uint64_t{24});
+        checkEqual(used(*usage, "blockRams"), std::uint64_t{0});
+        checkEqual(used(*usage, "plls"), std::uint64_t{0});
+        const auto shown = usage->toJson();
+        check(shown.at("resources")[0] == nlohmann::json({{"name", "luts"}, {"used", 26}, {"available", 4608}, {"over", false}}));
+        checkEqual(shown.at("cells").at("LUT1"), 2);
+    });
+    then("a memory of 1024 bytes is a block RAM", [&] {
+        const auto usage = usageOf(data("ram.json"), "gowin.gw1n-9", holds);
+        require(usage.has_value());
+        checkEqual(used(*usage, "blockRams"), std::uint64_t{1});
+        checkEqual(used(*usage, "registers"), std::uint64_t{8});
+        checkEqual(used(*usage, "luts"), std::uint64_t{9});
+    });
+    then("a design that takes more than the chip holds is said to", [&] {
+        const auto usage = usageOf(R"({"design": {"num_cells_by_type": {"LUT4": 5000, "DFFE": 3456, "SDPB": 11, "rPLL": 1, "MUX2_LUT5": 900}}})", "gowin.gw1ns-4", holds);
+        require(usage.has_value());
+        const auto shown = usage->toJson().at("resources");
+        checkEqual(shown[0].at("over"), true);   // 5000 tables for 4608
+        checkEqual(shown[1].at("over"), false);  // Just what it holds
+        checkEqual(shown[2].at("over"), true);
+        checkEqual(shown[3].at("used"), 1);
+        checkEqual(usage->cells.at("MUX2_LUT5"), std::uint64_t{900});  // Listed, and counted as no table
+    });
+    then("without a chip, or for a family whose cells are not known, the cells are all there is to say", [&] {
+        const auto bare = usageOf(data("blink.json"), "", nlohmann::json::object());
+        require(bare.has_value());
+        check(bare->resources.empty());
+        checkEqual(bare->cells.size(), std::size_t{7});
+        // A Gowin chip whose description counts nothing: what is used is said, with nothing to compare it with.
+        const auto uncounted = usageOf(data("blink.json"), "gowin.gw1ns-4", nlohmann::json::object());
+        require(uncounted.has_value());
+        check(uncounted->toJson().at("resources")[0] == nlohmann::json({{"name", "luts"}, {"used", 26}, {"available", nullptr}, {"over", false}}));
+    });
+    then("a report of one module without a total is read from that module", [&] {
+        const auto usage = usageOf(R"({"modules": {"\\top": {"num_cells_by_type": {"LUT2": 3}}}})", "gowin.gw1ns-4", holds);
+        require(usage.has_value());
+        checkEqual(used(*usage, "luts"), std::uint64_t{3});
+    });
+    then("what is not a report is said, not read", [&] {
+        check(!usageOf("not json", "gowin.gw1ns-4", holds).has_value());
+        check(!usageOf("[1, 2]", "gowin.gw1ns-4", holds).has_value());
+        check(usageOf(R"({"modules": {"a": {}, "b": {}}})", "gowin.gw1ns-4", holds).error().contains("num_cells_by_type"));
+        check(usageOf(R"({"design": {"num_cells_by_type": {"LUT4": -1}}})", "gowin.gw1ns-4", holds).error().contains("LUT4"));
+        check(usageOf(R"({"design": {"num_cells_by_type": {"LUT4": "many"}}})", "gowin.gw1ns-4", holds).error().contains("LUT4"));
+        check(!usageOf(R"({"design": {"num_cells_by_type": [1]}})", "gowin.gw1ns-4", holds).has_value());
+    });
+}};

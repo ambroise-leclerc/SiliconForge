@@ -488,6 +488,8 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     // No file: a microcontroller project, with nothing else said.
     auto answer = project();
     checkEqual(answer.at("file"), "siliconforge.json");
+    // Where the project is, on the workstation: the page keeps by project the commands the person agreed to run (#346).
+    check(std::filesystem::equivalent(std::filesystem::path{std::u8string{reinterpret_cast<const char8_t*>(answer.at("root").get<std::string>().c_str())}}, directory));
     check(answer.at("problem").is_null());
     checkEqual(answer.at("manifest").at("declared"), false);
     checkEqual(answer.at("manifest").at("environment"), "mcu");
@@ -535,6 +537,190 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     answer = project();
     check(answer.at("manifest").is_null());
     check(answer.at("problem").at("message").get<std::string>().contains("Larger"));
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+}};
+
+const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built once its commands are approved: they run, their messages are read, and the design is loaded", {"app", "bridge", "project", "build"}, [] {
+    const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-build";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory / "prebuilt");
+    using Json = nlohmann::json;
+    const auto source = [](const char* relative) {
+        std::ifstream file{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    // The project: a netlist made beforehand, which its "build" copies where the manifest says the design is, after a
+    // command that prints what a synthesis tool would. No command makes build/: the directory of what the manifest
+    // says is written is made before the commands run.
+    { std::ofstream{directory / "prebuilt" / "blink.json", std::ios::binary} << source("designs/blink/blink.json"); }
+    { std::ofstream{directory / "tang-nano-4k.cst", std::ios::binary} << source("designs/blink/tang-nano-4k.cst"); }
+#if defined(_WIN32)
+    const std::vector<std::string> commands{"echo rtl/blink.v:4: Warning: something to see", "copy /y prebuilt\\blink.json build\\top.json"};
+#else
+    const std::vector<std::string> commands{"echo 'rtl/blink.v:4: Warning: something to see'", "cp prebuilt/blink.json build/top.json"};
+#endif
+    const auto manifest = [&](std::vector<std::string> build) {
+        std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},      {"environment", "fpga"},        {"board", "tang-nano-4k"},
+                                                               {"build", std::move(build)}, {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"}}
+                                                              .dump();
+    };
+    manifest(commands);
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", std::nullopt, nullptr, {}, directory};
+    const auto      build = [&](const Json& request) { return Json::parse(bridge.build(request.dump())); };
+    check(std::ranges::find(web.registered, std::string{"sf.build"}) != web.registered.end());
+
+    then("a message names its file as the editor does: from the project, whatever the tool wrote; a file outside it has none", [&] {
+        const auto inside  = (directory / "rtl" / "top.v").generic_string();
+        const auto quote   = [](const std::string& text) {
+#if defined(_WIN32)
+            return "echo " + text;
+#else
+            return "echo '" + text + "'";
+#endif
+        };
+        const std::vector<std::string> printed{quote(inside + ":3: ERROR: named by its whole path"), quote("./rtl/../rtl/top.v:4: Warning: named with a detour"),
+                                               quote("../elsewhere/lib.v:5: Warning: outside the project"), quote("ERROR: without a place")};
+        manifest(printed);
+        const auto diagnostics = build({{"approve", printed}}).at("diagnostics");
+        require(diagnostics.size() == 4);
+        checkEqual(diagnostics[0].at("path"), "rtl/top.v");
+        checkEqual(diagnostics[0].at("file"), inside);  // As the tool wrote it
+        checkEqual(diagnostics[0].at("line"), 3);
+        checkEqual(diagnostics[1].at("path"), "rtl/top.v");
+        check(diagnostics[2].at("path").is_null());
+        check(diagnostics[3].at("path").is_null());
+        // The place of the project is a whole path: the page keeps by it what the person agreed to run.
+        const auto root = Json::parse(web.call("sf.project")).at("root").get<std::string>();
+        check(std::filesystem::path{root}.is_absolute());
+        manifest(commands);
+    });
+    then("nothing runs before the commands are approved: the page is given them to show", [&] {
+        const auto asked = build(Json::object());
+        checkEqual(asked.at("status"), "approval");
+        check(asked.at("commands") == Json(commands));
+        check(!std::filesystem::exists(directory / "build"));
+        // Approving other commands than those of the manifest is not approving these.
+        checkEqual(build({{"approve", {"echo something else"}}}).at("status"), "approval");
+        checkEqual(build({{"approve", "yes"}}).at("status"), "approval");
+        check(!std::filesystem::exists(directory / "build"));
+    });
+    then("approved, they run; the chip of the project is not the one of the window: built, and nothing loaded", [&] {
+        const auto built = build({{"approve", commands}});
+        checkEqual(built.at("status"), "notLoaded");
+        check(built.at("problem").get<std::string>().contains("targets gw1nsr-4c"));
+        // The manifest the commands were those of comes with the outcome, as sf.project gives it.
+        check(built.at("manifest") == Json::parse(web.call("sf.project")).at("manifest"));
+        check(built.at("manifest").at("build") == Json(commands));
+        check(built.at("loaded").is_null());
+        check(std::filesystem::exists(directory / "build" / "top.json"));
+        checkEqual(built.at("steps").size(), commands.size());
+    });
+    then("on the chip of the project, the design is loaded, and the message of the tool is a diagnostic", [&] {
+        web.select("gw1nsr-4c");
+        const auto built = build({{"approve", commands}});
+        checkEqual(built.at("status"), "built");
+        check(built.at("problem").is_null());
+        check(built.at("loaded") == Json({{"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"}}));
+        require(built.at("steps").size() == commands.size());
+        checkEqual(built.at("steps")[0].at("exitCode"), 0);
+        check(built.at("steps")[0].at("output").get<std::string>().contains("something to see"));
+        require(built.at("diagnostics").size() == 1);
+        check(built.at("diagnostics")[0] == Json({{"file", "rtl/blink.v"}, {"path", "rtl/blink.v"}, {"line", 4}, {"column", 0}, {"severity", "warning"}, {"message", "something to see"}}));
+        check(built.at("toolchain").at("ready").is_boolean());
+        // The chip runs the design of the project.
+        const auto top = simulation.access([](core::Device& chip) { return std::string{dynamic_cast<fpga::Device&>(chip).design()->name()}; });
+        checkEqual(top, std::string{"blink"});
+    });
+    then("a command that fails ends the build: the next ones do not run, and nothing is loaded", [&] {
+        web.select("gw1nsr-4c");
+        const std::vector<std::string> failing{"echo rtl/blink.v:9: ERROR: no such thing", "exit 7", commands.back()};
+        manifest(failing);
+        const auto failed = build({{"approve", failing}});
+        checkEqual(failed.at("status"), "failed");
+        checkEqual(failed.at("steps").size(), std::size_t{2});
+        checkEqual(failed.at("steps")[1].at("exitCode"), 7);
+        check(failed.at("loaded").is_null());
+        checkEqual(failed.at("diagnostics")[0].at("severity"), "error");
+        check(simulation.access([](core::Device& chip) { return dynamic_cast<fpga::Device&>(chip).design() == nullptr; }));
+    });
+    then("a design that does not fit is said, after a build that succeeded", [&] {
+        web.select("gw1nsr-4c");
+        { std::ofstream{directory / "tang-nano-4k.cst"} << "IO_LOC \"nothing\" 10;\n"; }
+        const auto built = build({{"approve", commands}});
+        checkEqual(built.at("status"), "notLoaded");
+        check(built.at("problem").get<std::string>().contains("constraints/1"));
+    });
+    then("what a manifest names without a chip is not loaded, and that is said; a manifest that names nothing is just built", [&] {
+        web.select("gw1nsr-4c");
+        { std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"build", commands}, {"design", "build/top.json"},
+                                                                {"constraints", "tang-nano-4k.cst"}}.dump(); }
+        const auto nowhere = build({{"approve", commands}});
+        checkEqual(nowhere.at("status"), "notLoaded");
+        check(nowhere.at("problem").get<std::string>().contains("no chip"));
+        { std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"build", commands}}.dump(); }
+        const auto plain = build({{"approve", commands}});
+        checkEqual(plain.at("status"), "built");
+        check(plain.at("loaded").is_null());
+        check(plain.at("problem").is_null());
+    });
+    then("what the design uses of the chip is read from the report the manifest names, and compared with what the chip holds", [&] {
+        const auto reported = [&](const char* usage) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},        {"environment", "fpga"},      {"board", "tang-nano-4k"},
+                                                                   {"build", commands},         {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"},
+                                                                   {"usage", usage}}
+                                                                  .dump();
+            return build({{"approve", commands}});
+        };
+        { std::ofstream{directory / "usage.json", std::ios::binary} << source("tests/data/fpga/usage/ram.json"); }
+        // The window shows a microcontroller: nothing is loaded, and the report is read all the same.
+        const auto built = reported("usage.json");
+        checkEqual(built.at("status"), "notLoaded");
+        const auto& usage = built.at("usage");
+        checkEqual(usage.at("file"), "usage.json");
+        check(usage.at("problem").is_null());
+        checkEqual(usage.at("cells").at("SPX9"), 1);
+        check(usage.at("resources") == Json::array({{{"name", "luts"}, {"used", 9}, {"available", 4608}, {"over", false}},
+                                                     {{"name", "registers"}, {"used", 8}, {"available", 3456}, {"over", false}},
+                                                     {{"name", "blockRams"}, {"used", 1}, {"available", 10}, {"over", false}},
+                                                     {{"name", "plls"}, {"used", 0}, {"available", 2}, {"over", false}}}));
+        // A report that is not there, or is not one, does not undo the build: it is said where the report would be.
+        const auto absent = reported("reports/nothing.json");
+        checkEqual(absent.at("status"), "notLoaded");
+        check(std::filesystem::is_directory(directory / "reports"));  // Made for the command that would write it
+        // Not through a link that leads out of the project: nothing is made there.
+        const auto      elsewhere = std::filesystem::temp_directory_path() / "siliconforge-bridge-build-elsewhere";
+        std::error_code linked;
+        std::filesystem::remove_all(elsewhere);
+        std::filesystem::create_directories(elsewhere);
+        std::filesystem::create_directory_symlink(elsewhere, directory / "out", linked);
+        if (!linked) {  // Windows makes a link only with the right to
+            (void)reported("out/deep/usage.json");
+            check(!std::filesystem::exists(elsewhere / "deep"));
+        }
+        std::filesystem::remove_all(elsewhere);
+        check(absent.at("usage").at("cells").is_null());
+        check(!absent.at("usage").at("problem").get<std::string>().empty());
+        { std::ofstream{directory / "usage.json"} << "{}"; }
+        check(reported("usage.json").at("usage").at("problem").get<std::string>().contains("num_cells_by_type"));
+        // A manifest that names no report has none.
+        manifest(commands);
+        check(build({{"approve", commands}}).at("usage").is_null());
+    });
+    then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
+        manifest({});
+        checkEqual(rejection([&] { (void)bridge.build("{}"); }).code(), app::error_code::nothingToBuild);
+        { std::ofstream{directory / "siliconforge.json"} << R"({"formatVersion": 1, "environment": "fpga", "board": "nothing", "build": ["echo"]})"; }
+        const auto wrong = rejection([&] { (void)bridge.build("{}"); });
+        checkEqual(wrong.code(), app::error_code::invalidProject);
+        check(std::string{wrong.what()}.starts_with("/board: "));
+        std::filesystem::remove(directory / "siliconforge.json");
+        const auto none = rejection([&] { (void)bridge.build("{}"); });
+        checkEqual(none.code(), app::error_code::nothingToBuild);
+        check(std::string{none.what()}.contains("no manifest"));
+    });
     std::error_code error;
     std::filesystem::remove_all(directory, error);
 }};
@@ -1120,6 +1306,9 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             check(std::ranges::none_of(web.registered, [](const std::string& name) { return name.starts_with("sf.terminal."); }));
             check(!registered(web, "sf.agent.drive"));
             check(!bridge.agentUrl());
+            check(!registered(web, "sf.toolchain"));  // Nor a function that would run a command of the machine (#346)
+            check(!nlohmann::json::parse(web.call("sf.project")).contains("root"));  // Nor the place of the session on the server
+            check(!registered(web, "sf.build"));
         });
         then("the emulation, the editor and the bench are still there", [&] {
             for (const auto* name : {"sf.run", "sf.loadFirmware", "sf.loadCircuit", "sf.files.read", "sf.files.write", "sf.bench.run", "sf.agent.state"})
@@ -1130,6 +1319,7 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             checkEqual(mode.at("mode"), "saas");
             checkEqual(mode.at("terminal"), false);
             checkEqual(mode.at("agent"), false);
+            checkEqual(mode.at("build"), false);
             checkEqual(mode.at("maxSpeed"), 1.0);
             checkEqual(mode.at("jsonLimit"), 256 * 1024);
             checkEqual(mode.at("firmwareLimit"), 1024 * 1024);
@@ -1143,6 +1333,13 @@ const Scenario aSessionOfTheServiceRegistersNoTerminal{"A session of the service
             const auto mode = nlohmann::json::parse(web.mode());
             checkEqual(mode.at("mode"), "workstation");
             checkEqual(mode.at("terminal"), true);
+            checkEqual(mode.at("build"), true);
+            check(registered(web, "sf.toolchain"));
+            // What it finds depends on the machine: the answer has its shape, with Yosys first and needed.
+            const auto chain = nlohmann::json::parse(web.call("sf.toolchain"));
+            check(chain.at("ready").is_boolean());
+            checkEqual(chain.at("tools")[0].at("name"), "yosys");
+            checkEqual(chain.at("tools")[0].at("needed"), true);
             check(mode.at("maxSpeed").is_null());
             check(mode.at("firmwareLimit").is_null());
         });
