@@ -10,7 +10,12 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <expected>
 #include <filesystem>
+#include <format>
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -148,6 +153,86 @@ struct Outcome {
         return steps.size() == commands && std::ranges::all_of(steps, [](const Step& step) { return step.ok(); });
     }
 };
+
+/// What a design uses of a chip (#346), read from the report Yosys writes with `stat -json` once the design is
+/// synthesized for the chip (`synth_gowin`): the cells of the whole design by type, and for a family that is known what
+/// they take of each resource the description of the chip counts (`resources`: luts, registers, blockRams, plls).
+///
+/// It is what the synthesis says, before placement: an estimate of what the chip will hold, not what a bitstream uses.
+struct Usage {
+    struct Resource {
+        std::string                  name;       ///< As the description of the chip names it: "luts", "registers"...
+        std::uint64_t                used{0};
+        std::optional<std::uint64_t> available;  ///< What the chip holds, when its description says it
+    };
+    std::map<std::string, std::uint64_t> cells;      ///< The cells of the whole design, by type
+    std::vector<Resource>                resources;  ///< Empty for a family whose cells are not known
+
+    [[nodiscard]] nlohmann::json toJson() const {
+        auto counted = nlohmann::json::array();
+        for (const auto& resource : resources)
+            counted.push_back({{"name", resource.name},
+                               {"used", resource.used},
+                               {"available", resource.available ? nlohmann::json(*resource.available) : nlohmann::json(nullptr)},
+                               {"over", resource.available && resource.used > *resource.available}});
+        return {{"cells", cells}, {"resources", std::move(counted)}};
+    }
+};
+
+namespace detail {
+/// The resource of a Gowin chip a cell of `synth_gowin` takes one of, nothing for a cell that takes none of those
+/// counted (a buffer, a constant, a multiplexer of the slice).
+[[nodiscard]] inline std::optional<std::string_view> gowinResource(std::string_view cell) {
+    // A lookup table of one to four inputs, and the adder of a slice, which takes the table of its slice.
+    if (cell == "ALU" || (cell.size() == 4 && cell.starts_with("LUT") && cell[3] >= '1' && cell[3] <= '4'))
+        return "luts";
+    if (cell.starts_with("DFF") || cell.starts_with("DL"))  // Flip-flops (DFF, DFFE, DFFR, DFFCE...) and latches (DL, DLCE...)
+        return "registers";
+    static constexpr std::string_view memories[] = {"SP",  "SPX9",  "SDP",  "SDPX9",  "SDPB", "SDPX9B", "DP",   "DPX9",
+                                                    "DPB", "DPX9B", "pROM", "pROMX9", "rSDP", "rSDPX9", "rROM", "rROMX9"};
+    if (std::ranges::find(memories, cell) != std::ranges::end(memories))
+        return "blockRams";
+    if (cell == "rPLL" || cell == "PLLVR" || cell == "PLL")
+        return "plls";
+    return std::nullopt;
+}
+}  // namespace detail
+
+/// Reads a report of `stat -json`. `family` is the family of the chip ("gowin.gw1ns-4"), `holds` the `resources` of
+/// its description; both may be empty (a project that names no chip): the cells are then all there is to say.
+[[nodiscard]] inline std::expected<Usage, std::string> usageOf(std::string_view report, std::string_view family, const nlohmann::json& holds) {
+    const auto document = nlohmann::json::parse(report, nullptr, false);
+    if (document.is_discarded() || !document.is_object())
+        return std::unexpected{std::string{"Not a JSON document: the report Yosys writes with stat -json is expected"}};
+    // The whole design, or its only module (a report of one module has no total in every version of Yosys).
+    const nlohmann::json* counts = nullptr;
+    if (const auto design = document.find("design"); design != document.end() && design->is_object() && design->contains("num_cells_by_type"))
+        counts = &design->at("num_cells_by_type");
+    else if (const auto modules = document.find("modules"); modules != document.end() && modules->is_object() && modules->size() == 1 &&
+             modules->begin()->is_object() && modules->begin()->contains("num_cells_by_type"))
+        counts = &modules->begin()->at("num_cells_by_type");
+    if (!counts || !counts->is_object())
+        return std::unexpected{std::string{"Not a report of Yosys stat -json: it has no count of cells by type (\"num_cells_by_type\")"}};
+    Usage usage;
+    for (const auto& [type, count] : counts->items()) {
+        if (!count.is_number_unsigned())
+            return std::unexpected{std::format("Not a report of Yosys stat -json: the count of {} is not a number", type)};
+        usage.cells[type] = count.get<std::uint64_t>();
+    }
+    if (family.starts_with("gowin")) {
+        for (const std::string_view name : {"luts", "registers", "blockRams", "plls"}) {
+            Usage::Resource resource{std::string{name}, 0, std::nullopt};
+            if (holds.is_object())  // Else nothing is said of what the chip holds
+                if (const auto held = holds.find(std::string{name}); held != holds.end() && held->is_number_integer() && held->get<std::int64_t>() >= 0)
+                    resource.available = held->get<std::uint64_t>();
+            usage.resources.push_back(std::move(resource));
+        }
+        for (const auto& [type, count] : usage.cells)
+            if (const auto taken = detail::gowinResource(type))
+                std::ranges::find(usage.resources, *taken, &Usage::Resource::name)->used += count;
+    }
+    return usage;
+}
 
 /// Runs `commands` in `directory`, in their order, with the environment of the toolchain (the programs of a suite that
 /// is not activated are then found by their name). Stops at the first that does not end well.

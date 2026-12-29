@@ -50,6 +50,7 @@ Un projet **sans manifeste** reste un projet de microcontrôleur, comme avant qu
 | `build` | Les commandes qui construisent le projet, dans l’ordre, lancées depuis son dossier |
 | `firmware` | Ce qu’un projet de microcontrôleur charge : un fichier Intel HEX ou ELF |
 | `design`, `constraints` | Ce qu’un projet FPGA charge : la netliste écrite par Yosys et les contraintes qui la placent. Les deux, ou aucun |
+| `usage` | Ce que le design prend de la puce : le rapport que Yosys écrit avec `stat -json` après la synthèse pour la puce. Lu après une construction (voir « Ce que le design prend de la puce ») |
 
 Seuls `formatVersion` et `environment` sont requis.
 
@@ -98,7 +99,7 @@ Une fois les commandes lancées, la réponse est :
 ```json
 {"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
  "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
- "toolchain": {"ready": true, "suite": null}, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
+ "toolchain": {"ready": true, "suite": null}, "usage": null, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
 ```
 
 | `status` | Sens |
@@ -110,6 +111,9 @@ Une fois les commandes lancées, la réponse est :
 - Les commandes sont lues par l’interpréteur du système (`cmd` sous Windows, `sh` ailleurs), l’une après l’autre,
   avec l’environnement de la chaîne trouvée (voir « Outils » dans [FPGA](FPGA.md)) : une suite non activée, désignée
   par `SILICONFORGE_OSS_CAD_SUITE`, y est trouvée par le nom de ses programmes.
+- Les dossiers de ce que le manifeste dit écrit (`design`, `firmware`, `usage`) sont créés avant les commandes : un
+  outil ne crée pas le dossier de sa sortie, et aucune commande qui le ferait n’est lue de la même façon par `cmd` et
+  par `sh`.
 - Chaque commande a dix minutes et un mébioctet de sortie gardée ; au-delà elle est arrêtée, ou sa sortie coupée
   (`truncated`).
 - **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
@@ -147,7 +151,52 @@ section dit alors où et pourquoi, et n’offre rien à lancer). Le service ne l
 `siliconForge.build` donne ces gestes à une spec : `refresh()`, `build()`, `project`, `result`, `approval` (le
 dialogue), `forget()` (oublie l’accord du projet).
 
+## Ce que le design prend de la puce
+
+La netliste que SiliconForge exécute est celle de la synthèse générique : elle ne dit pas ce que le design prendra de
+la puce. Une seconde commande le dit, en synthétisant pour la puce et en écrivant le rapport de Yosys :
+
+```json
+{
+  "build": [
+    "yosys -q -p \"read_verilog rtl/top.v; hierarchy -check -top top; proc; opt; memory -nomap; opt; write_json build/top.json\"",
+    "yosys -q -p \"read_verilog rtl/top.v; synth_gowin -top top; tee -q -o build/usage.json stat -json\""
+  ],
+  "design": "build/top.json",
+  "constraints": "tang-nano-4k.cst",
+  "usage": "build/usage.json"
+}
+```
+
+Après une construction réussie, `sf.build` lit ce rapport et rend `usage` :
+
+```json
+{"file": "build/usage.json", "problem": null,
+ "cells": {"ALU": 24, "DFFR": 24, "GND": 1, "IBUF": 2, "LUT1": 2, "OBUF": 1, "VCC": 1},
+ "resources": [{"name": "luts", "used": 26, "available": 4608, "over": false},
+               {"name": "registers", "used": 24, "available": 3456, "over": false},
+               {"name": "blockRams", "used": 0, "available": 10, "over": false},
+               {"name": "plls", "used": 0, "available": 2, "over": false}]}
+```
+
+- `cells` : les cellules du design entier, par type, telles que Yosys les compte.
+- `resources` : pour une puce Gowin, ce que ces cellules prennent de chaque ressource que la description de la puce
+  compte (`resources` dans `fpgas/*.json`). Une table (`LUT1` à `LUT4`) et un additionneur (`ALU`) comptent pour un
+  LUT ; une bascule ou un verrou (`DFF…`, `DL…`) pour un registre ; une mémoire en bloc (`SP`, `SDPB`, `DPB`, `pROM`
+  et leurs variantes) pour un bloc ; `rPLL` et `PLLVR` pour une PLL. `over` dit qu’il en faut plus que la puce n’en a.
+- **C’est une estimation d’avant placement.** Les multiplexeurs de tranche (`MUX2_LUT5`…) et la mémoire distribuée
+  (`RAM16S…`) sont listés dans `cells` et ne sont pas comptés comme LUT ; le placement-routage (nextpnr) dit ce
+  qu’un bitstream prend vraiment, et SiliconForge ne le lance pas encore.
+- Un rapport absent, illisible ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi, et
+  `cells` vaut `null`.
+- Sans puce dans le manifeste, ou pour une famille dont les cellules ne sont pas connues, `resources` est vide.
+
+La section Build de la fenêtre montre ces ressources avec ce que la puce en a, signale celle qui ne tient pas, et
+donne les cellules par type sur demande.
+
+![La section Build après une construction : ce que le clignotant prend d’un GW1NSR-4C](images/build-usage.png)
+
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
-- Le rapport d’utilisation de la synthèse (LUT, registres, mémoires) n’est pas comparé aux ressources de la puce.
+- Le placement-routage n’est pas lancé : la fréquence maximale et l’occupation réelle d’un bitstream ne sont pas dites.

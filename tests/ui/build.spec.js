@@ -32,10 +32,14 @@ describe("Building the project from the window", () => {
     await sf().editor.save();
     return text;
   };
+  /** Writes a file of the project as a tool would. */
+  const write = async (path, text) => {
+    const version = JSON.parse(await webFront.cppFunction("sf.files.version")(path)).version;
+    await webFront.cppFunction("sf.files.write")(path, text, version);
+  };
   /** Rewrites the manifest as a terminal or an agent would, then comes back to the Bench tab, where it is read again. */
   const outside = async (project) => {
-    const version = JSON.parse(await webFront.cppFunction("sf.files.version")("siliconforge.json")).version;
-    await webFront.cppFunction("sf.files.write")("siliconforge.json", JSON.stringify(project), version);
+    await write("siliconforge.json", JSON.stringify(project));
     document.getElementById("editor-toggle").click();
     document.getElementById("bench-tab").click();
   };
@@ -96,6 +100,19 @@ describe("Building the project from the window", () => {
     expect(messages[0].querySelector(".build-message").textContent).toBe("the counter is wider than it needs");
     expect(readout("no-diagnostics").hidden).toBe(true);
     expect(readout("toolchain").hidden).toBe(true);  // Built: whether Yosys is there is not the matter
+    // What the design uses of the chip, from the report the manifest names: 24 adders and 2 tables of the 4608 of a
+    // GW1NSR-4C, 24 of its 3456 flip-flops.
+    const usage = [...panel().querySelectorAll("[data-section=usage] > .build-usage tr")].map((row) => [...row.children].slice(0, 3).map((cell) => cell.textContent));
+    expect(panel().querySelector("[data-section=usage]").hidden).toBe(false);
+    expect(readout("usage-file").textContent).toBe("usage.json");
+    expect(usage).toEqual([["LUTs", "26 / 4608", "0.6 %"], ["Registers", "24 / 3456", "0.7 %"], ["Block RAMs", "0 / 10", "0 %"], ["PLLs", "0 / 2", "0 %"]]);
+    expect(panel().querySelector("[data-list=usage] meter").value).toBe(26);
+    expect(panel().querySelectorAll("[data-list=usage] .over").length).toBe(0);
+    expect(readout("usage-problem").hidden).toBe(true);
+    expect([...panel().querySelectorAll("[data-list=cells] tr")].map((row) => row.textContent)).toEqual(["ALU24", "DFFR24", "GND1", "IBUF2", "LUT12", "OBUF1", "VCC1"]);
+    expect(panel().querySelector(".section-summary").textContent).toContain("26 / 4608 LUT");
+    panel().scrollIntoView({block: "start"});
+    if (window.webFrontCapture) await webFrontCapture.screenshot("build-usage");
     const steps = [...panel().querySelectorAll("[data-list=steps] details")];
     expect(steps.length).toBe(1);
     expect(steps[0].open).toBe(false);  // It succeeded: its output is a click away
@@ -118,6 +135,27 @@ describe("Building the project from the window", () => {
     await until(() => sf().editor.state.view === "edit" && area.selectionEnd > area.selectionStart, "the text shown at its line");
     expect(selected()).toBe("    always @(posedge clk)");
     expect(document.getElementById("editor").hidden).toBe(false);
+  });
+
+  it("says which resource of the chip a design does not fit in, and what is wrong with a report", async () => {
+    const report = await webFront.cppFunction("sf.files.read")("usage.json");
+    // A synthesis that needs more tables than the chip has.
+    await write("usage.json", JSON.stringify({design: {num_cells_by_type: {LUT4: 5000, DFFE: 100}}}));
+    expect((await build().build()).usage.resources[0]).toEqual({name: "luts", used: 5000, available: 4608, over: true});
+    const rows = [...panel().querySelectorAll("[data-list=usage] tr")];
+    expect(rows[0].classList.contains("over")).toBe(true);
+    expect(rows[0].textContent).toContain("does not fit");
+    expect(rows[0].querySelector("meter").value).toBe(4608);  // Full, and no more
+    expect(rows[1].classList.contains("over")).toBe(false);
+    // What is not a report of Yosys: said where the usage would be, and the build stands.
+    await write("usage.json", "{}");
+    const built = await build().build();
+    expect(built.status).toBe("built");
+    expect(readout("usage-problem").hidden).toBe(false);
+    expect(readout("usage-problem").textContent).toContain("usage.json: Not a report of Yosys stat -json");
+    expect(panel().querySelectorAll("[data-list=usage] tr").length).toBe(0);
+    expect(panel().querySelector("[data-section=cells]").hidden).toBe(true);
+    await write("usage.json", JSON.parse(report).content);
   });
 
   it("asks again when the commands change, stops at the one that fails and shows what it printed", async () => {

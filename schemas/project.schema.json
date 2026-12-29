@@ -29,7 +29,7 @@
       "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$", "maxLength": 128
     },
     "build": {
-      "description": "The commands that build the project, run in its directory in this order. SiliconForge does not run them yet: they are what the project says of itself.",
+      "description": "The commands that build the project, run in its directory in this order, once the person has agreed to them (sf.build).",
       "type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 4096}
     },
     "firmware": {
@@ -42,6 +42,10 @@
     },
     "constraints": {
       "description": "The constraints that place the ports of the design on the pins (a Gowin .cst file), relative to the directory.",
+      "$ref": "#/definitions/file"
+    },
+    "usage": {
+      "description": "What the design uses of the chip: the report Yosys writes with `stat -json` once the design is synthesized for the chip (synth_gowin), relative to the directory. Read after a build and compared with what the chip holds.",
       "$ref": "#/definitions/file"
     }
   },
