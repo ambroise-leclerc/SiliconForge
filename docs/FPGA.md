@@ -170,6 +170,12 @@ L’horloge atteint le design sans passer par la broche : un instrument posé su
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
   est désactivé.
+- **Exemple de modulation de largeur d’impulsion.** « FPGA PWM » (`designs/pwm`, circuit `fpga-pwm`) : la LED d’une
+  Tang Nano 4K respire. Une impulsion est répétée 824 fois par seconde, et sa largeur monte puis descend en 255 pas, soit
+  0,62 s par respiration ; la touche S2 tient la largeur où elle est. L’analyseur logique montre l’impulsion.
+
+  ![L’exemple FPGA PWM : l’analyseur logique montre l’impulsion de la broche 10](images/fpga-pwm.png)
+
 - **Exemple du compteur.** « FPGA counter 9K » (`designs/counter`, circuit `fpga-9k-counter`) : les six LED de la
   Tang Nano 9K comptent en binaire, quatre fois par seconde, une LED allumée valant 1 ; la touche S1 tient le compte à
   zéro, la touche S2 l’arrête. L’analyseur logique montre les six broches.
