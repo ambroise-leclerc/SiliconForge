@@ -43,6 +43,7 @@ add_executable(siliconforge_tests
     unit/CircuitNonlinearTests.cpp
     unit/CircuitBoardTests.cpp
     unit/CircuitStandaloneTests.cpp
+    unit/CircuitTangNanoTests.cpp
     unit/BenchSupplyTests.cpp
     unit/GeneratorTests.cpp
     unit/TftTests.cpp

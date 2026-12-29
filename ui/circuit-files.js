@@ -379,7 +379,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         const soldered = boards.some((board) => board.mount === "standalone");
         const choices = [...(soldered ? [] : supports.formats), ...boards.map((board) => [`board:${board.id}`, supports.label(board)])];
         const standalone = (value) => boards.some((board) => `board:${board.id}` === value && board.mount === "standalone");
-        const preselected = boards.length ? `board:${boards[0].id}` : "full";
+        // A board of its own before an adapter: the Tang Nano of an FPGA, not the adapter of its package (#343).
+        const first = boards.find((board) => board.mount === "standalone") ?? boards[0];
+        const preselected = first ? `board:${first.id}` : "full";
         support.replaceChildren(supportLegend, ...choices.map(([value, text]) => {
           const radio = document.createElement("input");
           radio.type = "radio";
@@ -665,6 +667,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     if (!wanted) { strip.hidden = true; return; }
     if (strip.parentNode !== board.container) board.container.prepend(strip);
     strip.hidden = false;
+    // A board of its own lies above the breadboard, where the strip is: the strip goes to the bottom, over the breadboard.
+    strip.classList.toggle("ce-starters-low", board.circuit?.chipBoard?.mount === "standalone");
     const key = `${state?.chipRevision}:${state?.circuitRevision}:${state?.mcu}`;
     if (startersFor === key) return;
     startersFor = key;
