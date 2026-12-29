@@ -101,10 +101,15 @@ struct Result {
     ::DeleteProcThreadAttributeList(attributes);
     if (!created)
         return result;
+    child.value  = information.hProcess;
+    thread.value = information.hThread;
+    // Held in a job, so that what it starts ends with it. A command that cannot be held is not run: it could outlive
+    // its time limit.
+    if (!::AssignProcessToJobObject(job.value, child.value)) {
+        ::TerminateProcess(child.value, 1);
+        return result;
+    }
     result.started = true;
-    child.value    = information.hProcess;
-    thread.value   = information.hThread;
-    ::AssignProcessToJobObject(job.value, child.value);
     ::ResumeThread(thread.value);
     write.close();
 
