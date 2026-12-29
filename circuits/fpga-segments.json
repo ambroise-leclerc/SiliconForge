@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "name": "FPGA 7-segment counter",
+  "description": "A Sipeed Tang Nano 4K beside a breadboard, driving a common-cathode 7-segment display: the segments a to g from the pins 39, 40, 41, 42, 43, 47 and 48 of its upper header, each through 150 Ω, the commons to the ground of the board. The key S2 (pin 15) holds the digit shown.",
+  "board": {"type": "breadboard", "columns": 30, "layout": "half"},
+  "chip": {"mcu": "gw1nsr-4c", "board": "tang-nano-4k", "oscillators": [{"pin": 45, "hz": 27000000}]},
+  "components": [
+    {
+      "id": "display", "type": "seven-segment",
+      "at": {
+        "g": "f20", "f": "f21", "com1": "f22", "a": "f23", "b": "f24",
+        "e": "e20", "d": "e21", "com2": "e22", "c": "e23", "dp": "e24"
+      },
+      "properties": {"color": "red", "forwardVoltage": 1.8}
+    },
+    {"id": "r-a", "type": "resistor", "at": {"a": "h23", "b": "h27"}, "properties": {"resistance": 150}},
+    {"id": "r-b", "type": "resistor", "at": {"a": "g24", "b": "g28"}, "properties": {"resistance": 150}},
+    {"id": "r-c", "type": "resistor", "at": {"a": "c23", "b": "c27"}, "properties": {"resistance": 150}},
+    {"id": "r-d", "type": "resistor", "at": {"a": "b21", "b": "b17"}, "properties": {"resistance": 150}},
+    {"id": "r-e", "type": "resistor", "at": {"a": "a20", "b": "a16"}, "properties": {"resistance": 150}},
+    {"id": "r-f", "type": "resistor", "at": {"a": "i21", "b": "i17"}, "properties": {"resistance": 150}},
+    {"id": "r-g", "type": "resistor", "at": {"a": "j20", "b": "j16"}, "properties": {"resistance": 150}}
+  ],
+  "wires": [
+    {"from": "@39", "to": "f27", "color": "orange"},
+    {"from": "@40", "to": "f28", "color": "yellow"},
+    {"from": "@41", "to": "e27", "color": "green"},
+    {"from": "@42", "to": "e17", "color": "blue"},
+    {"from": "@43", "to": "e16", "color": "white"},
+    {"from": "@47", "to": "f17", "color": "orange"},
+    {"from": "@48", "to": "f16", "color": "yellow"},
+    {"from": "@GND", "to": "T-3", "color": "black"},
+    {"from": "j22", "to": "T-22", "color": "black"},
+    {"from": "a22", "to": "B-22", "color": "black"}
+  ]
+}

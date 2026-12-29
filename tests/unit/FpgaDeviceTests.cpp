@@ -360,6 +360,43 @@ const Scenario thePwmDesignWidensItsPulse{"The design of the PWM example widens 
     });
 }};
 
+const Scenario theSegmentsDesignShowsDigits{"The design of the 7-segment example shows its digits at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
+    auto design = fpga::Design::parse(sourceFile("designs/segments/segments.json"));
+    require(design);
+    checkEqual(design->statistics().registers, std::size_t{28});   // The divider of 24 bits and the digit of 4
+    checkEqual(design->statistics().memoryBits, std::size_t{112});  // The table of the digits: 16 words of 7 bits
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    require(chip->configure(std::move(*design), constraints(sourceFile("designs/segments/tang-nano-4k.cst"))));
+    require(chip->setOscillator("45", 27'000'000));
+    // The pins of the segments a to g: 39, 40, 41, 42, 43, 47 and 48.
+    const std::vector<Pin*> segments{chip->pin("IOT26A"), chip->pin("IOT26B"), chip->pin("IOT20A"), chip->pin("IOT20B"), chip->pin("IOT17A"), chip->pin("IOT11B"), chip->pin("IOT11A")};
+    auto* key = chip->pin("IOB5A");  // The pin 15, the key S2
+    require(key != nullptr);
+    const auto shown = [&] {
+        unsigned pattern = 0;
+        for (std::size_t bit = 0; bit < segments.size(); ++bit) {
+            require(segments[bit] != nullptr);
+            check(segments[bit]->isOutput());
+            pattern |= static_cast<unsigned>(segments[bit]->level()) << bit;
+        }
+        return pattern;
+    };
+    std::vector<Cycles> changes;
+    segments[0]->subscribe([&](const Pin&, Cycles at) { changes.push_back(at); });
+    checkEqual(shown(), 0b0111111U);  // 0: every segment but g
+    // Icarus Verilog 14.0 on designs/segments/segments.v, a clock that rises at the cycles 1, 3, 5...: the digit 1
+    // (the segments b and c) comes at the cycle 26 999 999, the 13 500 000th edge.
+    chip->run(27'000'002);
+    checkEqual(shown(), 0b0000110U);
+    check(changes == std::vector<Cycles>{26'999'999});
+    then("the key held holds the digit", [&] {
+        key->setExternal(false);
+        chip->run(1000);
+        checkEqual(shown(), 0b0000110U);
+    });
+}};
+
 const Scenario theHelloDesignPrintsOnASerialLine{"The design of the serial example prints its message at the instants the reference simulator gives", {"fpga", "device", "example"}, [] {
     auto design = fpga::Design::parse(sourceFile("designs/hello/hello.json"));
     require(design);
