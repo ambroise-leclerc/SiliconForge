@@ -144,6 +144,9 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
         return fits;
     const auto index = findPin(pin);
     const auto half  = hz == 0 ? std::optional<Cycles>{0} : halfPeriod(timeBase, hz);
+    // The clock the pin already has goes on as it is: asking for it again does not start its phase again.
+    if (hz != 0 && std::ranges::any_of(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index && oscillator.half == *half; }))
+        return {};
     std::erase_if(oscillators, [&](const Oscillator& oscillator) { return oscillator.pin == *index; });
     if (hz != 0)
         oscillators.push_back({*index, *half, clock + *half, false, {}});
@@ -211,8 +214,24 @@ void Device::resolve() {
 }
 
 void Device::clearOscillators() {
-    while (!oscillators.empty())
-        (void)setOscillator(pinList[oscillators.back().pin].name(), 0);
+    keepOscillators({});
+}
+
+void Device::keepOscillators(std::span<const std::string> pins) {
+    std::vector<std::size_t> kept;
+    for (const auto& pin : pins)
+        if (const auto index = findPin(pin))
+            kept.push_back(*index);
+    // Removed one by one through setOscillator(), which gives each pin back to the circuit.
+    for (bool removed = true; removed;) {
+        removed = false;
+        for (const auto& oscillator : oscillators)
+            if (std::ranges::find(kept, oscillator.pin) == kept.end()) {
+                (void)setOscillator(pinList[oscillator.pin].name(), 0);
+                removed = true;
+                break;  // The list changed
+            }
+    }
 }
 
 void Device::record(Trace* next) {
