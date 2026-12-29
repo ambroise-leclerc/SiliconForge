@@ -75,7 +75,7 @@ window.SiliconForgeEditor = (root, host) => {
     const text = $("[data-view=text]").value;
     let count = 1;
     for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) ++count;
-    const key = `${count}:${marksRevision}:${current?.path ?? ""}`;
+    const key = `${count}:${marksRevision}:${current?.path ?? ""}:${conflict !== null}`;
     if (key === gutterDrawn) return;
     gutterDrawn = key;
     const lines = $("[data-view=lines]");
@@ -100,7 +100,7 @@ window.SiliconForgeEditor = (root, host) => {
     const problems = $("[data-readout=problems]");
     problems.textContent = [errors ? `${errors} error${errors > 1 ? "s" : ""}` : null, warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : null].filter(Boolean).join(" · ");
     problems.dataset.worst = errors ? "error" : "warning";
-    $("[data-view=problems]").hidden = shown.length === 0;
+    $("[data-view=problems]").hidden = shown.length === 0 || conflict !== null;  // Two versions to settle: no line to go to
   }
 
   /**
@@ -266,7 +266,10 @@ window.SiliconForgeEditor = (root, host) => {
     /** Goes to the next marked line after the caret (the first one after the last), and says its messages. */
     nextProblem() {
       const shown = marksShown();
-      if (shown.length === 0 || mode !== "edit") return null;
+      if (shown.length === 0 || conflict !== null) return null;
+      // The changes were shown: the line is one of the text. Showing the text is done at once (only the changes are
+      // read from the application).
+      if (mode !== "edit") view("edit").catch(fail);
       const area = $("[data-view=text]");
       const at = area.value.slice(0, area.selectionStart).split("\n").length;
       const next = shown.find((mark) => mark.line > at) ?? shown[0];
