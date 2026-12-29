@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- La tension d’une broche montrée par la fenêtre, l’oscilloscope et l’agent est celle de sa banque d’E/S : 1,8 V, et non 3,3 V, pour une sortie haute de la banque 3 d’une Tang Nano (#304).
 - Exemple « FPGA counter 9K » : les six LED d’une Tang Nano 9K comptent en binaire, ses deux touches remettent le compte à zéro et l’arrêtent (#343).
 - Les exemples FPGA sont sur les cartes Tang Nano : « FPGA blink » et « FPGA serial hello » sur la 4K, « FPGA blink 9K » sur la 9K, dont la LED s’allume au niveau bas comme sur la carte (#343).
 - Carte Tang Nano 9K : le GW1NR-9 sur la carte de Sipeed, avec ses deux connecteurs, son oscillateur, ses six LED (allumées par une broche basse) et ses deux touches ; un point interne d’une carte peut être une broche sans connecteur ou une alimentation (#343).

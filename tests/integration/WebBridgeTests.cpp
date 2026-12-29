@@ -450,6 +450,27 @@ const Scenario aChipWithoutAProcessorCrossesTheBridge{"A chip without a processo
     // The circuit as it is shipped is taken, with its chip and its clock.
     web.loadCircuit("fpga-blink.json", circuit::builtinDescription("fpga-blink").dump());
     checkEqual(simulation.access([](core::Device& chip) { return std::string{chip.name()}; }), "GW1NSR-4C");
+
+    // That circuit is a Tang Nano 4K, whose bank 3 is at 1.8 V: a pin of that bank set high from the page is at 1.8 V, a
+    // pin of the bank 1 at the 3.3 V of the chip, and the frames say so (#304).
+    check(web.setPin("IOB6A", 1));   // The pin 16, bank 3
+    check(web.setPin("IOT26A", 1));  // The pin 39, bank 1
+    const auto voltsOf = [](const nlohmann::json& frame, std::string_view name) {
+        for (const auto& pin : frame.value("pins", nlohmann::json::array()))
+            if (pin.at("name").get<std::string>() == name)
+                return pin.at("volts").get<double>();
+        return -1.0;
+    };
+    auto latest = nlohmann::json::object();
+    for (int attempt = 0; attempt < 100 && voltsOf(latest, "IOT26A") != 3.3; ++attempt) {
+        const auto values = frames->waitFor(seen + 1);
+        require(!values.empty());
+        seen   = values.size();
+        latest = nlohmann::json::parse(values.back());
+    }
+    check(voltsOf(latest, "IOT26A") == approx(3.3));
+    check(voltsOf(latest, "IOB6A") == approx(1.8));
+    check(latest["supplyVoltage"].get<double>() == approx(3.3));
 }};
 
 const Scenario aDescriptionAndAChipLargerThan{"A description and a chip larger than 64 KiB cross the bridge functions", {"app", "bridge"}, [] {

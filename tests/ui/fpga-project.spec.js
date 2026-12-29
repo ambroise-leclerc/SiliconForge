@@ -315,6 +315,11 @@ describe("An FPGA project in the window", () => {
     await until(() => shown() === ((first + 2) & 63), "two more counts", 10000);
     const frame = sf().state;
     expect(countOf(frame)).toBe(Math.floor((frame.cycles + 1) / 13500000) & 63);
+    // A LED pin driven high is at the 1.8 V of its bank on this board, not at the 3.3 V of the chip (#304).
+    const high = frame.pins.find((pin) => ledPins.includes(pin.name) && pin.state === 1);
+    expect(high.output).toBe(true);
+    expect(high.volts).toBe(1.8);
+    expect(frame.supplyVoltage).toBe(3.3);
     // The LEDs of the board follow: one whose pin is low glows.
     const lit = ledPins.findIndex((name) => frame.pins.find((pin) => pin.name === name).state === 0) + 1;
     await until(() => (sf().component(`board:led${lit}`)?.brightness ?? 0) > 0.05, "a LED of the board lit");
