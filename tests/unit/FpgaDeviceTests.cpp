@@ -248,6 +248,9 @@ const Scenario aDesignBlinksAPin{"A design blinks a pin at the frequency its clo
         check(changes.empty());
         check(!chip->setOscillator("45", 10'000'000));  // 2.7 cycles a half period
         check(!chip->setOscillator("99", 27'000'000));
+        check(!chip->checkOscillator("45", 10'000'000));  // Asked without changing anything
+        check(!chip->checkOscillator("99", 27'000'000));
+        check(chip->checkOscillator("45", 13'500'000).has_value());
         check(!chip->setOscillator("45", u64{1} << 63));    // Twice this frequency would wrap
         check(!chip->setOscillator("45", 54'000'000));  // Faster than half the time base
         require(chip->setOscillator("IOT13A", 13'500'000));  // By the name of the pin: half the speed
