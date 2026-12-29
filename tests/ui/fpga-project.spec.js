@@ -166,6 +166,28 @@ describe("An FPGA project in the window", () => {
     expect(errors).toEqual([]);
   });
 
+  it("opens the blinker on the other chip: a GW1NR-9 on its 88-pin adapter, with the pins of a Tang Nano 9K", async () => {
+    await sf().loadExample("fpga_blink_9k");
+    await sf().waitFor((state) => state.mcu === "GW1NR-9" && state.design?.top === "blink" && state.running, 20000);
+    const circuit = await sf().circuit();
+    expect(circuit.name).toBe("FPGA blink 9K");
+    expect(circuit.chip).toEqual(jasmine.objectContaining({mcu: "gw1nr-9", board: "breakout-qfn88"}));
+    expect(JSON.parse(await call("sf.circuit.text")).chip.oscillators).toEqual([{pin: 52, hz: 27000000}]);
+    expect(sf().state.pins.length).toBe(71);
+    expect(sf().state.supplyVoltage).toBe(3.3);
+    // The same netlist, placed by other constraints: the LED of the pin 10 blinks, the key of the pin 3 holds it off.
+    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5, "the LED on", 20000);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-blink-9k");
+    expect(sf().state.pins.find((pin) => pin.name === "IOL15A").output).toBe(true);
+    await sf().setComponent("key", "pressed", 1);
+    await until(() => (sf().component("led")?.brightness ?? 1) < 0.1, "the LED off under the key", 20000);
+    const held = sf().state.cycles;
+    await sf().waitFor((state) => state.cycles > held + 54000000 * 0.7, 30000);  // More than a period of the LED
+    expect(sf().component("led").brightness).toBeLessThan(0.1);
+    await sf().setComponent("key", "pressed", 0);
+    await call("sf.pause");
+  });
+
   it("opens the serial example: the logic analyser reads what the design prints", async () => {
     await sf().loadExample("fpga_hello");
     await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "hello" && state.running, 20000);
