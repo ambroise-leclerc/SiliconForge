@@ -140,6 +140,9 @@ public:
     bool drive(std::string_view pin, double volts);
     [[nodiscard]] std::optional<double> forced(std::string_view pin) const;
 
+    /// What feeds a pin of the chip: the supply of its I/O bank when the board gives it one of its own, else the voltage
+    /// of the chip (#304). The voltage of the chip too for a pin that is not one of the chip plugged here.
+    [[nodiscard]] double pinSupply(const Pin& pin) const noexcept;
     /// Voltage of the net of a hole ("e6", "T+3"), for tests and diagnostics.
     [[nodiscard]] std::optional<double> voltageAt(std::string_view hole) const;
     /// The most iterations a Newton-Raphson run took in the last solve of the non-linear elements (#137); 0 for a circuit without any.

@@ -98,7 +98,8 @@ Sipeed (`Tang_Nano_4K_3603_Schematic`, connecteurs P6 et P7) ; `tools/boards/tan
   (broches 27 à 35) en 2,5 V : `"banks": {"2": 2.5, "3": 1.8}` dans `board.json`. Une broche de ces banques pilote
   son niveau haut, est tirée vers le haut et lit son niveau à la tension de sa banque ; les autres sont à 3,3 V, la
   tension de la puce. Une sortie de la banque 3 n’atteint donc pas le seuil haut d’une entrée à 3,3 V ou à 5 V, comme
-  sur la carte. Sur un adaptateur, toutes les banques sont à 3,3 V.
+  sur la carte. Sur un adaptateur, toutes les banques sont à 3,3 V. La vue « Pins », l’oscilloscope et l’outil
+  `read_pins` de l’agent montrent cette tension, et un clic qui met une broche à l’état haut l’y met.
 
 ## La carte Tang Nano 9K
 
