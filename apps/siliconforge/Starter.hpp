@@ -21,13 +21,17 @@ namespace siliconforge::app::starter {
 
 /// A board a design can be started for, and what the open toolchain calls the chip it carries: the part nextpnr places
 /// for (`--device`) and its family (`--vopt family=`, and `-d` of gowin_pack). Checked with the OSS CAD Suite of
-/// 2026-12-28: the blinking design is placed, routed and packed for both.
+/// 2026-12-28: the blinking design is placed, routed and packed for both. `loader` is the name openFPGALoader has for
+/// the board (`-b`), as its `--list-boards` gives it (v1.2.0 of that suite): the design was programmed in no board
+/// where this was written, none being plugged in.
 struct Board {
     std::string_view id;      ///< The board of the library (boards/<id>)
     std::string_view device;  ///< "GW1NSR-LV4CQN48PC6/I5"
     std::string_view family;  ///< "GW1NS-4"
+    std::string_view loader;  ///< "tangnano4k"
 };
-inline constexpr std::array<Board, 2> boards{{{"tang-nano-4k", "GW1NSR-LV4CQN48PC6/I5", "GW1NS-4"}, {"tang-nano-9k", "GW1NR-LV9QN88PC6/I5", "GW1N-9C"}}};
+inline constexpr std::array<Board, 2> boards{
+    {{"tang-nano-4k", "GW1NSR-LV4CQN48PC6/I5", "GW1NS-4", "tangnano4k"}, {"tang-nano-9k", "GW1NR-LV9QN88PC6/I5", "GW1N-9C", "tangnano9k"}}};
 
 [[nodiscard]] inline const Board* find(std::string_view id) {
     for (const auto& board : boards)
@@ -62,6 +66,8 @@ struct File {
                          board.device, board.family, constraints),
              std::format("gowin_pack -d {} -o build/blink.fs build/pnr.json", board.family),
          }},
+        // Into the chip of the board, until its power is cut (its SRAM); `-f` writes its flash, which it starts from.
+        {"program", {std::format("openFPGALoader -b {} build/blink.fs", board.loader)}},
         {"design", "build/blink.json"},
         {"constraints", constraints},
         {"usage", "build/usage.json"},

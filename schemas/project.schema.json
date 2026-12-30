@@ -32,6 +32,10 @@
       "description": "The commands that build the project, run in its directory in this order, once the person has agreed to them (sf.build).",
       "type": "array", "maxItems": 32, "items": {"type": "string", "minLength": 1, "maxLength": 4096}
     },
+    "program": {
+      "description": "The commands that put what was built in the real chip (openFPGALoader for a board), run in the directory of the project in this order, once the person has agreed to them (sf.program).",
+      "type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 4096}
+    },
     "firmware": {
       "description": "What a microcontroller project loads: an Intel HEX or ELF file, relative to the directory.",
       "$ref": "#/definitions/file"

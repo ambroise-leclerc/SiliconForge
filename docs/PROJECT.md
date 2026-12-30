@@ -48,6 +48,7 @@ Un projet **sans manifeste** reste un projet de microcontrôleur, comme avant qu
 | `sources` | Les fichiers sources, depuis le dossier du projet |
 | `top` | Le module sommet d’un design |
 | `build` | Les commandes qui construisent le projet, dans l’ordre, lancées depuis son dossier |
+| `program` | Les commandes qui mettent ce qui a été construit dans la vraie puce (voir « Programmer la carte ») |
 | `firmware` | Ce qu’un projet de microcontrôleur charge : un fichier Intel HEX ou ELF |
 | `design`, `constraints` | Ce qu’un projet FPGA charge : la netliste écrite par Yosys et les contraintes qui la placent. Les deux, ou aucun |
 | `usage` | Ce que le design prend de la puce : le rapport que Yosys écrit avec `stat -json` après la synthèse pour la puce. Lu après une construction (voir « Ce que le design prend de la puce ») |
@@ -92,7 +93,7 @@ puis les crée :
 | `rtl/blink.v` | Le clignotant de `designs/blink` : l’horloge de 27 MHz divisée par un compteur de 24 bits |
 | `tang-nano-4k.cst` ou `tang-nano-9k.cst` | Les contraintes de la carte : horloge, LED, touche |
 | `.gitignore` | `build/`, où la construction écrit |
-| `siliconforge.json` | Le manifeste, avec les quatre commandes de la chaîne ouverte jusqu’au bitstream (voir « Jusqu’au bitstream »), la netliste à charger et les deux rapports |
+| `siliconforge.json` | Le manifeste, avec les quatre commandes de la chaîne ouverte jusqu’au bitstream (voir « Jusqu’au bitstream »), la commande qui programme la carte, la netliste à charger et les deux rapports |
 
 - **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la section dit lesquels ont
   été créés et lesquels ont été gardés (le design n’est alors pas tout à fait celui qui était montré). Un projet
@@ -322,6 +323,38 @@ manque (aucune machine de la CI ne l’a) :
 SILICONFORGE_OSS_CAD_SUITE=/chemin/vers/oss-cad-suite build/tests/siliconforge_bridge_tests "[toolchain]"
 ```
 
+## Programmer la carte
+
+Le manifeste dit aussi comment ce qui a été construit va dans la vraie puce (#301) : `program`, une liste de
+commandes comme `build`. Un design démarré depuis la fenêtre a la sienne :
+
+```json
+"program": ["openFPGALoader -b tangnano4k build/blink.fs"]
+```
+
+- Quand le manifeste en nomme, la section Build a un bouton **Program**. Les commandes sont montrées d’abord et ne sont
+  lancées qu’avec votre accord, demandé à part de celui de la construction : accepter de construire n’est pas accepter
+  d’écrire dans une puce. L’accord est gardé par projet, et redemandé quand les commandes changent.
+- Elles tournent dans le dossier du projet, avec l’environnement de la chaîne trouvée (`openFPGALoader` est un
+  programme de l’OSS CAD Suite), une par une ; la première qui échoue arrête les suivantes. Ce que chacune a écrit
+  est montré sous « Board », avec le verdict : `programmed`, `failed` ou `stopped`.
+- **Stop** arrête la commande en cours, comme pour une construction. Une construction et une programmation ne
+  tournent jamais ensemble.
+- Rien ne change dans l’émulation : la puce de la fenêtre n’est pas celle de la carte.
+- `openFPGALoader -b tangnano4k` écrit dans la mémoire vive de la puce : le design tient jusqu’à la coupure de
+  l’alimentation. `-f` l’écrit dans sa mémoire flash, d’où elle démarre.
+
+![La section Build après la programmation : le verdict et ce que la commande a écrit](images/build-program.png)
+
+**Ce qui n’a pas été vérifié** : la programmation d’une vraie carte. Aucune n’était branchée sur le poste où cela a
+été écrit. Ce qui l’a été : le nom des cartes pour openFPGALoader 1.2.0 (`tangnano4k`, `tangnano9k`, par son
+`--list-boards`), et ce qu’il répond sans carte (« unable to open ftdi device »), que la section montre tel quel.
+
+Côté pont : `sf.program({"approve": [commandes]})` rend `{"status": "approval", "commands"}` tant que les commandes
+approuvées ne sont pas celles du manifeste, puis `{status, manifest, steps, toolchain}`. `sf.build.stop()` l’arrête.
+Refus : `siliconforge.nothingToBuild` quand le manifeste n’en nomme aucune. Le service ne le propose pas, et l’agent
+n’a pas d’outil pour programmer la carte.
+
 ## Vers Gowin EDA, les outils du fabricant
 
 Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit aussi comme un projet pour Gowin EDA (#301) : dans la section Build,
@@ -367,5 +400,4 @@ carte sans puce connue de Gowin EDA ici), `siliconforge.invalidProject`. Le serv
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
-- La carte n’est pas programmée depuis la fenêtre.
 - Un design ne se démarre que pour une carte, avec un seul modèle (le clignotant en Verilog).

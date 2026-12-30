@@ -18,6 +18,8 @@ export const createBuild = (root, host) => {
   let result = null;    // What the last build that ran answered
   let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
+  let programming = false;  // The board is being programmed (sf.program)
+  let programmed = null;    // What the last programming answered: {status, steps, manifest, toolchain}
   let running = false;   // The commands are running in the application: the build can be asked to stop
   let stopping = false;  // It was asked to: the command it is at is being ended
   let asked = 0;         // The requests to build made of the application: a stop is for the one it was asked of
@@ -43,16 +45,38 @@ export const createBuild = (root, host) => {
     if (commands) all[project.root] = commands; else delete all[project.root];
     prefs.set(approvedKey, JSON.stringify(all));
   };
+  // The commands that program the board are agreed to by themselves: the agreement to build is not one to write in a
+  // chip. Kept as the other is, for each project.
+  const programKey = "siliconforge.program.approved";
+  let agreedProgram = null;
+  const keptPrograms = () => { try { return JSON.parse(prefs.get(programKey) ?? "{}") ?? {}; } catch { return {}; } };
+  const approvedProgram = () => (project?.root ? keptPrograms()[project.root] ?? null : agreedProgram);
+  const approveProgram = (commands) => {
+    agreedProgram = commands;
+    if (!project?.root) return;
+    const all = keptPrograms();
+    all[project.root] = commands;
+    prefs.set(programKey, JSON.stringify(all));
+  };
+  /** What a command did, as a line that opens on what it printed; the one that did not end well is open. */
+  const stepElement = (step) => {
+    const ended = !step.started ? "could not be started" : step.timedOut ? "ended at its time limit" : step.stopped ? "stopped" : `exit ${step.exitCode}`;
+    const ok = step.started && !step.timedOut && !step.stopped && step.exitCode === 0;
+    return h("details", {class: `build-step ${ok ? "ok" : "failed"}`, open: !ok},
+      h("summary", {}, h("code", {}, step.command), " ", h("span", {class: "muted"}, `${ended} · ${step.seconds.toFixed(1)} s`)),
+      h("pre", {}, step.output + (step.truncated ? "\n[the rest of the output was not kept]" : "")));
+  };
 
   function render() {
     const manifest = project?.manifest ?? null;
     const commands = manifest?.build ?? [];
+    const loads = manifest?.declared && !project?.problem ? manifest.program ?? [] : [];  // What programs the board
     // The section is there for a project that says how it is built, on a session that may run commands.
     // ...and stays while it has something to say: the outcome of a build whose commands were since removed, or why a
     // build was refused.
     // A project without a manifest is offered a design to start, when the chip of the window is an FPGA.
     const offer = Boolean(project && !project.problem && manifest && !manifest.declared && templates.length && host.fpga?.());
-    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer || exportable());
+    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer || exportable() || loads.length || programmed);
     if (root.hidden) return;
     $("[data-section=start]").hidden = !offer;
     // A design for a board whose chip Gowin makes is also written as a project for its tools (#301): the section is
@@ -101,12 +125,34 @@ export const createBuild = (root, host) => {
       said.dataset.kept = String(started.kept.length);
     }
     const button = $("[data-action=build]");
-    // While its commands run, the button stops the build: a synthesis may last minutes.
-    button.disabled = building ? !running || stopping : Boolean(project.problem) || commands.length === 0;
-    button.textContent = stopping ? "Stopping…" : running ? "Stop" : building ? "Building…" : "Build";
-    button.title = running ? "Stop the build: the command that runs is ended, and those after it do not run"
+    // While its commands run, the button stops the build: a synthesis may last minutes. The board is not programmed
+    // while the project is built, nor the project built while the board is programmed.
+    const stops = building && running;
+    button.disabled = building ? !running || stopping : programming || Boolean(project.problem) || commands.length === 0;
+    button.textContent = building ? (stopping ? "Stopping…" : running ? "Stop" : "Building…") : "Build";
+    button.title = stops ? "Stop the build: the command that runs is ended, and those after it do not run"
       : "Run the commands of the manifest of the project, then load what it names";
-    button.classList.toggle("primary", !running);
+    button.classList.toggle("primary", !stops);
+    // Putting what was built in the real chip (#301), for a manifest that says how: asked for and stopped as a build.
+    const loader = $("[data-action=program]");
+    loader.hidden = loads.length === 0 && !programming;
+    loader.disabled = programming ? !running || stopping : building;
+    loader.textContent = programming ? (stopping ? "Stopping…" : running ? "Stop" : "Programming…") : "Program";
+    loader.title = programming && running ? "Stop: the command that runs is ended, and those after it do not run"
+      : "Run the commands of the manifest that put what was built in the chip of the board";
+    const board = $("[data-section=program]");
+    board.hidden = !programmed;
+    if (programmed) {
+      const verdict = $("[data-readout=program-verdict]");
+      verdict.textContent = programmed.status;
+      verdict.dataset.status = programmed.status;
+      $("[data-readout=program-said]").textContent = {
+        programmed: "The commands that program the board ended well.",
+        failed: "A command that programs the board failed: what it printed says why.",
+        stopped: "Programming was stopped.",
+      }[programmed.status] ?? "";
+      $("[data-list=program-steps]").replaceChildren(...programmed.steps.map(stepElement));
+    }
     $("[data-readout=commands]").textContent = project.problem ? "" : !manifest?.declared ? "no manifest" : commands.length === 0 ? "no command" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
     const error = $("[data-readout=error]");
     const wrong = project.problem ? `${project.file}${project.problem.path ? ` ${project.problem.path}` : ""}: ${project.problem.message}` : failure || unread;
@@ -202,13 +248,7 @@ export const createBuild = (root, host) => {
       }));
       $("[data-readout=no-diagnostics]").hidden = result.diagnostics.length > 0;
       // What each command printed, the one that failed open.
-      $("[data-list=steps]").replaceChildren(...result.steps.map((step) => {
-        const ended = !step.started ? "could not be started" : step.timedOut ? "ended at its time limit" : `exit ${step.exitCode}`;
-        const ok = step.started && !step.timedOut && step.exitCode === 0;
-        return h("details", {class: `build-step ${ok ? "ok" : "failed"}`, open: !ok},
-          h("summary", {}, h("code", {}, step.command), " ", h("span", {class: "muted"}, `${ended} · ${step.seconds.toFixed(1)} s`)),
-          h("pre", {}, step.output + (step.truncated ? "\n[the rest of the output was not kept]" : "")));
-      }));
+      $("[data-list=steps]").replaceChildren(...result.steps.map(stepElement));
     }
     host.summarize?.(summary);
   }
@@ -231,6 +271,8 @@ export const createBuild = (root, host) => {
       if (chain === null && (read.manifest?.environment === "fpga" || host.fpga?.())) await tools();
       if (mine !== reading) return project;
       if (JSON.stringify(read.manifest ?? null) !== JSON.stringify(project?.manifest ?? null)) failure = "";  // It was said of the manifest before
+      // What a programming said is of its commands: with others, or none, it is said no more.
+      if (JSON.stringify(read.manifest?.program ?? []) !== JSON.stringify(project?.manifest?.program ?? [])) programmed = null;
       project = read;
       unread = "";
     } catch (error) {
@@ -298,6 +340,42 @@ export const createBuild = (root, host) => {
       render();
     }
     return result;
+  }
+
+  /**
+   * Programs the board (#301): asks before commands the person has not agreed to yet, runs them, and shows what they
+   * printed. Resolves to the answer of sf.program ({status: "programmed", "failed" or "stopped", steps}), to {status:
+   * "approval", commands} when the person did not agree, to null when it was refused.
+   */
+  async function program() {
+    if (building || programming) return programmed;
+    programming = true;
+    failure = "";
+    render();
+    try {
+      await refresh();
+      const run = async (commands) => {
+        running = true;
+        ++asked;
+        render();
+        try { return JSON.parse(await host.call("sf.program", JSON.stringify({approve: commands}))); }
+        finally { running = false; stopping = false; render(); }
+      };
+      let answer = await run(approvedProgram());
+      while (answer.status === "approval") {
+        if (!(await ask(answer.commands))) return answer;  // Nothing ran
+        approveProgram(answer.commands);
+        answer = await run(answer.commands);
+      }
+      programmed = answer;
+    } catch (error) {
+      programmed = null;
+      failure = error.message ?? String(error);
+    } finally {
+      programming = false;
+      render();
+    }
+    return programmed;
   }
 
   /**
@@ -403,6 +481,7 @@ export const createBuild = (root, host) => {
   root.addEventListener("click", (event) => {
     if (event.target.closest("[data-action=start]")) start().catch((error) => { failure = error.message ?? String(error); render(); });
     else if (event.target.closest("[data-action=build]")) { if (running) stop(); else build(); }
+    else if (event.target.closest("[data-action=program]")) { if (running) stop(); else program(); }
     else if (event.target.closest("[data-action=export-gowin]")) exportGowin().catch((error) => { failure = error.message ?? String(error); render(); });
     else if (event.target.closest("[data-action=build-refresh]")) tools().then(refresh);
   });
@@ -423,6 +502,11 @@ export const createBuild = (root, host) => {
     get running() { return running; },
     /** Stops the build that runs; resolves to whether one was running. */
     stop,
+    /** Programs the board with the commands of the manifest, once agreed to; see program(). */
+    program,
+    get programming() { return programming; },
+    /** What the last programming answered; null before any, and after one that was refused. */
+    get programmed() { return programmed; },
     /** The dialog that shows the commands before they run. */
     approval,
     /** Writes the project as one for Gowin EDA, with a yes; see exportGowin(). */
