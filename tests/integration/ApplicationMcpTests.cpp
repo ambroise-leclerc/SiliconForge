@@ -2,7 +2,8 @@
 // own port and token, to a client over HTTP.
 
 #include "../../apps/siliconforge/McpClient.hpp"
-#include "../../apps/siliconforge/WebBridge.hpp"
+#include "../../apps/siliconforge/Bridge.hpp"
+#include "../../apps/siliconforge/HostOf.hpp"
 
 #include <webfront/testing/Bdd.hpp>
 #include <siliconforge/circuit/Description.hpp>
@@ -68,7 +69,7 @@ const bool drawnToken = [] {
 struct Window {
     explicit Window(const std::filesystem::path& project)
         : simulation{mcu::create("atmega328p")},
-          bridge{web, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", project},
+          bridge{host, simulation, "", "atmega328p", circuit::builtinDescription("arduino-demo"), "arduino-demo", project},
           server{[this] { web.run(); }} {
         bridge.observeAgent([this](const app::mcp::Activity& entry) {
             std::scoped_lock lock{mutex};
@@ -101,7 +102,8 @@ struct Window {
 
     webfront::WebFront             web{loopback()};
     app::Simulation                simulation;
-    app::WebBridge<webfront::WebFront> bridge;
+    app::HostOf<webfront::WebFront> host{web};  // As the application makes its bridge (main.cpp)
+    app::Bridge                    bridge;
     std::mutex                     mutex;
     std::condition_variable        added;
     std::vector<app::mcp::Activity> journal;

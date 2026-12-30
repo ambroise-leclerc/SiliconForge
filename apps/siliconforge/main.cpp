@@ -5,18 +5,11 @@
 #include "BenchCommand.hpp"
 #include "Confinement.hpp"
 #include "OpenWindow.hpp"
-#include "SessionHost.hpp"
-#include "WebBridge.hpp"
-
-#include <EmbeddedUI.hpp>
+#include "Launch.hpp"
+#include "SessionStore.hpp"
 
 #include <siliconforge/circuit/Circuit.hpp>
 #include <siliconforge/mcu/Registry.hpp>
-
-#include <webfront/WebFront.hpp>
-#include <webfront/services/preferences/PreferencesService.hpp>
-#include <webfront/services/window/WindowService.hpp>
-#include <webfront/testing/Jasmine.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -41,62 +34,14 @@
 #include <vector>
 
 using namespace siliconforge;
+using namespace siliconforge::app::launch;  // The options, and how the interface is served (Launch.hpp)
 
 namespace {
-
-/// The interface embedded in the executable, behind the directory of --ui when one is given (development).
-using Filesystem = webfront::fs::DocumentRootFirstFSWith<app::EmbeddedUI>;
-/// The application served to a browser, and the one shown in a native window.
-using ServedApp = webfront::BasicWF<webfront::NetProvider, Filesystem>;
-using WindowApp = webfront::BasicWFWithFrontend<webfront::NetProvider, Filesystem, webfront::detail::EmbeddedFrontendType>;
-
-/// Where the interface is displayed.
-enum class Display { Window, Browser, None };
-
-struct Options {
-    std::string                  mcu{mcu::defaultName};
-    std::optional<std::filesystem::path> firmware;
-    bool                         headless{false};
-    bool                         newWindow{false};
-    bool                         help{false};
-    bool                         explicitMcu{false};
-    std::optional<std::filesystem::path> mcuFile;
-    std::vector<std::filesystem::path>   mcuPaths;
-    std::optional<std::string>   circuit;  ///< A built-in circuit name or a circuit file; the demonstration circuit by default.
-    Display                      display{webfront::embeddedFrontendAvailable ? Display::Window : Display::Browser};
-    double                       duration{0};  ///< Simulated seconds for headless runs, 0 = until stopped.
-    double                       speed{1.0};   ///< 0 = as fast as possible.
-    std::string                  address{"127.0.0.1"};
-    std::string                  port;  ///< Empty: WEBFRONT_PORT if set, else 9002 with a free port as fallback (WebFront 1.2).
-    std::uint16_t                mcpPort{0};  ///< Of the MCP of the application; 0: a free port.
-    std::optional<std::filesystem::path> ui;  ///< Served in front of the embedded interface (development).
-    bool                         saas{false};  ///< Served to the public (ADR 0012): no window, no terminal, no agent, limits.
-    std::optional<std::filesystem::path> workspace;  ///< The working directory of the editor, the bench and the terminal.
-    std::optional<double>        maxSpeed;  ///< --saas: the fastest emulation a page may ask for.
-    // --saas: where the sessions are kept and how many of them (ADR 0012, decisions 3 and 5).
-    std::optional<std::filesystem::path> data;
-    std::optional<std::size_t>   maxSessions;
-    std::optional<std::size_t>   maxPending;
-    std::optional<std::size_t>   maxStored;
-    std::optional<double>        sessionDays;
-    std::optional<double>        grace;  ///< Seconds.
-    std::vector<std::string>     origins;  ///< --saas: the public origins of the pages, such as https://forge.example.org.
-};
 
 /// Where the service keeps its sessions without --data: <data>/sessions/<id>/.
 const std::filesystem::path defaultSaasData{".siliconforge"};
 /// The port of the service when neither --port nor WEBFRONT_PORT gives one (ADR 0012, decision 4).
 constexpr std::string_view defaultSaasPort{"8080"};
-
-/// A test build driven by CTest (tests/ui) shows even the service in a window, where the specs run in its page. A
-/// distribution build never does: WEBFRONT_JASMINE_TESTING is defined only on the targets of webfront_add_jasmine_test.
-bool driveByJasmine() {
-#ifdef WEBFRONT_JASMINE_TESTING
-    return std::getenv("WEBFRONT_JASMINE_CONFIG") != nullptr;
-#else
-    return false;
-#endif
-}
 
 void printUsage() {
     std::println(R"(Usage: siliconforge [options] [firmware.hex|firmware.elf]
@@ -151,7 +96,7 @@ With --saas, the environment gives the options the command line does not (docs/S
 SILICONFORGE_PORT, SILICONFORGE_DATA, SILICONFORGE_ORIGIN (separated by spaces or commas), SILICONFORGE_MAX_SESSIONS,
 SILICONFORGE_GRACE, SILICONFORGE_MAX_PENDING, SILICONFORGE_MAX_STORED_SESSIONS, SILICONFORGE_SESSION_DAYS,
 SILICONFORGE_MAX_SPEED and SILICONFORGE_UI.)",
-                 webfront::embeddedFrontendAvailable ? "" : " (this build has no native window engine: the system browser)");
+                 hasWindowEngine() ? "" : " (this build has no native window engine: the system browser)");
     std::print("Available microcontrollers:");
     for (auto name : mcu::available())
         std::print(" {}", name);
@@ -383,81 +328,6 @@ int runHeadless(Mcu& mcu, const Options& options) {
     return reason == StopReason::BudgetReached ? 0 : 2;
 }
 
-/// The agent terminal runs programs with the privileges of the user: WebFront allows it only on a literal loopback
-/// address and for pages of the application's own origin.
-bool isLoopback(const std::string& address) {
-    return address == "::1" || address.starts_with("127.");
-}
-
-/// The port the server will listen on when it is known before it binds: --port, else WEBFRONT_PORT. Empty when the
-/// system chooses it (0) or when WebFront may fall back to a free port.
-std::string fixedPort(const Options& options) {
-    auto port = options.port;
-    if (port.empty())
-        if (const auto* variable = std::getenv("WEBFRONT_PORT"))
-            port = variable;
-    return port.empty() || port == "0" || port.find_first_not_of("0123456789") != std::string::npos ? std::string{} : port;
-}
-
-/// The local address of the service, when it listens on the loopback interface (or on every interface): the browser
-/// of the machine reaches it as http://localhost:<port>, an origin of its own that the pages are allowed from.
-std::optional<std::string> localhostOrigin(const Options& options) {
-    const auto port = fixedPort(options);
-    if (!options.saas || port.empty() || !(isLoopback(options.address) || options.address == "0.0.0.0" || options.address == "localhost"))
-        return std::nullopt;
-    return "http://localhost:" + port;
-}
-
-/// The name of what the application keeps between two launches: the placement of its window and its preferences.
-constexpr std::string_view stateName = "siliconforge";
-
-/// The folder of what the application keeps between two launches: empty for the user's state folder of the platform. A
-/// run of the specs keeps its own in a folder of the run, removed at its end: a spec neither reads nor changes what
-/// the person kept.
-const std::filesystem::path& stateFolder() {
-    static const std::filesystem::path folder = [] {
-        if (!driveByJasmine())
-            return std::filesystem::path{};
-        std::error_code code;
-        const auto      base = std::filesystem::temp_directory_path(code);
-        return code ? std::filesystem::path{} : base / std::format("siliconforge-specs-{:08x}", std::random_device{}());
-    }();
-    return folder;
-}
-
-webfront::WebFrontConfig webConfig(const Options& options) {
-    webfront::WebFrontConfig config{.address = options.address, .port = options.port, .documentRoot = options.ui.value_or(std::filesystem::path{}),
-                                    .window = {.title = "SiliconForge", .width = 1480, .height = 960}};
-    // The window comes back where the person left it. Not under the specs, which measure the window they asked for.
-    if (!options.saas && !driveByJasmine())
-        config.window.rememberAs = std::string{stateName};
-    if (isLoopback(options.address) && !options.saas) {  // The service has no terminal, even on a loopback address.
-        config.allowPtyPages                    = true;
-        config.contentPolicy.allowMissingOrigin = false;
-    }
-    if (options.saas) {
-        // The identifier of a session is its only key: no page sends it to another site, and no cache keeps a page.
-        config.contentPolicy.referrerPolicy   = "no-referrer";
-        config.contentPolicy.noSniff          = true;
-        config.contentPolicy.htmlCacheControl = "no-cache";
-        // The pages open their WebSocket from the origin the browser sees: the public one behind a proxy, which
-        // terminates TLS (ADR 0012, decision 7), or http://localhost:<port> on the machine itself.
-        config.contentPolicy.bridgeAllowedOrigins = options.origins;
-        if (const auto local = localhostOrigin(options))
-            config.contentPolicy.bridgeAllowedOrigins.push_back(*local);
-        // UI-SessionsShared opens a second page of a session in a frame. A distribution build refuses a framed page.
-        if (driveByJasmine())
-            config.contentPolicy.framedBridgePaths = {"/s/"};
-    }
-    return config;
-}
-
-/// The circuit of the command line: its description and the name the interface shows.
-struct SelectedCircuit {
-    nlohmann::json description;  ///< Null for a bare board.
-    std::string    name;
-};
-
 /// Resolves --circuit. A missing option means the demonstration circuit. Returns nullopt after reporting an invalid
 /// circuit with the JSON Pointer of its fault.
 std::optional<SelectedCircuit> selectCircuit(const Options& options) {
@@ -475,16 +345,6 @@ std::optional<SelectedCircuit> selectCircuit(const Options& options) {
     return SelectedCircuit{std::move(*loaded), std::filesystem::path{wanted}.filename().string()};
 }
 
-/// What the session may do: everything on the workstation, the limits of ADR 0012 with --saas.
-app::Capabilities capabilities(const Options& options) {
-    if (!options.saas)
-        return app::Capabilities::workstation();
-    auto limits = app::Capabilities::saas();
-    if (options.maxSpeed)
-        limits.maxSpeed = *options.maxSpeed;
-    return limits;
-}
-
 /// The working directory of the workstation: --workspace, else the current directory. Empty after reporting why it
 /// cannot be used.
 std::optional<std::filesystem::path> workspaceOf(const Options& options) {
@@ -498,70 +358,6 @@ std::optional<std::filesystem::path> workspaceOf(const Options& options) {
         return std::nullopt;
     }
     return std::filesystem::absolute(directory).lexically_normal();
-}
-
-/// The bounds of the sessions of the service, from the command line.
-app::HostLimits hostLimits(const Options& options) {
-    app::HostLimits limits{.maxActive = options.maxSessions.value_or(std::max(1u, std::thread::hardware_concurrency()))};
-    if (options.grace)
-        limits.grace = std::chrono::seconds{static_cast<std::chrono::seconds::rep>(std::ceil(*options.grace))};
-    return limits;
-}
-
-app::session::StoreLimits storeLimits(const Options& options) {
-    app::session::StoreLimits limits;
-    if (options.maxPending)
-        limits.maxPending = *options.maxPending;
-    if (options.maxStored)
-        limits.maxStored = *options.maxStored;
-    if (options.sessionDays)
-        limits.retention = std::chrono::hours{static_cast<std::chrono::hours::rep>(std::ceil(*options.sessionDays * 24))};
-    return limits;
-}
-
-/// Set by SIGINT and SIGTERM (`systemctl stop`, Ctrl+C): the server stops, and the program ends as when its window closes.
-std::atomic<bool> stopRequested{false};
-static_assert(std::atomic<bool>::is_always_lock_free, "the flag is set by a signal handler");
-
-void requestStop(int) {
-    stopRequested.store(true);
-}
-
-/// Serves until SIGINT or SIGTERM. The server is stopped from a thread of its own, since a signal handler can only set
-/// a flag; what serve() and serveSessions() do next (saving the sessions) then runs as usual.
-template <typename App>
-void runUntilStopped(App& web) {
-    std::signal(SIGINT, requestStop);
-    std::signal(SIGTERM, requestStop);
-    std::jthread watcher{[&web](std::stop_token token) {
-        while (!token.stop_requested() && !stopRequested.load())
-            std::this_thread::sleep_for(std::chrono::milliseconds{100});
-        if (!token.stop_requested())
-            web.stop();
-    }};
-    web.run();
-}
-
-/// Serves the sessions of the service (--saas) until the program is stopped, or until the window of a UI test closes.
-template <typename App>
-int serveSessions(App& web, app::session::Store& store, app::SessionStart start, const Options& options) {
-    int exitCode = 0;
-    {
-        app::SessionHost<App>         host{web, store, std::move(start), hostLimits(options)};
-        webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
-        std::println("SiliconForge (SaaS): http://{}:{}/", localhostOrigin(options) ? "localhost" : options.address, web.port());
-        for (const auto& origin : options.origins)
-            std::println("Public origin: {}", origin);
-        std::println("Sessions: {}, at most {} at once", store.root().string(), hostLimits(options).maxActive);
-        std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
-        if (options.display == Display::None)
-            runUntilStopped(web);
-        else
-            web.show("new/");  // A UI test: the window opens a session of its own.
-        web.shutdown();  // The spaces of the sessions go before the server; the host is destroyed after it stopped.
-        exitCode = tests.exitCode();
-    }
-    return exitCode;
 }
 
 /// The service: the options of the command line become what every new session starts with.
@@ -588,172 +384,13 @@ int runService(const Options& options, SelectedCircuit circuit, std::optional<Pr
     }
     try {
         app::session::Store store{options.data.value_or(defaultSaasData) / "sessions", storeLimits(options)};
-        if constexpr (webfront::embeddedFrontendAvailable) {
-            if (options.display == Display::Window) {
-                WindowApp window{webConfig(options)};
-                return serveSessions(window, store, std::move(start), options);
-            }
-        }
-        ServedApp web{webConfig(options)};
-        return serveSessions(web, store, std::move(start), options);
+        if (hasWindowEngine() && options.display == Display::Window)
+            return serveSessionsInWindow(options, store, std::move(start));
+        return serveSessionsInBrowser(options, store, std::move(start));
     } catch (const std::exception& error) {
         std::println(stderr, "siliconforge: {}", error.what());
         return 1;
     }
-}
-
-/// Serves the interface until the window is closed or, without a window, until the program is stopped.
-template <typename App>
-int serve(App& web, app::Simulation& simulation, const Options& options, const std::string& firmwareName, SelectedCircuit circuit,
-          const std::filesystem::path& workspace) {
-    app::WebBridge<App> bridge{web, simulation, firmwareName,
-                               options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
-                               std::move(circuit.description), std::move(circuit.name), workspace, capabilities(options),
-                               options.mcpPort};
-    webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
-    // The page of the native window sets its application menu (ui/menu.js) through the window service, which answers the
-    // embedded view only: a page in a browser is refused and keeps its buttons.
-    webfront::services::Window<App> windowService{web};
-    // What the page finds again at the next window (theme, sizes of the panels, views: ui/prefs.js) is kept by the
-    // application, for its window only: the storage of a page follows the port of its address. The service keeps nothing
-    // for its sessions, whose pages have their browser's storage.
-    std::optional<webfront::services::Preferences<App>> preferences;
-    if (!options.saas)
-        preferences.emplace(web, webfront::services::PreferencesOptions{.name = std::string{stateName}, .directory = stateFolder()});
-    const auto limits = capabilities(options);
-    // The file a menu entry opens (Open Firmware…, Open Circuit…, Open MCU Description…), chosen in a dialog of the
-    // system: a native menu is no gesture in the page, which a file input needs. The view of the window only. The page
-    // is told later with the name and the content of the file, as a file input gives them, or with an empty name when
-    // the dialog is dismissed: siliconForge.onFileChosen(request, name, bytes, problem).
-    web.cppFunction("sf.chooseFile", [&web, limits](typename App::UI caller, std::string kind, double request) -> webfront::ResultTask<void> {
-        using webfront::frontend::FileDialog;
-        if (!caller.isEmbeddedView())
-            throw webfront::BridgeError("siliconforge.notInWindow", "A file dialog of the system opens from the native window only");
-        FileDialog dialog{.kind = FileDialog::Kind::open};
-        std::size_t limit = limits.jsonLimit;
-        if (kind == "firmware") {
-            dialog.title   = "Open Firmware";
-            dialog.filters = {{"Firmware", {"hex", "ihx", "elf"}}};
-            limit          = limits.firmwareLimit;
-        } else if (kind == "circuit") {
-            dialog.title   = "Open Circuit";
-            dialog.filters = {{"Circuit", {"json"}}};
-        } else if (kind == "mcu") {
-            dialog.title   = "Open MCU Description";
-            dialog.filters = {{"MCU description", {"json"}}};
-        } else if (kind == "netlist") {  // The two files of a design for an FPGA, asked one after the other
-            dialog.title   = "Open Design: Netlist";
-            dialog.filters = {{"Netlist written by Yosys", {"json"}}};
-            limit          = limits.firmwareLimit;
-        } else if (kind == "constraints") {
-            dialog.title   = "Open Design: Constraints";
-            dialog.filters = {{"Constraints", {"cst"}}};
-        } else {
-            throw webfront::BridgeError("siliconforge.invalidArgument", "Unknown kind of file: " + kind);
-        }
-        const auto answer = [caller, request, limit](std::vector<std::filesystem::path> paths) {
-            std::string               name, problem;
-            std::vector<std::uint8_t> bytes;
-            if (!paths.empty()) {
-                try {
-                    name = paths.front().filename().string();
-                    std::error_code code;
-                    const auto      size = std::filesystem::file_size(paths.front(), code);
-                    if (code)
-                        throw std::runtime_error("the file cannot be read");
-                    if (limit && size > limit)
-                        throw std::runtime_error(std::format("the file has {} bytes, more than the {} allowed", size, limit));
-                    std::ifstream input(paths.front(), std::ios::binary);
-                    if (!input)
-                        throw std::runtime_error("the file cannot be opened");
-                    bytes.resize(static_cast<std::size_t>(size));
-                    input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-                    // The whole file, as its size said: a file cut short or grown meanwhile is not what was chosen.
-                    if (static_cast<std::size_t>(input.gcount()) != bytes.size() || input.peek() != std::ifstream::traits_type::eof())
-                        throw std::runtime_error("the file could not be read whole");
-                } catch (const std::exception& error) {
-                    problem = error.what();
-                    bytes.clear();
-                }
-            }
-            caller.jsFunction("siliconForge.onFileChosen")(request, name, bytes, problem);
-        };
-        // For the specs: a path that answers in place of the dialog, which no spec can choose in. One for a kind of file
-        // (SILICONFORGE_TEST_CHOSEN_NETLIST) comes before the one for every kind.
-        std::string specific = "SILICONFORGE_TEST_CHOSEN_" + kind;
-        std::ranges::transform(specific, specific.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        for (const auto& variable : {specific, std::string{"SILICONFORGE_TEST_CHOSEN_FILE"}})
-            if (const auto* chosen = std::getenv(variable.c_str()); chosen && *chosen) {
-                answer({std::filesystem::path(chosen)});
-                co_return;
-            }
-        co_await (web.uiExecutor().schedule() | webfront::networking::ex::then([caller, dialog = std::move(dialog), answer] {
-            const auto window = caller.windowControl().get();
-            if (!window || !(*window)->showFileDialog(dialog, answer))
-                answer({});
-        }));
-    });
-    // The "Export…" of the native window: a dialog of the system says where the circuit goes, and the application writes
-    // it there. The page hands the text and a name to propose; the path stays here. The page is told later:
-    // siliconForge.onFileSaved(request, name, problem), with an empty name when the dialog is dismissed.
-    web.cppFunction("sf.saveFile", [&web, limits](typename App::UI caller, double request, std::string suggested, std::string text) -> webfront::ResultTask<void> {
-        using webfront::frontend::FileDialog;
-        if (!caller.isEmbeddedView())
-            throw webfront::BridgeError("siliconforge.notInWindow", "A file dialog of the system opens from the native window only");
-        if (limits.jsonLimit && text.size() > limits.jsonLimit)
-            throw webfront::BridgeError("siliconforge.invalidArgument", "The circuit is too large to be written");
-        FileDialog dialog{.kind = FileDialog::Kind::save, .title = "Export Circuit", .filters = {{"Circuit", {"json"}}}, .suggestedName = std::move(suggested)};
-        if (!webfront::frontend::validFileDialog(dialog))
-            throw webfront::BridgeError("siliconforge.invalidArgument", "This name cannot be proposed for the file");
-        const auto answer = [caller, request, text = std::move(text)](std::vector<std::filesystem::path> paths) {
-            std::string name, problem;
-            if (!paths.empty()) {
-                auto path = paths.front();
-                if (!path.has_extension())
-                    path += ".json";
-                name = path.filename().string();
-                std::ofstream output(path, std::ios::binary | std::ios::trunc);
-                output << text;
-                if (!output.flush())
-                    problem = "the file could not be written";
-            }
-            caller.jsFunction("siliconForge.onFileSaved")(request, name, problem);
-        };
-        // For the specs: a path that answers in place of the dialog, which no spec can choose in. Without one, a spec has
-        // no dialog at all: the page keeps its own way of handing the file.
-        if (const auto* chosen = std::getenv("SILICONFORGE_TEST_SAVED_FILE"); chosen && *chosen) {
-            answer({std::filesystem::path(chosen)});
-            co_return;
-        }
-        if (driveByJasmine())
-            throw webfront::BridgeError("siliconforge.notInWindow", "No dialog of the system under the specs");
-        co_await (web.uiExecutor().schedule() | webfront::networking::ex::then([caller, dialog = std::move(dialog), answer] {
-            const auto window = caller.windowControl().get();
-            if (!window || !(*window)->showFileDialog(dialog, answer))
-                answer({});
-        }));
-    });
-    if (options.firmware)
-        simulation.run();
-    // In its window the application is not a page to open: the address is told where the interface is served to be opened
-    // (a browser, another machine), or when the person chose the port (--port, WEBFRONT_PORT) or the address.
-    const bool inWindow = std::same_as<App, WindowApp> && options.display == Display::Window;
-    const char* const environmentPort = std::getenv("WEBFRONT_PORT");  // WebFront reads it when --port gives none
-    if (!inWindow || !options.port.empty() || (environmentPort && *environmentPort) || options.address != "127.0.0.1")
-        std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
-    if (const auto agent = bridge.agentUrl())
-        std::println("MCP server of the agent: {} (Authorization: Bearer $SILICONFORGE_MCP_TOKEN in the terminal of the window)", *agent);
-    std::fflush(stdout);  // A service writes to a journal, not a terminal: the address must not wait in a buffer.
-    if (options.display == Display::None)
-        runUntilStopped(web);
-    else
-        web.show("index.html");
-    app::applicationmcp::shutdown(web);  // Always: the pin observers and test hooks must be gone before the bridge is destroyed.
-    if (driveByJasmine() && !stateFolder().empty()) {
-        std::error_code ignored;
-        std::filesystem::remove_all(stateFolder(), ignored);
-    }
-    return tests.exitCode();
 }
 
 }  // namespace
@@ -872,23 +509,20 @@ int main(int argc, char** argv) {
     try {
         // The native window comes first: the simulation starts its thread when it is built, and WebFront repairs the
         // environment inherited from a Snap terminal only while the process has a single thread.
-        std::optional<WindowApp> window;
-        if constexpr (webfront::embeddedFrontendAvailable) {
-            if (options->display == Display::Window) {
-                try {
-                    window.emplace(webConfig(*options));
-                } catch (const std::exception& error) {
-                    // Typically no graphical session (no DISPLAY or WAYLAND_DISPLAY): fall back to the browser.
-                    std::println(stderr, "siliconforge: no native window ({}), using the system browser", error.what());
-                }
+        std::unique_ptr<Window> window;
+        if (hasWindowEngine() && options->display == Display::Window) {
+            try {
+                window = openWindow(*options);
+            } catch (const std::exception& error) {
+                // Typically no graphical session (no DISPLAY or WAYLAND_DISPLAY): fall back to the browser.
+                std::println(stderr, "siliconforge: no native window ({}), using the system browser", error.what());
             }
         }
         app::Simulation simulation{std::move(device)};
         simulation.setSpeed(options->speed);
         if (window)
-            return serve(*window, simulation, *options, firmwareName, std::move(*selected), *workspace);
-        ServedApp web{webConfig(*options)};
-        return serve(web, simulation, *options, firmwareName, std::move(*selected), *workspace);
+            return window->serve(simulation, *options, firmwareName, std::move(*selected), *workspace);
+        return serveInBrowser(simulation, *options, firmwareName, std::move(*selected), *workspace);
     } catch (const std::exception& error) {
         std::println(stderr, "siliconforge: {}", error.what());
         return 1;

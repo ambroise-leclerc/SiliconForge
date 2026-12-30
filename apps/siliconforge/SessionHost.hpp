@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Capabilities.hpp"
+#include "SessionStart.hpp"
 #include "SessionState.hpp"
 #include "SessionStore.hpp"
 #include "Simulation.hpp"
-#include "WebBridge.hpp"
+#include "Bridge.hpp"
+#include "HostOf.hpp"
 
 #include <siliconforge/core/loader/ProgramImage.hpp>
 #include <siliconforge/mcu/Description.hpp>
@@ -46,47 +48,6 @@
 ///   emulation stops. Its URL then opens it again from that state, the microcontroller starting from a reset; until the
 ///   last save is written, a page that says so tries again.
 namespace siliconforge::app {
-
-/// What a new session starts with: what the administrator gave on the command line, read once at startup. A path never
-/// comes from a browser.
-struct SessionStart {
-    std::optional<std::string>  mcuName;         ///< A chip of the catalog; unset when `mcuDescription` is given.
-    std::string                 mcuDescription;  ///< The JSON text of --mcu-file.
-    std::optional<ProgramImage> firmware;
-    std::vector<std::uint8_t>   firmwareBytes;  ///< The file `firmware` was read from, which the sessions save.
-    std::string                 firmwareName;
-    nlohmann::json              circuit;  ///< Null for a bare board.
-    std::string                 circuitName;
-    double                      speed{1.0};
-    Capabilities                capabilities{Capabilities::saas()};
-
-    /// A new chip, without firmware. Throws when it cannot be made (it was made once at startup, so it can).
-    [[nodiscard]] std::unique_ptr<Mcu> chip() const {
-        std::unique_ptr<Mcu> made;
-        if (mcuName)
-            made = mcu::create(*mcuName);
-        else if (auto loaded = mcu::loadJson(mcuDescription))
-            made = std::move(*loaded);
-        if (!made)
-            throw std::runtime_error("The microcontroller of the sessions cannot be made");
-        return made;
-    }
-
-    /// A new chip, with the firmware loaded.
-    [[nodiscard]] std::unique_ptr<Mcu> device() const {
-        auto made = chip();
-        if (firmware)
-            made->load(*firmware);
-        return made;
-    }
-};
-
-/// The bounds of the emulations in memory (ADR 0012, decision 5).
-struct HostLimits {
-    std::size_t          maxActive{1};       ///< Emulations at once.
-    std::chrono::seconds grace{10 * 60};     ///< How long a session without a page keeps its emulation.
-    std::chrono::seconds purgeEvery{3600};   ///< How often the store purges the sessions unused for too long.
-};
 
 namespace sessionpage {
 
@@ -207,7 +168,8 @@ private:
         // Destroyed in the reverse order: the space first (its pages close and its functions are gone), then the bridge
         // and the emulation it observes, which end() moves out first to destroy them away from the server thread.
         std::unique_ptr<Simulation>       simulation;
-        std::unique_ptr<WebBridge<Space>> bridge;
+        std::unique_ptr<HostOf<Space>>    host;  // The space for the bridge, which it outlives
+        std::unique_ptr<Bridge>           bridge;
         std::unique_ptr<Space>            space;
         webfront::UISubscription          started;
         std::optional<webfront::TaskHandle> grace;
@@ -254,6 +216,7 @@ private:
                 ++running;
             } catch (const std::exception&) {
                 live.bridge.reset();
+                live.host.reset();
                 live.simulation.reset();
                 store.release(id);
                 refusal = session::Refusal::failed;
@@ -373,9 +336,10 @@ private:
         const auto runs    = saved.running.value_or(!firmwareName.empty());
         live.simulation = std::make_unique<Simulation>(std::move(device));
         live.simulation->setSpeed(saved.speed.value_or(start.speed));
-        live.bridge = std::make_unique<WebBridge<Space>>(*live.space, *live.simulation, firmwareName,
-                                                         catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
-                                                         circuitName, directory, start.capabilities);
+        live.host   = std::make_unique<HostOf<Space>>(*live.space);
+        live.bridge = std::make_unique<Bridge>(*live.host, *live.simulation, firmwareName,
+                                               catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
+                                               circuitName, directory, start.capabilities);
         live.bridge->keepSources(std::move(mcuText), std::move(firmwareBytes));
         if (resumed)
             live.bridge->restoreDocument(*saved.circuit);
@@ -383,7 +347,7 @@ private:
         if (runs)
             live.simulation->run();  // Before the first save, which records the run state; a bare chip may run too.
         live.bridge->persist(directory, restored.created);
-        live.bridge->adopt(ui);
+        live.bridge->adopt(live.host->browser(ui));
     }
 
     /// Whether the emulation of a session is still stopping: its last save is not written yet.
@@ -435,6 +399,7 @@ private:
             return;
         auto simulation = std::move(found->second.simulation);
         auto bridge     = std::move(found->second.bridge);
+        auto host       = std::move(found->second.host);
         auto id         = found->first;
         if (found->second.grace)
             found->second.grace->requestStop();
@@ -446,8 +411,9 @@ private:
             std::scoped_lock lock{stoppingMutex};
             stopping.insert(id);
         }
-        reapers.push_back(std::async(std::launch::async, [this, id = std::move(id), bridge = std::move(bridge), simulation = std::move(simulation)]() mutable {
+        reapers.push_back(std::async(std::launch::async, [this, id = std::move(id), bridge = std::move(bridge), host = std::move(host), simulation = std::move(simulation)]() mutable {
             bridge.reset();  // Saves the last state of the session.
+            host.reset();
             simulation.reset();
             store.release(id);
             {
