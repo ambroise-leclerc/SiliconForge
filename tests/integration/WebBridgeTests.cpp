@@ -2244,6 +2244,113 @@ const Scenario circuitSaveStaysInTheProject{"circuit_save stays in the project, 
 
 // The recipes of #240: what the two ways of loading a firmware and the optional load of bench_run do today, so that the
 // migration of the MCP server keeps it.
+const Scenario theAgentWorksOnAnFpgaWithItsOwnTools{"The agent is told how a design is made for an FPGA, loads one, and builds the project with the commands the person agreed to", {"app", "bridge", "mcp", "build"}, [] {
+    const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-agent-fpga";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory / "prebuilt");
+    const auto source = [](const char* relative) {
+        std::ifstream file{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    { std::ofstream{directory / "prebuilt" / "blink.json", std::ios::binary} << source("designs/blink/blink.json"); }
+    { std::ofstream{directory / "tang-nano-4k.cst", std::ios::binary} << source("designs/blink/tang-nano-4k.cst"); }
+#if defined(_WIN32)
+    const std::vector<std::string> commands{"for /l %i in (1,1,400) do @echo 0123456789abcdef", "echo rtl/blink.v:4: Warning: something to see",
+                                            "copy /y prebuilt\\blink.json build\\top.json"};
+#else
+    const std::vector<std::string> commands{"i=0; while [ $i -lt 400 ]; do echo 0123456789abcdef; i=$((i+1)); done", "echo 'rtl/blink.v:4: Warning: something to see'",
+                                            "cp prebuilt/blink.json build/top.json"};
+#endif
+    const auto manifest = [&](const std::vector<std::string>& run) {
+        std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},  {"environment", "fpga"},      {"board", "tang-nano-4k"},
+                                                               {"build", run},        {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"}}
+                                                              .dump();
+    };
+    manifest(commands);
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", "atmega328p", nullptr, {}, directory};
+
+    then("status says what the chip is, and its steps are those of a design for an FPGA", [&] {
+        const auto micro = data(tool(bridge, "status"));
+        checkEqual(micro.at("environment"), "mcu");
+        check(micro.at("howTo").get<std::string>().contains("avr-gcc"));
+        web.select("gw1nsr-4c");
+        const auto status = data(tool(bridge, "status"));
+        checkEqual(status.at("environment"), "fpga");
+        const auto howTo = status.at("howTo").get<std::string>();
+        check(howTo.contains("GW1NSR-4C"));
+        check(howTo.contains("Verilog"));
+        check(howTo.contains("load_design"));
+        check(howTo.contains("build"));
+        check(!howTo.contains("avr-gcc"));  // No C for a chip that has no processor
+    });
+    then("load_design loads a netlist of the project with its constraints, and says what does not fit", [&] {
+        // A microcontroller takes no design.
+        check(!refusalOf(tool(bridge, "load_design", {{"design", "prebuilt/blink.json"}, {"constraints", "tang-nano-4k.cst"}})).empty());
+        web.select("gw1nsr-4c");
+        const auto loaded = data(tool(bridge, "load_design", {{"design", "prebuilt/blink.json"}, {"constraints", "tang-nano-4k.cst"}, {"run", false}}));
+        checkEqual(loaded.at("firmware"), "blink.json");
+        checkEqual(loaded.at("running"), false);
+        checkEqual(loaded.at("environment"), "fpga");
+        checkEqual(data(tool(bridge, "load_design", {{"design", "prebuilt/blink.json"}, {"constraints", "tang-nano-4k.cst"}})).at("running"), true);
+        // A file outside the project, one that is not there, constraints that are not: refused, and the design stays.
+        check(!refusalOf(tool(bridge, "load_design", {{"design", "../blink.json"}, {"constraints", "tang-nano-4k.cst"}})).empty());
+        check(!refusalOf(tool(bridge, "load_design", {{"design", "prebuilt/blink.json"}, {"constraints", "nothing.cst"}})).empty());
+        check(!refusalOf(tool(bridge, "load_design", {{"design", "tang-nano-4k.cst"}, {"constraints", "tang-nano-4k.cst"}})).empty());
+        check(!refusalOf(tool(bridge, "load_design", {{"design", "prebuilt/blink.json"}})).empty());
+        checkEqual(data(tool(bridge, "status")).at("firmware"), "blink.json");
+        checkEqual(data(tool(bridge, "status")).at("running"), true);  // What ran goes on running: a refusal changes nothing
+    });
+    then("build runs nothing the person has not agreed to in the window, and says which commands they are", [&] {
+        web.select("gw1nsr-4c");
+        const auto refused = refusalOf(tool(bridge, "build"));
+        check(refused.contains("has not agreed"));
+        check(refused.contains("something to see"));  // The commands, for the agent to tell the person
+        check(!std::filesystem::exists(directory / "build"));
+    });
+    then("once the person agreed in the window, build runs the commands, loads the design and says what the tools said", [&] {
+        web.select("gw1nsr-4c");
+        // The person presses Build and agrees: the page gives the commands back.
+        checkEqual(Json::parse(bridge.build(Json{{"approve", commands}}.dump())).at("status"), "built");
+        const auto built = data(tool(bridge, "build"));
+        checkEqual(built.at("status"), "built");
+        check(built.at("loaded") == Json({{"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"}}));
+        check(!built.contains("manifest"));
+        require(built.at("steps").size() == commands.size());
+        // The end of a long output is kept, and said to be cut.
+        const auto& first = built.at("steps")[0];
+        checkEqual(first.at("outputCut"), true);
+        check(first.at("output").get<std::string>().size() <= 4000 && first.at("output").get<std::string>().size() > 3990);
+        check(!built.at("steps")[1].contains("outputCut"));
+        require(built.at("diagnostics").size() == 1);
+        checkEqual(built.at("diagnostics")[0].at("path"), "rtl/blink.v");
+        checkEqual(built.at("emulation").at("firmware"), "top.json");
+        checkEqual(built.at("emulation").at("environment"), "fpga");
+        checkEqual(built.at("emulation").at("running"), true);  // What it loaded runs: the agent is about to read its pins
+        checkEqual(data(tool(bridge, "build", {{"run", false}})).at("emulation").at("running"), false);
+        // Other commands are not those the person agreed to: refused again, until the person agrees to them.
+        auto more = commands;
+        more.push_back("echo one more");
+        manifest(more);
+        check(refusalOf(tool(bridge, "build")).contains("one more"));
+        checkEqual(Json::parse(bridge.build(Json{{"approve", more}}.dump())).at("status"), "built");
+        checkEqual(data(tool(bridge, "build")).at("steps").size(), more.size());
+        // Only the latest agreement holds, as in the window: back to the first commands, the agent is refused again,
+        // and its own calls never count as an agreement.
+        manifest(commands);
+        check(refusalOf(tool(bridge, "build")).contains("has not agreed"));
+        check(refusalOf(tool(bridge, "build")).contains("has not agreed"));
+    });
+    then("the service has no tool that builds", [&] {
+        app::Simulation other{mcu::create("atmega328p")};
+        TestApp         page;
+        app::WebBridge  service{page, other, "", "atmega328p", nullptr, {}, directory, app::Capabilities::saas()};
+        const auto&     tools = service.agentTools();
+        check(std::ranges::find(tools, std::string{"build"}, &app::mcp::Tool::name) == tools.end());
+    });
+}};
+
 const Scenario aFirmwareLoadedByTheToolAndByThePageIsTheSame{"load_firmware and sf.loadFirmware load the same firmware alike", {"app", "bridge", "mcp"}, [] {
     const std::filesystem::path firmware = std::filesystem::path{SILICONFORGE_FIRMWARE_DIR} / "blink.hex";
     if (!std::filesystem::exists(firmware))
