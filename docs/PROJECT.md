@@ -158,6 +158,12 @@ Une fois les commandes lancées, la réponse est :
 
 ### Dans la fenêtre
 
+Pour un design (un projet FPGA, ou un projet auquel la section propose d’en démarrer un), la section dit d’abord
+**quels outils de la chaîne sont sur le poste** (#391) : ceux qui sont trouvés, avec la version de Yosys, et ceux qui
+manquent. Sans Yosys, elle dit que les commandes qui s’en servent échoueront et comment y remédier (installer l’OSS
+CAD Suite, ou la désigner par `SILICONFORGE_OSS_CAD_SUITE`) ; un manifeste dont les commandes n’utilisent pas la
+chaîne ouverte n’est pas concerné. C’est relu à **Refresh** et après chaque construction.
+
 L’onglet Bench a une section **Build** quand le manifeste du projet nomme des commandes (ou quand il est faux : la
 section dit alors où et pourquoi, et n’offre rien à lancer). Le service ne l’a pas.
 

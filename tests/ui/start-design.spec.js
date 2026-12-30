@@ -31,6 +31,8 @@ describe("Starting a design from the window", () => {
   });
 
   it("offers nothing to a microcontroller project without a manifest", async () => {
+    expect(readout("tools").hidden).toBe(true);  // Nor a word of the synthesis programs: it has no design...
+    expect(build().toolchain).toBeNull();        // ...and they are not even looked for
     expect(build().project.manifest.declared).toBe(false);
     expect(sf().state.environment).toBe("mcu");
     expect(panel().hidden).toBe(true);
@@ -47,6 +49,20 @@ describe("Starting a design from the window", () => {
     expect(select.value).toBe("tang-nano-9k");
     expect(readout("commands").textContent).toBe("no manifest");
     expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
+    // Before a design is started, the section says whether this machine can build one (#391).
+    const chain = JSON.parse(await call("sf.toolchain"));
+    await until(() => build().toolchain !== null && !readout("tools").hidden, "the synthesis programs looked for");
+    expect(build().toolchain.ready).toBe(chain.ready);
+    expect(readout("tools").hidden).toBe(false);
+    if (chain.ready) {
+      expect(readout("tools").dataset.state).toBe("ready");
+      expect(readout("tools").textContent).toMatch(/^Toolchain: yosys \(Yosys [^)]+\)/);
+    } else {
+      expect(readout("tools").dataset.state).toBe("missing");
+      expect(readout("tools").textContent).toContain("Install OSS CAD Suite, or name an unpacked one with SILICONFORGE_OSS_CAD_SUITE.");
+    }
+    // Every program that is not found is named, whether Yosys is there or not.
+    for (const tool of chain.tools.filter((entry) => !entry.found && !entry.needed)) expect(readout("tools").textContent).toContain(tool.name);
     expect(panel().querySelector(".section-summary").textContent).toBe("no manifest");
     // Back to a microcontroller, the offer goes; to the other FPGA, it comes back with the board of that one.
     await sf().selectMcu("atmega328p");
@@ -137,11 +153,29 @@ describe("Starting a design from the window", () => {
     expect(build().approval.querySelectorAll("[data-list=commands] li").length).toBe(4);
     build().approval.querySelector("button[value=run]").click();
     const result = await pending;
-    // The machines that run this test have no Yosys: the build fails at its first command, and the section says why.
+    // The machines of the CI have no Yosys: the build fails at its first command, and the section says why.
     if (!result.toolchain.ready) {
       expect(result.status).toBe("failed");
       expect(result.steps.length).toBe(1);
-      expect(readout("toolchain").hidden).toBe(false);
+      expect(readout("tools").dataset.state).toBe("missing");
+    } else if (["nextpnr-himbaechel", "gowin_pack"].every((name) => build().toolchain.tools.find((tool) => tool.name === name)?.found)) {
+      // With the open toolchain on this machine, the Build button takes the design down to the bitstream and loads it.
+      expect(result.status).toBe("built");
+      expect(result.steps.map((step) => step.exitCode)).toEqual([0, 0, 0, 0]);
+      expect(result.loaded).toEqual({design: "build/blink.json", constraints: "tang-nano-4k.cst"});
+      // What the tools report depends on their version: the reports are those of this build, and are shown.
+      expect(result.usage.written).toBe(true);
+      const luts = result.usage.resources[0];
+      expect([luts.name, luts.available, luts.over]).toEqual(["luts", 4608, false]);
+      expect(luts.used).toBeGreaterThan(0);
+      expect(result.timing.written).toBe(true);
+      expect(result.timing.clocks.length).toBe(1);
+      expect(result.timing.clocks[0].achieved).toBeGreaterThan(0);
+      await sf().waitFor((state) => state.design?.top === "blink", 20000);
+      expect(panel().querySelector(".section-summary").textContent).toContain(`${luts.used} / 4608 LUT`);
+      expect(panel().querySelector("[data-list=clocks] tr").textContent).toContain("27.00 MHz asked");
+      panel().scrollIntoView({block: "start"});
+      if (window.webFrontCapture) await webFrontCapture.screenshot("start-design-built");
     } else {
       expect(["built", "notLoaded", "failed"]).toContain(result.status);
     }
