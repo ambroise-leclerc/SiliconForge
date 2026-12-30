@@ -178,6 +178,7 @@ describe("The window of an environment", () => {
     await until(() => gallery.shown.length === examples.length, "the gallery of the FPGA");
     expect(kinds()).toEqual(["FPGA", "Microcontroller"]);
     expect(environmentOf(gallery.shown[0])).toBe("fpga");
+    if (window.webFrontCapture) await window.webFrontCapture.screenshot("examples-fpga");
     gallery.close();
   });
 
