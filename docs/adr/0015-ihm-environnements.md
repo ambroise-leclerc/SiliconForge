@@ -126,6 +126,13 @@ Réalisé par #310, en plusieurs pas :
   la région lue par les lecteurs d’écran en cinq, et le dialogue qui rend la valeur de son bouton en deux : chacune
   n’existe plus qu’une fois (`h`, `make`, `liveRegion`, `answerOf`). Les fabriques qui posent leur élément dans un
   parent (`ui/inspector.js`, les dessins SVG) restent où elles sont : elles ne font pas la même chose.
+- **Fait en partie : `ui/siliconforge.js` découpé.** Cinq parties à l’interface étroite ont leur fichier, et disent
+  dans leurs paramètres ce qu’elles demandent à la page : la vue des broches et la lampe de la carte
+  (`ui/pins-view.js`), la section CPU ou Design (`ui/cpu-view.js`), les réglages gardés avec la session
+  (`ui/session-settings.js`), les sections repliables (`ui/sections.js`) et les onglets de la colonne latérale
+  (`ui/side-tabs.js`). La racine passe de 1 889 à 1 513 lignes. Y restent la composition, l’API d’automatisation, les
+  commandes et le protocole entre fenêtres : ce dernier touche une quinzaine de variables de la page, et le sortir
+  demanderait d’abord de leur donner un modèle commun.
 - **Fait, dans la mesure que les chiffres justifient : le chargement à la demande.** `UI-Startup` mesure le démarrage
   (`docs/benchmarks/ui-startup.json`) : la page est pilotable en 0,2 s et dessine sa première trame à 0,25 s, avec des
   scripts classiques comme avec des modules ; l’écart entre les deux est plus petit que celui d’un démarrage au
