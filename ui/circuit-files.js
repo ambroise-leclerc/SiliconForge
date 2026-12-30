@@ -269,16 +269,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     refreshList();
   };
 
-  // The environments a project is made for (#312, ADR 0015). The microcontroller is the one there is today; the others
-  // are shown as what is coming, and cannot be chosen yet.
-  const environments = [
-    {id: "mcu", title: "Microcontroller", detail: "A chip, its firmware and the circuit around them.",
-     glyph: `<rect x="9" y="5" width="14" height="22" rx="2"/><path d="M9 9H5M9 14H5M9 19H5M9 24H5M23 9h4M23 14h4M23 19h4M23 24h4"/>`},
-    {id: "fpga", title: "FPGA", detail: "A Gowin chip of a Tang Nano 4K or 9K, the design Yosys made of your Verilog, and the circuit around them.", soon: "With the FPGA engine",
-     glyph: `<rect x="5" y="5" width="22" height="22" rx="2"/><path d="M12.3 5v22M19.7 5v22M5 12.3h22M5 19.7h22"/>`},
-    {id: "riscv", title: "RISC-V", detail: "A 32-bit core and its peripherals.", soon: "Planned",
-     glyph: `<rect x="8" y="8" width="16" height="16" rx="2"/><rect x="13" y="13" width="6" height="6"/><path d="M12 8V4M20 8V4M12 28v-4M20 28v-4M8 12H4M8 20H4M28 12h-4M28 20h-4"/>`},
-  ];
+  // The environments a project is made for (#312, ADR 0015) are those of the page (ui/environments.js): one that has
+  // no chip in the catalogue is shown as what is coming, and cannot be chosen.
+  const environments = window.SiliconForgeEnvironments.all;
   /** The drawing of a package, from its name: pins on two sides, or on four for a flat pack. */
   const packageGlyph = (name) => (/QF[PN]|LCC/i.test(name ?? "")
     ? `<rect x="8" y="8" width="16" height="16" rx="1.5"/><path d="M11 8V4M16 8V4M21 8V4M11 28v-4M16 28v-4M21 28v-4M8 11H4M8 16H4M8 21H4M28 11h-4M28 16h-4M28 21h-4"/>`
@@ -410,7 +403,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       const offered = new Set(described.map(({option}) => environmentOf(option.value)));
       const current = environmentOf(mcu.value);
       const environment = choiceGroup("sf-choices-environment", "Environment", environments.map((entry) => choiceTile("environment", entry.id,
-        {...entry, soon: offered.has(entry.id) ? null : entry.soon ?? null, checked: entry.id === current})));
+        {...entry, soon: offered.has(entry.id) ? null : entry.soon ?? "No chip in this application", checked: entry.id === current})));
       const about = document.createElement("p");
       about.className = "sf-choice-about";
       const tiled = targets.length > 0;
