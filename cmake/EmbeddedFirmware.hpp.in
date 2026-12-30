@@ -17,7 +17,8 @@ inline const std::vector<std::pair<std::string_view, std::string_view>> firmware
 inline const std::vector<std::pair<std::string_view, std::string_view>> sources = {
 @SILICONFORGE_SOURCE_VIEWS@};
 @SILICONFORGE_DESIGN_ARRAYS@
-/// Every designs/<name>/<file> of the source tree that is a netlist (.json) or constraints (.cst), by "<name>/<file>".
+/// Every designs/<name>/<file> of the source tree that is a netlist (.json), constraints (.cst) or a source (.v), by
+/// "<name>/<file>".
 inline const std::vector<std::pair<std::string_view, std::string_view>> designs = {
 @SILICONFORGE_DESIGN_VIEWS@};
 /// The text of a file of a shipped design ("blink/blink.json"), empty when it is unknown.

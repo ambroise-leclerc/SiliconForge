@@ -176,6 +176,15 @@
       <div class="actions"><button type="submit" value="cancel" class="small" autofocus>Cancel</button><button type="submit" value="run" class="small primary">Run</button></div>
     </form>
   </dialog>
+  <dialog class="build-approval" id="build-start" aria-labelledby="build-start-title">
+    <form method="dialog">
+      <h3 id="build-start-title">Start a design in this project?</h3>
+      <p>These files are created in the project directory. A file that is there already is kept as it is.</p>
+      <ul class="build-commands" data-list="files"></ul>
+      <p class="hint">The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula).</p>
+      <div class="actions"><button type="submit" value="cancel" class="small">Cancel</button><button type="submit" value="create" class="small primary" autofocus>Create</button></div>
+    </form>
+  </dialog>
   <main class="workspace">
     <section class="panel board" aria-label="Board">
       <h2 class="panel-header">
@@ -375,6 +384,14 @@
           <button class="small end" data-action="build-refresh" title="Read the manifest of the project (siliconforge.json) again">Refresh</button>
           <button class="small primary" data-action="build" title="Run the commands of the manifest of the project, then load what it names">Build</button></h2>
         <p class="error" role="alert" data-readout="error" hidden></p>
+        <p class="notice" role="status" data-readout="started" hidden></p>
+        <div class="build-start" data-section="start" hidden>
+          <p class="hint">This project has no manifest (siliconforge.json): nothing says how it is built. Start a design for a board, with its source, its constraints and the commands of the open toolchain.</p>
+          <div class="bench-controls">
+            <select data-select="board" aria-label="Board" title="The board the design is for"></select>
+            <button data-action="start" title="Show the files that will be created, then create them">Start a design…</button>
+          </div>
+        </div>
         <div class="build-result" data-section="details" hidden>
           <p class="build-title"><output class="verdict" data-readout="verdict"></output> <output data-readout="loaded"></output></p>
           <p class="hint" data-readout="stale" hidden>The manifest has changed since this build: what follows is of the build before. Build again.</p>

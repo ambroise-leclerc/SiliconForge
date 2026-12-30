@@ -371,6 +371,13 @@ if(SILICONFORGE_BUILD_APP)
         webfront_add_jasmine_test(NAME UI-Build TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/build.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
         set_tests_properties(UI-Build PROPERTIES WORKING_DIRECTORY ${_ui_build_project} FIXTURES_REQUIRED ui-build-project)
+        # Starting a design from the window (#384), in an empty project directory remade before each run.
+        set(_ui_start_project ${CMAKE_CURRENT_BINARY_DIR}/ui-start-design-project)
+        add_test(NAME UI-StartDesign-Project COMMAND ${CMAKE_COMMAND} -DPROJECT=${_ui_start_project} -P ${CMAKE_CURRENT_SOURCE_DIR}/EmptyProject.cmake)
+        set_tests_properties(UI-StartDesign-Project PROPERTIES FIXTURES_SETUP ui-start-design-project LABELS ui)
+        webfront_add_jasmine_test(NAME UI-StartDesign TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/start-design.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
+        set_tests_properties(UI-StartDesign PROPERTIES WORKING_DIRECTORY ${_ui_start_project} FIXTURES_REQUIRED ui-start-design-project)
         # The editor for a design (#380): Verilog and VHDL colored, the lines numbered, those a build named marked. In a
         # project of its own, made the same way: the test rewrites its manifest too.
         set(_ui_hdl_project ${CMAKE_CURRENT_BINARY_DIR}/ui-hdl-editor-project)

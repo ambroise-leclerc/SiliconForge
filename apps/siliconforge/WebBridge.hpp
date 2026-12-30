@@ -19,6 +19,7 @@
 #include <siliconforge/arch/fpga/Trace.hpp>
 #include <siliconforge/scenario/Project.hpp>
 #include "Build.hpp"
+#include "Starter.hpp"
 #include "Toolchain.hpp"
 
 #include "DesignFile.hpp"
@@ -81,6 +82,7 @@ inline constexpr std::string_view evidenceNotKept  = "siliconforge.evidenceNotKe
 inline constexpr std::string_view unknownSignal    = "siliconforge.unknownSignal";     ///< sf.design.watch: message is "<name>: <reason>"; nothing is watched differently.
 inline constexpr std::string_view invalidProject   = "siliconforge.invalidProject";    ///< sf.build: the manifest is wrong; message is "<path>: <reason>".
 inline constexpr std::string_view nothingToBuild   = "siliconforge.nothingToBuild";    ///< sf.build: the project has no manifest, or its manifest names no command.
+inline constexpr std::string_view projectExists    = "siliconforge.projectExists";     ///< sf.project.start: the directory has a manifest already, or the board is not one a design starts for.
 inline constexpr std::string_view overLimit        = "siliconforge.overLimit";         ///< A limit of the session (Capabilities): the message names it.
 // sf.files.*: see project::code, which holds unknownFile, notText, tooLarge, fileChanged, notEditable and writeFailed.
 }  // namespace error_code
@@ -1306,6 +1308,35 @@ public:
         if (relative.empty() || relative == std::filesystem::path{"."} || *relative.begin() == std::filesystem::path{".."})
             return nullptr;
         return project::detail::toUtf8(relative);
+    }
+
+    /// Starts a design for `board` in a project directory that has no manifest (#384): writes the files of
+    /// starter::files(), none over a file that is there. Returns `{"board", "created": [paths], "kept": [paths]}`, the
+    /// files that were there already being kept as they are.
+    [[nodiscard]] std::string startProject(const std::string& board) {
+        const auto* known = starter::find(board);
+        if (!known)
+            throw webfront::BridgeError{std::string{error_code::projectExists}, "No design is started for the board: " + board};
+        std::error_code error;
+        const auto      manifest = sources.directory() / std::string{siliconforge::project::manifestName};
+        if (std::filesystem::exists(std::filesystem::symlink_status(manifest, error)))
+            throw webfront::BridgeError{std::string{error_code::projectExists},
+                                        std::format("The project has a manifest already ({}): nothing was written", siliconforge::project::manifestName)};
+        nlohmann::json created = nlohmann::json::array(), kept = nlohmann::json::array();
+        for (const auto& file : starter::files(*known)) {
+            if (const auto written = sources.create(file.path, file.content); written)
+                created.push_back(file.path);
+            else if (written.error().code == project::code::fileChanged && file.path == siliconforge::project::manifestName)
+                // A manifest came while the other files were written: the project is another's, and is not this design.
+                throw webfront::BridgeError{std::string{error_code::projectExists},
+                                            std::format("A manifest appeared while the design was started ({}): it was kept; written before it: {}",
+                                                        siliconforge::project::manifestName, created.dump())};
+            else if (written.error().code == project::code::fileChanged)  // A file is there already: it is the person's
+                kept.push_back(file.path);
+            else
+                throw webfront::BridgeError{written.error().code, std::format("{} (written before it: {})", written.error().message, created.dump())};
+        }
+        return nlohmann::json{{"board", board}, {"created", std::move(created)}, {"kept", std::move(kept)}}.dump();
     }
 
     [[nodiscard]] std::string build(const std::string& request) {
@@ -2696,6 +2727,12 @@ private:
                 answer["problem"] = {{"path", read.error().path}, {"message", read.error().message}};
             return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
         });
+        // Starting a design in a project that has no manifest (#384): what can be started, and starting it. With
+        // sf.build, since what is started is a project to build: not in the service.
+        if (capabilities.build) {
+            app.cppFunction("sf.project.templates", [] { return starter::toJson().dump(); });
+            app.cppFunction("sf.project.start", [this](std::string board) { return startProject(board); });
+        }
         // sf.build(JSON {"approve": [commands]}) runs the commands of the manifest, then loads what the manifest names (#346).
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
         if (capabilities.build)

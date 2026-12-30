@@ -21,6 +21,7 @@
   let catalog = null;  // The promise of the component catalog (sf.catalog()), fetched once
   let instruments = null;
   let projectBuild = null;   // Building the project from its manifest (ui/build.js, #346)
+  let shownChip;             // The chip the Build section was last drawn for
   let designSignals = null;  // The signals of the design of an FPGA, as a device of the bench (ui/design-signals.js, #347)
   let devices = null;
   let bench = null;
@@ -492,6 +493,11 @@
     // its clockHz is the time base of the simulation, not a frequency to show.
     $("chip").textContent = s.processor === false ? s.mcu : `${s.mcu} · ${s.clockHz / 1e6} MHz`;
     syncMcuSelection(s);
+    // What the Build section offers depends on the chip of the window: whether it is an FPGA, and which one.
+    if (shownChip !== s.mcuId) {
+      shownChip = s.mcuId;
+      queueMicrotask(() => projectBuild?.update());
+    }
     // A chip that a design configures has no firmware: the same place says its design, and loads one.
     const fpga = s.processor === false;
     $("firmware").textContent = s.firmware || (fpga ? "no design" : "no firmware");
@@ -1431,6 +1437,10 @@
   projectBuild = window.SiliconForgeBuild($("build"), {
     call,
     canBuild: () => mode?.build === true,
+    // A design is started for an FPGA: the offer is made when the chip of the window is one (#384).
+    fpga: () => state?.environment === "fpga",
+    chip: () => state?.mcuId ?? null,
+    started: () => editor.refresh().catch(() => {}),  // The files just created are listed in the Sources tab
     summarize: (text) => sections.get("build")?.summarize(text),
     // A message of a tool names a file of the project: shown in the Sources tab, at its line.
     reveal: (file, line) => { side.select("editor"); return editor.reveal(file, line); },

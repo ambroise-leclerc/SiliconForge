@@ -28,8 +28,9 @@ foreach(_source_file IN LISTS _source_files)
     string(APPEND SILICONFORGE_SOURCE_VIEWS "    {\"${_source_name}\", view(source_${_source_id})},\n")
 endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_source_files})
-# The designs shipped for the FPGAs (designs/<name>/): the netlist and the constraints of each, by "<name>/<file>".
-file(GLOB _design_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/designs/*/*.json" "${PROJECT_SOURCE_DIR}/designs/*/*.cst")
+# The designs shipped for the FPGAs (designs/<name>/): the netlist, the constraints and the source of each, by
+# "<name>/<file>". The source is what a design started from the window begins with (Starter.hpp, #384).
+file(GLOB _design_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/designs/*/*.json" "${PROJECT_SOURCE_DIR}/designs/*/*.cst" "${PROJECT_SOURCE_DIR}/designs/*/*.v")
 list(SORT _design_files)
 set(SILICONFORGE_DESIGN_ARRAYS "")
 set(SILICONFORGE_DESIGN_VIEWS "")

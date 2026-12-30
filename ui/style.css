@@ -922,6 +922,7 @@ body[data-environment="fpga"] .leds { display: none; }
 .build-diagnostic.error .build-severity { color: var(--error); }
 .build-diagnostic.warning .build-severity { color: var(--warn); }
 .build-diagnostic button.link, .build-place { font-family: var(--mono); }
+.build-start .hint { margin: 6px 0; }
 .build-usage { border-collapse: collapse; font-size: var(--text-s); }
 .build-usage th { text-align: left; font-weight: 400; padding: 2px 12px 2px 0; }
 .build-usage td { padding: 2px 10px 2px 0; }
