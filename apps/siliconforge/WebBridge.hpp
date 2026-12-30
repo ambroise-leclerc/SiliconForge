@@ -1371,8 +1371,10 @@ public:
     enum class Builder { Window, Agent };
 
     /// `runLoaded`, for the agent: what the build loaded is run, and the answer holds the state of the emulation
-    /// (`emulation`), both before another build takes its turn.
-    [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window, bool runLoaded = false) {
+    /// (`emulation`), both before another build takes its turn. `abandoned`, for the agent too, says that whoever
+    /// asked no longer waits (the client gave up, the window closes): the build then stops as when the person stops it.
+    [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window, bool runLoaded = false,
+                                    const std::function<bool()>& abandoned = {}) {
         // One build at a time in the directory, from the window or from the agent. The agent waits its turn before
         // anything is read: the manifest and the agreement it is checked against are those of the moment it runs, not
         // of the moment it queued behind a build of the window, which may have agreed to other commands meanwhile.
@@ -1432,7 +1434,16 @@ public:
         };
         const auto usageBefore = stamp(manifest->usage), timingBefore = stamp(manifest->timing);
         const auto chain       = toolchain::discover();
-        const auto outcome     = build::run(manifest->build, workspace, chain.environment);
+        // A build that is asked to stop (sf.build.stop) ends the command that runs, with what it started, and runs no
+        // other. What was asked before this build had its turn was asked of the one before it.
+        buildStopAsked = false;
+        building       = true;
+        struct Ended {
+            std::atomic<bool>& running;
+            ~Ended() { running = false; }
+        } const ended{building};
+        const auto outcome = build::run(manifest->build, workspace, chain.environment, build::maxCommandTime,
+                                        [&] { return buildStopAsked.load() || (abandoned && abandoned()); });
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
         for (const auto& step : outcome.steps)
             steps.push_back(step.toJson());
@@ -1510,6 +1521,9 @@ public:
             }
             return dump(answer);
         };
+        // Stopped: neither built nor failed. What its last command had printed is in its step, which says "stopped".
+        if (outcome.stopped())
+            answer["status"] = "stopped";
         if (!built)
             return done();
         answer["status"] = "built";
@@ -2017,18 +2031,18 @@ private:
             agent.push_back({"build", "Build the project", "Runs the build commands of the manifest of the project (siliconforge.json) in the project "
                        "directory, then loads the design or the firmware the manifest names into the window. Only the commands the person has "
                        "agreed to in the window are run: otherwise the tool is refused with the commands, and the person presses Build in the Build "
-                       "section of the window, where they are shown, before you call it again. Returns the status (built, failed, or notLoaded "
-                       "with the reason), the diagnostics of the tools (file, line, severity, message), the end of what each command printed, what "
+                       "section of the window, where they are shown, before you call it again. Returns the status (built, failed, stopped "
+                       "when the person stopped it, or notLoaded with the reason), the diagnostics of the tools (file, line, severity, message), the end of what each command printed, what "
                        "the design uses of the chip and its timing when the manifest names those reports, and the status of the emulation. What "
                        "was loaded runs, unless run is false. A build may last minutes.",
                        schema({{"run", {{"type", "boolean"}, {"default", true}}}}), true,
-                       {}, [this](const Json& arguments, const std::function<bool()>&) {
+                       {}, [this](const Json& arguments, const std::function<bool()>& abandoned) {
                            const auto run = mcp::flag(arguments, "run", true);
                            // The commands to agree to, or what the build did: the agent gives no agreement of its own. What
                            // was loaded runs, and the state of the emulation is taken, within the turn of this build.
                            // (Named by its type: in this class template, a value whose type is deduced from a member makes
                            // every template call on it need the `template` keyword, which Clang asks for.)
-                           Json answer = Json::parse(build("{}", Builder::Agent, run));
+                           Json answer = Json::parse(build("{}", Builder::Agent, run, abandoned));
                            if (answer.at("status") == "approval")
                                throw mcp::ToolError{std::format("The person has not agreed to run these commands: ask them to press Build in the Build "
                                                                 "section of the window, where the commands are shown, then call build again. {}",
@@ -2942,6 +2956,16 @@ private:
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
         if (capabilities.build)
             onBenchWorker("sf.build", [this](std::string request) { return build(request); });
+        // sf.build.stop() asks the build that runs to stop: the command it is at is ended, with what it started, and
+        // those after it do not run; sf.build then answers with the status "stopped". Answered at once, on the server
+        // context, while the build holds its worker: {"stopping": whether a build was running}.
+        if (capabilities.build)
+            app.cppFunction("sf.build.stop", [this] {
+                const bool running = building.load();
+                if (running)
+                    buildStopAsked = true;
+                return nlohmann::json{{"stopping", running}}.dump();
+            });
         app.cppFunction("sf.files.list", [this, json] { return json(sources.list()); });
         app.cppFunction("sf.files.read", [this, reply](std::string path) { return reply(sources.read(path)); });
         app.cppFunction("sf.files.version", [this, reply](std::string path) { return reply(sources.version(path)); });
@@ -3314,6 +3338,8 @@ private:
     std::uint64_t            frameCounter{0};  // Only touched by the pushing thread.
     std::mutex               clientsMutex;
     std::mutex               buildMutex;     // Held while the commands of a build run
+    std::atomic<bool>        building{false};        // The commands of a build are running
+    std::atomic<bool>        buildStopAsked{false};  // The build that runs was asked to stop (sf.build.stop)
     std::mutex               approvedMutex;  // Protects approvedBuild
     std::vector<std::string> approvedBuild;  // The commands the person last agreed to run, in the window
     std::map<std::size_t, Client> clients;  // By the id of the page, as its UI gives it

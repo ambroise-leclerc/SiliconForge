@@ -295,6 +295,37 @@ const Scenario theCommandsOfABuildRunInOrder{"The commands of a build run in ord
         check(outcome.ok(2));
         check(!outcome.ok(3));  // Not every command of the manifest
     });
+    then("a build asked to stop ends the command that runs, with no other after it", [&] {
+#if defined(_WIN32)
+        const std::string waits = "ping -n 30 127.0.0.1 >nul";
+#else
+        const std::string waits = "sleep 30";
+#endif
+        // Asked a little after the second command started: the first one ran to its end.
+        const auto began   = std::chrono::steady_clock::now();
+        const auto outcome = app::build::run({"echo first", waits, "echo never"}, folder.path, environment, 20s, [&] {
+            return std::chrono::steady_clock::now() - began > 400ms;
+        });
+        const auto lasted = std::chrono::steady_clock::now() - began;
+        require(outcome.steps.size() == 2);
+        check(outcome.steps[0].ok());
+        check(outcome.steps[1].result.stopped);
+        check(!outcome.steps[1].result.timedOut);
+        check(!outcome.steps[1].ok());
+        checkEqual(outcome.steps[1].toJson().at("stopped"), true);
+        check(outcome.stopped());
+        check(!outcome.ok(3));
+        check(lasted < 10s);
+        // Asked before anything ran: nothing runs.
+        const auto none = app::build::run({"echo first"}, folder.path, environment, 20s, [] { return true; });
+        check(none.steps.empty());
+        check(none.stopped());
+        // Never asked: as without it.
+        const auto all = app::build::run({"echo first", "echo second"}, folder.path, environment, 20s, [] { return false; });
+        check(all.ok(2));
+        check(!all.stopped());
+        checkEqual(all.steps[0].toJson().at("stopped"), false);
+    });
     then("a command that does not end is ended, and the build fails there", [&] {
 #if defined(_WIN32)
         const std::string waits = "ping -n 30 127.0.0.1 >nul";
@@ -304,6 +335,8 @@ const Scenario theCommandsOfABuildRunInOrder{"The commands of a build run in ord
         const auto outcome = app::build::run({waits, "echo never"}, folder.path, environment, 300ms);
         require(outcome.steps.size() == 1);
         check(outcome.steps[0].result.timedOut);
+        check(!outcome.steps[0].result.stopped);  // Its time limit ended it, not a request to stop
+        check(!outcome.stopped());
         check(!outcome.ok(2));
     });
 }};
