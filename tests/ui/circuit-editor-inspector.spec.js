@@ -9,13 +9,7 @@ describe("Circuit editor inspector", () => {
   const inspector = () => editor().inspector;
   const card = () => inspector().element;
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${typeof what === "function" ? what() : what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const revision = () => sf().state.circuitRevision;
   /** Waits for a new circuit after an action; false when none came. */
