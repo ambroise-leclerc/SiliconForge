@@ -94,11 +94,13 @@ puis les crée :
 | `.gitignore` | `build/`, où la construction écrit |
 | `siliconforge.json` | Le manifeste, avec les quatre commandes de la chaîne ouverte jusqu’au bitstream (voir « Jusqu’au bitstream »), la netliste à charger et les deux rapports |
 
-- **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la réponse le dit. Un projet
+- **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la section dit lesquels ont
+  été créés et lesquels ont été gardés (le design n’est alors pas tout à fait celui qui était montré). Un projet
   qui a déjà un manifeste ne se démarre pas.
 - Le projet créé se construit tel quel avec l’OSS CAD Suite ; sans elle, Build échoue à la première commande et la
   section dit que Yosys manque.
-- Cartes proposées : Tang Nano 4K et Tang Nano 9K, celle qui porte la puce de la fenêtre en premier. Ce que la chaîne
+- Cartes proposées : Tang Nano 4K et Tang Nano 9K. Celle qui porte la puce de la fenêtre est proposée d’abord et
+  suit cette puce, jusqu’à ce que la personne en choisisse une. Ce que la chaîne
   ouverte appelle leur puce est dans `apps/siliconforge/Starter.hpp`.
 - Le service ne le propose pas : il ne construit pas.
 

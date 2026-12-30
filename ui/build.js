@@ -26,6 +26,9 @@ window.SiliconForgeBuild = (root, host) => {
   let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
   let templates = [];   // What a design can be started for, in a project without a manifest: [{board, name, chip, files}]
+  let offered = null;   // The chip of the window the board offered first was chosen for
+  let chosen = false;   // The person chose a board: it is no longer changed with the chip of the window
+  let started = null;   // What the last start created and kept: {board, created, kept}
   let failure = "";     // Why the last build could not be asked for; kept until the next build or another manifest
   let unread = "";      // Why the manifest could not be read
 
@@ -56,12 +59,23 @@ window.SiliconForgeBuild = (root, host) => {
     $("[data-section=start]").hidden = !offer;
     if (offer) {
       const select = $("[data-select=board]");
-      if (select.options.length !== templates.length) {
-        select.replaceChildren(...templates.map((template) => new Option(template.name, template.board)));
-        // The board that carries the chip of the window comes first to hand.
-        const mine = templates.find((template) => template.chip === host.chip?.());
+      if (select.options.length !== templates.length) select.replaceChildren(...templates.map((template) => new Option(template.name, template.board)));
+      // The board that carries the chip of the window comes first to hand, and follows that chip until the person
+      // chooses a board.
+      const chip = host.chip?.() ?? null;
+      if (!chosen && chip !== offered) {
+        offered = chip;
+        const mine = templates.find((template) => template.chip === chip);
         if (mine) select.value = mine.board;
       }
+    }
+    // What a start created, and what it found there and kept: the design is then not all the one that was shown.
+    const said = $("[data-readout=started]");
+    said.hidden = !started;
+    if (started) {
+      said.textContent = [started.created.length ? `Created: ${started.created.join(", ")}.` : "Nothing was created.",
+                          started.kept.length ? `Already there and kept as ${started.kept.length > 1 ? "they were" : "it was"}: ${started.kept.join(", ")}.` : ""].filter(Boolean).join(" ");
+      said.dataset.kept = String(started.kept.length);
     }
     const button = $("[data-action=build]");
     button.disabled = building || Boolean(project.problem) || commands.length === 0;
@@ -255,7 +269,7 @@ window.SiliconForgeBuild = (root, host) => {
     });
     if (!agreed) return null;
     failure = "";
-    let started = null;
+    started = null;
     try {
       started = JSON.parse(await host.call("sf.project.start", board));
     } catch (error) {
@@ -266,6 +280,7 @@ window.SiliconForgeBuild = (root, host) => {
     return started;
   }
 
+  root.addEventListener("change", (event) => { if (event.target.matches("[data-select=board]")) chosen = true; });
   root.addEventListener("click", (event) => {
     if (event.target.closest("[data-action=start]")) start().catch((error) => { failure = error.message ?? String(error); render(); });
     else if (event.target.closest("[data-action=build]")) build();
@@ -290,6 +305,8 @@ window.SiliconForgeBuild = (root, host) => {
     get templates() { return templates; },
     /** Starts a design for a board (the one chosen in the section by default); see start(). */
     start,
+    /** What the last start created and kept: {board, created, kept}, or null. */
+    get started() { return started; },
     /** The dialog that shows the files a started design creates. */
     starting,
     /** Draws the section again: what it offers depends on the chip of the window. */
