@@ -365,6 +365,47 @@ describe("The signals of a design in the window", () => {
     // slower than the board while its signals are recorded: more than the 30 seconds a case has by default.
   }, 180000);
 
+  it("holds the display on the value a trigger waits for: the instant a bus takes it", async () => {
+    const edge = device().querySelector("[data-select=signals-edge]");
+    const value = device().querySelector("[data-input=signals-value]");
+    const refused = () => device().querySelector("[data-readout=signals-refused]").textContent;
+    await call("sf.pause");
+    await sf().waitFor((state) => !state.running, 20000);
+    await call("sf.reset");
+    await sf().waitFor((state) => state.cycles === 0 && !state.running, 20000);
+    // Chosen as the other edges are; the value is typed beside it. Until one is, nothing is armed.
+    device().querySelector("[data-select=signals-trigger]").value = "counter";
+    device().querySelector("[data-select=signals-trigger]").dispatchEvent(new Event("change", {bubbles: true}));
+    await until(() => !edge.hidden, "the edges offered");
+    expect(value.hidden).toBe(true);
+    edge.value = "equals";
+    edge.dispatchEvent(new Event("change", {bubbles: true}));
+    await until(() => !value.hidden, "the value asked for");
+    expect(JSON.parse(await call("sf.design.changes", JSON.stringify({epoch: -1, cursor: 0}))).trigger).toBeNull();
+    // A value the counter of 24 bits cannot take is refused, and said beside the field.
+    value.value = "0x1000000";
+    value.dispatchEvent(new Event("change", {bubbles: true}));
+    await until(() => refused() !== "", "the refusal");
+    expect(refused()).toContain("24 bits");
+    expect(signals().view.trigger.signal).toBe("counter");  // The signal stays chosen: the value is typed again
+    // The counter takes 5 at the fifth rising edge of the 27 MHz clock: the cycle 9 of the 54 MHz time base.
+    value.value = "5";
+    value.dispatchEvent(new Event("change", {bubbles: true}));
+    await until(async () => JSON.parse(await call("sf.design.changes", JSON.stringify({epoch: -1, cursor: 0}))).trigger?.value === "0x000005", "the trigger armed");
+    await until(() => refused() === "", "the refusal said no more");  // The bar is drawn with the next frame
+    await call("sf.run");
+    await until(() => signals().triggered !== null, "the display held");
+    await call("sf.pause");
+    expect(Math.round(signals().triggered * 54e6)).toBe(9);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("design-signals-trigger-value");
+    // The same from the automation, in binary; and off again.
+    await signals().trigger("counter", "equals", "0b111");
+    expect(JSON.parse(await call("sf.design.changes", JSON.stringify({epoch: -1, cursor: 0}))).trigger.value).toBe("0x000007");
+    await until(() => value.value === "0b111", "the value shown as it was given");
+    await signals().trigger("");
+    await until(() => edge.hidden && value.hidden, "the trigger off");
+  });
+
   it("exports what was recorded as a VCD file, and stops watching a signal from its row", async () => {
     const vcd = await signals().vcd();
     expect(vcd.startsWith("$version SiliconForge $end\n$timescale 1 ps $end\n$scope module top $end\n")).toBe(true);
