@@ -64,6 +64,47 @@ describe("Building the project from the window", () => {
     build().forget();
   });
 
+  it("writes the project for Gowin EDA, with a yes: its sources, its pins and the clock of the board", async () => {
+    const offer = panel().querySelector("[data-section=export]");
+    expect(offer.hidden).toBe(false);
+    const dialog = build().exporting;
+    const listed = async () => JSON.parse(await webFront.cppFunction("sf.files.list")()).files.map((file) => file.path);
+    expect(await listed()).not.toContain("blink.gprj");
+    // Shown first, and nothing is written without a yes.
+    offer.querySelector("[data-action=export-gowin]").click();
+    await until(() => dialog.open, "what is written for Gowin EDA");
+    expect([...dialog.querySelectorAll("[data-list=files] code")].map((code) => code.textContent)).toEqual(["blink.gprj", "blink.sdc"]);
+    expect(dialog.querySelector("[data-readout=device]").textContent)
+      .toBe("For the GW1NSR-4C (GW1NSR-LV4CQN48PC6/I5). The project lists rtl/top.v, tang-nano-4k.cst, blink.sdc. Clock: clk at 27 MHz.");
+    expect(dialog.querySelector("[data-readout=left]").hidden).toBe(true);
+    expect(dialog.querySelector("[data-list=problems]").hidden).toBe(true);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("build-gowin");
+    dialog.querySelector("button[value=cancel]").click();
+    await until(() => !dialog.open, "the dialog closed");
+    expect(await listed()).not.toContain("blink.gprj");
+    expect(readout("exported").textContent).toBe("");
+    // With a yes: the project file and the constraints of time, as Gowin EDA reads them.
+    const written = build().exportGowin();
+    await until(() => dialog.open, "what is written for Gowin EDA");
+    dialog.querySelector("button[value=write]").click();
+    const done = await written;
+    expect(done.written).toEqual(["blink.sdc", "blink.gprj"]);
+    expect(readout("exported").textContent).toBe("Written: blink.sdc, blink.gprj. Open blink.gprj in Gowin EDA.");
+    const project = JSON.parse(await webFront.cppFunction("sf.files.read")("blink.gprj")).content;
+    expect(project).toContain('<Device name="GW1NSR-4C" pn="GW1NSR-LV4CQN48PC6/I5">gw1nsr4c-000</Device>');
+    expect(project).toContain('<File path="rtl/top.v" type="file.verilog" enable="1"/>');
+    expect(project).toContain('<File path="tang-nano-4k.cst" type="file.cst" enable="1"/>');
+    expect(project).toContain('<File path="blink.sdc" type="file.sdc" enable="1"/>');
+    expect(JSON.parse(await webFront.cppFunction("sf.files.read")("blink.sdc")).content)
+      .toContain("create_clock -name clk -period 37.037 -waveform {0 18.519} [get_ports {clk}]");
+    // Written again as it is: nothing changes, and the section says so.
+    const again = build().exportGowin();
+    await until(() => dialog.open, "what is written for Gowin EDA");
+    dialog.querySelector("button[value=write]").click();
+    expect((await again).written).toEqual([]);
+    expect(readout("exported").textContent).toBe("blink.gprj is up to date.");
+  });
+
   it("shows the commands before they run, and runs nothing without a yes", async () => {
     panel().querySelector("[data-action=build]").click();
     await answer("cancel");

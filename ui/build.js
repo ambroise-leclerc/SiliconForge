@@ -8,6 +8,7 @@ export const createBuild = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const approval = document.getElementById("build-approval");
   const starting = document.getElementById("build-start");
+  const exporting = document.getElementById("build-gowin");
   const usageNames = {luts: "LUTs", registers: "Registers", blockRams: "Block RAMs", plls: "PLLs"};
   const prefs = Prefs;
   const approvedKey = "siliconforge.build.approved";  // {root of a project: the commands agreed to for it}
@@ -26,6 +27,7 @@ export const createBuild = (root, host) => {
   let chosen = false;   // The person chose a board: it is no longer changed with the chip of the window
   let started = null;   // What the last start created and kept: {board, created, kept}
   let failure = "";     // Why the last build could not be asked for; kept until the next build or another manifest
+  let exported = "";    // What the last export for Gowin EDA wrote
   let unread = "";      // Why the manifest could not be read
 
   // The commands the person agreed to run, as they were shown, for each project: asked again when the manifest of the
@@ -53,6 +55,10 @@ export const createBuild = (root, host) => {
     root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer);
     if (root.hidden) return;
     $("[data-section=start]").hidden = !offer;
+    // A design for a board whose chip Gowin makes is also written as a project for its tools (#301). Offered where
+    // the project is built: the section is not there for this alone.
+    $("[data-section=export]").hidden = !exportable();
+    $("[data-readout=exported]").textContent = exported;
     // The synthesis programs of the machine, said before a build is tried: for a design, built or to be started.
     const tools = $("[data-readout=tools]");
     const design = offer || manifest?.environment === "fpga";
@@ -216,7 +222,9 @@ export const createBuild = (root, host) => {
     try {
       const read = JSON.parse(await host.call("sf.project"));
       if (mine !== reading) return project;
-      if (templates.length === 0 && read.manifest && !read.manifest.declared) templates = JSON.parse(await host.call("sf.project.templates"));
+      // The boards a design is started for: offered to a project without a manifest, and those a project is written
+      // for Gowin EDA for.
+      if (templates.length === 0 && read.manifest) templates = JSON.parse(await host.call("sf.project.templates"));
       if (mine !== reading) return project;
       // Asked once, when there is a design to speak of (it runs Yosys to know its version), then again when Refresh is
       // pressed and after each build. A microcontroller project is not asked.
@@ -343,10 +351,45 @@ export const createBuild = (root, host) => {
     return started;
   }
 
+  /** Whether the project is one that is written for Gowin EDA: an FPGA project for a board a design is started for. */
+  function exportable() {
+    const manifest = project?.manifest ?? null;
+    return Boolean(manifest?.declared && !project.problem && manifest.environment === "fpga" && templates.some((template) => template.board === manifest.board));
+  }
+
+  /**
+   * Writes the project as one for Gowin EDA (#301): shows the files that will be written, what the project leaves out
+   * and what is wrong with its pins, and writes them with a yes. Resolves to what sf.project.gowin.write answers
+   * ({written, unchanged, project, left, problems}), to null when the person did not agree.
+   */
+  async function exportGowin() {
+    failure = "";
+    exported = "";
+    const given = JSON.parse(await host.call("sf.project.gowin"));
+    const files = [given.project, given.timing].filter(Boolean);
+    exporting.querySelector("[data-list=files]").replaceChildren(...files.map((file) => h("li", {}, h("code", {}, file.path))));
+    exporting.querySelector("[data-readout=device]").textContent =
+      `For the ${given.device.series} (${given.device.partNumber}). The project lists ${given.files.join(", ")}.`
+      + (given.clocks.length ? ` Clock${given.clocks.length > 1 ? "s" : ""}: ${given.clocks.map((clock) => `${clock.port} at ${clock.hz / 1e6} MHz`).join(", ")}.` : "");
+    const left = exporting.querySelector("[data-readout=left]");
+    left.hidden = given.left.length === 0;
+    left.textContent = given.left.length ? `Left out, Gowin EDA has no kind for ${given.left.length > 1 ? "them" : "it"}: ${given.left.join(", ")}.` : "";
+    const problems = exporting.querySelector("[data-list=problems]");
+    problems.hidden = given.problems.length === 0;
+    problems.replaceChildren(...given.problems.map((problem) => h("li", {class: "error"}, problem.line ? `Line ${problem.line}: ${problem.message}` : problem.message)));
+    render();
+    if (await answerOf(exporting) !== "write") return null;
+    const done = JSON.parse(await host.call("sf.project.gowin.write"));
+    exported = done.written.length ? `Written: ${done.written.join(", ")}. Open ${done.project} in Gowin EDA.` : `${done.project} is up to date.`;
+    render();
+    return done;
+  }
+
   root.addEventListener("change", (event) => { if (event.target.matches("[data-select=board]")) chosen = true; });
   root.addEventListener("click", (event) => {
     if (event.target.closest("[data-action=start]")) start().catch((error) => { failure = error.message ?? String(error); render(); });
     else if (event.target.closest("[data-action=build]")) { if (running) stop(); else build(); }
+    else if (event.target.closest("[data-action=export-gowin]")) exportGowin().catch((error) => { failure = error.message ?? String(error); render(); });
     else if (event.target.closest("[data-action=build-refresh]")) tools().then(refresh);
   });
 
@@ -368,6 +411,10 @@ export const createBuild = (root, host) => {
     stop,
     /** The dialog that shows the commands before they run. */
     approval,
+    /** Writes the project as one for Gowin EDA, with a yes; see exportGowin(). */
+    exportGowin,
+    /** The dialog that shows what is written for Gowin EDA. */
+    exporting,
     /** The synthesis programs of the machine, as sf.toolchain last said them; null before it was asked. */
     get toolchain() { return chain; },
     /** What a design can be started for in a project without a manifest: [{board, name, chip, files}]. */

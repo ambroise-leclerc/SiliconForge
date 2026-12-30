@@ -3,6 +3,7 @@
 // OSS CAD Suite that a variable names.
 
 #include "../../apps/siliconforge/Build.hpp"
+#include "../../apps/siliconforge/GowinProject.hpp"
 #include "../../apps/siliconforge/Toolchain.hpp"
 
 #include <webfront/testing/Bdd.hpp>
@@ -481,5 +482,57 @@ const Scenario whatPlaceAndRouteSaysOfADesignIsReadFromTheReportOfNextpnr{"What 
         check(timingOf(R"({"fmax": {}, "utilization": {"LUT4": {"used": "many"}}})").error().contains("LUT4"));
         // The report of Yosys is not the one of nextpnr.
         check(!timingOf(R"({"design": {"num_cells_by_type": {"LUT4": 3}}})").has_value());
+    });
+}};
+
+const Scenario aProjectIsWrittenForGowinEda{"A project is written for Gowin EDA as the maker of the board writes its own", {"app", "build", "gowin"}, [] {
+    using namespace siliconforge::app;
+    // The project file Sipeed publishes for the LED of a Tang Nano 9K (github.com/sipeed/TangNano-9K-example,
+    // led/9K_LED_project.gprj, read on 2026-12-30), character for character.
+    const auto* nano9k = gowin::find("tang-nano-9k");
+    require(nano9k != nullptr && starter::find("tang-nano-9k") != nullptr);
+    checkEqual(gowin::projectFile(*nano9k, starter::find("tang-nano-9k")->device, {"src/LED.v", "src/9K_LED_project.cst"}),
+               std::string{"<?xml version=\"1\" encoding=\"UTF-8\"?>\n"
+                           "<!DOCTYPE gowin-fpga-project>\n"
+                           "<Project>\n"
+                           "    <Template>FPGA</Template>\n"
+                           "    <Version>5</Version>\n"
+                           "    <Device name=\"GW1NR-9C\" pn=\"GW1NR-LV9QN88PC6/I5\">gw1nr9c-004</Device>\n"
+                           "    <FileList>\n"
+                           "        <File path=\"src/LED.v\" type=\"file.verilog\" enable=\"1\"/>\n"
+                           "        <File path=\"src/9K_LED_project.cst\" type=\"file.cst\" enable=\"1\"/>\n"
+                           "    </FileList>\n"
+                           "</Project>\n"});
+    // The device of its key_blink for a Tang Nano 4K (TangNano-4K-example, key_blink/key_blink.gprj).
+    const auto* nano4k = gowin::find("tang-nano-4k");
+    require(nano4k != nullptr);
+    check(gowin::projectFile(*nano4k, starter::find("tang-nano-4k")->device, {})
+              .contains("    <Device name=\"GW1NSR-4C\" pn=\"GW1NSR-LV4CQN48PC6/I5\">gw1nsr4c-000</Device>\n"));
+    check(gowin::find("mega2560") == nullptr);
+    // Every board a design is started for has a part here.
+    for (const auto& board : starter::boards)
+        check(gowin::find(board.id) != nullptr);
+
+    then("a file has the kind of its extension, and one Gowin EDA has no kind for has none", [] {
+        checkEqual(gowin::kindOf("rtl/top.v"), std::string_view{"file.verilog"});
+        checkEqual(gowin::kindOf("rtl/top.SV"), std::string_view{"file.verilog"});
+        checkEqual(gowin::kindOf("rtl/defines.vh"), std::string_view{"file.verilog"});
+        checkEqual(gowin::kindOf("rtl/core.vhd"), std::string_view{"file.vhdl"});
+        checkEqual(gowin::kindOf("rtl/core.vhdl"), std::string_view{"file.vhdl"});
+        checkEqual(gowin::kindOf("board.cst"), std::string_view{"file.cst"});
+        checkEqual(gowin::kindOf("board.sdc"), std::string_view{"file.sdc"});
+        check(gowin::kindOf("gen/top.py").empty());
+        check(gowin::kindOf("Makefile").empty());
+        check(gowin::kindOf("rtl.v/notes").empty());  // The dot is of a directory
+    });
+    then("a path is written as the value of an attribute", [nano4k] {
+        check(gowin::projectFile(*nano4k, "P", {"a&b/<top> \"1\".v"}).contains("path=\"a&amp;b/&lt;top&gt; &quot;1&quot;.v\" type=\"file.verilog\""));
+    });
+    then("a clock of the board is a constraint of time, as the maker writes it for its 27 MHz", [] {
+        // Sipeed: create_clock -name clk_osc -period 37.037 -waveform {0 18.518} [get_ports {clk}]
+        const auto text = gowin::timingFile({{"clk", 27'000'000, 45}, {"clocks[1]", 50'000'000, 52}});
+        check(text.contains("create_clock -name clk -period 37.037 -waveform {0 18.519} [get_ports {clk}]\n"));
+        check(text.contains("create_clock -name clocks_1 -period 20.000 -waveform {0 10.000} [get_ports {clocks[1]}]\n"));
+        check(text.starts_with("//"));
     });
 }};
