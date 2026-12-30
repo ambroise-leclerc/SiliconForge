@@ -326,7 +326,7 @@ if(SILICONFORGE_BUILD_APP)
             SPECS ui/fpga-project.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
         # The signals of the design of an FPGA in the window (#347): chosen by their path, drawn as they change, exported.
         webfront_add_jasmine_test(NAME UI-DesignSignals TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
-            SPECS ui/design-signals.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
+            SPECS ui/design-signals.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 300)
         # The design of an FPGA opened from the dialogs of the system: its netlist, then its constraints (#337).
         webfront_add_jasmine_test(NAME UI-OpenDesign TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/open-design.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)

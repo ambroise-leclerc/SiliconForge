@@ -147,10 +147,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // A reading in flight may have been answered before what the caller waits for: one that asks for all reads again
     // after it, and does not take its answer for its own.
     if (polling) return all ? polling.then(() => poll(true)) : polling;
-    // What is held around a trigger was read whole: the capture has stopped, and reading on would let its start go.
-    if (readUntil !== null && capture.cursor >= readUntil) { draw(); return Promise.resolve(); }
     polling = (async () => {
       try {
+        // What is held around a trigger was read whole: the capture has stopped, and reading on would let its start
+        // go. Only another capture is read (another choice of signals, a reset, another design), asked for first.
+        if (readUntil !== null && capture.cursor >= readUntil) {
+          if (!(await stale())) return;
+          readUntil = null;
+        }
         for (let calls = 0; calls < (all ? 64 : 2); ++calls) {
           // A window read around a trigger is read from its start to its end, not from the end of the capture.
           const text = await host.call("sf.design.changes", JSON.stringify({epoch: capture.epoch, cursor: capture.cursor, tail: view.live && !all && readUntil === null}));
@@ -161,8 +165,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
         failure = error.message ?? String(error);
       } finally {
         polling = null;
+        draw();
       }
-      draw();
     })();
     return polling;
   }

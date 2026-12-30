@@ -992,6 +992,25 @@ const Scenario aTraceIsHeldByItsTrigger{"A trace armed with a trigger goes on fo
         require(trace.hit().has_value());
         checkEqual(trace.hit()->at, Cycles{239});
     });
+    then("the change it was held on is still held when the capture holds very little", [&] {
+        // A capture of one change, armed on the counter one cycle before the counter and the LED change together (the
+        // cycle 15 of a chip that starts again): the counter is recorded, and the LED, which changes in the same
+        // sample, is not, since the limit would let the change of the counter go.
+        chip->reset();
+        trace.limit(1);
+        require(trace.arm(std::nullopt));
+        chip->run(14);
+        require(trace.arm(std::size_t{0}, fpga::Trace::Edge::change));
+        chip->run(2);
+        require(trace.hit().has_value());
+        checkEqual(trace.hit()->at, Cycles{15});
+        check(trace.stopped());
+        checkEqual(trace.first(), trace.hit()->number);
+        checkEqual(trace.next(), trace.hit()->number + 1);
+        std::string value;
+        (void)trace.read(trace.hit()->number, 1, [&](const fpga::Trace::Recorded& change) { value = std::string{change.value}; });
+        checkEqual(value, std::string{"1000"});
+    });
     then("any change of a signal of several bits can be waited for, and no trigger lets it record on", [&] {
         require(trace.arm(std::size_t{0}, fpga::Trace::Edge::change));
         chip->run(2);  // One edge: the capture, which had stopped, says where the counter is; that is no change of its own

@@ -86,6 +86,10 @@ void Trace::sample(const Design& design, Cycles at) {
         return;  // Held by its trigger: what it holds stays what happened around it
     std::string value;
     for (std::size_t index = 0; index < followed.size(); ++index) {
+        // Held, and as much recorded after the change as is kept: the signals that change later in this same sample are
+        // not recorded either, or the limit would let the change itself go.
+        if (stopped())
+            break;
         auto& one = followed[index];
         value.assign(one.width, '0');
         for (u32 bit = 0; bit < one.width; ++bit)
