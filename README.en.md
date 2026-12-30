@@ -207,6 +207,12 @@ cmake --build build -j
 ./build/apps/siliconforge/siliconforge
 ```
 
+The files that include the bridge of the application take gigabytes of memory to compile: 8 GB for each of the two
+`main.cpp` with GCC, up to 4 GB for a file of the bridge tests. With Ninja (`-G Ninja`), whatever `-j` says, the two
+`main.cpp` are never compiled together and the files of the bridge tests go one at a time;
+`-DSILICONFORGE_APPLICATION_COMPILE_JOBS=<n>` and `-DSILICONFORGE_HEAVY_COMPILE_JOBS=<n>` change those numbers on a
+machine with more memory.
+
 The **Open an example…** menu loads a [prebuilt firmware](firmware/README.md) with its circuit: LEDs and PWM, the
 7-segment counter, buttons, serial echo, PWM setpoint, SPI screen, LCD1602 character display (parallel and I2C),
 Timer0 interrupts. No AVR compiler is needed.
