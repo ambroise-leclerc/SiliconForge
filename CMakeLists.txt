@@ -15,16 +15,20 @@ option(SILICONFORGE_BUILD_APP "Build the siliconforge application and its WebFro
 option(SILICONFORGE_BUILD_TESTS "Build the SiliconForge tests" ${PROJECT_IS_TOP_LEVEL})
 option(SILICONFORGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 
-# The translation units that include the bridge of the application (apps/siliconforge/WebBridge.hpp) take gigabytes of
-# memory to compile. Measured with GCC 16 on the Linux job of the CI (16 GB, 3 GB of swap), 2026-12-29:
-#   main.cpp of the application, and again for the interface specs    8.1 and 8.7 GB, 5 to 11 minutes each
-#   ApplicationMcpTests.cpp and WebBridgeTests.cpp of the bridge tests    3.8 and 2.8 GB
-#   every other file                                                  under 1.2 GB
-# Compiled all at once, as Ninja does, they need more than the machine has: the job was killed, or ran past its time
-# limit. Two pools hold them: the two main.cpp are never compiled together, and the files of the bridge tests go one
-# at a time beside them. The rest of the build keeps every core. The other generators ignore the pools.
-set(SILICONFORGE_APPLICATION_COMPILE_JOBS 1 CACHE STRING "How many main.cpp of the application (8 GB each with GCC) Ninja compiles at once")
-set(SILICONFORGE_HEAVY_COMPILE_JOBS 1 CACHE STRING "How many files of the bridge tests (up to 4 GB each with GCC) Ninja compiles at once")
+# The translation units that instantiate a WebFront application, or the bridge, take gigabytes of memory to compile.
+# Measured with GCC 16 (-O3, WebKitGTK) on the Linux job of the CI (16 GB, 3 GB of swap), 2026-12-30, after the bridge
+# got a unit of its own and each type of application another (#393; a single main.cpp took 8.8 GB before):
+#   ServeWindow.cpp and ServeBrowser.cpp of the application, and again for the interface specs    4.0 to 4.4 GB, 100 s each
+#   Bridge.cpp, once                                                                              2.8 GB, 165 s
+#   WebBridgeTests.cpp and ApplicationMcpTests.cpp of the bridge tests                            2.9 and 2.5 GB
+#   every other file                                                                              under 1.2 GB
+# With MSVC a unit of the application takes 5.4 GB. Compiled all at once, as Ninja does, they need more than a machine
+# of 16 GB has. Two pools hold them: the units of the application go one at a time, and Bridge.cpp and the files of
+# the bridge tests one at a time beside them. The rest of the build keeps every core. Two units of the application at
+# once were tried on the CI (4 cores): each then took three times as long, and the build 11.8 minutes instead of 10.3.
+# The other generators ignore the pools.
+set(SILICONFORGE_APPLICATION_COMPILE_JOBS 1 CACHE STRING "How many units of the application (4.4 GB each with GCC, 5.4 GB with MSVC) Ninja compiles at once")
+set(SILICONFORGE_HEAVY_COMPILE_JOBS 1 CACHE STRING "How many files of the bridge and of its tests (up to 3 GB each with GCC) Ninja compiles at once")
 # CMake reads the variable CMAKE_JOB_POOLS only while the global property is not set: the pools a parent project or a
 # command line defined there are kept.
 get_property(_siliconforge_pools GLOBAL PROPERTY JOB_POOLS)

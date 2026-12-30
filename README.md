@@ -217,11 +217,11 @@ cmake --build build -j
 ./build/apps/siliconforge/siliconforge
 ```
 
-Les fichiers qui incluent le pont de l’application demandent des gigaoctets de mémoire à la compilation : 8 Go pour
-chacun des deux `main.cpp` avec GCC, jusqu’à 4 Go pour un fichier des tests du pont. Avec Ninja (`-G Ninja`), quel
-que soit `-j`, les deux `main.cpp` ne sont jamais compilés ensemble et les fichiers des tests du pont passent un par
-un ; `-DSILICONFORGE_APPLICATION_COMPILE_JOBS=<n>` et `-DSILICONFORGE_HEAVY_COMPILE_JOBS=<n>` changent ces nombres sur
-une machine qui a plus de mémoire.
+Les fichiers qui instancient l’application WebFront ou le pont demandent des gigaoctets de mémoire à la compilation :
+4,4 Go pour une unité de l’application avec GCC (5,4 Go avec MSVC), jusqu’à 3 Go pour le pont ou un fichier de ses
+tests. Avec Ninja (`-G Ninja`), quel que soit `-j`, les unités de l’application passent une par une, et le pont et ses
+tests un par un à côté d’elles ; `-DSILICONFORGE_APPLICATION_COMPILE_JOBS=<n>` et
+`-DSILICONFORGE_HEAVY_COMPILE_JOBS=<n>` changent ces nombres sur une machine qui a plus de mémoire.
 
 Le menu **Open an example…** charge un [firmware précompilé](firmware/README.md) avec son circuit : LED et PWM,
 compteur 7 segments, boutons, écho série, consigne PWM, écran SPI, afficheur LCD 1602 (parallèle et I2C),
