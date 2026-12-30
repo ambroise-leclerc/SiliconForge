@@ -145,8 +145,8 @@ export const createBuild = (root, host) => {
     if (programmed) {
       const verdict = $("[data-readout=program-verdict]");
       verdict.textContent = programmed.status;
-      verdict.dataset.status = programmed.status;
-      $("[data-readout=program-said]").textContent = {
+      verdict.dataset.status = programmed.stale ? "stale" : programmed.status;
+      $("[data-readout=program-said]").textContent = programmed.stale ? "The manifest has changed since: these are the commands it named before." : {
         programmed: "The commands that program the board ended well.",
         failed: "A command that programs the board failed: what it printed says why.",
         stopped: "Programming was stopped.",
@@ -367,7 +367,10 @@ export const createBuild = (root, host) => {
         approveProgram(answer.commands);
         answer = await run(answer.commands);
       }
-      programmed = answer;
+      // The manifest was changed while the commands ran: what they did is said, as that of the commands it named before.
+      await refresh();
+      const now = JSON.stringify(project?.manifest?.program ?? []);
+      programmed = {...answer, stale: JSON.stringify(answer.manifest?.program ?? []) !== now};
     } catch (error) {
       programmed = null;
       failure = error.message ?? String(error);
