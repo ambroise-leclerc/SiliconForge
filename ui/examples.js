@@ -2,15 +2,10 @@
 // breadboard draws it (its parts alone where the board cannot be drawn), its name and what it demonstrates. A dialog over the window, with a search: it takes nothing from the board, whose
 // drops and gestures stay its own, and it scrolls in a small window. Choosing a card loads the example.
 import {createBreadboardView} from "./breadboard.js";
+import {make} from "./dom.js";
 import {Environments} from "./environments.js";
 
 export const createExamples = ({api, showError}) => {
-  const make = (tag, className, text) => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
-  };
   const veil = make("div", "pal-veil ex-veil");
   veil.hidden = true;
   const panel = make("div", "pal-panel ex-panel");
