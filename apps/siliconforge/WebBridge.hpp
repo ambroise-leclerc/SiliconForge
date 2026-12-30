@@ -1377,16 +1377,18 @@ public:
         // Known limit: a report this build wrote again with the very time and size it had (a copy that keeps the time
         // of its source, or two builds within the resolution of a file system that keeps coarse times) is taken for
         // the old one and not read. What failed is still said: the message of the tool is among the diagnostics.
+        //
+        // After a build that succeeded a report is read whether this build wrote it or not (a build that does only
+        // what is out of date leaves a report that still holds), and the answer says which: `written` is false for a
+        // report that is as it was, which the page says is the one an earlier build left.
         const auto written = [&](const std::string& file, const auto& before) {
-            if (built)
-                return true;
             const auto now = stamp(file);
             return now.has_value() && now != before;
         };
         // What the design uses of the chip, when the manifest names the report the synthesis wrote: read whatever
         // becomes of the loading, and a report that cannot be read does not undo the build.
-        if (!manifest->usage.empty() && written(manifest->usage, usageBefore)) {
-            nlohmann::json said{{"file", manifest->usage}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
+        if (const bool fresh = written(manifest->usage, usageBefore); !manifest->usage.empty() && (built || fresh)) {
+            nlohmann::json said{{"file", manifest->usage}, {"written", fresh}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
             nlohmann::json chip = nlohmann::json::object();
             try {
                 if (!manifest->chip.empty())
@@ -1404,8 +1406,8 @@ public:
             answer["usage"] = std::move(said);
         }
         // What place and route says of the design, when the manifest names the report nextpnr wrote: read the same way.
-        if (!manifest->timing.empty() && written(manifest->timing, timingBefore)) {
-            nlohmann::json said{{"file", manifest->timing}, {"clocks", nlohmann::json::array()}, {"placed", nlohmann::json::array()}, {"problem", nullptr}};
+        if (const bool fresh = written(manifest->timing, timingBefore); !manifest->timing.empty() && (built || fresh)) {
+            nlohmann::json said{{"file", manifest->timing}, {"written", fresh}, {"clocks", nlohmann::json::array()}, {"placed", nlohmann::json::array()}, {"problem", nullptr}};
             if (const auto report = sources.readBytes(manifest->timing, limit); !report)
                 said["problem"] = report.error().message;
             else if (const auto timing = build::timingOf(*report); !timing)

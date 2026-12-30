@@ -680,6 +680,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("status"), "notLoaded");
         const auto& usage = built.at("usage");
         checkEqual(usage.at("file"), "usage.json");
+        checkEqual(usage.at("written"), false);  // It was there before the build, whose commands write none: said
         check(usage.at("problem").is_null());
         checkEqual(usage.at("cells").at("SPX9"), 1);
         check(usage.at("resources") == Json::array({{{"name", "luts"}, {"used", 9}, {"available", 4608}, {"over", false}},
@@ -722,6 +723,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("status"), "notLoaded");  // The window shows a microcontroller: the report is read all the same
         const auto& timing = built.at("timing");
         checkEqual(timing.at("file"), "timing.json");
+        checkEqual(timing.at("written"), false);  // Left there before the build: read, and said not to be its own
         check(timing.at("problem").is_null());
         require(timing.at("clocks").size() == 1);
         checkEqual(timing.at("clocks")[0].at("name"), "clk_IBUF_I_O");
@@ -756,6 +758,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         const auto failed = build({{"approve", failing}});
         checkEqual(failed.at("status"), "failed");
         require(failed.at("timing").is_object());
+        checkEqual(failed.at("timing").at("written"), true);
         check(failed.at("timing").at("clocks")[0] == Json({{"name", "clk"}, {"achieved", 81.25}, {"constraint", 100.0}, {"met", false}}));
         check(failed.at("usage").is_null());  // This build wrote none
         check(failed.at("loaded").is_null());
@@ -769,6 +772,15 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         // Written again by a build that fails, with the same content: it is this build's own.
         project(failing);
         check(build({{"approve", failing}}).at("timing").at("clocks").size() == 1);
+        // A build that succeeds: a report it writes is its own, one it leaves as it was is read and said to be older.
+        const std::vector<std::string> writes{failing.front()}, leaves{"echo nothing to do"};
+        project(writes);
+        checkEqual(build({{"approve", writes}}).at("timing").at("written"), true);
+        project(leaves);
+        const auto reused = build({{"approve", leaves}});
+        checkEqual(reused.at("status"), "built");
+        checkEqual(reused.at("timing").at("written"), false);
+        check(reused.at("timing").at("clocks").size() == 1);
     });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});
