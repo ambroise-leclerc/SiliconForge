@@ -472,6 +472,23 @@ const Scenario bitsOfOneCellThatFeedOneAnother{"A bit of a cell that comes back 
         checkEqual(built->signalValue(*as), u64{av});
     }
     checkEqual(built->signals().size(), std::size_t{4});  // One per port, and no other
+    checkEqual(built->ports()[y].signal, built->findSignal("y"));
+    // A netlist that names the nets of a port: the port is that signal. One that gives its name to other nets leaves the
+    // port without a signal, and the name is those other nets.
+    {
+        const std::string io = R"("a": {"direction": "input", "bits": [2]}, "y": {"direction": "output", "bits": [3]})";
+        const std::string inverter = R"("not": {"type": "$not", "connections": {"A": [2], "Y": [3]}})";
+        const auto withNames = [&](const std::string& names) { return Design::parse(netlist(io, inverter, names)); };
+        auto same = withNames(R"("a": {"bits": [2]}, "y": {"bits": [3]})");
+        require(same);
+        checkEqual(same->signals().size(), std::size_t{2});
+        checkEqual(same->ports()[*same->findPort("y")].signal, same->findSignal("y"));
+        auto other = withNames(R"("a": {"bits": [2]}, "y": {"bits": [2]})");
+        require(other);
+        checkEqual(other->signals().size(), std::size_t{2});
+        check(!other->ports()[*other->findPort("y")].signal);
+        check(other->ports()[*other->findPort("a")].signal.has_value());
+    }
     // A cycle that goes through one bit is still one.
     check(!Design::parse(netlist(ports, R"("not": {"type": "$not", "connections": {"A": [6, 2], "Y": [4, 5]}},
                                            "and": {"type": "$_AND_", "connections": {"A": [4], "B": [3], "Y": [6]}})")));
