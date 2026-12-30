@@ -72,9 +72,14 @@ add_library(SiliconForge::bridge ALIAS SiliconForge_bridge)
 target_link_libraries(SiliconForge_bridge PUBLIC SiliconForge::app PRIVATE SiliconForge_options)
 siliconforge_heavy_compile(SiliconForge_bridge siliconforge_heavy)
 
-add_executable(siliconforge main.cpp)
+# The sources of the application: main.cpp, and one unit for each type of WebFront application, with the native window
+# and without it (Launch.hpp). The build for the interface specs compiles them again (tests/CMakeLists.txt).
+set(SILICONFORGE_APPLICATION_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/ServeBrowser.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/ServeWindow.cpp"
+    CACHE INTERNAL "The sources of the siliconforge executable")
+add_executable(siliconforge ${SILICONFORGE_APPLICATION_SOURCES})
 target_link_libraries(siliconforge PRIVATE SiliconForge::bridge SiliconForge_options)
-siliconforge_heavy_compile(siliconforge siliconforge_application)  # 8 GB to compile with GCC (see the root CMakeLists.txt)
+siliconforge_heavy_compile(siliconforge siliconforge_application)  # See the root CMakeLists.txt
 include(GNUInstallDirs)
 install(TARGETS siliconforge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT siliconforge)
 

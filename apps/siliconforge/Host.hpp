@@ -35,7 +35,7 @@ template <typename... Signature>
 struct SignatureList {};
 
 /// The signatures of the functions the bridge registers on a space of the application (a session of the service), where
-/// WebFront has no registration without the type of the application yet (BareNative/WebFront#1300): one registration
+/// WebFront has no registration without the type of the application yet (BareNative/WebFront#1358): one registration
 /// is compiled for each of these and each kind of space, not for each function. A function of another signature does not
 /// compile (Host::cppFunction): add its signature here.
 using Signatures = SignatureList<

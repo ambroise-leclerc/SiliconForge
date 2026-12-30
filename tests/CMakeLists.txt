@@ -222,7 +222,7 @@ if(SILICONFORGE_BUILD_APP)
     if(_ui_frontend)
         # WebFront's autodetected option is scoped to its subdirectory; expose it to the helper's validation.
         set(${_ui_option} ON)
-        add_executable(siliconforge_ui_test ../apps/siliconforge/main.cpp)
+        add_executable(siliconforge_ui_test ${SILICONFORGE_APPLICATION_SOURCES})
         siliconforge_heavy_compile(siliconforge_ui_test siliconforge_application)  # The application again: never with the other
         if(SILICONFORGE_FIRMWARE_FROM_SOURCE)
             add_dependencies(siliconforge_ui_test firmware)
