@@ -1,0 +1,91 @@
+#pragma once
+
+#include "EmbeddedFirmware.hpp"
+
+#include <siliconforge/circuit/Description.hpp>
+#include <siliconforge/scenario/Project.hpp>
+
+#include <nlohmann/json.hpp>
+
+#include <array>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+/// Starting a design for a board in a project directory that has no manifest (#384): the files that make a project the
+/// window builds as it is (#346, #381) with the open toolchain. They are the blinking design shipped in designs/blink,
+/// its constraints for the board, a manifest whose commands go from the source to the bitstream, and a .gitignore for
+/// what the build writes.
+namespace siliconforge::app::starter {
+
+/// A board a design can be started for, and what the open toolchain calls the chip it carries: the part nextpnr places
+/// for (`--device`) and its family (`--vopt family=`, and `-d` of gowin_pack). Checked with the OSS CAD Suite of
+/// 2026-12-28: the blinking design is placed, routed and packed for both.
+struct Board {
+    std::string_view id;      ///< The board of the library (boards/<id>)
+    std::string_view device;  ///< "GW1NSR-LV4CQN48PC6/I5"
+    std::string_view family;  ///< "GW1NS-4"
+};
+inline constexpr std::array<Board, 2> boards{{{"tang-nano-4k", "GW1NSR-LV4CQN48PC6/I5", "GW1NS-4"}, {"tang-nano-9k", "GW1NR-LV9QN88PC6/I5", "GW1N-9C"}}};
+
+[[nodiscard]] inline const Board* find(std::string_view id) {
+    for (const auto& board : boards)
+        if (board.id == id)
+            return &board;
+    return nullptr;
+}
+
+/// A file of a started project: its path from the directory, and its text.
+struct File {
+    std::string path;
+    std::string content;
+};
+
+/// The files of a design started for `board`, the manifest last: a project is one once everything else is there.
+[[nodiscard]] inline std::vector<File> files(const Board& board) {
+    const auto constraints = std::format("{}.cst", board.id);
+    const nlohmann::json manifest{
+        {"formatVersion", siliconforge::project::formatVersion},
+        {"environment", "fpga"},
+        {"board", board.id},
+        {"sources", {"rtl/blink.v"}},
+        {"top", "blink"},
+        {"build",
+         {
+             // What SiliconForge runs: the generic synthesis, memories kept as they are written.
+             "yosys -q -p \"read_verilog rtl/blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"",
+             // What the chip takes: the synthesis for it, and its report.
+             "yosys -q -p \"read_verilog rtl/blink.v; synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\"",
+             // Place and route at the 27 MHz of the crystal of the board, then the bitstream.
+             std::format("nextpnr-himbaechel -q --json build/synth.json --write build/pnr.json --device {} --vopt family={} --vopt cst={} --freq 27 --report build/timing.json",
+                         board.device, board.family, constraints),
+             std::format("gowin_pack -d {} -o build/blink.fs build/pnr.json", board.family),
+         }},
+        {"design", "build/blink.json"},
+        {"constraints", constraints},
+        {"usage", "build/usage.json"},
+        {"timing", "build/timing.json"}};
+    return {{"rtl/blink.v", std::string{embedded::design("blink/blink.v")}},
+            {constraints, std::string{embedded::design(std::format("blink/{}", constraints))}},
+            {".gitignore", "# What the build writes: the netlist, the reports and the bitstream. The reports name the sources by their path\n# on the machine that built them.\nbuild/\n"},
+            {std::string{siliconforge::project::manifestName}, manifest.dump(2) + "\n"}};
+}
+
+/// What can be started, for the page: `[{board, name, chip, files: [paths]}]`.
+[[nodiscard]] inline nlohmann::json toJson() {
+    auto listed = nlohmann::json::array();
+    for (const auto& board : boards) {
+        const auto* described = circuit::BoardLibrary::builtin().find(board.id);
+        auto        paths     = nlohmann::json::array();
+        for (const auto& file : files(board))
+            paths.push_back(file.path);
+        listed.push_back({{"board", board.id},
+                          {"name", described ? described->value("name", std::string{board.id}) : std::string{board.id}},
+                          {"chip", described && described->contains("mcu") && !described->at("mcu").empty() ? described->at("mcu").front() : nlohmann::json(nullptr)},
+                          {"files", std::move(paths)}});
+    }
+    return listed;
+}
+
+}  // namespace siliconforge::app::starter
