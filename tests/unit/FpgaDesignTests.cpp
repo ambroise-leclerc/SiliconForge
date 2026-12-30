@@ -463,7 +463,15 @@ const Scenario bitsOfOneCellThatFeedOneAnother{"A bit of a cell that comes back 
         // The multiplexer too: its bit 1 is its bit 0 when a is low.
         const bool z0 = av ? bv : av, z1 = av ? bv : z0;
         checkEqual(built->value(z), u64{z0} | u64{z1} << 1);
+        // This netlist names no net: its ports are signals all the same, with what the ports read.
+        const auto ys = built->findSignal("y"), as = built->findSignal("a");
+        require(ys && as);
+        checkEqual(built->signals()[*ys].width, u32{2});
+        check(!built->signals()[*ys].hidden);
+        checkEqual(built->signalValue(*ys), built->value(y));
+        checkEqual(built->signalValue(*as), u64{av});
     }
+    checkEqual(built->signals().size(), std::size_t{4});  // One per port, and no other
     // A cycle that goes through one bit is still one.
     check(!Design::parse(netlist(ports, R"("not": {"type": "$not", "connections": {"A": [6, 2], "Y": [4, 5]}},
                                            "and": {"type": "$_AND_", "connections": {"A": [4], "B": [3], "Y": [6]}})")));

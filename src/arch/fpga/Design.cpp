@@ -1071,6 +1071,13 @@ private:
             design.signalList.push_back({named.name, static_cast<u32>(named.nets.size()), named.hidden});
             design.signalBits.push_back(bitsOf(named.nets));
         }
+        // A port is a signal of its name even when the netlist names no net for it (Yosys does; a netlist written
+        // otherwise may not): what a pin does is followed as the signals inside are.
+        for (std::size_t port = 0; port < design.portList.size(); ++port)
+            if (std::ranges::find(design.signalList, design.portList[port].name, &Design::Signal::name) == design.signalList.end()) {
+                design.signalList.push_back({design.portList[port].name, design.portList[port].width, false});
+                design.signalBits.push_back(design.portBits[port]);
+            }
     }
     void initialValues() {
         for (const auto& [net, value] : initial) {
