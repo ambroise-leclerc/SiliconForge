@@ -58,23 +58,28 @@ namespace {
 
 /// Whether going from `before` to `after` is the change a trigger waits for. A signal that had no value yet (the first
 /// sample of a capture) triggers nothing.
-bool fires(Trace::Edge edge, std::string_view before, std::string_view after) {
+bool fires(const Trace::Trigger& trigger, std::string_view before, std::string_view after) {
     if (before.empty())
         return false;
     const auto zero = [](std::string_view bits) { return bits.find('1') == std::string_view::npos; };
-    if (edge == Trace::Edge::rising)
+    if (trigger.edge == Trace::Edge::rising)
         return zero(before) && !zero(after);
-    if (edge == Trace::Edge::falling)
+    if (trigger.edge == Trace::Edge::falling)
         return !zero(before) && zero(after);
+    if (trigger.edge == Trace::Edge::equals)
+        return after == trigger.value;  // From another value: sample() comes here only for a change
     return true;  // Any change: sample() records nothing else
 }
 
 }  // namespace
 
-bool Trace::arm(std::optional<std::size_t> index, Edge edge) {
+bool Trace::arm(std::optional<std::size_t> index, Edge edge, std::string_view value) {
     if (index && *index >= followed.size())
         return false;
-    armed = index ? std::optional{Trigger{*index, edge}} : std::nullopt;
+    // A value is as wide as its signal, and made of its two states.
+    if (index && edge == Edge::equals && (value.size() != followed[*index].width || value.find_first_not_of("01") != std::string_view::npos))
+        return false;
+    armed = index ? std::optional{Trigger{*index, edge, edge == Edge::equals ? std::string{value} : std::string{}}} : std::nullopt;
     caught.reset();
     stopAt = std::numeric_limits<u64>::max();
     return true;
@@ -91,7 +96,7 @@ void Trace::sample(const Design& design, Cycles at) {
         // What the signal was at the sample before, recorded or not: a capture held by its trigger records nothing, and
         // still sees its signals, so that a trigger armed again waits for a change that comes after it.
         const bool changed = !one.seen.empty() && one.seen != value;
-        const bool fired   = changed && armed && !caught && armed->signal == index && fires(armed->edge, one.seen, value);
+        const bool fired   = changed && armed && !caught && armed->signal == index && fires(*armed, one.seen, value);
         one.seen = value;
         // Held, and as much recorded after the change as is kept: what it holds stays what happened around it. The
         // signals that change later in the sample it stops in are not recorded either, or the limit would let the

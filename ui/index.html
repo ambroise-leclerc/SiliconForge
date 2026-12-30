@@ -274,8 +274,10 @@
           <span class="group">
             <select data-select="signals-trigger" aria-label="Trigger signal" title="Hold the display when this signal changes; Live arms it again"><option value="">Trigger: off</option></select>
             <select data-select="signals-edge" aria-label="Trigger on" title="For a bus, rising is from zero to another value" hidden>
-              <option value="rising">↑ rising</option><option value="falling">↓ falling</option><option value="change">any change</option>
+              <option value="rising">↑ rising</option><option value="falling">↓ falling</option><option value="change">any change</option><option value="equals">= value</option>
             </select>
+            <input type="text" class="signals-value" data-input="signals-value" size="10" spellcheck="false" autocomplete="off" placeholder="0x2A" aria-label="Trigger value" title="The value the signal is to take: hexadecimal (0x2A), binary (0b101010) or decimal (42)" hidden>
+            <output class="warning" role="alert" data-readout="signals-refused"></output>
           </span>
           <span class="group">
             <output class="readout" data-readout="signals-cursors" title="Click on the plot puts the cursor A, Shift and click the cursor B"></output>

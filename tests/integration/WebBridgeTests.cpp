@@ -1335,6 +1335,36 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
         web.call("sf.design.trigger", {R"({"signal": "led", "edge": "change"})"});
         web.call("sf.design.watch", {R"(["led"])"});
         check(changes(-1, 0).at("trigger").is_null());
+        web.call("sf.design.watch", {R"(["counter", "led"])"});
+        // A value of the signal can be waited for: given as a number, or as a text in hexadecimal, binary or decimal,
+        // and said back in hexadecimal. One that is no value, or does not fit the signal, is refused.
+        check(Json::parse(web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": 42})"})) ==
+              Json({{"trigger", {{"signal", "counter"}, {"edge", "equals"}, {"value", "0x00002A"}}}}));
+        for (const char* same : {R"("0x2a")", R"("0b101010")", R"("42")", R"("0x00000000002A")"})
+            checkEqual(Json::parse(web.call("sf.design.trigger", {std::string{R"({"signal": "counter", "edge": "equals", "value": )"} + same + "}"})).at("trigger").at("value"),
+                       "0x00002A");
+        checkEqual(Json::parse(web.call("sf.design.trigger", {R"({"signal": "led", "edge": "equals", "value": 1})"})).at("trigger").at("value"), "0x1");
+        // A decimal is read at any width: the largest value of the counter, and one more, which does not fit it.
+        checkEqual(Json::parse(web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "16777215"})"})).at("trigger").at("value"), "0xFFFFFF");
+        checkEqual(Json::parse(web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "0"})"})).at("trigger").at("value"), "0x000000");
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "16777216"})"}); }).code(), app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "340282366920938463463374607431768211456"})"}); }).code(),
+                   app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": ""})"}); }).code(), app::error_code::unknownSignal);
+        for (const char* wrong : {R"({"signal": "counter", "edge": "equals"})", R"({"signal": "counter", "edge": "equals", "value": "0x1000000"})",
+                                  R"({"signal": "counter", "edge": "equals", "value": "forty"})", R"({"signal": "counter", "edge": "equals", "value": -1})",
+                                  R"({"signal": "led", "edge": "equals", "value": 2})", R"({"signal": "counter", "edge": "equals", "value": "0xZZ"})"})
+            checkEqual(rejection([&] { web.call("sf.design.trigger", {wrong}); }).code(), app::error_code::unknownSignal);
+        // The capture is held when the counter takes the value, and says which it waited for.
+        simulation.access([](core::Device& chip) { chip.reset(); });
+        (void)web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "0x5"})"});
+        simulation.access([](core::Device& chip) { chip.run(8); });  // Four rising edges: the counter is at 4
+        auto waited = changes(-1, 0);
+        check(waited.at("trigger") == Json({{"signal", "counter"}, {"edge", "equals"}, {"value", "0x000005"}}));
+        check(waited.at("triggered").is_null());
+        simulation.access([](core::Device& chip) { chip.run(2); });  // The fifth
+        waited = changes(-1, 0);
+        checkEqual(waited.at("triggered").at("cycle"), 9);
     });
 
     then("the signals chosen are recorded from where they are, and read by a cursor", [&] {

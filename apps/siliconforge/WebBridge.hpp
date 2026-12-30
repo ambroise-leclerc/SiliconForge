@@ -552,7 +552,81 @@ private:
 
     /// What a trigger waits for, as sf.design.trigger names it.
     [[nodiscard]] static std::string_view edgeName(fpga::Trace::Edge edge) noexcept {
-        return edge == fpga::Trace::Edge::rising ? "rising" : edge == fpga::Trace::Edge::falling ? "falling" : "change";
+        using enum fpga::Trace::Edge;
+        return edge == rising ? "rising" : edge == falling ? "falling" : edge == equals ? "equals" : "change";
+    }
+
+    /// A trigger as sf.design.trigger and sf.design.changes give it: {"signal", "edge"}, with "value" for one that
+    /// waits for a value, in hexadecimal ("0x2A").
+    [[nodiscard]] static nlohmann::json triggerJson(std::string_view signal, const fpga::Trace::Trigger& trigger) {
+        nlohmann::json shown{{"signal", signal}, {"edge", edgeName(trigger.edge)}};
+        if (trigger.edge == fpga::Trace::Edge::equals) {
+            std::string hex;
+            const auto& bits = trigger.value;
+            for (std::size_t end = bits.size(); end > 0;) {
+                const auto from  = end >= 4 ? end - 4 : 0;
+                unsigned   digit = 0;
+                for (std::size_t at = from; at < end; ++at)
+                    digit = digit * 2 + (bits[at] == '1' ? 1U : 0U);
+                hex.insert(hex.begin(), "0123456789ABCDEF"[digit]);
+                end = from;
+            }
+            shown["value"] = "0x" + hex;
+        }
+        return shown;
+    }
+
+    /// The bits of a value a trigger waits for, most significant first, for a signal of `width` bits: a JSON number, or
+    /// a text in hexadecimal ("0x2A"), in binary ("0b101010") or in decimal ("42"). Nothing for what is none of these,
+    /// or does not fit the signal.
+    [[nodiscard]] static std::optional<std::string> triggerBits(const nlohmann::json& value, u32 width) {
+        std::string bits;
+        const auto  fromNumber = [&](std::uint64_t number) {
+            for (int bit = 63; bit >= 0; --bit)
+                bits += ((number >> bit) & 1U) != 0 ? '1' : '0';
+        };
+        if (value.is_number_unsigned()) {
+            fromNumber(value.get<std::uint64_t>());
+        } else if (value.is_string()) {
+            const auto text = value.get<std::string>();
+            if (text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+                for (const char c : std::string_view{text}.substr(2)) {
+                    const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+                    if (digit < 0)
+                        return std::nullopt;
+                    for (int bit = 3; bit >= 0; --bit)
+                        bits += ((digit >> bit) & 1) != 0 ? '1' : '0';
+                }
+            } else if (text.size() > 2 && text[0] == '0' && (text[1] == 'b' || text[1] == 'B')) {
+                bits = text.substr(2);
+                if (bits.find_first_not_of("01") != std::string::npos)
+                    return std::nullopt;
+            } else {
+                // In decimal, of any width: halved digit by digit, each remainder is the next bit from the least
+                // significant one. A number of more than 1300 digits fits no signal a trigger waits on.
+                if (text.empty() || text.size() > 1300 || text.find_first_not_of("0123456789") != std::string::npos)
+                    return std::nullopt;
+                std::string digits = text;
+                while (digits.find_first_not_of('0') != std::string::npos) {
+                    int carry = 0;
+                    for (char& digit : digits) {
+                        const int now = carry * 10 + (digit - '0');
+                        digit         = static_cast<char>('0' + now / 2);
+                        carry         = now % 2;
+                    }
+                    bits.insert(bits.begin(), carry != 0 ? '1' : '0');
+                }
+            }
+        } else {
+            return std::nullopt;
+        }
+        // As wide as the signal: zeros are added in front, and taken away there; a bit set beyond its width does not fit.
+        const auto first = bits.find('1');
+        bits             = first == std::string::npos ? std::string{} : bits.substr(first);
+        if (bits.size() > width || bits.size() > 4096)
+            return std::nullopt;
+        bits.insert(0, width - bits.size(), '0');
+        return bits;
     }
 
     /// The number of the capture of the watched signals: another one after a reset, another design or another choice.
@@ -3099,13 +3173,14 @@ private:
                 return nlohmann::json{{"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });
-        // sf.design.trigger(JSON {"signal", "edge"}) arms a trigger on a watched signal, in place of the one there was:
-        // "edge" is "rising" (the default), "falling" or "change". The capture then goes on until that change of the
+        // sf.design.trigger(JSON {"signal", "edge", "value"}) arms a trigger on a watched signal, in place of the one
+        // there was: "edge" is "rising" (the default), "falling", "change", or "equals" for the signal taking "value" (a
+        // number, or a text in hexadecimal "0x2A", binary "0b101010" or decimal). The capture then goes on until that change of the
         // signal, and for half of what it holds after it, and stops: sf.design.changes says so ("triggered", "stopped"),
         // and what it holds is what the design did around the change. Arming again, the same or another, lets it record
         // again; an empty "signal" disarms. Returns {"trigger": {"signal", "edge"} or null}. Another choice of signals,
         // another design or another chip is another capture, which has no trigger. Refused with unknownSignal for a
-        // signal that is not watched or an edge that is none of the three.
+        // signal that is not watched, an edge that is none of the four, or a value that is none or does not fit the signal.
         app.cppFunction("sf.design.trigger", [this](std::string text) {
             const auto asked = nlohmann::json::parse(text, nullptr, false);
             if (!asked.is_object() || !asked.contains("signal") || !asked.at("signal").is_string())
@@ -3113,9 +3188,10 @@ private:
             const auto name = asked.at("signal").get<std::string>();
             const auto edge = asked.contains("edge") && asked.at("edge").is_string() ? asked.at("edge").get<std::string>() : std::string{"rising"};
             const auto wanted = edge == "rising" ? std::optional{fpga::Trace::Edge::rising} : edge == "falling" ? std::optional{fpga::Trace::Edge::falling}
-                              : edge == "change" ? std::optional{fpga::Trace::Edge::change} : std::nullopt;
+                              : edge == "change" ? std::optional{fpga::Trace::Edge::change} : edge == "equals" ? std::optional{fpga::Trace::Edge::equals}
+                              : std::nullopt;
             if (!wanted)
-                throw webfront::BridgeError{std::string{error_code::unknownSignal}, "A trigger waits for an edge that is rising, falling or change, not " + edge};
+                throw webfront::BridgeError{std::string{error_code::unknownSignal}, "A trigger waits for an edge that is rising, falling, change or equals, not " + edge};
             return simulation.access([&](core::Device& mcu) {
                 followDesign(mcu);
                 std::optional<std::size_t> index;
@@ -3126,9 +3202,19 @@ private:
                     if (!index)
                         throw webfront::BridgeError{std::string{error_code::unknownSignal}, name + " is not watched: a trigger waits for a watched signal"};
                 }
-                designTrace.arm(index, *wanted);
-                return nlohmann::json{{"trigger", index ? nlohmann::json{{"signal", name}, {"edge", edge}} : nlohmann::json(nullptr)}}.dump(
-                    -1, ' ', true, nlohmann::json::error_handler_t::replace);
+                std::string bits;
+                if (index && *wanted == fpga::Trace::Edge::equals) {
+                    const auto width = designTrace.signal(*index).width;
+                    const auto given = asked.contains("value") ? triggerBits(asked.at("value"), width) : std::nullopt;
+                    if (!given)
+                        throw webfront::BridgeError{std::string{error_code::unknownSignal},
+                                                    std::format("A trigger on a value needs one that {} takes: a number of {} bit{} at most, in hexadecimal (0x2A), binary (0b101010) or decimal",
+                                                                name, width, width > 1 ? "s" : "")};
+                    bits = *given;
+                }
+                designTrace.arm(index, *wanted, bits);
+                const auto armed = designTrace.trigger();
+                return nlohmann::json{{"trigger", armed ? triggerJson(name, *armed) : nlohmann::json(nullptr)}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });
         // sf.design.changes(JSON {"epoch", "cursor", "tail"}): what the watched signals did after the change `cursor` of
@@ -3164,7 +3250,7 @@ private:
                 // The trigger of the capture: what it waits for, the change it was held on, and whether it has stopped.
                 nlohmann::json trigger = nullptr, triggered = nullptr;
                 if (const auto armed = designTrace.trigger())
-                    trigger = {{"signal", designTrace.signal(armed->signal).name}, {"edge", edgeName(armed->edge)}};
+                    trigger = triggerJson(designTrace.signal(armed->signal).name, *armed);
                 if (const auto hit = designTrace.hit())
                     triggered = {{"cycle", hit->at}, {"change", hit->number}};
                 return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"from", from}, {"next", next},
