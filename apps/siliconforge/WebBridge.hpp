@@ -1344,6 +1344,12 @@ public:
     enum class Builder { Window, Agent };
 
     [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window) {
+        // One build at a time in the directory, from the window or from the agent. The agent waits its turn before
+        // anything is read: the manifest and the agreement it is checked against are those of the moment it runs, not
+        // of the moment it queued behind a build of the window, which may have agreed to other commands meanwhile.
+        std::unique_lock one{buildMutex, std::defer_lock};
+        if (from == Builder::Agent)
+            one.lock();
         const auto manifest = projectManifest();
         if (!manifest)
             throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
@@ -1367,7 +1373,8 @@ public:
             std::scoped_lock lock{approvedMutex};
             approvedBuild = manifest->build;
         }
-        std::scoped_lock one{buildMutex};  // One build at a time in the directory, from the window or from the agent
+        if (!one.owns_lock())
+            one.lock();  // The window waits here: the person agreed to these very commands
 
         // The directories of what the manifest says the commands write (a design, a firmware, a report) are made first:
         // a tool does not make the directory of its output, and no command that would is read alike by the command
@@ -1987,7 +1994,7 @@ private:
                            for (auto& step : answer.at("steps")) {
                                auto& output = step.at("output").get_ref<std::string&>();
                                if (constexpr std::size_t kept = 4000; output.size() > kept) {
-                                   output.erase(0, output.size() - kept);
+                                   output            = build::tail(std::move(output), kept);
                                    step["outputCut"] = true;
                                }
                            }
