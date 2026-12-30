@@ -62,6 +62,12 @@ const Scenario aManifestSaysWhatAProjectTargets{"A manifest says what a project 
         require(named.has_value());
         checkEqual(named->usage, std::string{"build/usage.json"});
         checkEqual(named->toJson().at("usage"), "build/usage.json");
+        check(named->timing.empty());
+        reported["timing"] = "build/timing.json";  // The report of place and route (#381)
+        const auto timed   = project::parse(reported.dump());
+        require(timed.has_value());
+        checkEqual(timed->timing, std::string{"build/timing.json"});
+        checkEqual(timed->toJson().at("timing"), "build/timing.json");
     }
     then("it is given to the page with the chip of its board", [&] {
         const auto shown = parsed->toJson();
@@ -132,6 +138,9 @@ const Scenario aManifestThatIsWrongIsRefusedWhereItIs{"A manifest that is wrong 
         const auto reported = project::parse(R"({"formatVersion": 1, "environment": "mcu", "usage": "usage.json"})");
         require(!reported);
         checkEqual(reported.error().path, std::string{"/usage"});
+        const auto timed = project::parse(R"({"formatVersion": 1, "environment": "mcu", "timing": "timing.json"})");
+        require(!timed);
+        checkEqual(timed.error().path, std::string{"/timing"});
     });
     section("a file outside the directory", [] {
         for (const char* file : {"../secret.v", "/etc/passwd", "C:/Windows/system.ini", "rtl\\top.v", "rtl//top.v", "rtl/./top.v", "rtl/", ""}) {
@@ -144,6 +153,7 @@ const Scenario aManifestThatIsWrongIsRefusedWhereItIs{"A manifest that is wrong 
         checkEqual(refusal(tangNano(), [](Json& m) { m["design"] = "/tmp/top.json"; }).path, std::string{"/design"});
         checkEqual(refusal(tangNano(), [](Json& m) { m["constraints"] = "..\\pins.cst"; }).path, std::string{"/constraints"});
         checkEqual(refusal(tangNano(), [](Json& m) { m["usage"] = "../usage.json"; }).path, std::string{"/usage"});
+        checkEqual(refusal(tangNano(), [](Json& m) { m["timing"] = "/tmp/timing.json"; }).path, std::string{"/timing"});
     });
 }};
 

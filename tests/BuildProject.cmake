@@ -5,7 +5,8 @@
 #   cmake -DSOURCE=<source directory> -DPROJECT=<directory> -P BuildProject.cmake
 file(REMOVE_RECURSE ${PROJECT})
 foreach(copied "designs/blink/blink.v;rtl/top.v" "designs/blink/blink.json;top.json" "designs/blink/tang-nano-4k.cst;tang-nano-4k.cst"
-               "tests/data/fpga/usage/blink.json;usage.json")  # What Yosys says this design uses of a Gowin chip
+               "tests/data/fpga/usage/blink.json;usage.json"  # What Yosys says this design uses of a Gowin chip
+               "tests/data/fpga/timing/blink-tang-nano-4k.json;timing.json")  # What nextpnr says of it once placed
     list(GET copied 0 from)
     list(GET copied 1 to)
     file(READ ${SOURCE}/${from} text)
@@ -41,6 +42,7 @@ file(CONFIGURE OUTPUT ${PROJECT}/siliconforge.json CONTENT [[{
   "build": ["echo rtl/top.v:9: Warning: the counter is wider than it needs"],
   "design": "top.json",
   "constraints": "tang-nano-4k.cst",
-  "usage": "usage.json"
+  "usage": "usage.json",
+  "timing": "timing.json"
 }
 ]] @ONLY NEWLINE_STYLE UNIX)

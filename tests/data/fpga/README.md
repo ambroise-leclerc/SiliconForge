@@ -24,6 +24,11 @@ source.
 `designs/blink/blink.v` and `usage/ram.v` are synthesized for a Gowin chip (`synth_gowin`; the command is at the head
 of `usage/ram.v`). They are read as what a design uses of a chip (`tests/integration/BuildTests.cpp`, #346).
 
+`timing/blink-tang-nano-4k.json` and `timing/blink-tang-nano-9k.json` are what nextpnr-himbaechel reports
+(`--report`) once `designs/blink/blink.v` is placed and routed for each board, at 27 MHz (the commands are in
+`docs/PROJECT.md`). Their critical paths are left out: they name the sources by their path on the machine that ran
+the tools. They are read as what place and route says of a design (`tests/integration/BuildTests.cpp`, #381).
+
 `values.json` is written before the memories are collected: it shows how Yosys writes texts, ranges and a memory.
 
 ## Traces

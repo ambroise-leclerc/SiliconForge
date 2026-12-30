@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Ce que le placement-routage dit d’un design : le manifeste nomme le rapport de nextpnr (`timing`), et la construction rend la fréquence que chaque horloge atteint contre celle demandée, et l’occupation de la puce après placement. `docs/PROJECT.md` donne les commandes de la chaîne ouverte jusqu’au bitstream pour les Tang Nano 4K et 9K (#381).
 - L’éditeur colore Verilog, SystemVerilog et VHDL, numérote les lignes, et marque dans sa marge les lignes que la dernière construction a mises en cause ; **Next** va de l’une à l’autre (#380).
 - Ce qu’un design prend de la puce : le manifeste nomme le rapport `stat -json` de Yosys (`usage`), et la construction le compare aux LUT, registres, mémoires en bloc et PLL que la puce contient (#346).
 - La fenêtre a une section Build : elle montre les commandes du projet avant de les lancer, puis les erreurs et avertissements des outils (un clic ouvre le source à sa ligne) et la sortie de chaque commande (#346).

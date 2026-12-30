@@ -680,6 +680,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(built.at("status"), "notLoaded");
         const auto& usage = built.at("usage");
         checkEqual(usage.at("file"), "usage.json");
+        checkEqual(usage.at("written"), false);  // It was there before the build, whose commands write none: said
         check(usage.at("problem").is_null());
         checkEqual(usage.at("cells").at("SPX9"), 1);
         check(usage.at("resources") == Json::array({{{"name", "luts"}, {"used", 9}, {"available", 4608}, {"over", false}},
@@ -708,6 +709,78 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         // A manifest that names no report has none.
         manifest(commands);
         check(build({{"approve", commands}}).at("usage").is_null());
+    });
+    then("what place and route says of the design is read from the report the manifest names", [&] {
+        const auto timed = [&](const char* timing) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},        {"environment", "fpga"},      {"board", "tang-nano-4k"},
+                                                                   {"build", commands},         {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"},
+                                                                   {"timing", timing}}
+                                                                  .dump();
+            return build({{"approve", commands}});
+        };
+        { std::ofstream{directory / "timing.json", std::ios::binary} << source("tests/data/fpga/timing/blink-tang-nano-4k.json"); }
+        const auto built = timed("timing.json");
+        checkEqual(built.at("status"), "notLoaded");  // The window shows a microcontroller: the report is read all the same
+        const auto& timing = built.at("timing");
+        checkEqual(timing.at("file"), "timing.json");
+        checkEqual(timing.at("written"), false);  // Left there before the build: read, and said not to be its own
+        check(timing.at("problem").is_null());
+        require(timing.at("clocks").size() == 1);
+        checkEqual(timing.at("clocks")[0].at("name"), "clk_IBUF_I_O");
+        checkEqual(timing.at("clocks")[0].at("constraint"), 27.0);
+        checkEqual(timing.at("clocks")[0].at("met"), true);
+        check(timing.at("clocks")[0].at("achieved").get<double>() > 198.0);
+        check(std::ranges::find(timing.at("placed"), Json({{"name", "DFF"}, {"used", 24}, {"available", 3456}, {"over", false}})) != timing.at("placed").end());
+        check(built.at("usage").is_null());  // The manifest names no report of the synthesis
+        // A report that is not there, or is the one of another tool, does not undo the build.
+        const auto absent = timed("pnr/timing.json");
+        check(absent.at("timing").at("clocks").empty());
+        check(!absent.at("timing").at("problem").get<std::string>().empty());
+        check(std::filesystem::is_directory(directory / "pnr"));  // Made for the command that would write it
+        { std::ofstream{directory / "timing.json", std::ios::binary} << source("tests/data/fpga/usage/blink.json"); }
+        check(timed("timing.json").at("timing").at("problem").get<std::string>().contains("fmax"));
+        manifest(commands);
+        check(build({{"approve", commands}}).at("timing").is_null());
+    });
+    then("a build that fails after having written its report still gives it; a report left by an earlier build is not its own", [&] {
+        // Place and route fails when a clock misses the frequency asked of it, and has written which by then.
+        { std::ofstream{directory / "prebuilt" / "timing.json", std::ios::binary} << R"({"fmax": {"clk": {"achieved": 81.25, "constraint": 100}}, "utilization": {}})"; }
+#if defined(_WIN32)
+        const std::vector<std::string> failing{"type prebuilt\\timing.json > build\\timing.json", "exit 1"};  // `copy` would keep the time of its source
+#else
+        const std::vector<std::string> failing{"cp prebuilt/timing.json build/timing.json", "exit 1"};
+#endif
+        const auto project = [&](const std::vector<std::string>& run) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"build", run},
+                                                                   {"usage", "build/usage.json"}, {"timing", "build/timing.json"}}.dump();
+        };
+        project(failing);
+        const auto failed = build({{"approve", failing}});
+        checkEqual(failed.at("status"), "failed");
+        require(failed.at("timing").is_object());
+        checkEqual(failed.at("timing").at("written"), true);
+        check(failed.at("timing").at("clocks")[0] == Json({{"name", "clk"}, {"achieved", 81.25}, {"constraint", 100.0}, {"met", false}}));
+        check(failed.at("usage").is_null());  // This build wrote none
+        check(failed.at("loaded").is_null());
+        // Built again at once, the build fails before anything is written: the report is the one of the build before,
+        // however recent, and nothing is said of it.
+        const std::vector<std::string> first{"exit 1"};
+        project(first);
+        const auto early = build({{"approve", first}});
+        checkEqual(early.at("status"), "failed");
+        check(early.at("timing").is_null());
+        // Written again by a build that fails, with the same content: it is this build's own.
+        project(failing);
+        check(build({{"approve", failing}}).at("timing").at("clocks").size() == 1);
+        // A build that succeeds: a report it writes is its own, one it leaves as it was is read and said to be older.
+        const std::vector<std::string> writes{failing.front()}, leaves{"echo nothing to do"};
+        project(writes);
+        checkEqual(build({{"approve", writes}}).at("timing").at("written"), true);
+        project(leaves);
+        const auto reused = build({{"approve", leaves}});
+        checkEqual(reused.at("status"), "built");
+        checkEqual(reused.at("timing").at("written"), false);
+        check(reused.at("timing").at("clocks").size() == 1);
     });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});
