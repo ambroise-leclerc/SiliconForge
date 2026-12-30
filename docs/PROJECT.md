@@ -322,6 +322,48 @@ manque (aucune machine de la CI ne l’a) :
 SILICONFORGE_OSS_CAD_SUITE=/chemin/vers/oss-cad-suite build/tests/siliconforge_bridge_tests "[toolchain]"
 ```
 
+## Vers Gowin EDA, les outils du fabricant
+
+Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit aussi comme un projet pour Gowin EDA (#301) : dans la section Build,
+**Export for Gowin EDA…** montre ce qui sera écrit, puis l’écrit à la racine du projet. La section est là pour cela
+même quand le manifeste ne nomme aucune commande : un projet qu’on ne construit qu’avec les outils du fabricant.
+
+![Le dialogue qui montre le projet écrit pour Gowin EDA : le fichier de projet, les contraintes de temps, la puce et l’horloge](images/build-gowin.png)
+
+| Fichier | Contenu |
+| --- | --- |
+| `<nom>.gprj` | Le fichier de projet : la puce de la carte et la liste des fichiers, là où ils sont. `<nom>` est le `top` du manifeste, à défaut le nom du dossier |
+| `<nom>.sdc` | Les contraintes de temps : un `create_clock` par horloge de la carte de référence de la puce, pour le port que les contraintes de broches (`constraints`, ou un `.cst` des `sources`) placent sur sa broche. Pas écrit quand les `sources` nomment déjà un `.sdc` |
+
+- Le fichier de projet nomme les `sources` et les `constraints` du manifeste sans les copier : la chaîne ouverte et
+  Gowin EDA construisent depuis les mêmes fichiers. Les contraintes de broches (`.cst`) sont déjà au format de Gowin.
+- Une source dont Gowin EDA ne connaît pas le genre (un générateur, une note) est laissée de côté, et le dialogue le dit.
+  Les genres : `.v`, `.sv`, `.vh`, `.svh` (Verilog ; un `.sv` est listé `file.verilog`, comme dans les projets publics
+  construits avec Gowin EDA), `.vhd`, `.vhdl` (VHDL), `.cst`, `.sdc`.
+- **Le brochage est vérifié contre la puce** : une contrainte qui place un port sur une broche que la puce n’a pas est
+  dite dans le dialogue, avec sa ligne.
+- Réécrit, un fichier qui dit déjà la même chose n’est pas touché. Un fichier qui est là avec un autre texte, que vous
+  avez peut-être écrit, est remplacé : le dialogue le dit avant (« replaces the file that is there »), et son bouton
+  devient **Replace**.
+- Le module sommet (`top`) n’est pas écrit dans le projet : Gowin EDA le garde avec quatre-vingts autres réglages
+  (`impl/project_process_config.json`, `"TopModule"`), un fichier qui n’a pas pu être essayé dans l’outil. Le dialogue
+  dit lequel choisir ; Gowin EDA le trouve seul quand les sources n’en tiennent qu’un.
+
+Le format est celui des projets que Sipeed publie pour ces cartes
+([TangNano-4K-example](https://github.com/sipeed/TangNano-4K-example),
+[TangNano-9K-example](https://github.com/sipeed/TangNano-9K-example)), lus le 2026-12-30 : un test compare ce qui est
+écrit, caractère pour caractère, au projet `led` de la Tang Nano 9K. **Ce qui n’a pas été vérifié** : l’ouverture
+dans Gowin EDA, qui n’est pas installé sur le poste où cela a été écrit.
+
+Côté pont : `sf.project.gowin()` rend `{project: {path, text, state, version}, timing: {…} | null, device: {series,
+partNumber, device}, files, top, left, clocks: [{port, hz, pin}], problems: [{file, line, message}]}` sans rien écrire (`state` :
+`new`, `same` ou `replaces` ; `version` : celle du fichier qui est là, `null` sinon).
+`sf.project.gowin.write({project, timing, left, problems})` reçoit ce qui a été montré et l’écrit, puis rend
+`{written, unchanged, project, left, problems}` ; si le manifeste, un de ces fichiers ou ce qui en était dit a changé
+depuis, il refuse avec
+`siliconforge.fileChanged` et n’écrit rien. Autres refus : `siliconforge.notExportable` (pas un projet FPGA, ou une
+carte sans puce connue de Gowin EDA ici), `siliconforge.invalidProject`. Le service ne le propose pas.
+
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
