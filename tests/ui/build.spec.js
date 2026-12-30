@@ -106,7 +106,12 @@ describe("Building the project from the window", () => {
     expect(result.diagnostics[0].path).toBe("rtl/top.v");
     expect(messages[0].querySelector(".build-message").textContent).toBe("the counter is wider than it needs");
     expect(readout("no-diagnostics").hidden).toBe(true);
-    expect(readout("toolchain").hidden).toBe(true);  // Built: whether Yosys is there is not the matter
+    // The synthesis programs of the machine are said for a design, whatever became of the build (#391).
+    const chain = build().toolchain;
+    expect(readout("tools").hidden).toBe(false);
+    expect(readout("tools").dataset.state).toBe(chain.ready ? "ready" : "missing");
+    if (chain.ready) expect(readout("tools").textContent).toContain("Toolchain: yosys (Yosys ");
+    else expect(readout("tools").textContent).toContain("Yosys was not found on this machine: commands that use the open toolchain will fail.");
     // What the design uses of the chip, from the report the manifest names: 24 adders and 2 tables of the 4608 of a
     // GW1NSR-4C, 24 of its 3456 flip-flops.
     const usage = [...panel().querySelectorAll("[data-section=usage] > .build-usage tr")].map((row) => [...row.children].slice(0, 3).map((cell) => cell.textContent));
@@ -241,8 +246,8 @@ describe("Building the project from the window", () => {
     expect(readout("verdict").textContent).toBe("failed");
     expect(readout("verdict").dataset.status).toBe("failed");
     expect(readout("stale").hidden).toBe(true);
-    // A design that was not built: said when this machine has no Yosys, which may be why.
-    expect(readout("toolchain").hidden).toBe(result.toolchain.ready);
+    expect(readout("tools").hidden).toBe(false);
+    expect(build().toolchain.ready).toBe(result.toolchain.ready);  // Asked again after the build
     expect(readout("commands").textContent).toBe("3 commands");
     const steps = [...panel().querySelectorAll("[data-list=steps] details")];
     expect(steps.map((step) => step.open)).toEqual([false, true]);
