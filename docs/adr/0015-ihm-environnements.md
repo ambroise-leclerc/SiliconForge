@@ -120,6 +120,23 @@ dialogue, `until` des specs) n’existent plus qu’une fois. Toujours aucune é
 
 Les projets récents sont sur le même écran. Tout se fait au clavier.
 
+Réalisé par #312, dans la carte New du menu Project :
+
+![La carte New : ce qui a été ouvert récemment, l’environnement, la puce, le point de départ, le support](../images/new-project.png)
+
+- Les deux premiers temps sont des tuiles (l’environnement, puis ses puces avec boîtier, broches et horloge).
+- Le point de départ est « An empty board », que la carte crée avec le support et la longueur choisis, ou « An
+  example », qui ouvre la galerie des exemples sur ceux de l’environnement choisi : c’est elle qui dessine chaque
+  circuit dans sa carte. Les circuits de départ restent proposés sur la plaque vide, une fois le circuit créé : ils
+  s’appliquent à un circuit qui existe.
+- « Recent » propose de nouveau, d’un clic, les six derniers circuits et exemples ouverts ; ce qui n’existe plus
+  n’est pas proposé. Ils sont gardés avec les préférences de la fenêtre (`siliconforge.recent`), un circuit de
+  projet avec le dossier de son projet : le même chemin dans un autre projet est un autre circuit.
+- **Écart** : il n’y a pas d’écran d’accueil au lancement. L’application s’ouvre sur le circuit de démonstration, ou
+  sur ce que la ligne de commande nomme ; sans circuit ni firmware, la plaque vide propose ses circuits de départ, le
+  catalogue et la galerie. Un écran d’accueil changerait ce que la fenêtre montre à son ouverture : décision laissée
+  ouverte. La tension d’une puce n’est pas sur sa tuile.
+
 ### 6. Ce qui dépend de la puce vient de la puce
 
 - Le brochage dessine le boîtier réel (deux rangées, quatre côtés), avec ses broches d’alimentation et ses banques.

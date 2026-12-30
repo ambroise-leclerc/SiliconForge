@@ -134,7 +134,8 @@
     circuits: () => call("sf.circuits"),
     /** The boards that carry a chip (boards/), for the microcontroller `mcu` (all of them when omitted): [{id, name, description, mcu, mount, size, points, catalog}]. */
     boards: async (mcu = "") => JSON.parse(await call("sf.boards", mcu)),
-    selectCircuit: (name) => call("sf.selectCircuit", name),
+    /** Chooses a circuit of the application; whatever asked for it (the list, the catalog, the New card), it is noted as opened (#312). */
+    selectCircuit: async (name) => { await call("sf.selectCircuit", name); circuitFiles?.noteOpened("circuit", name); },
     loadCircuit: (name, text) => call("sf.loadCircuit", name, text),
     examples: async () => JSON.parse(await call("sf.examples")),
     /** What the circuit of an example looks like, without loading it: {chip, circuit}, as the breadboard view draws them. */
@@ -148,6 +149,7 @@
     /** Loads a built-in firmware with its circuit and runs it. */
     loadExample: async (id) => {
       await restarting("sf.loadExample", id);
+      circuitFiles?.noteOpened("example", id);  // The New card offers it again (#312)
       await watchWithAnalyser(id);
     },
     /** State of a component of the circuit in the last frame: {brightness}, {pressed}, {position, voltage}... */
