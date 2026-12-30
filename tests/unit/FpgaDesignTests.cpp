@@ -119,6 +119,64 @@ DescriptionError refusal(const std::string& text) {
 }
 }  // namespace
 
+/// A design shipped with the application (designs/<name>/<file>), built.
+Design shipped(const std::string& file) {
+    std::ifstream     stream{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / "designs" / file, std::ios::binary};
+    const std::string text{std::istreambuf_iterator<char>{stream}, {}};
+    auto              built = Design::parse(text);
+    const auto        note  = info(built ? std::string{} : file + built.error().path + ": " + built.error().message);
+    require(built);
+    return std::move(*built);
+}
+
+const Scenario aDesignWrittenInVhdlRunsAsItsVerilogTwin{"A design written in VHDL and synthesized by GHDL runs as its Verilog twin", {"fpga", "design", "vhdl"}, [] {
+    // designs/blink-vhdl/blink.vhd says what designs/blink/blink.v says; its netlist was made by GHDL and Yosys
+    // (ghdl-yosys-plugin, OSS CAD Suite of 2026-12-28 for Linux), the other by Yosys alone.
+    auto verilog = shipped("blink/blink.json"), vhdl = shipped("blink-vhdl/blink.json");
+    checkEqual(vhdl.name(), std::string_view{"blink"});
+    require(vhdl.ports().size() == verilog.ports().size());
+    for (const char* port : {"clk", "key", "led"}) {
+        require(vhdl.findPort(port) && verilog.findPort(port));
+        check(vhdl.ports()[*vhdl.findPort(port)].direction == verilog.ports()[*verilog.findPort(port)].direction);
+        checkEqual(vhdl.ports()[*vhdl.findPort(port)].width, u32{1});
+    }
+    // The same registers, and the counter by its name: what the Design signals device lists.
+    checkEqual(vhdl.statistics().registers, verilog.statistics().registers);
+    checkEqual(vhdl.statistics().cells, verilog.statistics().cells);
+    require(vhdl.findSignal("counter") && verilog.findSignal("counter"));
+    checkEqual(vhdl.signals()[*vhdl.findSignal("counter")].width, u32{24});
+
+    struct Side {
+        Design&     design;
+        std::size_t clk, key, led, counter;
+    };
+    Side sides[] = {{verilog, *verilog.findPort("clk"), *verilog.findPort("key"), *verilog.findPort("led"), *verilog.findSignal("counter")},
+                    {vhdl, *vhdl.findPort("clk"), *vhdl.findPort("key"), *vhdl.findPort("led"), *vhdl.findSignal("counter")}};
+    const auto edge = [&](bool key) {
+        for (auto& side : sides) {
+            side.design.drive(side.key, 0, key);
+            side.design.drive(side.clk, 0, true);
+            require(side.design.settle());
+            side.design.drive(side.clk, 0, false);
+            require(side.design.settle());
+        }
+    };
+    for (auto& side : sides) {
+        side.design.drive(side.key, 0, true);
+        require(side.design.settle());
+    }
+    // Edge after edge, the two count alike; the key held holds both at zero.
+    std::size_t differences = 0;
+    for (int edges = 0; edges < 5000; ++edges) {
+        edge(edges < 3000 || edges >= 3010);
+        differences += sides[0].design.signalValue(sides[0].counter) != sides[1].design.signalValue(sides[1].counter) ? 1U : 0U;
+        differences += sides[0].design.level(sides[0].led, 0) != sides[1].design.level(sides[1].led, 0) ? 1U : 0U;
+    }
+    checkEqual(differences, std::size_t{0});
+    checkEqual(sides[1].design.signalValue(sides[1].counter), u64{5000 - 3010});
+    // That the LED is the top bit of the counter is seen on the board: the example blinks in UI-FpgaProject.
+}};
+
 const Scenario theOperatorsAgreeWithTheReference{"The operators of Verilog compute what the reference simulator computes", {"fpga", "design"}, [] {
     // 55 outputs, 200 draws of the inputs: arithmetic and comparisons of both signs, shifts, reductions, selections.
     check(replay("comb_ops.json", "comb_ops.trace") > 50000);

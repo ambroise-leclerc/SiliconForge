@@ -231,6 +231,22 @@ const Scenario theMessagesOfTheToolsAreDiagnostics{"The messages of the synthesi
         check(found[3].file.empty());  // The place inside the message is that of a process, not of the message
         checkEqual(found[3].severity, std::string{"warning"});
     });
+    then("what GHDL 7 prints through its Yosys plugin for a source that is not VHDL is read with its place", [&] {
+        // As printed on 2026-12-30 by `yosys -m ghdl -p "ghdl --std=08 bad.vhd -e blink"` (OSS CAD Suite for Linux):
+        // no blank between the place and "error:", the line and a caret under it, then the word of Yosys.
+        const auto found = diagnosticsOf("bad.vhd:1:1:error: missing entity, architecture, package or configuration\n"
+                                         "broken := \n"
+                                         "^\n"
+                                         "ERROR: vhdl import failed.\n");
+        require(found.size() == 2);
+        checkEqual(found[0].file, std::string{"bad.vhd"});
+        checkEqual(found[0].line, 1);
+        checkEqual(found[0].column, 1);
+        checkEqual(found[0].severity, std::string{"error"});
+        checkEqual(found[0].message, std::string{"missing entity, architecture, package or configuration"});
+        check(found[1].file.empty());
+        checkEqual(found[1].message, std::string{"vhdl import failed."});
+    });
     then("Icarus Verilog and GHDL: a syntax error, an error, a column", [&] {
         const auto found = diagnosticsOf("rtl/syntax.v:2: syntax error\n"
                                          "rtl/syntax.v:2: error: Syntax error in continuous assignment\n"

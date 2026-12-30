@@ -226,6 +226,21 @@ describe("An FPGA project in the window", () => {
     expect(errors).toEqual([]);
   });
 
+  it("opens the example written in VHDL: the netlist GHDL made of it blinks the LED as the Verilog one does", async () => {
+    const example = (await sf().examples()).find((entry) => entry.id === "fpga_blink_vhdl");
+    expect(example).toEqual(jasmine.objectContaining({environment: "fpga", circuit: "fpga-blink"}));
+    await sf().loadExample("fpga_blink_vhdl");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "blink" && state.running, 20000);
+    // The same design, whatever the language it was written in: a counter of 24 bits and its adder.
+    expect(sf().state.design).toEqual(jasmine.objectContaining({cells: 2, registers: 24, memoryBits: 0, settled: true}));
+    expect(JSON.parse(await call("sf.design.signals")).signals.filter((signal) => !signal.hidden).map((signal) => signal.name).sort())
+      .toEqual(["clk", "counter", "key", "led"]);
+    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5 && (sf().component("board:led")?.brightness ?? 0) > 0.5, "the LEDs on", 20000);
+    await until(() => (sf().component("led")?.brightness ?? 1) < 0.1, "the LEDs off", 20000);
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  });
+
   it("opens the FPGA example: a LED of the circuit blinks, and its key holds it off", async () => {
     const examples = await sf().examples();
     const example = examples.find((entry) => entry.id === "fpga_blink");
