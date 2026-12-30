@@ -10,6 +10,16 @@
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
   const $ = (id) => document.getElementById(id);
   const prefs = window.SiliconForgePrefs;
+  const environments = window.SiliconForgeEnvironments;  // What differs between a microcontroller and an FPGA (ui/environments.js)
+  /** The key of a preference of the layout: what is shown where is kept for each environment (#313). */
+  const layoutKey = (name, environment) => environments.key(`siliconforge.${name}`, environment);
+  /** `apply(text)` is given a preference of the layout that arrives from the application, when it is the one of the environment shown. */
+  const onLayoutRestore = (name, apply) => {
+    for (const id of environments.ids) {
+      const key = layoutKey(name, id);
+      prefs.onRestore(key, (text) => { if (key === layoutKey(name)) apply(text); });
+    }
+  };
   const eol = {"": "", "\\n": "\n", "\\r": "\r", "\\r\\n": "\r\n"};
   const pinState = {low: 0, high: 1, floating: 2};
 
@@ -298,6 +308,10 @@
     saveSettings: () => saveSettings(),
     /** The calls of the agent's MCP tools: `entries`, `drives`, `setDrives(bool)`; see ui/agent.js. */
     get agent() { return agent; },
+    /** The environments of the page and the one shown: `all`, `current`, `get(id)`, `key(preference)`; see ui/environments.js. */
+    get environments() { return environments; },
+    /** Takes files as when they are dropped on the window: a circuit, the description of a chip, or what the chip is given. */
+    dropFiles: async (files) => { await fileLoaders.dropped?.([...files]); },
     /**
      * Opens a file of a kind ("firmware", "circuit", "mcu") as its entry of the File menu does: in the native window, a
      * dialog of the system, whose file is loaded as one chosen in the page; elsewhere, the file chooser of the page.
@@ -324,16 +338,17 @@
       };
       const refused = (name, problem) => (kind === "firmware" ? showFirmwareError : kind === "circuit" ? showCircuitError : showMcuError)(new Error(`Cannot load ${name}: ${problem}`));
       // An FPGA takes a design where a microcontroller takes a firmware: its netlist, then its constraints, each in its
-      // own dialog, since a dialog of the system gives one file.
-      if (kind === "firmware" && state?.processor === false) {
+      // own dialog, since a dialog of the system gives one file. The environment says which files its program is made of.
+      const program = environments.current.program;
+      if (kind === "firmware" && program.together) {
         const files = [];
-        for (const part of ["netlist", "constraints"]) {
+        for (const part of program.dialogs) {
           const file = await choose(part);
           if (!file?.name) return null;
           if (file.problem) { refused(file.name, file.problem); return null; }
           files.push(new File([file.bytes], file.name));
         }
-        await fileLoaders.design?.(files);
+        await fileLoaders[program.kind]?.(files);
         return files[0].name;
       }
       const file = await choose(kind);
@@ -489,9 +504,10 @@
     }
     $("run-label").textContent = s.running ? "Pause" : "Run";
     $("run").dataset.state = s.running ? "running" : "paused";
-    // The clock of a microcontroller is its own; an FPGA has the one its board gives it, which the frame does not say:
-    // its clockHz is the time base of the simulation, not a frequency to show.
-    $("chip").textContent = s.processor === false ? s.mcu : `${s.mcu} · ${s.clockHz / 1e6} MHz`;
+    // The window is composed for the environment of its chip (composeEnvironment), which then says how things are named.
+    environments.show(s.environment ?? "mcu");
+    const environment = environments.current;
+    $("chip").textContent = environment.chip(s);
     syncMcuSelection(s);
     // What the Build section offers depends on the chip of the window: whether it is an FPGA, and which one.
     if (shownChip !== s.mcuId) {
@@ -499,19 +515,7 @@
       queueMicrotask(() => projectBuild?.update());
     }
     // A chip that a design configures has no firmware: the same place says its design, and loads one.
-    const fpga = s.processor === false;
-    $("firmware").textContent = s.firmware || (fpga ? "no design" : "no firmware");
-    if (document.body.dataset.environment !== (s.environment ?? "mcu")) {
-      document.body.dataset.environment = s.environment ?? "mcu";
-      $("firmware").title = fpga ? "Design" : "Firmware";
-      const input = $("firmware-file"), label = input.parentElement;
-      input.accept = fpga ? ".json,.cst" : ".hex,.ihx,.elf";
-      input.multiple = fpga;
-      label.firstChild.textContent = fpga ? "Load design…\n            " : "Load firmware…\n            ";
-      label.title = fpga ? "Load a design: the netlist Yosys wrote (.json) and its constraints (.cst), chosen together" : "Load an Intel HEX or ELF firmware";
-      label.closest(".project-group").querySelector("h3").textContent = fpga ? "Design" : "Firmware";
-      $("step").disabled = fpga;  // Nothing to execute one instruction of
-    }
+    $("firmware").textContent = s.firmware || environment.program.none;
     $("time").textContent = formatTime(s.cycles / s.clockHz);
     $("cycles").textContent = `${s.cycles.toLocaleString()} cycles`;
 
@@ -778,7 +782,7 @@
       element.classList.toggle("selected", selected);
       if (element.getAttribute("role") === "tab") element.setAttribute("aria-selected", selected);
     }
-    if (prefs.get("siliconforge.view") !== name) prefs.set("siliconforge.view", name);
+    if (prefs.get(layoutKey("view")) !== name) prefs.set(layoutKey("view"), name);
   }
 
   function renderPins(pins) {
@@ -840,19 +844,41 @@
     debug?.update(s);
   }
 
-  /** The section is the CPU of a microcontroller, or the design of a chip that has no processor (#352). */
-  function nameCpuSection(fpga) {
-    const title = fpga ? "Design" : "CPU";
-    if ($("cpu-title").textContent === title) return;
+  /** The section is the CPU of a microcontroller, or the design of a chip that has no processor (#352): its environment names it. */
+  function nameCpuSection({title, hint}) {
     $("cpu-title").textContent = title;
     $("cpu-title").closest(".panel").setAttribute("aria-label", title);
     sections.get("cpu")?.toggle.setAttribute("aria-label", `${title}: show or fold`);
-    $("bench-tab").title = fpga ? "The bench and the design" : "The bench, the serial monitor and the CPU";
+    $("bench-tab").title = hint;
   }
+
+  /**
+   * Composes the window for an environment (#313): what its chip is given and how it is asked for, the parts and the
+   * controls it has, the name of what the chip holds, and the layout the person left this environment with. Called at
+   * the start and each time the chip of the window is of another environment: nothing is loaded again.
+   */
+  function composeEnvironment(environment, restore = true) {
+    document.body.dataset.environment = environment.id;
+    const program = environment.program;
+    $("firmware").title = program.noun;
+    const input = $("firmware-file"), label = input.parentElement;
+    input.accept = program.accept.join(",");
+    input.multiple = program.together;
+    label.firstChild.textContent = `${program.load}\n            `;
+    label.title = program.hint;
+    label.closest(".project-group").querySelector("h3").textContent = program.noun;
+    for (const [name, selector] of Object.entries(environments.commands))
+      for (const control of document.querySelectorAll(selector)) control.disabled = !environment.commands.includes(name);
+    for (const [name, selector] of Object.entries(environments.parts))
+      for (const element of document.querySelectorAll(selector)) element.toggleAttribute("data-absent", !environment.parts.includes(name));
+    nameCpuSection(environment.holds);
+    if (restore) for (const again of layoutRestorers) again();
+  }
+  /** What gives each part of the layout back as it was kept for the environment shown: the view, the sections, the tab, the devices. */
+  const layoutRestorers = [];
 
   function renderCpu(s) {
     $("arch").textContent = s.arch.toUpperCase();
-    nameCpuSection(s.processor === false);
     if (s.processor === false) { renderDesign(s); return; }
     const special = s.registers.filter(([name]) => !/^R\d+$/.test(name));
     $("special").innerHTML = special
@@ -915,7 +941,7 @@
   const sections = new Map();
   function bindSections() {
     let chosen = {};
-    const readChosen = () => { try { chosen = JSON.parse(prefs.get("siliconforge.sections") ?? "{}") ?? {}; } catch { chosen = {}; } };
+    const readChosen = () => { try { chosen = JSON.parse(prefs.get(layoutKey("sections")) ?? "{}") ?? {}; } catch { chosen = {}; } };
     readChosen();
     const appliers = new Map();
     // A section the kept choices do not name is as at the start: folded by itself when it has nothing to show, the CPU folded.
@@ -923,7 +949,9 @@
       const hint = document.querySelector(`.side-pane [data-fold=${name}] > [data-readout=empty]`);
       return hint ? !hint.hidden : name === "cpu";
     };
-    prefs.onRestore("siliconforge.sections", () => { readChosen(); for (const [name, apply] of appliers) apply(name in chosen ? chosen[name] : unchosen(name)); });
+    const restoreSections = () => { readChosen(); for (const [name, apply] of appliers) apply(name in chosen ? chosen[name] : unchosen(name)); };
+    onLayoutRestore("sections", restoreSections);
+    layoutRestorers.push(restoreSections);
     for (const panel of document.querySelectorAll(".side-pane [data-fold]")) {
       const name = panel.dataset.fold, header = panel.querySelector(".panel-header");
       const toggle = document.createElement("button");
@@ -939,7 +967,7 @@
       const apply = (collapsed) => { panel.classList.toggle("collapsed", collapsed); toggle.setAttribute("aria-expanded", String(!collapsed)); };
       toggle.addEventListener("click", () => {
         chosen[name] = !panel.classList.contains("collapsed");
-        prefs.set("siliconforge.sections", JSON.stringify(chosen));
+        prefs.set(layoutKey("sections"), JSON.stringify(chosen));
         apply(chosen[name]);
       });
       sections.set(name, {
@@ -974,8 +1002,10 @@
       devices?.suggestTile(layout.arrangement.mode === "wide");
     }
     for (const tab of document.querySelectorAll(".tabs [data-view]")) tab.addEventListener("click", () => selectView(tab.dataset.view));
-    selectView(prefs.get("siliconforge.view") || "breadboard");
-    prefs.onRestore("siliconforge.view", (view) => { if (document.querySelector(`.tabs [data-view="${CSS.escape(view)}"]`)) selectView(view); });
+    const shownView = (view) => (view && document.querySelector(`.tabs [data-view="${CSS.escape(view)}"]`) ? view : "breadboard");
+    selectView(shownView(prefs.get(layoutKey("view"))));
+    onLayoutRestore("view", (view) => { if (shownView(view) === view) selectView(view); });
+    layoutRestorers.push(() => selectView(shownView(prefs.get(layoutKey("view")))));
     $("run").addEventListener("click", () => (state?.running ? api.pause() : api.run()));
     $("step").addEventListener("click", () => api.step());
     $("reset").addEventListener("click", () => api.reset());
@@ -1052,19 +1082,36 @@
     const carriesFiles = (event) => [...event.dataTransfer?.types ?? []].includes("Files");
     document.addEventListener("dragenter", (event) => { if (carriesFiles(event)) { ++dragged; veil.hidden = false; } });
     document.addEventListener("dragleave", (event) => { if (carriesFiles(event) && --dragged <= 0) { dragged = 0; veil.hidden = true; } });
-    // A dropped JSON file is a circuit when it has a board, an MCU description otherwise; anything else is a firmware.
+    /** What the chip is given, as its environment takes it: one file (a firmware), or its files together (a design). */
+    const loadProgram = async (files) => {
+      const program = environments.current.program;
+      if (program.together) await fileLoaders[program.kind]?.(files);
+      else if (files[0]) await fileLoaders[program.kind]?.(files[0]);
+    };
+    // A dropped JSON file is a circuit when it has a board, what the environment says it is otherwise (the netlist of a
+    // design), else the description of a chip; anything else is what the chip is given: a firmware, the files of a design.
     document.addEventListener("drop", async (event) => {
       event.preventDefault();
       dragged = 0;
       veil.hidden = true;
-      const file = event.dataTransfer.files[0];
-      if (!file) return;
-      if (!file.name.toLowerCase().endsWith(".json")) return loadFirmwareFile(file);
-      const text = await file.text();
-      let isCircuit = false;
-      try { isCircuit = "board" in JSON.parse(text); } catch { /* Reported by the loader */ }
-      if (isCircuit) await loadCircuitFile(file, text); else await loadMcuFile(file);
+      const files = [...event.dataTransfer.files];
+      if (files.length) await takeDropped(files);
     });
+    const takeDropped = async (files) => {
+      const file = files[0], program = environments.current.program;
+      const ofProgram = (dropped) => program.accept.some((extension) => dropped.name.toLowerCase().endsWith(extension));
+      // The files of a program that is several files (a design), dropped together: its loader says what is wrong with
+      // them, as when they are chosen in the Project menu, whatever the first one holds.
+      if (program.together && files.length > 1 && files.every(ofProgram)) return loadProgram(files);
+      if (!file.name.toLowerCase().endsWith(".json")) return loadProgram(files);
+      const text = await file.text();
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch { /* Reported by the loader */ }
+      if (parsed && typeof parsed === "object" && "board" in parsed) return loadCircuitFile(file, text);
+      if (environments.current.json(parsed) === environments.current.program.kind) return loadProgram(files);
+      return loadMcuFile(file);
+    };
+    fileLoaders.dropped = takeDropped;
     Object.assign(fileLoaders, {firmware: loadFirmwareFile, circuit: (file) => loadCircuitFile(file), mcu: loadMcuFile});
     fileLoaders.design = (files) => loadDesignFiles(files);
     /** A design is two files chosen together: the netlist (.json) and the constraints that place it (.cst). */
@@ -1085,8 +1132,7 @@
     $("firmware-file").addEventListener("change", async (event) => {
       const files = [...event.target.files];
       event.target.value = "";
-      if (state?.processor === false) await loadDesignFiles(files);
-      else if (files[0]) await loadFirmwareFile(files[0]);
+      await loadProgram(files);
     });
     $("serial-form").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1189,12 +1235,12 @@
         document.querySelector(".workspace").classList.toggle("wide", name !== "bench");
         if (alone) return;  // The window of one tab chooses nothing
         // The tab shown for want of the one asked is not the choice of the person: the tab kept stays.
-        if (name === asked && prefs.get("siliconforge.side") !== name) prefs.set("siliconforge.side", name);
+        if (name === asked && prefs.get(layoutKey("side")) !== name) prefs.set(layoutKey("side"), name);
         // The window of the detached column says the tab it shows: the column comes back on it.
         if (windowViews?.only === "side") tell("side.selected", name);
       },
       restore() {
-        const name = prefs.get("siliconforge.side") || "bench";
+        const name = prefs.get(layoutKey("side")) || "bench";
         controller.select(name in panes ? name : "bench");
       },
     };
@@ -1485,7 +1531,11 @@
     saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },
   });
   side.restore();
-  prefs.onRestore("siliconforge.side", () => side.restore());
+  onLayoutRestore("side", () => side.restore());
+  layoutRestorers.push(() => side.restore(), () => devices?.restore());
+  // The window as its environment has it, from the first image; the layout was just read, for this same environment.
+  composeEnvironment(environments.current, false);
+  environments.onChange((environment) => composeEnvironment(environment));
   debug = window.SiliconForgeDebug($("debug"), {call, panel: document.querySelector('.side-pane [data-fold="cpu"]')});
   // The views in a window of their own (ui/views.js). The window service comes with the menu, once the lists it shows are read.
   let offerWindows = null;

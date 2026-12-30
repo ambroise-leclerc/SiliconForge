@@ -91,13 +91,15 @@ describe("Circuit editor, new circuit and files", () => {
     // what it shows. It takes nothing from the board, and scrolls inside the window.
     const gallery = sf().exampleGallery;
     await until(() => gallery.isOpen && gallery.shown.length === examples.length, "the gallery of the examples");
-    expect(gallery.shown).toEqual(examples.map((example) => example.id));
+    // The examples of the environment of the window come first (#313): those of the microcontroller, then the others.
+    const ordered = [...examples.filter((example) => example.environment === "mcu"), ...examples.filter((example) => example.environment !== "mcu")];
+    expect(gallery.shown).toEqual(ordered.map((example) => example.id));
     const panel = gallery.element.getBoundingClientRect();
     expect(panel.top).toBeGreaterThanOrEqual(0);
     expect(panel.bottom).toBeLessThanOrEqual(window.innerHeight);
     expect(panel.right).toBeLessThanOrEqual(window.innerWidth);
     const first = gallery.element.querySelector(".ex-card");
-    expect(first.querySelector(".ex-title").textContent).toBe(examples[0].title);
+    expect(first.querySelector(".ex-title").textContent).toBe(ordered[0].title);
     expect(first.querySelector(".ex-text").textContent).toBe(examples[0].description);
     // The circuit of the first card, drawn on its breadboard as the Breadboard view draws it; a card out of sight waits.
     await until(() => first.querySelector(".ex-art").dataset.drawn === "board", "the circuit of the first card drawn");
@@ -112,11 +114,11 @@ describe("Circuit editor, new circuit and files", () => {
     // The search narrows the cards; the arrows go from the field to the cards; Escape empties the search, then closes.
     const field = gallery.element.querySelector(".pal-search");
     expect(document.activeElement).toBe(field);
-    const word = examples.at(-1).title.split(/\s+/)[0].toLowerCase();
+    const word = ordered.at(-1).title.split(/\s+/)[0].toLowerCase();
     field.value = word;
     field.dispatchEvent(new Event("input"));
     expect(gallery.shown.length).toBeLessThanOrEqual(examples.length);
-    expect(gallery.shown).toContain(examples.at(-1).id);
+    expect(gallery.shown).toContain(ordered.at(-1).id);
     field.value = "no such example";
     field.dispatchEvent(new Event("input"));
     expect(gallery.shown).toEqual([]);

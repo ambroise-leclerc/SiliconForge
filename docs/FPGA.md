@@ -282,7 +282,8 @@ Le pont les sert par quatre fonctions :
   plaque, chaque broche du boîtier sur la broche de même numéro. La QFN-88 occupe 44 colonnes et demande la plaque
   de 60.
 - **Charger un design.** À la place du firmware, « Load design… » prend deux fichiers choisis ensemble : la netlist
-  que Yosys a écrite (`.json`) et ses contraintes (`.cst`). Ce qui ne convient pas est dit avec son endroit
+  que Yosys a écrite (`.json`) et ses contraintes (`.cst`). Les deux fichiers déposés ensemble sur la fenêtre sont pris
+  de même. Ce qui ne convient pas est dit avec son endroit
   (`netlist/modules/top/cells/ram: …`, `constraints/3: …`). Côté pont : `sf.loadDesign(nom, netlist, contraintes)`,
   refusé avec `siliconforge.invalidDesign` ou `siliconforge.notAnFpga`.
 - **Trame d’état.** `environment` vaut `fpga`, `processor` est faux, et `design` dit ce que la puce exécute
@@ -296,6 +297,12 @@ Le pont les sert par quatre fonctions :
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
   est désactivé.
+- **Une fenêtre par environnement.** La fenêtre se compose d’après la puce qu’elle montre (`ui/environments.js`), sans
+  être rechargée, et garde une disposition pour chaque environnement : la vue de la plaque, les sections repliées,
+  l’onglet de la colonne latérale et les appareils du banc que vous laissez à un FPGA ne changent pas ceux d’un
+  microcontrôleur. La galerie « Open an example… » montre d’abord les exemples de l’environnement de la fenêtre.
+
+  ![La galerie des exemples dans la fenêtre d’un FPGA : ses exemples d’abord, puis ceux des microcontrôleurs](images/examples-environment.png)
 - **Exemple de l’afficheur 7 segments.** « FPGA 7-segment counter » (`designs/segments`, circuit `fpga-segments`) :
   une Tang Nano 4K compte de 0 à 9 sur un afficheur à cathode commune posé sur la plaque, un chiffre par demi-seconde.
   Les segments a à g sont reliés par sept fils et sept résistances de 150 Ω aux broches 39, 40, 41, 42, 43, 47 et 48
