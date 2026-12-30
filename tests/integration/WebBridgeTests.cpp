@@ -862,9 +862,9 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
     then("the board is programmed by the commands the person agreed to, and a build never runs with them", [&] {
         check(std::ranges::find(web.registered, std::string{"sf.program"}) != web.registered.end());
         const auto program = [&](const Json& request) { return Json::parse(bridge.program(request.dump())); };
-        const auto project = [&](const Json& commands) {
+        const auto project = [&](const Json& loaders) {
             std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},        {"environment", "fpga"},        {"board", "tang-nano-4k"},
-                                                                   {"build", {"echo built"}}, {"program", commands}, {"design", "build/top.json"},
+                                                                   {"build", {"echo built"}}, {"program", loaders}, {"design", "build/top.json"},
                                                                    {"constraints", "tang-nano-4k.cst"}}
                                                                   .dump();
         };
