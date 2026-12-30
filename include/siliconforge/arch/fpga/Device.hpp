@@ -62,6 +62,14 @@ public:
     void unconfigure();
     /// The design the chip runs, or null.
     [[nodiscard]] const Design* design() const noexcept { return loaded ? &*loaded : nullptr; }
+    /// A bit of a port of the design that the constraints placed on a pin.
+    struct Placed {
+        std::size_t port{0};  ///< Among design()->ports()
+        u32         bit{0};   ///< As Design counts the bits of a port
+        unsigned    pin{0};   ///< The number of the pin on the package
+    };
+    /// Where the constraints placed the ports of the design, in the order of the pins; empty without a design.
+    [[nodiscard]] std::vector<Placed> placed() const;
 
     /// Feeds a clock of `hz` to a pin, as an oscillator of the board does; 0 removes it. Its half period must be a whole
     /// number of cycles of the time base. A pin that already has this very clock keeps it as it runs: its phase is not

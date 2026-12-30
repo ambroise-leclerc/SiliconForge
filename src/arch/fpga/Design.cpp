@@ -1060,8 +1060,9 @@ private:
             Nets nets;
             for (const auto& bit : declared.bits)
                 nets.push_back(net(bit, bound));
-            design.portList.push_back({declared.name, declared.direction, static_cast<u32>(nets.size()), declared.isSigned, declared.offset, declared.upto});
+            design.portList.push_back({declared.name, declared.direction, static_cast<u32>(nets.size()), declared.isSigned, declared.offset, declared.upto, {}});
             design.portBits.push_back(bitsOf(nets));
+            portNets.push_back(std::move(nets));
         }
         design.portTristates.assign(design.portList.size(), {});
         tristatePorts(top, bound);
@@ -1070,6 +1071,20 @@ private:
         for (const auto& named : signalNames) {
             design.signalList.push_back({named.name, static_cast<u32>(named.nets.size()), named.hidden});
             design.signalBits.push_back(bitsOf(named.nets));
+        }
+        // A port is the signal of its name on its very nets: what a pin does is followed as the signals inside are.
+        // Yosys names the nets of every port; a netlist written otherwise may not, and the port is then a signal all
+        // the same. One that gives the name of a port to other nets leaves that port without a signal: a name is one
+        // signal.
+        for (std::size_t port = 0; port < design.portList.size(); ++port) {
+            const auto named = std::ranges::find(signalNames, design.portList[port].name, &Named::name);
+            if (named == signalNames.end()) {
+                design.portList[port].signal = design.signalList.size();
+                design.signalList.push_back({design.portList[port].name, design.portList[port].width, false});
+                design.signalBits.push_back(design.portBits[port]);
+            } else if (named->nets == portNets[port]) {
+                design.portList[port].signal = static_cast<std::size_t>(named - signalNames.begin());
+            }
         }
     }
     void initialValues() {
@@ -1159,6 +1174,7 @@ private:
     std::vector<Buffer>              buffers;
     std::vector<Flat>                cells;
     std::vector<Named>               signalNames;
+    std::vector<Nets>                portNets;  ///< The nets of each port of the top, as those of the names are
     std::vector<std::pair<u32, bool>> initial;       ///< The `init` of the signals, bit by bit
     std::unordered_map<u32, Source>  driver;         ///< Where the root of a net lives
     std::unordered_map<u32, u32>     registerSlot;   ///< The register that owns a word
