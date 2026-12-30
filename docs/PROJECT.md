@@ -325,7 +325,8 @@ SILICONFORGE_OSS_CAD_SUITE=/chemin/vers/oss-cad-suite build/tests/siliconforge_b
 ## Vers Gowin EDA, les outils du fabricant
 
 Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit aussi comme un projet pour Gowin EDA (#301) : dans la section Build,
-**Export for Gowin EDA…** montre ce qui sera écrit, puis l’écrit à la racine du projet.
+**Export for Gowin EDA…** montre ce qui sera écrit, puis l’écrit à la racine du projet. La section est là pour cela
+même quand le manifeste ne nomme aucune commande : un projet qu’on ne construit qu’avec les outils du fabricant.
 
 ![Le dialogue qui montre le projet écrit pour Gowin EDA : le fichier de projet, les contraintes de temps, la puce et l’horloge](images/build-gowin.png)
 
@@ -340,8 +341,9 @@ Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit aussi comme un projet pour
   Les genres : `.v`, `.sv`, `.vh`, `.svh` (Verilog), `.vhd`, `.vhdl` (VHDL), `.cst`, `.sdc`.
 - **Le brochage est vérifié contre la puce** : une contrainte qui place un port sur une broche que la puce n’a pas est
   dite dans le dialogue, avec sa ligne.
-- Réécrit, un fichier qui dit déjà la même chose n’est pas touché ; un fichier de projet qui dit autre chose est
-  remplacé (il se déduit du manifeste).
+- Réécrit, un fichier qui dit déjà la même chose n’est pas touché. Un fichier qui est là avec un autre texte, que vous
+  avez peut-être écrit, est remplacé : le dialogue le dit avant (« replaces the file that is there »), et son bouton
+  devient **Replace**.
 - Le module sommet n’est pas écrit dans le projet : Gowin EDA le trouve, ou on le lui dit dans sa configuration.
 
 Le format est celui des projets que Sipeed publie pour ces cartes
@@ -350,8 +352,9 @@ Le format est celui des projets que Sipeed publie pour ces cartes
 écrit, caractère pour caractère, au projet `led` de la Tang Nano 9K. **Ce qui n’a pas été vérifié** : l’ouverture
 dans Gowin EDA, qui n’est pas installé sur le poste où cela a été écrit.
 
-Côté pont : `sf.project.gowin()` rend `{project: {path, text}, timing: {path, text} | null, device: {series,
-partNumber, device}, files, left, clocks: [{port, hz, pin}], problems: [{line, message}]}` sans rien écrire ;
+Côté pont : `sf.project.gowin()` rend `{project: {path, text, state}, timing: {path, text, state} | null, device:
+{series, partNumber, device}, files, left, clocks: [{port, hz, pin}], problems: [{line, message}]}` sans rien écrire
+(`state` : `new`, `same` ou `replaces`) ;
 `sf.project.gowin.write()` écrit et rend `{written, unchanged, project, left, problems}`. Refus :
 `siliconforge.notExportable` (pas un projet FPGA, ou une carte sans puce connue de Gowin EDA ici),
 `siliconforge.invalidProject`. Le service ne le propose pas.

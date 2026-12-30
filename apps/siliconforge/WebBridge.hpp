@@ -1369,7 +1369,9 @@ public:
     }
 
     /// The project of the working directory as a project for Gowin EDA (#301, GowinProject.hpp), from its manifest:
-    /// {"project": {"path", "text"}, "timing": {"path", "text"} or null, "device": {"series", "partNumber", "device"},
+    /// {"project": {"path", "text", "state"}, "timing": {"path", "text", "state"} or null, "device": {"series",
+    /// "partNumber", "device"}, with "state" what writing the file would do: "new", "same" (it is there and says that
+    /// already) or "replaces" (it is there and says something else),
     /// "files": [the files the project lists], "left": [the sources Gowin EDA has no kind for],
     /// "clocks": [{"port", "hz", "pin"}], "problems": [{"line", "message"}]}. The project file names the sources and
     /// the constraints of pins where they are; the constraints of time are the clocks of the reference board of the
@@ -1455,12 +1457,26 @@ public:
         }
         for (const auto& clock : clocks)
             found.push_back({{"port", clock.port}, {"hz", clock.hz}, {"pin", clock.pin}});
+        // What writing a file would do to the project directory: a file that is there with another text is one the
+        // person may have written, and is said to be replaced before it is.
+        const auto file = [this](const std::string& path, std::string text) {
+            std::string_view state = "replaces";
+            if (const auto now = sources.version(path); now && now->at("version").is_null()) {
+                state = "new";
+            } else if (const auto there = sources.read(path)) {
+                std::string content = there->at("content").get<std::string>();
+                std::erase(content, '\r');
+                if (content == text)
+                    state = "same";
+            }
+            return nlohmann::json{{"path", path}, {"text", std::move(text)}, {"state", state}};
+        };
         nlohmann::json timing = nullptr;
         if (!timed && !clocks.empty()) {
-            timing = {{"path", name + ".sdc"}, {"text", gowin::timingFile(clocks)}};
+            timing = file(name + ".sdc", gowin::timingFile(clocks));
             files.push_back(name + ".sdc");
         }
-        return nlohmann::json{{"project", {{"path", name + ".gprj"}, {"text", gowin::projectFile(*part, board->device, files)}}},
+        return nlohmann::json{{"project", file(name + ".gprj", gowin::projectFile(*part, board->device, files))},
                               {"timing", std::move(timing)},
                               {"device", {{"series", part->series}, {"partNumber", board->device}, {"device", part->device}}},
                               {"files", files},
@@ -1486,20 +1502,17 @@ public:
             if (given.at(which).is_null())
                 continue;
             const auto path = given.at(which).at("path").get<std::string>(), text = given.at(which).at("text").get<std::string>();
-            if (done(sources.version(path)).at("version").is_null()) {
-                (void)done(sources.create(path, text));
-                written.push_back(path);
-                continue;
-            }
-            const auto there = done(sources.read(path));
-            // As a file holds it: the line ends of the one that is there are kept when it is written again.
-            std::string content = there.at("content").get<std::string>();
-            std::erase(content, '\r');
-            if (content == text) {
+            const auto state = given.at(which).at("state").get<std::string>();
+            if (state == "same") {
                 unchanged.push_back(path);
                 continue;
             }
-            (void)done(sources.write(path, text, there.at("version").get<std::string>()));
+            // A file that came, or changed, since it was looked at is refused by create() and by write(): nothing is
+            // replaced that was not said to be.
+            if (state == "new")
+                (void)done(sources.create(path, text));
+            else
+                (void)done(sources.write(path, text, done(sources.read(path)).at("version").get<std::string>()));
             written.push_back(path);
         }
         return nlohmann::json{{"written", std::move(written)}, {"unchanged", std::move(unchanged)}, {"project", given.at("project").at("path")},

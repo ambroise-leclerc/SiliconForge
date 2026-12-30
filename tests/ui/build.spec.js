@@ -74,6 +74,9 @@ describe("Building the project from the window", () => {
     offer.querySelector("[data-action=export-gowin]").click();
     await until(() => dialog.open, "what is written for Gowin EDA");
     expect([...dialog.querySelectorAll("[data-list=files] code")].map((code) => code.textContent)).toEqual(["blink.gprj", "blink.sdc"]);
+    expect([...dialog.querySelectorAll("[data-list=files] li")].map((item) => item.dataset.state)).toEqual(["new", "new"]);
+    expect(dialog.querySelector("[data-readout=replaces]").hidden).toBe(true);
+    expect(dialog.querySelector("button[value=write]").textContent).toBe("Write");
     expect(dialog.querySelector("[data-readout=device]").textContent)
       .toBe("For the GW1NSR-4C (GW1NSR-LV4CQN48PC6/I5). The project lists rtl/top.v, tang-nano-4k.cst, blink.sdc. Clock: clk at 27 MHz.");
     expect(dialog.querySelector("[data-readout=left]").hidden).toBe(true);
@@ -100,9 +103,26 @@ describe("Building the project from the window", () => {
     // Written again as it is: nothing changes, and the section says so.
     const again = build().exportGowin();
     await until(() => dialog.open, "what is written for Gowin EDA");
+    expect([...dialog.querySelectorAll("[data-list=files] li")].map((item) => item.dataset.state)).toEqual(["same", "same"]);
     dialog.querySelector("button[value=write]").click();
     expect((await again).written).toEqual([]);
     expect(readout("exported").textContent).toBe("blink.gprj is up to date.");
+    // A project file that says something else, as one the person changed: said before it is replaced, and kept without a yes.
+    await write("blink.gprj", "<Project/>\n");
+    const changed = build().exportGowin();
+    await until(() => dialog.open, "what is written for Gowin EDA");
+    expect([...dialog.querySelectorAll("[data-list=files] li")].map((item) => item.dataset.state)).toEqual(["replaces", "same"]);
+    expect(dialog.querySelector("[data-list=files] li").textContent).toBe("blink.gprj (replaces the file that is there)");
+    expect(dialog.querySelector("[data-readout=replaces]").textContent).toBe("blink.gprj is there with another text, and will be lost.");
+    expect(dialog.querySelector("button[value=write]").textContent).toBe("Replace");
+    dialog.querySelector("button[value=cancel]").click();
+    expect(await changed).toBeNull();
+    expect(JSON.parse(await webFront.cppFunction("sf.files.read")("blink.gprj")).content).toBe("<Project/>\n");
+    const replacing = build().exportGowin();
+    await until(() => dialog.open, "what is written for Gowin EDA");
+    dialog.querySelector("button[value=write]").click();
+    expect((await replacing).written).toEqual(["blink.gprj"]);
+    expect(JSON.parse(await webFront.cppFunction("sf.files.read")("blink.gprj")).content).toContain("gw1nsr4c-000");
   });
 
   it("shows the commands before they run, and runs nothing without a yes", async () => {
@@ -349,9 +369,18 @@ describe("Building the project from the window", () => {
     expect(readout("error").textContent).toContain("formatVersion");
   });
 
-  it("is not there for a project that names no command", async () => {
+  it("is not there for a project that names no command, unless it can be written for Gowin EDA", async () => {
+    // A design for a board, with no command: built with the tools of the maker only, it is still exported for them.
     await manifest((project) => ({formatVersion: 1, environment: project.environment, board: project.board}));
-    await until(() => panel().hidden, "the section gone");  // Saved in the Sources tab: read again without being asked
+    await until(() => readout("commands").textContent === "no command", "the commands gone");  // Saved in the Sources tab: read again without being asked
+    expect(panel().hidden).toBe(false);
+    expect(panel().querySelector("[data-section=export]").hidden).toBe(false);
+    expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
+    // A chip without a board has no part to export for: nothing to build, nothing to show.
+    await manifest(() => ({formatVersion: 1, environment: "fpga", chip: "gw1nsr-4c"}));
+    await until(() => panel().hidden, "the section gone");
+    await manifest(() => ({formatVersion: 1, environment: "fpga", board: "tang-nano-4k"}));
+    await until(() => !panel().hidden, "the section back");
   });
 
   it("comes with the commands a manifest gains, without the window being opened again", async () => {
@@ -391,7 +420,7 @@ describe("Building the project from the window", () => {
     await build().refresh();
     expect(readout("error").textContent).toContain("names no command");
     // Another manifest: what was said of the one before is said no more, and there is nothing left to show.
-    await outside({formatVersion: 1, environment: "fpga", board: "tang-nano-9k"});
+    await outside({formatVersion: 1, environment: "fpga", chip: "gw1nr-9"});
     await until(() => panel().hidden, "the section gone");
   });
 });
