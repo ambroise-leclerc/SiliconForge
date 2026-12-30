@@ -126,6 +126,13 @@ Réalisé par #310, en plusieurs pas :
   la région lue par les lecteurs d’écran en cinq, et le dialogue qui rend la valeur de son bouton en deux : chacune
   n’existe plus qu’une fois (`h`, `make`, `liveRegion`, `answerOf`). Les fabriques qui posent leur élément dans un
   parent (`ui/inspector.js`, les dessins SVG) restent où elles sont : elles ne font pas la même chose.
+- **Fait en partie : `ui/siliconforge.js` découpé.** Cinq parties à l’interface étroite ont leur fichier, et disent
+  dans leurs paramètres ce qu’elles demandent à la page : la vue des broches et la lampe de la carte
+  (`ui/pins-view.js`), la section CPU ou Design (`ui/cpu-view.js`), les réglages gardés avec la session
+  (`ui/session-settings.js`), les sections repliables (`ui/sections.js`) et les onglets de la colonne latérale
+  (`ui/side-tabs.js`). La racine passe de 1 889 à 1 513 lignes. Y restent la composition, l’API d’automatisation, les
+  commandes et le protocole entre fenêtres : ce dernier touche une quinzaine de variables de la page, et le sortir
+  demanderait d’abord de leur donner un modèle commun.
 - **Fait : l’aide des specs** (`tests/ui/support.js`, #308). `until` était recopié dans 58 specs ; 46 prennent
   celui de `specSupport`, chargé avant chaque spec. Les douze autres gardent une attente qui fait autre chose (sans
   limite de temps, ou avec un message qui dit où étaient le focus et la sélection).
