@@ -170,7 +170,10 @@ if(SILICONFORGE_BUILD_APP)
     siliconforge_heavy_compile(siliconforge_bridge_tests siliconforge_heavy)  # Two of its files include WebBridge.hpp
     target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
     target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_APP="$<TARGET_FILE:siliconforge>" SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
-    webfront_bdd_discover_tests(siliconforge_bridge_tests PROPERTIES TIMEOUT 15 LABELS fast)
+    # A minute each: the two scenarios that build a design with the open toolchain of the machine (tag [toolchain],
+    # skipped where it is not installed) run a synthesis, a place and route and a bitstream, six seconds on the
+    # machine they were written on; every other scenario lasts well under a second.
+    webfront_bdd_discover_tests(siliconforge_bridge_tests PROPERTIES TIMEOUT 60 LABELS fast)
 
     # The project directory of the bench (it works on the scenarios and runs of the working directory).
     macro(siliconforge_ui_bench_project directory)
