@@ -25,12 +25,17 @@ De rien à une LED qui clignote, puis au fichier qu’on programme dans la puce 
    ([Signaux internes](#signaux-internes-dun-design)).
 7. **Avec un agent.** Dans le terminal, un agent charge un design (`load_design`) et construit le projet (`build`)
    avec les commandes que vous avez approuvées ([Agent](AGENT-MCP.md#avec-un-fpga)).
+8. **Avec les outils du fabricant.** **Export for Gowin EDA…** écrit le projet pour Gowin EDA : mêmes sources, mêmes
+   broches, l’horloge de la carte en contrainte de temps ([Vers Gowin EDA](PROJECT.md#vers-gowin-eda-les-outils-du-fabricant)).
 
 ![La section Build après la construction réelle d’un design démarré pour une Tang Nano 4K](images/build-real.png)
 
 Ce parcours est rejoué par un test sur un poste qui a la chaîne ouverte : un design démarré pour chaque carte est
 construit jusqu’au bitstream ([la commande](PROJECT.md#jusquau-bitstream--placement-routage)). La capture ci-dessus
 vient de la spec `UI-StartDesign`, lancée sur un tel poste : c’est le bouton Build qui a construit et chargé le design.
+
+Ce qui n’est pas vérifié : le projet écrit pour Gowin EDA n’a été ouvert dans aucun Gowin EDA (il est comparé aux
+projets publiés par Sipeed).
 
 Ce qui n’est pas fait : programmer la carte depuis la fenêtre (le bitstream `build/blink.fs` se charge avec
 `openFPGALoader`, ce qui n’a pas été vérifié faute de carte branchée), le VHDL (GHDL n’est pas dans la distribution

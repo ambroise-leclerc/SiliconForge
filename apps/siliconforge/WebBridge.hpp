@@ -20,6 +20,7 @@
 #include <siliconforge/arch/fpga/Trace.hpp>
 #include <siliconforge/scenario/Project.hpp>
 #include "Build.hpp"
+#include "GowinProject.hpp"
 #include "Starter.hpp"
 #include "Toolchain.hpp"
 
@@ -35,6 +36,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <expected>
@@ -84,6 +86,7 @@ inline constexpr std::string_view unknownSignal    = "siliconforge.unknownSignal
 inline constexpr std::string_view invalidProject   = "siliconforge.invalidProject";    ///< sf.build: the manifest is wrong; message is "<path>: <reason>".
 inline constexpr std::string_view nothingToBuild   = "siliconforge.nothingToBuild";    ///< sf.build: the project has no manifest, or its manifest names no command.
 inline constexpr std::string_view projectExists    = "siliconforge.projectExists";     ///< sf.project.start: the directory has a manifest already, or the board is not one a design starts for.
+inline constexpr std::string_view notExportable    = "siliconforge.notExportable";    ///< sf.project.gowin: not an FPGA project, or a board no part of Gowin EDA is known for.
 inline constexpr std::string_view overLimit        = "siliconforge.overLimit";         ///< A limit of the session (Capabilities): the message names it.
 // sf.files.*: see project::code, which holds unknownFile, notText, tooLarge, fileChanged, notEditable and writeFailed.
 }  // namespace error_code
@@ -1364,6 +1367,207 @@ public:
                 throw webfront::BridgeError{written.error().code, std::format("{} (written before it: {})", written.error().message, created.dump())};
         }
         return nlohmann::json{{"board", board}, {"created", std::move(created)}, {"kept", std::move(kept)}}.dump();
+    }
+
+    /// The project of the working directory as a project for Gowin EDA (#301, GowinProject.hpp), from its manifest:
+    /// {"project": {"path", "text", "state", "version"}, "timing": the same or null, "device": {"series",
+    /// "partNumber", "device"}, with "state" what writing the file would do: "new", "same" (it is there and says that
+    /// already) or "replaces" (it is there and says something else), and "version" the one of the file that is there,
+    /// null when none is,
+    /// "files": [the files the project lists], "top": the top module the manifest names ("" for none), which the
+    /// project file does not say, "left": [the sources Gowin EDA has no kind for],
+    /// "clocks": [{"port", "hz", "pin"}], "problems": [{"file", "line", "message"}]}. The project file names the sources and
+    /// the constraints of pins where they are; the constraints of time are the clocks of the reference board of the
+    /// chip, for the ports the constraints place on their pins, unless the project has constraints of time of its
+    /// own. A constraint that names a pin the chip does not have is said in `problems`, with its line. Nothing is
+    /// written. Refused with invalidProject for a manifest that is wrong, with notExportable for a project that is not
+    /// an FPGA one or whose board has no part known here.
+    [[nodiscard]] std::string gowinProject() const {
+        const auto manifest = projectManifest();
+        if (!manifest)
+            throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
+        if (!manifest->declared || manifest->environment != "fpga")
+            throw webfront::BridgeError{std::string{error_code::notExportable}, "Only an FPGA project, with its manifest, is exported for Gowin EDA"};
+        const auto* part  = gowin::find(manifest->board);
+        const auto* board = starter::find(manifest->board);
+        if (!part || !board)
+            throw webfront::BridgeError{std::string{error_code::notExportable},
+                                        manifest->board.empty() ? std::string{"The manifest names no board: Gowin EDA places for a part, which the board says"}
+                                                                : std::format("No part of Gowin EDA is known for the board {}", manifest->board)};
+        // The name of the project: its top, or its directory; with the characters a file name takes anywhere.
+        std::string name = manifest->top;
+        if (name.empty())
+            name = project::detail::toUtf8(std::filesystem::absolute(sources.directory()).lexically_normal().filename());
+        for (char& c : name)
+            if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-'))
+                c = '_';
+        if (name.empty())
+            name = "design";
+        const auto slashed = [](std::string path) {
+            std::ranges::replace(path, '\\', '/');
+            return path;
+        };
+        std::vector<std::string> files;
+        nlohmann::json           left = nlohmann::json::array(), problems = nlohmann::json::array(), found = nlohmann::json::array();
+        bool                     timed = false;  // The project has constraints of time of its own
+        for (const auto& source : manifest->sources) {
+            const auto kind = gowin::kindOf(source);
+            if (kind.empty()) {
+                left.push_back(slashed(source));
+                continue;
+            }
+            timed = timed || kind == "file.sdc";
+            files.push_back(slashed(source));
+        }
+        std::vector<gowin::Clock> clocks;
+        // The constraints of pins of the project: those the manifest loads its design with, and those among its sources
+        // (a project that is built with Gowin EDA only names them there).
+        std::vector<std::string> placements;
+        for (const auto& listed : files)
+            if (gowin::kindOf(listed) == "file.cst")
+                placements.push_back(listed);
+        if (!manifest->constraints.empty() && std::ranges::find(placements, slashed(manifest->constraints)) == placements.end()) {
+            placements.push_back(slashed(manifest->constraints));
+            if (gowin::kindOf(manifest->constraints) == "file.cst")
+                files.push_back(slashed(manifest->constraints));
+        }
+        // The pins of the chip, by their number and by their name: a constraint names one or the other.
+        nlohmann::json pins = nlohmann::json::array();
+        try {
+            pins = mcu::builtinDescription(manifest->chip).at("package").at("pins");
+        } catch (const std::exception&) {  // A chip the catalogue does not describe: nothing to check against
+        }
+        const auto numberOf = [&](const std::string& wanted) -> std::optional<unsigned> {
+            for (const auto& pin : pins)
+                if (std::to_string(pin.at("n").get<unsigned>()) == wanted || (pin.at("port").is_string() && pin.at("port") == wanted))
+                    return pin.at("n").get<unsigned>();
+            return std::nullopt;
+        };
+        const nlohmann::json oscillators = referenceOscillators(manifest->chip);
+        const auto           limit       = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        for (const auto& placement : placements) {
+            const auto text = sources.readBytes(placement, limit);
+            if (!text) {
+                problems.push_back({{"file", placement}, {"line", 0}, {"message", text.error().message}});
+                continue;
+            }
+            const auto placed = fpga::Constraints::parseCst(*text);
+            if (!placed) {
+                // The line of what is wrong is in its path: "/3".
+                int line = 0;
+                if (placed.error().path.size() > 1)
+                    std::from_chars(placed.error().path.data() + 1, placed.error().path.data() + placed.error().path.size(), line);
+                problems.push_back({{"file", placement}, {"line", line}, {"message", placed.error().message}});
+                continue;
+            }
+            for (const auto& constraint : placed->pins) {
+                const auto number = numberOf(constraint.pin);
+                if (!number) {
+                    if (!pins.empty())
+                        problems.push_back({{"file", placement},
+                                            {"line", constraint.line},
+                                            {"message", std::format("{} is placed on the pin {}, which the {} does not have", constraint.port, constraint.pin, part->series)}});
+                    continue;
+                }
+                const auto port = constraint.indexed ? std::format("{}[{}]", constraint.port, constraint.bit) : constraint.port;
+                for (const auto& oscillator : oscillators)
+                    if (oscillator.at("pin") == *number && std::ranges::find(clocks, port, &gowin::Clock::port) == clocks.end())
+                        clocks.push_back({port, oscillator.at("hz").template get<u64>(), *number});
+            }
+        }
+        for (const auto& clock : clocks)
+            found.push_back({{"port", clock.port}, {"hz", clock.hz}, {"pin", clock.pin}});
+        // What writing a file would do to the project directory: a file that is there with another text is one the
+        // person may have written, and is said to be replaced before it is.
+        const auto file = [this](const std::string& path, std::string text) {
+            std::string_view state   = "replaces";
+            nlohmann::json   version = nullptr;
+            if (const auto now = sources.version(path); now && now->at("version").is_null()) {
+                state = "new";
+            } else if (const auto there = sources.read(path)) {
+                version             = there->at("version");
+                std::string content = there->at("content").template get<std::string>();
+                std::erase(content, '\r');
+                if (content == text)
+                    state = "same";
+            }
+            return nlohmann::json{{"path", path}, {"text", std::move(text)}, {"state", state}, {"version", std::move(version)}};
+        };
+        nlohmann::json timing = nullptr;
+        if (!timed && !clocks.empty()) {
+            timing = file(name + ".sdc", gowin::timingFile(clocks));
+            files.push_back(name + ".sdc");
+        }
+        return nlohmann::json{{"project", file(name + ".gprj", gowin::projectFile(*part, board->device, files))},
+                              {"timing", std::move(timing)},
+                              {"device", {{"series", part->series}, {"partNumber", board->device}, {"device", part->device}}},
+                              {"files", files},
+                              // The top of the manifest is not written anywhere: Gowin EDA keeps it with eighty other
+                              // settings (impl/project_process_config.json, "TopModule"), a file that could not be
+                              // tried in the tool where this was written. It is given for the person to be told.
+                              {"top", manifest->top},
+                              {"left", std::move(left)},
+                              {"clocks", std::move(found)},
+                              {"problems", std::move(problems)}}
+            .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+    }
+
+    /// Writes the project for Gowin EDA that gowinProject() gave, in the project directory: its constraints of time
+    /// when it has some to write, then the project file that lists them. `approved` is what the person was shown and
+    /// agreed to: JSON {"project", "timing", "left", "problems"} as gowinProject() gave them. What would be written now must be that very
+    /// thing, the same files, the same texts over the same files that were there: a manifest, or a file, that changed
+    /// since is refused with project::code::fileChanged, and nothing is written. Returns {"written": [paths],
+    /// "unchanged": [paths], "project": path}, with what gowinProject() says of the rest ("left", "problems").
+    [[nodiscard]] std::string writeGowinProject(const std::string& approved) const {
+        checkSize("the project approved", approved.size(), capabilities.jsonLimit);
+        const nlohmann::json shown = nlohmann::json::parse(approved, nullptr, false);
+        const nlohmann::json given = nlohmann::json::parse(gowinProject());
+        // What the person agreed to is all of what they were shown: the files, and what was said of the project with
+        // them (the sources left out, the pins that are wrong).
+        const auto same = [&](const char* part) { return shown.contains(part) && shown.at(part) == given.at(part); };
+        if (!shown.is_object() || !same("project") || !same("timing") || !same("left") || !same("problems"))
+            throw webfront::BridgeError{std::string{project::code::fileChanged},
+                                        "What would be written for Gowin EDA is no longer what was shown: the project or its files changed since"};
+        nlohmann::json written = nlohmann::json::array(), unchanged = nlohmann::json::array();
+        const auto     done = [](const std::expected<nlohmann::json, project::Failure>& result) {
+            if (!result)
+                throw webfront::BridgeError{result.error().code, result.error().message};
+            return *result;
+        };
+        // Both files are looked at before either is written: one that cannot be replaced (mixed line ends, no longer
+        // text) refuses the whole, so that the constraints of time are not written beside a project file that is not.
+        for (const char* which : {"timing", "project"}) {
+            if (given.at(which).is_null() || given.at(which).at("state") != "replaces")
+                continue;
+            const auto path  = given.at(which).at("path").get<std::string>();
+            const auto there = done(sources.read(path));
+            if (there.at("lineEndings") == "mixed")
+                throw webfront::BridgeError{std::string{project::code::notEditable}, "Mixed line endings: " + path};
+        }
+        // The constraints of time first, the project that lists them last. Two files are not written as one: should the
+        // second be refused after all (it changed in this instant, the disk failed), the first stays written. In this
+        // order what stays is constraints of time the person agreed to, beside a project file that is as it was; the
+        // other way round, it would be a project that lists a file that is not there.
+        for (const char* which : {"timing", "project"}) {
+            if (given.at(which).is_null())
+                continue;
+            const auto path = given.at(which).at("path").get<std::string>(), text = given.at(which).at("text").get<std::string>();
+            const auto state = given.at(which).at("state").get<std::string>();
+            if (state == "same") {
+                unchanged.push_back(path);
+                continue;
+            }
+            // A file that came, or changed, in the instant since is refused by create() and by write(): nothing is
+            // replaced that was not said to be.
+            if (state == "new")
+                (void)done(sources.create(path, text));
+            else
+                (void)done(sources.write(path, text, given.at(which).at("version").get<std::string>()));
+            written.push_back(path);
+        }
+        return nlohmann::json{{"written", std::move(written)}, {"unchanged", std::move(unchanged)}, {"project", given.at("project").at("path")},
+                              {"left", given.at("left")}, {"problems", given.at("problems")}}
+            .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
     }
 
     /// Who asks for a build. The window gives back the commands the person agreed to, and that agreement is kept. The
@@ -3009,6 +3213,13 @@ private:
         if (capabilities.build) {
             app.cppFunction("sf.project.templates", [] { return starter::toJson().dump(); });
             app.cppFunction("sf.project.start", [this](std::string board) { return startProject(board); });
+        }
+        // sf.project.gowin() gives the project as one for Gowin EDA, the tools of the maker of the chip (#301): see
+        // gowinProject(). It writes nothing: sf.project.gowin.write(JSON {"project", "timing", "left", "problems"} as it gave) writes
+        // those files in the project directory, see writeGowinProject(). With sf.build, since what is written is a project to build elsewhere: not in the service.
+        if (capabilities.build) {
+            app.cppFunction("sf.project.gowin", [this] { return gowinProject(); });
+            app.cppFunction("sf.project.gowin.write", [this](std::string approved) { return writeGowinProject(approved); });
         }
         // sf.build(JSON {"approve": [commands]}) runs the commands of the manifest, then loads what the manifest names (#346).
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
