@@ -54,7 +54,35 @@ void Trace::addAll(const Design& design, bool hidden) {
             (void)add(design, signal.name);
 }
 
+namespace {
+
+/// Whether going from `before` to `after` is the change a trigger waits for. A signal that had no value yet (the first
+/// sample of a capture) triggers nothing.
+bool fires(Trace::Edge edge, std::string_view before, std::string_view after) {
+    if (before.empty())
+        return false;
+    const auto zero = [](std::string_view bits) { return bits.find('1') == std::string_view::npos; };
+    if (edge == Trace::Edge::rising)
+        return zero(before) && !zero(after);
+    if (edge == Trace::Edge::falling)
+        return !zero(before) && zero(after);
+    return true;  // Any change: sample() records nothing else
+}
+
+}  // namespace
+
+bool Trace::arm(std::optional<std::size_t> index, Edge edge) {
+    if (index && *index >= followed.size())
+        return false;
+    armed  = index ? std::optional{Trigger{*index, edge}} : std::nullopt;
+    caught.reset();
+    stopAt = std::numeric_limits<u64>::max();
+    return true;
+}
+
 void Trace::sample(const Design& design, Cycles at) {
+    if (stopped())
+        return;  // Held by its trigger: what it holds stays what happened around it
     std::string value;
     for (std::size_t index = 0; index < followed.size(); ++index) {
         auto& one = followed[index];
@@ -64,9 +92,15 @@ void Trace::sample(const Design& design, Cycles at) {
                 value[one.width - 1 - bit] = '1';
         if (value == one.value)
             continue;
+        const bool fired = armed && !caught && armed->signal == index && fires(armed->edge, one.value, value);
         one.value = value;
         recorded.push_back({at, static_cast<u32>(index), value});
         one.changed = dropped + recorded.size();
+        if (fired) {
+            // As much is kept after the change as before it: half of what the capture holds. One without a limit goes on.
+            caught = Hit{at, next() - 1};
+            stopAt = most != 0 ? next() + most / 2 : std::numeric_limits<u64>::max();
+        }
     }
     while (most != 0 && recorded.size() > most) {
         // The change that goes is what its signal is worth until the next one held.
@@ -80,6 +114,8 @@ void Trace::clear() noexcept {
     recorded.clear();
     dropped = 0;
     ++capture;
+    caught.reset();  // The trigger stays armed: it waits for its change in the capture that starts
+    stopAt = std::numeric_limits<u64>::max();
     for (auto& one : followed) {
         one.value.clear();
         one.before.clear();
