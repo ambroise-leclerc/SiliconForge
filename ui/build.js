@@ -26,6 +26,7 @@ window.SiliconForgeBuild = (root, host) => {
   let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
   let templates = [];   // What a design can be started for, in a project without a manifest: [{board, name, chip, files}]
+  let chain = null;     // The synthesis programs of the machine (sf.toolchain): {ready, problem, tools: [{name, found, version}]}
   let offered = null;   // The chip of the window the board offered first was chosen for
   let chosen = false;   // The person chose a board: it is no longer changed with the chip of the window
   let started = null;   // What the last start created and kept: {board, created, kept}
@@ -57,6 +58,23 @@ window.SiliconForgeBuild = (root, host) => {
     root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer);
     if (root.hidden) return;
     $("[data-section=start]").hidden = !offer;
+    // The synthesis programs of the machine, said before a build is tried: for a design, built or to be started.
+    const tools = $("[data-readout=tools]");
+    const design = offer || manifest?.environment === "fpga";
+    tools.hidden = !(design && chain);
+    if (!tools.hidden) {
+      const found = chain.tools.filter((tool) => tool.found), absent = chain.tools.filter((tool) => !tool.found);
+      // "Yosys 0.72+141 (git sha1 …)" is said as "Yosys 0.72+141".
+      const named = (tool) => (tool.version ? `${tool.name} (${tool.version.split(" (")[0]})` : tool.name);
+      tools.dataset.state = chain.ready ? "ready" : "missing";
+      tools.textContent = [
+        chain.ready ? `Toolchain: ${found.map(named).join(", ")}.`
+          : "Yosys was not found on this machine: a design cannot be built. Install OSS CAD Suite, or name an unpacked one with SILICONFORGE_OSS_CAD_SUITE.",
+        chain.ready && absent.length ? `Not on this machine: ${absent.map((tool) => tool.name).join(", ")}.` : "",
+        !chain.ready && found.length ? `Found: ${found.map(named).join(", ")}.` : "",
+        chain.problem ?? "",
+      ].filter(Boolean).join(" ");
+    }
     if (offer) {
       const select = $("[data-select=board]");
       if (select.options.length !== templates.length) select.replaceChildren(...templates.map((template) => new Option(template.name, template.board)));
@@ -105,9 +123,6 @@ window.SiliconForgeBuild = (root, host) => {
       $("[data-readout=loaded]").textContent = result.loaded
         ? `Loaded ${result.loaded.design ?? result.loaded.firmware}${result.loaded.constraints ? ` with ${result.loaded.constraints}` : ""}.`
         : result.problem ?? (result.status === "failed" ? "Nothing was loaded." : "");
-      // Said only where it may be the cause: a design that was not built, on a machine without Yosys.
-      const missing = $("[data-readout=toolchain]");
-      missing.hidden = !(result.status === "failed" && result.toolchain?.ready === false && result.manifest?.environment === "fpga");
       // What the design uses of the chip, when the manifest names the report of the synthesis: each resource the chip
       // counts with what it holds, one that does not fit said so; the cells by type a click away.
       const usage = result.usage ?? null;
@@ -200,6 +215,10 @@ window.SiliconForgeBuild = (root, host) => {
       if (mine !== reading) return project;
       if (templates.length === 0 && read.manifest && !read.manifest.declared) templates = JSON.parse(await host.call("sf.project.templates"));
       if (mine !== reading) return project;
+      // Asked once, when there is a design to speak of (it runs Yosys to know its version), then again when Refresh is
+      // pressed and after each build. A microcontroller project is not asked.
+      if (chain === null && (read.manifest?.environment === "fpga" || host.fpga?.())) await tools();
+      if (mine !== reading) return project;
       if (JSON.stringify(read.manifest ?? null) !== JSON.stringify(project?.manifest ?? null)) failure = "";  // It was said of the manifest before
       project = read;
       unread = "";
@@ -210,6 +229,16 @@ window.SiliconForgeBuild = (root, host) => {
     }
     render();
     return project;
+  }
+
+  /** Looks for the synthesis programs of the machine again. */
+  async function tools() {
+    try {
+      chain = JSON.parse(await host.call("sf.toolchain"));
+    } catch {
+      chain = null;  // Not said: the build will say what it could not run
+    }
+    return chain;
   }
 
   /** Shows the commands and resolves to whether the person agreed to run them. */
@@ -248,6 +277,7 @@ window.SiliconForgeBuild = (root, host) => {
       failure = error.message ?? String(error);
     } finally {
       building = false;
+      await tools();    // What the build found may have been installed, or removed, since the section was drawn
       await refresh();  // The manifest as it is now: changed while the commands ran, the result says it is of the one before
     }
     return result;
@@ -288,7 +318,7 @@ window.SiliconForgeBuild = (root, host) => {
   root.addEventListener("click", (event) => {
     if (event.target.closest("[data-action=start]")) start().catch((error) => { failure = error.message ?? String(error); render(); });
     else if (event.target.closest("[data-action=build]")) build();
-    else if (event.target.closest("[data-action=build-refresh]")) refresh();
+    else if (event.target.closest("[data-action=build-refresh]")) tools().then(refresh);
   });
 
   return {
@@ -305,6 +335,8 @@ window.SiliconForgeBuild = (root, host) => {
     get building() { return building; },
     /** The dialog that shows the commands before they run. */
     approval,
+    /** The synthesis programs of the machine, as sf.toolchain last said them; null before it was asked. */
+    get toolchain() { return chain; },
     /** What a design can be started for in a project without a manifest: [{board, name, chip, files}]. */
     get templates() { return templates; },
     /** Starts a design for a board (the one chosen in the section by default); see start(). */
@@ -314,7 +346,11 @@ window.SiliconForgeBuild = (root, host) => {
     /** The dialog that shows the files a started design creates. */
     starting,
     /** Draws the section again: what it offers depends on the chip of the window. */
-    update: render,
+    update() {
+      render();
+      // The chip became an FPGA: the synthesis programs are now worth looking for.
+      if (chain === null && host.canBuild() && host.fpga?.()) tools().then(render);
+    },
     /** Forgets the commands agreed to: the next build shows them again. */
     forget: () => approve(null),
   };
