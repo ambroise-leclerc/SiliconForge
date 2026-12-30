@@ -117,11 +117,17 @@ describe("The window of an environment", () => {
     $("tab-pins").click();
     sf().side.select("editor");
     expect(view()).toBe("pins");
-    // The FPGA has no layout yet: it starts from the one of the start. Then its own: the pinout, the signals of its design.
+    // Two devices side by side, which the person chose.
+    const tile = document.querySelector(".device-bar [data-action=tile]");
+    if (tile.getAttribute("aria-pressed") !== "true") tile.click();
+    expect(JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices")).tileChosen).toBe(true);
+    // The FPGA has no layout yet: it starts from the one of the start, not from the one just left. Then its own: the
+    // pinout, the signals of its design.
     await choose("gw1nsr-4c", "fpga");
     expect(view()).toBe("breadboard");
     expect(sf().side.selected).toBe("bench");
     expect(sf().devices.visible).toEqual(["logic"]);
+    expect(JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices@fpga")).tileChosen).toBe(false);
     $("tab-pinout").click();
     sf().devices.show(["signals"]);
     const serial = document.querySelector('.side-pane [data-fold="cpu"]');
@@ -133,6 +139,7 @@ describe("The window of an environment", () => {
     expect(view()).toBe("pins");
     expect(sf().side.selected).toBe("editor");
     expect(sf().devices.visible).toEqual(["logic"]);
+    expect(sf().devices.tile).toBe(true);
     expect(serial.classList.contains("collapsed")).toBe(folded);
     await choose("gw1nsr-4c", "fpga");
     expect(view()).toBe("pinout");
@@ -145,6 +152,7 @@ describe("The window of an environment", () => {
     await choose("atmega328p", "mcu");
     sf().side.select("bench");
     $("tab-breadboard").click();
+    tile.click();
   });
 
   it("shows the examples of its environment first", async () => {
@@ -185,6 +193,11 @@ describe("The window of an environment", () => {
     await until(() => !$("firmware-error").hidden, "what a design is made of");
     expect($("firmware-error").textContent).toMatch(/two files chosen together/);
     expect($("mcu-error")?.hidden ?? true).toBe(true);
+    // Dropped with its constraints, a file that is no netlist is still a design to its loader, which says what is wrong.
+    $("mcu-error").hidden = true;
+    await sf().dropFiles([new File(["{}"], "broken.json"), new File([placement], "broken.cst")]);
+    await until(() => /netlist/.test($("firmware-error").textContent), "the netlist refused as a design");
+    expect($("mcu-error").hidden).toBe(true);
     // For a microcontroller, the same file is not a design: it is read as the description of a chip, and refused as one.
     await choose("atmega328p", "mcu");
     await sf().dropFiles([new File([inverter], "inverter.json")]);

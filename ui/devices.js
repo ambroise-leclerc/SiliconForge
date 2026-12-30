@@ -271,6 +271,9 @@ window.SiliconForgeDevices = (root, host) => {
   });
 
   const restore = () => {
+    // Nothing kept (an environment shown for the first time): the devices of the start, and "side by side" as the
+    // arrangement of the panels suggests it, not as the environment just left had it.
+    const fresh = () => { visible = new Set([mode()]); tile = false; tileChosen = false; };
     try {
       const saved = JSON.parse(window.SiliconForgePrefs.get(keptKey()) ?? "null");
       if (saved && Array.isArray(saved.visible)) {
@@ -279,10 +282,8 @@ window.SiliconForgeDevices = (root, host) => {
         tileChosen = "tileChosen" in saved ? Boolean(saved.tileChosen) : tile;
         const valid = saved.visible.filter((device) => all.includes(device));
         visible = new Set(valid.length ? valid : [mode()]);
-      } else {
-        visible = new Set([mode()]);
-      }
-    } catch { visible = new Set([mode()]); }
+      } else fresh();
+    } catch { fresh(); }
   };
   restore();
   const restored = () => { restore(); if (suggested !== null && !tileChosen) tile = suggested; if (!tile && visible.size > 1) visible = new Set([[...visible].pop()]); apply(); };

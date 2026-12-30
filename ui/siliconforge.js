@@ -1098,7 +1098,11 @@
       if (files.length) await takeDropped(files);
     });
     const takeDropped = async (files) => {
-      const file = files[0];
+      const file = files[0], program = environments.current.program;
+      const ofProgram = (dropped) => program.accept.some((extension) => dropped.name.toLowerCase().endsWith(extension));
+      // The files of a program that is several files (a design), dropped together: its loader says what is wrong with
+      // them, as when they are chosen in the Project menu, whatever the first one holds.
+      if (program.together && files.length > 1 && files.every(ofProgram)) return loadProgram(files);
       if (!file.name.toLowerCase().endsWith(".json")) return loadProgram(files);
       const text = await file.text();
       let parsed = null;
