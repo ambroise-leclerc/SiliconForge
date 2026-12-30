@@ -219,6 +219,28 @@ Pour dériver un ATmega168 du modèle livré : changer `name`, réduire les tail
 SRAM et EEPROM, et adapter `SPH.reset` au nouveau sommet de SRAM (4 pour 1 Kio).
 Les tests exécutent `blink.hex` sur cette variante sans nouveau C++.
 
+## Familles de puces
+
+Le champ `architecture` d’une description choisit sa **famille** (ADR 0014, #303) : qui la valide, contre quel
+schéma, et qui construit sa puce. Une table les tient (`mcu::Family`, `include/siliconforge/mcu/Description.hpp`) :
+
+| `architecture` | Schéma | Descriptions embarquées | Ce que la famille construit |
+|---|---|---|---|
+| `avr` | `schemas/mcu.schema.json` | `mcus/*.json` | Un microcontrôleur (`Mcu` : une puce avec un processeur) |
+| `fpga` | `schemas/fpga.schema.json` | `fpgas/*.json` | Une puce sans processeur, qu’un design configure ([FPGA](FPGA.md)) |
+
+- `mcu::validate` et `mcu::loadDevice` passent par la famille que la description nomme ; une architecture qu’aucune
+  famille ne porte est refusée à `/architecture`. Une description sans `architecture` est vérifiée comme une AVR, dont
+  le schéma l’exige.
+- `mcu::loadJson` rend un `Mcu` : il refuse, à `/architecture`, une description dont la famille construit une puce
+  sans processeur. `mcu::loadDevice` rend un `core::Device` de n’importe quelle famille.
+- `mcu::addFamily({architecture, validate, make})` en ajoute une ; `mcu::families()` les liste. Les tests s’en
+  servent pour une famille factice (`tests/unit/DeviceTests.cpp`).
+- Les descriptions embarquées sont découvertes à la configuration : un fichier ajouté dans `mcus/` ou `fpgas/` est
+  une puce du catalogue, sans autre déclaration.
+
+Ce qui n’est pas fait : une carte de `boards/` ne porte qu’une puce embarquée (#303).
+
 ## Limites du modèle
 
 Le schéma décrit les paramètres des sémantiques actuellement implémentées : les noms
