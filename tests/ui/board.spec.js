@@ -10,6 +10,9 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 
 describe("SiliconForge board page", () => {
   const sf = () => window.siliconForge;
+  // A view of the board is drawn while it is shown (#309): what it shows is read with its tab chosen.
+  const show = (view) => document.getElementById(`tab-${view}`).click();
+  afterEach(() => show("breadboard"));
 
   beforeAll(async () => {
     await webFront.ready;
@@ -39,7 +42,9 @@ describe("SiliconForge board page", () => {
     await sf().waitForPin("D2", sf().pinState.high, 10000);
     await sf().waitFor(() => document.querySelector('.pin[data-pin="PD2"]').dataset.state === "1", 10000);
     await sf().waitFor(() => document.querySelector('.bb-leg[data-pin="PD2"]').dataset.state === "1", 10000);
-    await sf().waitFor(() => document.querySelector('.po-io[data-pin="PD2"]').dataset.state === "1", 10000);
+    // The pinout was not shown while the pin rose: shown, it is drawn with the frame of the moment.
+    show("pinout");
+    expect(document.querySelector('.po-io[data-pin="PD2"]').dataset.state).toBe("1");
     await sf().setPin("D2", null);
     await sf().waitForPin("D2", sf().pinState.floating, 10000);
   });
@@ -65,6 +70,7 @@ describe("SiliconForge board page", () => {
 
   it("lights the pinout level dot of a high pin", async () => {
     const dot = () => getComputedStyle(document.querySelector('.po-io[data-pin="PD2"] .po-level')).fill;
+    show("pinout");
     await sf().setPin("D2", 0);
     await sf().waitFor(() => document.querySelector('.po-io[data-pin="PD2"]').dataset.state === "0", 10000);
     const low = dot();

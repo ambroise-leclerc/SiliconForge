@@ -90,6 +90,20 @@ commands.register({id, title, group, shortcut, enabled, run});
 Une spec, `UI-RenderCost`, mesure le temps de traitement d’une trame avant tout changement, puis à chaque étape. Ses
 chiffres vont dans `docs/benchmarks/`.
 
+Réalisé par #309, dans la mesure que les chiffres justifient (`docs/benchmarks/ui-render-cost.json`) :
+
+- **Fait.** Une vue de la plaque (Breadboard, Pinout) n’est dessinée que lorsqu’elle est montrée, et se remet à jour
+  avec la trame du moment quand on y revient. La liste des broches et les registres du CPU restent à jour, même
+  masqués, mais n’écrivent dans la page que ce qui diffère de ce qu’ils montrent. Le coût d’une trame passe de 0,95 à
+  1,20 ms à 0,34 à 0,56 ms de script, sur 33 ms.
+- **Pas fait : la trame découpée côté C++.** Une trame fait 3 800 caractères et sa lecture coûte 0,05 ms à la page.
+  N’envoyer que ce qui a changé retirerait une partie de ces 0,05 ms et demanderait de garder, pour chaque page, ce
+  qui lui a été envoyé, et de refaire les tests du pont qui lisent des trames entières.
+- **Pas fait : le flux série par `webfront::Stream`, ni `@webfront/store`.** La sortie série coûte 0,005 ms par trame, et
+  un magasin d’abonnements remplacerait onze appels de fonction dont le plus cher est la vue affichée : la mesure ne
+  les justifie pas. À reprendre si une puce de plusieurs centaines de broches ou une page lente le demande.
+- **`requestAnimationFrame`** : non introduit. Les trames arrivent à 30 par seconde, sous la cadence d’affichage.
+
 ### 4. Des modules ES
 
 Les fichiers de `ui/` deviennent des modules importés depuis une racine. Les globales disparaissent, sauf
