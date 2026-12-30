@@ -117,6 +117,33 @@ describe("The window of an environment", () => {
     expect(shown(document.querySelector('.device-bar [data-device="signals"]'))).toBe(false);
   });
 
+  it("lists the chips of the Project menu by environment, in the place of a native selector", async () => {
+    const list = $("chip-list"), select = $("mcu-select");
+    const rows = () => [...list.querySelectorAll("button[data-chip]")];
+    const pressed = () => rows().filter((row) => row.getAttribute("aria-pressed") === "true").map((row) => row.dataset.chip);
+    await until(() => list.querySelector("small"), "what each chip is");
+    expect(shown(select)).toBe(false);
+    $("project-menu").open = true;
+    expect(shown(list)).toBe(true);
+    expect([...list.querySelectorAll(".chip-kind")].map((heading) => heading.textContent)).toEqual(["Microcontroller", "FPGA"]);
+    // Every chip of the model, with what it is.
+    expect(rows().map((row) => row.dataset.chip)).toEqual(jasmine.arrayWithExactContents([...select.options].map((option) => option.value).filter(Boolean)));
+    const uno = rows().find((row) => row.dataset.chip === "atmega328p");
+    expect(uno.textContent).toContain("ATmega328P");
+    expect(uno.querySelector("small").textContent).toBe("PDIP28 · 28 pins");
+    expect(pressed()).toEqual(["atmega328p"]);
+    // A row chooses its chip, as the selector did; the window follows.
+    rows().find((row) => row.dataset.chip === "gw1nsr-4c").click();
+    await sf().waitFor((state) => state.mcuId === "gw1nsr-4c", 20000);
+    await until(() => pressed().join() === "gw1nsr-4c", "the row of the FPGA chosen");
+    expect(select.value).toBe("gw1nsr-4c");
+    await until(() => document.body.dataset.environment === "fpga", "the window of the FPGA");
+    rows().find((row) => row.dataset.chip === "atmega328p").click();
+    await sf().waitFor((state) => state.mcuId === "atmega328p", 20000);
+    await until(() => pressed().join() === "atmega328p" && document.body.dataset.environment === "mcu", "the microcontroller again");
+    $("project-menu").open = false;
+  });
+
   it("keeps the layout of each environment", async () => {
     // The microcontroller: the Pins view, the Sources in the side column.
     $("tab-pins").click();

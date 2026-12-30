@@ -157,6 +157,28 @@ listes cohérentes à la place des sélecteurs natifs. L’ambre reste réservé
 le cas nominal : les conventions sont celles d’une application de bureau, l’affichage web une option. Thème clair,
 thème sombre, couleurs forcées et mouvement réduit sont vérifiés à chaque étape.
 
+Réalisé par #311 :
+
+- **Jetons.** `ui/style.css` nomme ses rayons (`--radius-*`), ses plans (`--plane-*`), ses élévations
+  (`--elevation-*`), ses durées et courbes (`--motion-*`, `--ease-*`) et ses espaces (`--space-*`) ; 408 littéraux
+  qui les répétaient sont remplacés. Neuf états de la fenêtre ont été photographiés avant et après, dans les deux
+  thèmes : la plaque, le brochage, les broches et le CPU sont identiques au pixel ; les autres ne diffèrent que là où
+  deux captures de référence diffèrent déjà entre elles (le dock de la plaque). Neuf rayons ont été ramenés sur
+  l’échelle (3 px vers 4, 5 vers 6, 9 vers une pilule). Un
+  `z-index` inférieur à 10 reste un ordre entre les parties d’un même composant ; les espaces qui ne sont pas un pas de
+  l’échelle (3, 5, 14 px…) restent des littéraux.
+- **Conteneurs.** La plaque et la section CPU sont des conteneurs : la place du dock et de la pastille d’une sélection
+  suit la largeur de la plaque, les colonnes des registres celle de la section, et non plus la largeur de la fenêtre.
+  Le tiroir de l’inspecteur sous la plaque reste lié à la fenêtre : il lui faut la place d’une fenêtre sur une colonne,
+  qui défile (essayé sur la largeur de la plaque : la plaque d’une fenêtre de 1024 par 640 n’avait plus de hauteur).
+- **Listes.** Le sélecteur natif des puces du menu Project est une liste par environnement, chaque puce avec son
+  boîtier et ses broches ; le sélecteur reste, masqué, le modèle.
+
+  ![Le menu Project avant et après : le sélecteur natif des puces, puis la liste par environnement](../images/project-menu-chips.png)
+- **Reste.** Les autres sélecteurs natifs (vitesse, déclenchement, décodeur, scénario, carte, client) sont des
+  sélecteurs de valeurs dans des barres d’outils, laissés tels quels. Les couleurs forcées ne sont vérifiées que par la
+  CI (`UI-ForcedColors`).
+
 ## Conséquences
 
 - Les trois premières décisions ne changent rien de visible : les 58 specs existantes les protègent, et elles peuvent

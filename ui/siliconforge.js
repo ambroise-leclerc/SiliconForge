@@ -770,6 +770,52 @@
       if (loaded.textContent !== label) loaded.textContent = label;
       if (select.value !== loaded.value) select.value = loaded.value;
     }
+    // The list of the chips follows its model: drawn again when what it offers or what is chosen changes.
+    const offered = `${select.value}|${[...select.options].map((option) => `${option.value}=${option.textContent}`).join("|")}|${chipTargets.length}`;
+    if (offered !== chipsOffered) { chipsOffered = offered; renderChipList(); }
+  }
+  let chipTargets = [];     // What each chip of the catalogue is (sf.targets), once it is known
+  let chipsOffered = null;  // What the list of the chips was last drawn from
+
+  /**
+   * The chips of the Project menu (#311): a list in the place of a native selector, by environment, each chip with its
+   * name, its package and its pins. The hidden selector stays the model: a row chooses in it, as a tile of New does.
+   */
+  function renderChipList() {
+    const select = $("mcu-select");
+    const options = [...select.options].filter((option) => option.value);
+    const described = (id) => chipTargets.find((target) => target.id === id) ?? null;
+    const rowOf = (option) => {
+      const target = option.dataset.loaded ? null : described(option.value);
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "chip-choice";
+      row.dataset.chip = option.value;
+      row.setAttribute("aria-pressed", String(select.value === option.value));
+      const name = document.createElement("span");
+      name.textContent = target?.name ?? option.textContent;
+      row.append(name);
+      if (target) {
+        const what = document.createElement("small");
+        what.textContent = [target.package, `${target.pins} pins`].filter(Boolean).join(" · ");
+        row.append(what);
+      }
+      return row;
+    };
+    const rows = [];
+    const placed = new Set();
+    for (const environment of environments.all) {
+      const own = options.filter((option) => !option.dataset.loaded && (described(option.value)?.environment ?? environments.all[0].id) === environment.id);
+      if (!own.length) continue;
+      const heading = document.createElement("span");
+      heading.className = "chip-kind";
+      heading.textContent = environment.title;
+      rows.push(heading, ...own.map(rowOf));
+      for (const option of own) placed.add(option);
+    }
+    // A chip of an environment the page does not know, and the description the person loaded, which is no chip of the catalogue.
+    rows.push(...options.filter((option) => !placed.has(option)).map(rowOf));
+    $("chip-list").replaceChildren(...rows);
   }
 
   function showMcuError(error) {
@@ -1115,6 +1161,12 @@
     };
     $("mcu-file").addEventListener("change", async (event) => {
       await loadMcuFile(event.target.files[0]); event.target.value = "";
+    });
+    $("chip-list").addEventListener("click", (event) => {
+      const row = event.target.closest("button[data-chip]"), select = $("mcu-select");
+      if (!row || row.dataset.chip === select.value || row.dataset.chip === "__loaded__") return;
+      select.value = row.dataset.chip;
+      select.dispatchEvent(new Event("change", {bubbles: true}));
     });
     $("mcu-select").addEventListener("change", async (event) => {
       try { await api.selectMcu(event.target.value); showMcuError(null); }
@@ -1774,6 +1826,8 @@
       $("mcu-select").replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));
       if (state) syncMcuSelection(state);
     }).catch(showMcuError);
+    // What each chip is, for the list of the Project menu; without it (an older application), the names alone.
+    api.targets().then((targets) => { chipTargets = Array.isArray(targets) ? targets : []; if (state) syncMcuSelection(state); }).catch(() => {});
   }, (error) => {
     // sf.mode itself failed (the connection came up, the service did not answer): the status says it, the lists wait.
     $("status").textContent = `disconnected: ${error.message ?? error}`;
