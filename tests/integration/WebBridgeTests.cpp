@@ -741,6 +741,7 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         check(given.at("device") == Json({{"series", "GW1NSR-4C"}, {"partNumber", "GW1NSR-LV4CQN48PC6/I5"}, {"device", "gw1nsr4c-000"}}));
         check(given.at("files") == Json::array({"rtl/blink.v", "rtl/pkg.vhd", "tang-nano-4k.cst", "blink.sdc"}));
         check(given.at("left") == Json::array({"gen/top.py"}));  // A generator: Gowin EDA has no kind for it
+        checkEqual(given.at("top"), "blink");  // Not in the project file: the person is told which module to choose
         // The 27 MHz oscillator of the board is on the pin 45, where the constraints place clk.
         check(given.at("clocks") == Json::array({{{"port", "clk"}, {"hz", 27000000}, {"pin", 45}}}));
         checkEqual(given.at("timing").at("path"), "blink.sdc");

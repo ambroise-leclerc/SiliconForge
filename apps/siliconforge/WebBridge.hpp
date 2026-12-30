@@ -1373,7 +1373,8 @@ public:
     /// "partNumber", "device"}, with "state" what writing the file would do: "new", "same" (it is there and says that
     /// already) or "replaces" (it is there and says something else), and "version" the one of the file that is there,
     /// null when none is,
-    /// "files": [the files the project lists], "left": [the sources Gowin EDA has no kind for],
+    /// "files": [the files the project lists], "top": the top module the manifest names ("" for none), which the
+    /// project file does not say, "left": [the sources Gowin EDA has no kind for],
     /// "clocks": [{"port", "hz", "pin"}], "problems": [{"line", "message"}]}. The project file names the sources and
     /// the constraints of pins where they are; the constraints of time are the clocks of the reference board of the
     /// chip, for the ports the constraints place on their pins, unless the project has constraints of time of its
@@ -1440,7 +1441,7 @@ public:
                             return pin.at("n").get<unsigned>();
                     return std::nullopt;
                 };
-                const auto oscillators = referenceOscillators(manifest->chip);
+                const nlohmann::json oscillators = referenceOscillators(manifest->chip);
                 for (const auto& constraint : placed->pins) {
                     const auto number = numberOf(constraint.pin);
                     if (!number) {
@@ -1467,7 +1468,7 @@ public:
                 state = "new";
             } else if (const auto there = sources.read(path)) {
                 version             = there->at("version");
-                std::string content = there->at("content").get<std::string>();
+                std::string content = there->at("content").template get<std::string>();
                 std::erase(content, '\r');
                 if (content == text)
                     state = "same";
@@ -1483,6 +1484,10 @@ public:
                               {"timing", std::move(timing)},
                               {"device", {{"series", part->series}, {"partNumber", board->device}, {"device", part->device}}},
                               {"files", files},
+                              // The top of the manifest is not written anywhere: Gowin EDA keeps it with eighty other
+                              // settings (impl/project_process_config.json, "TopModule"), a file that could not be
+                              // tried in the tool where this was written. It is given for the person to be told.
+                              {"top", manifest->top},
                               {"left", std::move(left)},
                               {"clocks", std::move(found)},
                               {"problems", std::move(problems)}}
@@ -1497,8 +1502,8 @@ public:
     /// "unchanged": [paths], "project": path}, with what gowinProject() says of the rest ("left", "problems").
     [[nodiscard]] std::string writeGowinProject(const std::string& approved) const {
         checkSize("the project approved", approved.size(), capabilities.jsonLimit);
-        const auto shown = nlohmann::json::parse(approved, nullptr, false);
-        auto       given = nlohmann::json::parse(gowinProject());
+        const nlohmann::json shown = nlohmann::json::parse(approved, nullptr, false);
+        const nlohmann::json given = nlohmann::json::parse(gowinProject());
         if (!shown.is_object() || !shown.contains("project") || !shown.contains("timing") || shown.at("project") != given.at("project") ||
             shown.at("timing") != given.at("timing"))
             throw webfront::BridgeError{std::string{project::code::fileChanged},

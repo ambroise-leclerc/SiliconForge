@@ -345,7 +345,9 @@ même quand le manifeste ne nomme aucune commande : un projet qu’on ne constru
 - Réécrit, un fichier qui dit déjà la même chose n’est pas touché. Un fichier qui est là avec un autre texte, que vous
   avez peut-être écrit, est remplacé : le dialogue le dit avant (« replaces the file that is there »), et son bouton
   devient **Replace**.
-- Le module sommet n’est pas écrit dans le projet : Gowin EDA le trouve, ou on le lui dit dans sa configuration.
+- Le module sommet (`top`) n’est pas écrit dans le projet : Gowin EDA le garde avec quatre-vingts autres réglages
+  (`impl/project_process_config.json`, `"TopModule"`), un fichier qui n’a pas pu être essayé dans l’outil. Le dialogue
+  dit lequel choisir ; Gowin EDA le trouve seul quand les sources n’en tiennent qu’un.
 
 Le format est celui des projets que Sipeed publie pour ces cartes
 ([TangNano-4K-example](https://github.com/sipeed/TangNano-4K-example),
