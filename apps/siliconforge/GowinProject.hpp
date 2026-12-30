@@ -39,7 +39,9 @@ inline constexpr std::array<Part, 2> parts{{{"tang-nano-4k", "GW1NSR-4C", "gw1ns
 }
 
 /// The kind Gowin EDA gives a file, from its extension: "file.verilog", "file.vhdl", "file.cst", "file.sdc"; empty for
-/// a file it has no kind for (a generator, a note), which a project does not list.
+/// a file it has no kind for (a generator, a note), which a project does not list. SystemVerilog is "file.verilog"
+/// too: the public projects that build with Gowin EDA list their .sv files so (github.com/nand2mario/nestang, read on
+/// 2026-12-30), and another kind makes it leave the file out without a word.
 [[nodiscard]] inline std::string_view kindOf(std::string_view path) {
     const auto dot = path.find_last_of("./\\");
     if (dot == std::string_view::npos || path[dot] != '.')

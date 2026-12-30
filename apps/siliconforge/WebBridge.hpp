@@ -1509,6 +1509,16 @@ public:
                 throw webfront::BridgeError{result.error().code, result.error().message};
             return *result;
         };
+        // Both files are looked at before either is written: one that cannot be replaced (mixed line ends, no longer
+        // text) refuses the whole, so that the constraints of time are not written beside a project file that is not.
+        for (const char* which : {"timing", "project"}) {
+            if (given.at(which).is_null() || given.at(which).at("state") != "replaces")
+                continue;
+            const auto path  = given.at(which).at("path").get<std::string>();
+            const auto there = done(sources.read(path));
+            if (there.at("lineEndings") == "mixed")
+                throw webfront::BridgeError{std::string{project::code::notEditable}, "Mixed line endings: " + path};
+        }
         for (const char* which : {"timing", "project"}) {
             if (given.at(which).is_null())
                 continue;
