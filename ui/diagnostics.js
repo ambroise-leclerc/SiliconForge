@@ -4,6 +4,8 @@
 //
 // The C++ works everything out (src/circuit/Diagnostics.cpp, pushed with the state when the list changes, once a
 // diagnostic held 150 ms of simulated time): this page shows, and sends the correction it was given as an ordinary edit.
+import {liveRegion, make} from "./dom.js";
+
 export const createDiagnostics = ({api, editor, camera}) => {
   const icons = {
     error: '<circle cx="7" cy="7" r="6"/><path d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"/>',
@@ -11,16 +13,7 @@ export const createDiagnostics = ({api, editor, camera}) => {
     info: '<circle cx="7" cy="7" r="6"/><path d="M7 6.2v3.6M7 4.2v.4"/>',
   };
   const icon = (severity, size = 14) => `<svg viewBox="0 0 14 14" width="${size}" height="${size}" style="width:${size}px;height:${size}px" aria-hidden="true">${icons[severity]}</svg>`;
-  const $make = (tag, className, text) => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
-  };
-  const live = $make("div", "visually-hidden");
-  live.setAttribute("aria-live", "polite");
-  live.setAttribute("role", "status");
-  const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
+  const {element: live, say: announce} = liveRegion();
 
   let board = null;
   let list = [];               // The diagnostics shown now
@@ -28,17 +21,17 @@ export const createDiagnostics = ({api, editor, camera}) => {
   let current = -1;            // The diagnostic whose bubble is open
   let lastDrag = -Infinity;
   let previewLayer = null;
-  const layer = $make("div", "ce-diags");
+  const layer = make("div", "ce-diags");
   layer.setAttribute("role", "group");
   layer.setAttribute("aria-label", "Issues of the circuit");
-  const bubble = $make("div", "ce-diag-bubble ce-floating");
+  const bubble = make("div", "ce-diag-bubble ce-floating");
   bubble.hidden = true;
   bubble.setAttribute("role", "group");
-  const counter = $make("button", "ce-diag-count ce-floating");
+  const counter = make("button", "ce-diag-count ce-floating");
   counter.type = "button";
   counter.hidden = true;
   counter.setAttribute("aria-haspopup", "true");
-  const menu = $make("div", "ce-diag-list ce-floating");
+  const menu = make("div", "ce-diag-list ce-floating");
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", "Issues");
@@ -107,7 +100,7 @@ export const createDiagnostics = ({api, editor, camera}) => {
   };
   const render = () => {
     layer.replaceChildren(...list.map((diagnostic, index) => {
-      const badge = $make("button", `ce-diag ${diagnostic.severity}`);
+      const badge = make("button", `ce-diag ${diagnostic.severity}`);
       badge.type = "button";
       badge.dataset.index = String(index);
       badge.dataset.rule = diagnostic.rule;
@@ -170,13 +163,13 @@ export const createDiagnostics = ({api, editor, camera}) => {
     clearTimeout(open.timer);
     current = index;
     bubble.replaceChildren();
-    const head = $make("div", `ce-diag-head ${diagnostic.severity}`);
+    const head = make("div", `ce-diag-head ${diagnostic.severity}`);
     head.innerHTML = icon(diagnostic.severity);
-    head.append($make("span", "ce-diag-message", diagnostic.message));
+    head.append(make("span", "ce-diag-message", diagnostic.message));
     bubble.append(head);
-    const actions = $make("div", "ce-diag-actions");
+    const actions = make("div", "ce-diag-actions");
     if (diagnostic.fix) {
-      const fix = $make("button", "ce-diag-fix", diagnostic.fix.label);
+      const fix = make("button", "ce-diag-fix", diagnostic.fix.label);
       fix.type = "button";
       fix.addEventListener("pointerenter", () => preview(diagnostic.fix.operation));
       fix.addEventListener("focus", () => preview(diagnostic.fix.operation));
@@ -186,7 +179,7 @@ export const createDiagnostics = ({api, editor, camera}) => {
       actions.append(fix);
     }
     if (diagnostic.components.some((id) => board.entry(id))) {
-      const skip = $make("button", "ce-diag-ignore", "Ignore");
+      const skip = make("button", "ce-diag-ignore", "Ignore");
       skip.type = "button";
       skip.title = "Do not warn about this rule for this component again";
       skip.addEventListener("click", () => ignore(diagnostic));
@@ -217,11 +210,11 @@ export const createDiagnostics = ({api, editor, camera}) => {
   };
   const fillMenu = () => {
     menu.replaceChildren(...list.map((diagnostic, index) => {
-      const row = $make("button", `ce-diag-row ${diagnostic.severity}`);
+      const row = make("button", `ce-diag-row ${diagnostic.severity}`);
       row.type = "button";
       row.setAttribute("role", "menuitem");
       row.innerHTML = icon(diagnostic.severity);
-      row.append($make("span", "", diagnostic.message));
+      row.append(make("span", "", diagnostic.message));
       row.addEventListener("click", () => { menu.hidden = true; counter.setAttribute("aria-expanded", "false"); goTo(index); });
       return row;
     }));

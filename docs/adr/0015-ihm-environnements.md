@@ -122,6 +122,10 @@ Réalisé par #310, en plusieurs pas :
   changerait le contrat de 43 fichiers, et de ceux qu’un projet ajoute.
 - **Pour les specs**, `window.siliconForge.modules` donne ce qu’elles lisaient dans des globales : `Prefs`,
   `PaletteSearch`, `Camera`, `Architectures`, `Avr`.
+- **Fait : les aides communes** (`ui/dom.js`). La fabrique d’éléments `h` existait en trois copies, `make` en quatre,
+  la région lue par les lecteurs d’écran en cinq, et le dialogue qui rend la valeur de son bouton en deux : chacune
+  n’existe plus qu’une fois (`h`, `make`, `liveRegion`, `answerOf`). Les fabriques qui posent leur élément dans un
+  parent (`ui/inspector.js`, les dessins SVG) restent où elles sont : elles ne font pas la même chose.
 
 ### 5. L’accueil et le choix de l’environnement
 

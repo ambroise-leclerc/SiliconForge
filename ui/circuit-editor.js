@@ -5,6 +5,7 @@
 // breadboard view (ui/breadboard.js) then draws again only what changed. The editor predicts the validity of a gesture
 // to guide the hand (holes lit in green or red); the verdict of the C++ prevails, and a refusal puts the part back.
 import {Camera} from "./camera.js";
+import {liveRegion} from "./dom.js";
 
 export const createCircuitEditor = (api) => {
   const chipId = ":chip";  // The chip in a selection, which no part id can be: it is selected, moved, never deleted.
@@ -97,13 +98,9 @@ export const createCircuitEditor = (api) => {
   swatches.setAttribute("aria-label", "Wire colour");
   swatches.hidden = true;
   pill.append(pillLimits, pillId, swatches, duplicateButton, deleteButton);
-  const live = document.createElement("div");
-  live.className = "visually-hidden";
-  live.setAttribute("aria-live", "polite");
-  live.setAttribute("role", "status");
+  const {element: live, say: announce} = liveRegion();
   const help = document.createElement("div");
   help.className = "ce-help";
-  const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
 
   // The camera (#127, ui/camera.js): zoom, pan and fit of the board, and its controls at the bottom right.
   /** The box of the selection in board units, null when nothing is selected. */

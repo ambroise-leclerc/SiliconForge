@@ -4,6 +4,7 @@
 //
 // The C++ does the work (apps/siliconforge/WebBridge.hpp): it creates the circuit (circuit::empty), writes it as
 // circuit::format writes it, keeps the drafts and builds the starters. This page shows, asks and forwards.
+import {liveRegion} from "./dom.js";
 import {Environments} from "./environments.js";
 import {Prefs} from "./prefs.js";
 
@@ -15,12 +16,8 @@ export const createCircuitFiles = ({call, api, mode, showError}) => {
   const titleInput = $("circuit-title-input");
   const dirty = $("circuit-dirty");
   const savedLabel = $("circuit-saved");
-  const live = document.createElement("div");
-  live.className = "visually-hidden";
-  live.setAttribute("aria-live", "polite");
-  live.setAttribute("role", "status");
+  const {element: live, say: announce} = liveRegion();
   document.body.append(live);
-  const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
 
   let state = null;       // The last frame
   let plugged = null;     // The circuit drawn (sf.circuit()), null for a bare board
