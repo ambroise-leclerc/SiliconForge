@@ -232,4 +232,44 @@ describe("The signals of a design in the window", () => {
     await call("sf.pause");
     expect(errors).toEqual([]);
   });
+
+  it("keeps the choice of signals of each design, and gives it back to the design that comes back", async () => {
+    // What the person last chose for each design is kept by the name of its top module.
+    expect(signals().kept("blink")).toEqual(["counter", "led"]);
+    expect(signals().kept("hello")).toEqual(["led"]);
+    expect(signals().kept("nothing")).toEqual([]);
+    // The application forgot what was watched when the chip became a microcontroller. The design comes back: once the
+    // device is shown, its signals are watched again without being chosen again.
+    await sf().loadExample("fpga_blink");
+    await sf().waitFor((state) => state.design?.top === "blink" && state.running, 20000);
+    await call("sf.pause");
+    expect(sf().state.design.watched).toBe(0);
+    button().click();
+    await until(() => !device().hidden, "the device shown");
+    await until(() => sf().state.design.watched === 2 && rows().length === 2, "the kept signals watched again");
+    expect(rows().map((row) => row.dataset.signal)).toEqual(["counter", "led"]);
+    expect((await signals().signals()).watched).toEqual(["counter", "led"]);
+    // A signal the design no longer has is left out; the others are watched.
+    await call("sf.design.watch", "[]");
+    window.SiliconForgePrefs.set("siliconforge.design.watched", JSON.stringify({blink: ["gone", "led"]}));
+    expect(await signals().restore()).toEqual(["led"]);
+    // With something watched, nothing is restored over it.
+    expect(await signals().restore()).toBeNull();
+    // The person watches nothing of this design: that choice is kept too, and nothing comes back.
+    await signals().watch([]);
+    expect(signals().kept("blink")).toEqual([]);
+    await sf().loadExample("blink");
+    await sf().waitFor((state) => state.processor === true, 20000);
+    await sf().loadExample("fpga_blink");
+    await sf().waitFor((state) => state.design?.top === "blink" && state.running, 20000);
+    await call("sf.pause");
+    button().click();
+    await until(() => !device().hidden, "the device shown again");
+    await new Promise((resolve) => setTimeout(resolve, 600));  // Several looks of the device at the design
+    expect(sf().state.design.watched).toBe(0);
+    expect(await signals().restore()).toBeNull();
+    await sf().loadExample("blink");
+    await sf().waitFor((state) => state.processor === true, 20000);
+    expect(errors).toEqual([]);
+  });
 });
