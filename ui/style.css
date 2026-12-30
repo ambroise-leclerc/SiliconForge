@@ -973,7 +973,7 @@ small { font-size: var(--text-xs); }
 .build-title { display: flex; gap: var(--space-4); align-items: baseline; flex-wrap: wrap; margin: var(--space-4) 0 var(--space-2); font-size: var(--text-s); overflow-wrap: anywhere; }
 .verdict[data-status="built"] { color: var(--ok); border-color: var(--ok); }
 .verdict[data-status="failed"] { color: var(--error); border-color: var(--error); }
-.verdict[data-status="notLoaded"] { color: var(--warn); border-color: var(--warn); }
+.verdict[data-status="notLoaded"], .verdict[data-status="stopped"] { color: var(--warn); border-color: var(--warn); }
 .verdict[data-status="stale"] { color: var(--muted); }
 .build-diagnostics { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; font-size: var(--text-s); }
 .build-diagnostic { padding: 3px 0; border-top: 1px solid var(--panel-edge); overflow-wrap: anywhere; }
