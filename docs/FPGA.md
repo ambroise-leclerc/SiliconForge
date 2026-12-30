@@ -25,6 +25,9 @@ De rien à une LED qui clignote, puis au fichier qu’on programme dans la puce 
 7. **Avec un agent.** Dans le terminal, un agent charge un design (`load_design`) et construit le projet (`build`)
    avec les commandes que vous avez approuvées ([Agent](AGENT-MCP.md#avec-un-fpga)).
 
+Ce parcours est rejoué par un test sur un poste qui a la chaîne ouverte : un design démarré pour chaque carte est
+construit jusqu’au bitstream ([la commande](PROJECT.md#jusquau-bitstream--placement-routage)).
+
 Ce qui n’est pas fait : programmer la carte depuis la fenêtre (le bitstream `build/blink.fs` se charge avec
 `openFPGALoader`, ce qui n’a pas été vérifié faute de carte branchée), le VHDL (GHDL n’est pas dans la distribution
 Windows de l’OSS CAD Suite), et les primitives d’horloge de Gowin (oscillateur interne, PLL).
