@@ -558,9 +558,24 @@ window.SiliconForgeDesignSignals = (root, host) => {
     if (!list.children.length) list.append(h("p", {class: "hint"}, listed.signals.length ? "No signal of that name." : "This design has no signal."));
     offerPorts();
   }
-  /** "Tick the ports" is offered while a port of the design is not ticked. */
+  /**
+   * Ticks the ports of the design, in the order it lists them, as far as the application watches signals at once.
+   * Returns how many ports are left unticked.
+   */
+  function tickPorts() {
+    const limit = listed.limit ?? Infinity;
+    let left = 0;
+    for (const signal of listed.signals) {
+      if (!signal.port || ticking.has(signal.name)) continue;
+      if (ticking.size < limit) ticking.add(signal.name); else ++left;
+    }
+    return left;
+  }
+
+  /** "Tick the ports" is offered while a port of the design is not ticked, and one more signal can be watched. */
   function offerPorts() {
-    chooser.querySelector("[data-action=signals-ports]").disabled = !listed.signals.some((signal) => signal.port && !ticking.has(signal.name));
+    chooser.querySelector("[data-action=signals-ports]").disabled = ticking.size >= (listed.limit ?? Infinity)
+      || !listed.signals.some((signal) => signal.port && !ticking.has(signal.name));
   }
 
   /** What is ticked in the chooser, in the order it was ticked: a filter hides boxes, it does not untick them. */
@@ -583,7 +598,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
   });
   // The ports of the design, all at once: what its pins do, with what is already ticked.
   chooser.querySelector("[data-action=signals-ports]").addEventListener("click", () => {
-    for (const signal of listed.signals) if (signal.port) ticking.add(signal.name);
+    chooser.querySelector("[data-signals-error]").textContent = tickPorts()
+      ? `Not every port is ticked: at most ${listed.limit} signals are watched at once.` : "";
     fillChooser();
   });
   chooser.querySelector("form").addEventListener("submit", async (event) => {
@@ -705,6 +721,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
     view,
     /** What a port is, as the chooser and the rows say it. */
     portSaid,
+    /** What the chooser lists, and ticks: for the tests, which give it a design of their own. */
+    choosing: {get listed() { return listed; }, set listed(value) { listed = value; }, get ticking() { return ticking; }, tickPorts, fill: fillChooser},
     /** Sets the view: `span` (seconds across the plot), `live`, `right` (seconds), `base` ("hex", "dec", "bin"). */
     set(values) {
       Object.assign(view, values);

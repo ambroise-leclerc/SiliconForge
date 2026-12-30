@@ -2798,7 +2798,8 @@ private:
         // named; empty for a chip that is not an FPGA or has no design. A signal that is a port of the design also has
         // "port": {"direction": "input", "output" or "inout", "pins": [...]}, the pin of the package the constraints
         // placed each of its bits on, least significant first, null for a bit they did not place: watched with the
-        // signals inside the design, it is what the pin does as the design sees it.
+        // signals inside the design, it is what the pin does as the design sees it. "limit" is how many signals are
+        // watched at once, at most.
         app.cppFunction("sf.design.signals", [this] {
             return simulation.access([&](core::Device& mcu) {
                 followDesign(mcu);
@@ -2827,7 +2828,8 @@ private:
                 }
                 // The design these signals are those of, by its top and the number it was installed with: what a caller
                 // decides from this list is of that design, and of no other installed meanwhile.
-                return nlohmann::json{{"signals", std::move(signals)}, {"watched", watched}, {"top", std::move(top)}, {"revision", designRevision}}
+                return nlohmann::json{{"signals", std::move(signals)}, {"watched", watched}, {"top", std::move(top)}, {"revision", designRevision},
+                                      {"limit", maxWatchedSignals}}
                     .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });

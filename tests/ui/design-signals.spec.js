@@ -133,6 +133,21 @@ describe("The signals of a design in the window", () => {
     box("key").click();
     expect(all.disabled).toBe(false);
     if (window.webFrontCapture) await webFrontCapture.screenshot("design-signals-ports");
+    // No more than the application watches at once: a design with more ports has the first ones ticked, and says so.
+    const real = signals().choosing.listed;
+    const many = Array.from({length: 70}, (unused, index) => ({name: `p${index}`, width: 1, hidden: false, port: {direction: "output", pins: [index + 1]}}));
+    signals().choosing.listed = {...real, signals: [...real.signals.filter((signal) => !signal.port), ...many]};
+    expect(real.limit).toBe(64);
+    signals().choosing.ticking.clear();
+    signals().choosing.ticking.add("counter");
+    signals().choosing.fill();
+    all.click();
+    expect(signals().choosing.ticking.size).toBe(64);
+    expect(signals().choosing.ticking.has("p62")).toBe(true);
+    expect(signals().choosing.ticking.has("p63")).toBe(false);
+    expect(chooser.querySelector("[data-signals-error]").textContent).toBe("Not every port is ticked: at most 64 signals are watched at once.");
+    expect(all.disabled).toBe(true);
+    signals().choosing.listed = real;
     // Not watched without a yes: the choice stays what it was.
     chooser.querySelector("button[value=cancel]").click();
     await until(() => !chooser.open, "the chooser closed");
