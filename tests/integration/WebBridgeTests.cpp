@@ -788,8 +788,16 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         check(replaced.at("written") == Json::array({"blink.gprj"}));
         check(replaced.at("unchanged") == Json::array({"blink.sdc"}));
         checkEqual(read("blink.gprj"), given.at("project").at("text").get<std::string>());
-        std::filesystem::remove(directory / "blink.gprj");
+        // A project file that cannot be replaced (its line ends are mixed) refuses the whole: the constraints of time
+        // are not written beside a project file that is not.
         std::filesystem::remove(directory / "blink.sdc");
+        { std::ofstream{directory / "blink.gprj", std::ios::binary} << "<Project>\r\n</Project>\n"; }
+        const auto mixed = Json::parse(web.call("sf.project.gowin"));
+        checkEqual(mixed.at("timing").at("state"), "new");
+        checkEqual(mixed.at("project").at("state"), "replaces");
+        checkEqual(rejection([&] { web.call("sf.project.gowin.write", approve(mixed)); }).code(), siliconforge::app::project::code::notEditable);
+        check(!std::filesystem::exists(directory / "blink.sdc"));
+        std::filesystem::remove(directory / "blink.gprj");
 
         // Without a top, the project has the name of its directory. Constraints of time of its own are listed, and none
         // is written for it.

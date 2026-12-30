@@ -515,7 +515,7 @@ const Scenario aProjectIsWrittenForGowinEda{"A project is written for Gowin EDA 
 
     then("a file has the kind of its extension, and one Gowin EDA has no kind for has none", [] {
         checkEqual(gowin::kindOf("rtl/top.v"), std::string_view{"file.verilog"});
-        checkEqual(gowin::kindOf("rtl/top.SV"), std::string_view{"file.verilog"});
+        checkEqual(gowin::kindOf("rtl/top.SV"), std::string_view{"file.verilog"});  // As the projects built with Gowin EDA list them
         checkEqual(gowin::kindOf("rtl/defines.vh"), std::string_view{"file.verilog"});
         checkEqual(gowin::kindOf("rtl/core.vhd"), std::string_view{"file.vhdl"});
         checkEqual(gowin::kindOf("rtl/core.vhdl"), std::string_view{"file.vhdl"});

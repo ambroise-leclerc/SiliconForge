@@ -338,7 +338,8 @@ même quand le manifeste ne nomme aucune commande : un projet qu’on ne constru
 - Le fichier de projet nomme les `sources` et les `constraints` du manifeste sans les copier : la chaîne ouverte et
   Gowin EDA construisent depuis les mêmes fichiers. Les contraintes de broches (`.cst`) sont déjà au format de Gowin.
 - Une source dont Gowin EDA ne connaît pas le genre (un générateur, une note) est laissée de côté, et le dialogue le dit.
-  Les genres : `.v`, `.sv`, `.vh`, `.svh` (Verilog), `.vhd`, `.vhdl` (VHDL), `.cst`, `.sdc`.
+  Les genres : `.v`, `.sv`, `.vh`, `.svh` (Verilog ; un `.sv` est listé `file.verilog`, comme dans les projets publics
+  construits avec Gowin EDA), `.vhd`, `.vhdl` (VHDL), `.cst`, `.sdc`.
 - **Le brochage est vérifié contre la puce** : une contrainte qui place un port sur une broche que la puce n’a pas est
   dite dans le dialogue, avec sa ligne.
 - Réécrit, un fichier qui dit déjà la même chose n’est pas touché. Un fichier qui est là avec un autre texte, que vous
