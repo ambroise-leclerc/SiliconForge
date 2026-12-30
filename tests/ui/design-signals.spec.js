@@ -31,6 +31,9 @@ describe("The signals of a design in the window", () => {
     window.addEventListener("unhandledrejection", onError);
     await webFront.ready;
     await sf().waitFor((state) => state.mcu === "ATmega328P", 20000);
+    // No choice of signals kept by an earlier run: the designs of these tests start with nothing chosen.
+    await window.SiliconForgePrefs.ready;
+    window.SiliconForgePrefs.remove("siliconforge.design.watched");
   }, 40000);
   afterAll(() => {
     window.removeEventListener("error", onError);
@@ -253,10 +256,10 @@ describe("The signals of a design in the window", () => {
     await call("sf.design.watch", "[]");
     window.SiliconForgePrefs.set("siliconforge.design.watched", JSON.stringify({blink: ["gone", "led"]}));
     expect(await signals().restore()).toEqual(["led"]);
-    // With something watched, nothing is restored over it.
+    // It is now what was kept: there is nothing to change.
     expect(await signals().restore()).toBeNull();
-    // The design goes and comes back while the device is hidden, and the application lost what was watched: shown
-    // again, the device gives the kept signals back.
+    // The design goes and comes back while the device is hidden. The application carries over the signals both designs
+    // have (the LED): shown again, the device gives the design the whole choice that was made for it.
     await signals().watch(["counter", "led"]);
     button().click();
     await until(() => device().hidden, "the device hidden");
@@ -266,11 +269,10 @@ describe("The signals of a design in the window", () => {
     await sf().loadExample("fpga_blink");
     await sf().waitFor((state) => state.design?.top === "blink" && state.running, 20000);
     await call("sf.pause");
-    await call("sf.design.watch", "[]");
-    await sf().waitFor((state) => state.design.watched === 0, 20000);
+    expect((await signals().signals()).watched).toEqual(["led"]);  // What the application carried over
     button().click();
     await until(() => !device().hidden, "the device shown");
-    await until(() => sf().state.design.watched === 2, "the kept signals watched again");
+    await until(() => sf().state.design.watched === 2, "the kept choice watched again");
     expect((await signals().signals()).watched).toEqual(["counter", "led"]);
     // The person watches nothing of this design: that choice is kept too, and nothing comes back.
     await signals().watch([]);
