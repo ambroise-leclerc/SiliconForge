@@ -333,7 +333,7 @@ même quand le manifeste ne nomme aucune commande : un projet qu’on ne constru
 | Fichier | Contenu |
 | --- | --- |
 | `<nom>.gprj` | Le fichier de projet : la puce de la carte et la liste des fichiers, là où ils sont. `<nom>` est le `top` du manifeste, à défaut le nom du dossier |
-| `<nom>.sdc` | Les contraintes de temps : un `create_clock` par horloge de la carte de référence de la puce, pour le port que les contraintes placent sur sa broche. Pas écrit quand les `sources` nomment déjà un `.sdc` |
+| `<nom>.sdc` | Les contraintes de temps : un `create_clock` par horloge de la carte de référence de la puce, pour le port que les contraintes de broches (`constraints`, ou un `.cst` des `sources`) placent sur sa broche. Pas écrit quand les `sources` nomment déjà un `.sdc` |
 
 - Le fichier de projet nomme les `sources` et les `constraints` du manifeste sans les copier : la chaîne ouverte et
   Gowin EDA construisent depuis les mêmes fichiers. Les contraintes de broches (`.cst`) sont déjà au format de Gowin.
@@ -356,7 +356,7 @@ Le format est celui des projets que Sipeed publie pour ces cartes
 dans Gowin EDA, qui n’est pas installé sur le poste où cela a été écrit.
 
 Côté pont : `sf.project.gowin()` rend `{project: {path, text, state, version}, timing: {…} | null, device: {series,
-partNumber, device}, files, left, clocks: [{port, hz, pin}], problems: [{line, message}]}` sans rien écrire (`state` :
+partNumber, device}, files, top, left, clocks: [{port, hz, pin}], problems: [{file, line, message}]}` sans rien écrire (`state` :
 `new`, `same` ou `replaces` ; `version` : celle du fichier qui est là, `null` sinon).
 `sf.project.gowin.write({project, timing})` reçoit ce qui a été montré et l’écrit, puis rend `{written, unchanged,
 project, left, problems}` ; si le manifeste ou un de ces fichiers a changé depuis, il refuse avec

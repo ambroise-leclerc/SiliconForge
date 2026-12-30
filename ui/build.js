@@ -388,7 +388,8 @@ export const createBuild = (root, host) => {
     left.textContent = given.left.length ? `Left out, Gowin EDA has no kind for ${given.left.length > 1 ? "them" : "it"}: ${given.left.join(", ")}.` : "";
     const problems = exporting.querySelector("[data-list=problems]");
     problems.hidden = given.problems.length === 0;
-    problems.replaceChildren(...given.problems.map((problem) => h("li", {class: "error"}, problem.line ? `Line ${problem.line}: ${problem.message}` : problem.message)));
+    problems.replaceChildren(...given.problems.map((problem) => h("li", {class: "error"},
+      `${problem.file}${problem.line ? `, line ${problem.line}` : ""}: ${problem.message}`)));
     render();
     if (await answerOf(exporting) !== "write") return null;
     // What is written is what was shown: a project, or a file, that changed meanwhile is refused, and looked at again.

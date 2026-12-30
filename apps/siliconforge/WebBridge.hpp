@@ -36,6 +36,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <expected>
@@ -1375,7 +1376,7 @@ public:
     /// null when none is,
     /// "files": [the files the project lists], "top": the top module the manifest names ("" for none), which the
     /// project file does not say, "left": [the sources Gowin EDA has no kind for],
-    /// "clocks": [{"port", "hz", "pin"}], "problems": [{"line", "message"}]}. The project file names the sources and
+    /// "clocks": [{"port", "hz", "pin"}], "problems": [{"file", "line", "message"}]}. The project file names the sources and
     /// the constraints of pins where they are; the constraints of time are the clocks of the reference board of the
     /// chip, for the ports the constraints place on their pins, unless the project has constraints of time of its
     /// own. A constraint that names a pin the chip does not have is said in `problems`, with its line. Nothing is
@@ -1419,42 +1420,59 @@ public:
             files.push_back(slashed(source));
         }
         std::vector<gowin::Clock> clocks;
-        if (!manifest->constraints.empty()) {
-            if (gowin::kindOf(manifest->constraints) == "file.cst" && std::ranges::find(files, slashed(manifest->constraints)) == files.end())
+        // The constraints of pins of the project: those the manifest loads its design with, and those among its sources
+        // (a project that is built with Gowin EDA only names them there).
+        std::vector<std::string> placements;
+        for (const auto& listed : files)
+            if (gowin::kindOf(listed) == "file.cst")
+                placements.push_back(listed);
+        if (!manifest->constraints.empty() && std::ranges::find(placements, slashed(manifest->constraints)) == placements.end()) {
+            placements.push_back(slashed(manifest->constraints));
+            if (gowin::kindOf(manifest->constraints) == "file.cst")
                 files.push_back(slashed(manifest->constraints));
-            const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
-            const auto text  = sources.readBytes(manifest->constraints, limit);
+        }
+        // The pins of the chip, by their number and by their name: a constraint names one or the other.
+        nlohmann::json pins = nlohmann::json::array();
+        try {
+            pins = mcu::builtinDescription(manifest->chip).at("package").at("pins");
+        } catch (const std::exception&) {  // A chip the catalogue does not describe: nothing to check against
+        }
+        const auto numberOf = [&](const std::string& wanted) -> std::optional<unsigned> {
+            for (const auto& pin : pins)
+                if (std::to_string(pin.at("n").get<unsigned>()) == wanted || (pin.at("port").is_string() && pin.at("port") == wanted))
+                    return pin.at("n").get<unsigned>();
+            return std::nullopt;
+        };
+        const nlohmann::json oscillators = referenceOscillators(manifest->chip);
+        const auto           limit       = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        for (const auto& placement : placements) {
+            const auto text = sources.readBytes(placement, limit);
             if (!text) {
-                problems.push_back({{"line", 0}, {"message", std::format("{}: {}", manifest->constraints, text.error().message)}});
-            } else if (const auto placed = fpga::Constraints::parseCst(*text); !placed) {
-                problems.push_back({{"line", 0}, {"message", std::format("{}{}: {}", manifest->constraints, placed.error().path, placed.error().message)}});
-            } else {
-                // The pins of the chip, by their number and by their name: a constraint names one or the other.
-                nlohmann::json pins = nlohmann::json::array();
-                try {
-                    pins = mcu::builtinDescription(manifest->chip).at("package").at("pins");
-                } catch (const std::exception&) {  // A chip the catalogue does not describe: nothing to check against
+                problems.push_back({{"file", placement}, {"line", 0}, {"message", text.error().message}});
+                continue;
+            }
+            const auto placed = fpga::Constraints::parseCst(*text);
+            if (!placed) {
+                // The line of what is wrong is in its path: "/3".
+                int line = 0;
+                if (placed.error().path.size() > 1)
+                    std::from_chars(placed.error().path.data() + 1, placed.error().path.data() + placed.error().path.size(), line);
+                problems.push_back({{"file", placement}, {"line", line}, {"message", placed.error().message}});
+                continue;
+            }
+            for (const auto& constraint : placed->pins) {
+                const auto number = numberOf(constraint.pin);
+                if (!number) {
+                    if (!pins.empty())
+                        problems.push_back({{"file", placement},
+                                            {"line", constraint.line},
+                                            {"message", std::format("{} is placed on the pin {}, which the {} does not have", constraint.port, constraint.pin, part->series)}});
+                    continue;
                 }
-                const auto numberOf = [&](const std::string& wanted) -> std::optional<unsigned> {
-                    for (const auto& pin : pins)
-                        if (std::to_string(pin.at("n").get<unsigned>()) == wanted || (pin.at("port").is_string() && pin.at("port") == wanted))
-                            return pin.at("n").get<unsigned>();
-                    return std::nullopt;
-                };
-                const nlohmann::json oscillators = referenceOscillators(manifest->chip);
-                for (const auto& constraint : placed->pins) {
-                    const auto number = numberOf(constraint.pin);
-                    if (!number) {
-                        if (!pins.empty())
-                            problems.push_back({{"line", constraint.line},
-                                                {"message", std::format("{} is placed on the pin {}, which the {} does not have", constraint.port, constraint.pin, part->series)}});
-                        continue;
-                    }
-                    for (const auto& oscillator : oscillators)
-                        if (oscillator.at("pin") == *number)
-                            clocks.push_back({constraint.indexed ? std::format("{}[{}]", constraint.port, constraint.bit) : constraint.port,
-                                              oscillator.at("hz").get<u64>(), *number});
-                }
+                const auto port = constraint.indexed ? std::format("{}[{}]", constraint.port, constraint.bit) : constraint.port;
+                for (const auto& oscillator : oscillators)
+                    if (oscillator.at("pin") == *number && std::ranges::find(clocks, port, &gowin::Clock::port) == clocks.end())
+                        clocks.push_back({port, oscillator.at("hz").template get<u64>(), *number});
             }
         }
         for (const auto& clock : clocks)
