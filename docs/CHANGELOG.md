@@ -84,6 +84,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- Le menu Project liste les puces par environnement, avec le boîtier et les broches de chacune, à la place d’un sélecteur natif d’identifiants ; le dock et la pastille de sélection suivent la largeur de la plaque, les registres celle de la section CPU, et non plus celle de la fenêtre (#311).
 - La page passe deux fois moins de temps sur chaque trame d’état (0,34 à 0,56 ms au lieu de 0,95 à 1,20 ms) : une vue de la plaque n’est dessinée que lorsqu’elle est montrée, et la liste des broches comme les registres du CPU n’écrivent que ce qui a changé (#309).
 - Construire depuis les sources demande moitié moins de mémoire : la plus grosse compilation passe de 8,8 à 4,4 Go avec GCC, le pont étant compilé une seule fois et chaque type d’application WebFront dans sa propre unité (#393).
 - La tension d’alimentation vient de la puce au lieu d’être fixée à 5 V : le rail du circuit, les sorties, les tirages et les seuils d’un FPGA sont à 3,3 V ; la trame d’état et la description de la puce disent `supplyVoltage`. Rien ne change pour les trois AVR, à 5 V (#304).

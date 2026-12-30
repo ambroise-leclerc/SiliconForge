@@ -249,6 +249,14 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 .project-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .project-group h3 { flex: 1 1 100%; margin: 0; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
 .project-group select { flex: 1 1 100%; max-width: none; }
+/* The chips, by environment (#311): a list like the one of the circuits, where a native selector was. */
+.chip-list { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--space-1); max-height: 248px; overflow-y: auto; }
+.chip-kind { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--muted); }
+.chip-kind:first-child { margin-top: 0; }
+.chip-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); text-align: left; border-color: transparent; background: transparent; flex: none; }
+.chip-choice small { font: var(--text-xs) var(--mono); color: var(--muted); }
+.chip-choice:hover, .chip-choice:focus-visible { background: var(--panel-raised); }
+.chip-choice[aria-pressed="true"] { background: var(--tab-selected); font-weight: 600; }
 .separator { width: 1px; align-self: stretch; background: var(--panel-edge); margin: var(--space-1) var(--space-1); }
 .error { color: var(--error); font-size: var(--text-s); max-width: 34em; overflow-wrap: anywhere; }
 .banner {
