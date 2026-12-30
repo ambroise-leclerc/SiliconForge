@@ -748,8 +748,8 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
 #else
         const std::vector<std::string> failing{"cp prebuilt/timing.json build/timing.json", "exit 1"};
 #endif
-        const auto project = [&](const std::vector<std::string>& build) {
-            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"build", build},
+        const auto project = [&](const std::vector<std::string>& run) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"build", run},
                                                                    {"usage", "build/usage.json"}, {"timing", "build/timing.json"}}.dump();
         };
         project(failing);
