@@ -269,7 +269,7 @@ describe("The signals of a design in the window", () => {
     // The design goes and comes back while the device is hidden. The application carries over the signals both designs
     // have (the LED): shown again, the device gives the design the whole choice that was made for it.
     await signals().watch(["counter", "led"]);
-    button().click();
+    document.querySelector('#instruments .device-bar [data-device="logic"]').click();  // Another device takes its place
     await until(() => device().hidden, "the device hidden");
     await sf().loadExample("fpga_hello");
     await sf().waitFor((state) => state.design?.top === "hello" && state.running, 20000);
