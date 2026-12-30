@@ -1,0 +1,15 @@
+{
+ "description": "Start of the page (#310): tests/ui/startup.spec.js (UI-Startup), six starts per case, each in a new window on blink.hex with the interface read from the sources. Milliseconds since the navigation started: `ready` when window.siliconForge can be driven (the modules are loaded and run), `first_frame` when the first state of the emulation is drawn. `scripts` and `script_bytes` are what the page had loaded when the spec read them.",
+ "machine": "Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz",
+ "system": "Windows 11, native window (WebView2), Release build with MSVC",
+ "date": "2026-12-30",
+ "cases": [
+  {"case": "classic scripts, before #310", "scripts": 61, "script_bytes": 1258451,
+   "ready_ms": [605, 207, 201, 202, 205, 199], "first_frame_ms": [638, 242, 278, 265, 245, 262], "median_ready_ms": 203.5, "median_first_frame_ms": 263.5},
+  {"case": "ES modules", "scripts": 62, "script_bytes": 1258012,
+   "ready_ms": [231, 210, 202, 213, 212, 231], "first_frame_ms": [292, 255, 262, 279, 254, 318], "median_ready_ms": 212.5, "median_first_frame_ms": 270.5},
+  {"case": "ES modules, xterm and Prism loaded on demand", "scripts": 42, "script_bytes": 904152,
+   "ready_ms": [213, 204, 201, 201, 204, 216], "first_frame_ms": [251, 230, 286, 284, 243, 241], "median_ready_ms": 204, "median_first_frame_ms": 247}
+ ],
+ "reading": "The start takes about 0.2 s to be drivable and 0.25 s to its first frame, and the three cases differ by less than one start differs from the next (15 to 60 ms; the first start after a change of the files took 0.6 s). What is certain is what is loaded: with xterm and Prism left for the Terminal and the Sources, the start loads 20 scripts and 354 kB less (28 % of its scripts). The modules of the panels that are not shown at the start (terminal.js, editor.js, debug.js, avr-disasm.js) are 82 kB in 4 files, a quarter of that: loading them on demand would not be measurable here, and would make the composition of the page asynchronous."
+}

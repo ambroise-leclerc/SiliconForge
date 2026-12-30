@@ -126,6 +126,16 @@ Réalisé par #310, en plusieurs pas :
   la région lue par les lecteurs d’écran en cinq, et le dialogue qui rend la valeur de son bouton en deux : chacune
   n’existe plus qu’une fois (`h`, `make`, `liveRegion`, `answerOf`). Les fabriques qui posent leur élément dans un
   parent (`ui/inspector.js`, les dessins SVG) restent où elles sont : elles ne font pas la même chose.
+- **Fait, dans la mesure que les chiffres justifient : le chargement à la demande.** `UI-Startup` mesure le démarrage
+  (`docs/benchmarks/ui-startup.json`) : la page est pilotable en 0,2 s et dessine sa première trame à 0,25 s, avec des
+  scripts classiques comme avec des modules ; l’écart entre les deux est plus petit que celui d’un démarrage au
+  suivant. xterm et Prism, 20 scripts et 354 ko pour deux onglets qui ne sont pas montrés à l’ouverture, ne sont plus
+  chargés qu’à la première session du Terminal et au premier fichier des Sources (`ui/vendor.js`).
+- **Pas fait : charger les modules d’un panneau à son premier affichage.** Ceux des panneaux non montrés au départ
+  (`terminal.js`, `editor.js`, `debug.js`, `avr-disasm.js`) pèsent 82 ko en 4 fichiers, un quart de ce que retirent
+  xterm et Prism, dont l’effet sur le temps de démarrage n’est déjà pas mesurable. Les charger à la demande rendrait
+  asynchrone la composition de la page et l’API d’automatisation (`siliconForge.editor`, `siliconForge.terminal`) pour
+  un gain qu’on ne verrait pas. À reprendre si la page grossit, ou si une cible lente le demande.
 
 ### 5. L’accueil et le choix de l’environnement
 
@@ -171,8 +181,8 @@ Réalisé par #315 :
   n’a pas de témoin : c’est le cas de l’ATmega2560, dont la carte a sa propre LED, et de l’ATtiny424.
 - Sans processeur, les drapeaux et la vue Debug ne sont pas dans la fenêtre : ce sont des parties de l’environnement
   `mcu` (`ui/environments.js`). La section elle-même reste, sous le nom « Design », pour ce que le design contient.
-- Reste : le désassembleur de l’AVR est encore chargé pour toute puce, jusqu’aux modules ES (#310). Les témoins `TX` et
-  `RX` sont ceux de l’environnement, pas d’un port série que la description nommerait.
+- Reste : le désassembleur de l’AVR est chargé pour toute puce (9 ko ; voir la mesure du démarrage au §4). Les témoins
+  `TX` et `RX` sont ceux de l’environnement, pas d’un port série que la description nommerait.
 
 ### 7. L’interface FPGA
 
