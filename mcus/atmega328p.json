@@ -1239,6 +1239,10 @@
   ],
   "package": {
     "name": "PDIP28",
+    "led": {
+      "port": "PB5",
+      "name": "L"
+    },
     "pins": [
       {
         "n": 1,

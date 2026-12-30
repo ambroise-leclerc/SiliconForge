@@ -296,7 +296,10 @@ Le pont les sert par quatre fonctions :
 - **Le panneau « Design ».** Là où un microcontrôleur montre ses registres, le panneau dit ce que contient le design
   (cellules, bits de registre, mémoires, ports) et porte ce nom.
 - **Ce qu’un FPGA n’a pas.** Le moniteur série et les témoins `L`, `TX` et `RX` ne sont pas montrés ; le bouton « Step »
-  est désactivé.
+  est désactivé ; la section Design n’a ni drapeaux ni vue de débogage (points d’arrêt, pile, mémoire), qui sont ceux
+  d’un processeur.
+
+  ![La fenêtre d’un GW1NSR-4C sans design : la section Design dit seulement ce que le design contient](images/design-section.png)
 - **Une fenêtre par environnement.** La fenêtre se compose d’après la puce qu’elle montre (`ui/environments.js`), sans
   être rechargée, et garde une disposition pour chaque environnement : la vue de la plaque, les sections repliées,
   l’onglet de la colonne latérale et les appareils du banc que vous laissez à un FPGA ne changent pas ceux d’un

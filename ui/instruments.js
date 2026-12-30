@@ -538,7 +538,7 @@ window.SiliconForgeInstruments = (root, host) => {
       g.fillStyle = colours.text;
       g.textAlign = "center";
       g.fillText(shown().length ? "Every channel is hidden: click a channel above to show its lane."
-        : "No signal yet: run a firmware, or pick channels.", plot.x + plot.w / 2, plot.y + plot.h / 2);
+        : `No signal yet: ${window.SiliconForgeEnvironments.current.program.start}, or pick channels.`, plot.x + plot.w / 2, plot.y + plot.h / 2);
     }
 
     // Trigger instant and cursors.
