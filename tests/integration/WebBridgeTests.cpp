@@ -717,6 +717,89 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
     const auto      build = [&](const Json& request) { return Json::parse(bridge.build(request.dump())); };
     check(std::ranges::find(web.registered, std::string{"sf.build"}) != web.registered.end());
 
+    then("a build that runs is stopped when it is asked to: its command is ended, and nothing is loaded", [&] {
+        check(std::ranges::find(web.registered, std::string{"sf.build.stop"}) != web.registered.end());
+        // No build runs: nothing to stop.
+        check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", false}}));
+#if defined(_WIN32)
+        const std::vector<std::string> slow{"echo before", "ping -n 30 127.0.0.1 >nul", "echo never"};
+#else
+        const std::vector<std::string> slow{"echo before", "sleep 30", "echo never"};
+#endif
+        manifest(slow);
+        const auto began = std::chrono::steady_clock::now();
+        Json       stopped;
+        {
+            std::jthread building{[&] { stopped = build({{"approve", slow}}); }};
+            // Asked once the build runs, a little into its second command.
+            bool asked = false;
+            for (int tries = 0; tries < 400 && !asked; ++tries) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{25});
+                asked = std::chrono::steady_clock::now() - began > std::chrono::milliseconds{600} && Json::parse(web.call("sf.build.stop")).at("stopping").get<bool>();
+            }
+            check(asked);
+        }
+        check(std::chrono::steady_clock::now() - began < std::chrono::seconds{15});
+        checkEqual(stopped.at("status"), "stopped");
+        require(stopped.at("steps").size() == 2);
+        checkEqual(stopped.at("steps")[0].at("exitCode"), 0);
+        checkEqual(stopped.at("steps")[1].at("stopped"), true);
+        checkEqual(stopped.at("steps")[1].at("timedOut"), false);
+        check(stopped.at("loaded").is_null());
+        // The build is over: nothing to stop any more, and the next one is not stopped by what was asked of this one.
+        check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", false}}));
+        // A build of the agent is not the window's to stop; one of the window that waits its turn behind it is: stopped
+        // there, it runs nothing, and the agent's goes on until its client gives up.
+        std::atomic<bool> abandoned{false};
+        Json              ofAgent, queued;
+        {
+            std::jthread agent{[&] { ofAgent = Json::parse(bridge.build("{}", app::WebBridge<TestApp>::Builder::Agent, false, [&] { return abandoned.load(); })); }};
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});  // The agent has the turn
+            check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", false}}));
+            const auto asked = std::chrono::steady_clock::now();
+            {
+                std::jthread window{[&] { queued = build({{"approve", slow}}); }};
+                bool         stopping = false;
+                for (int tries = 0; tries < 400 && !stopping; ++tries) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds{25});
+                    stopping = Json::parse(web.call("sf.build.stop")).at("stopping").get<bool>();
+                }
+                check(stopping);
+            }
+            check(std::chrono::steady_clock::now() - asked < std::chrono::seconds{10});
+            checkEqual(queued.at("status"), "stopped");
+            check(queued.at("steps").empty());
+            check(ofAgent.is_null());  // Still running
+            abandoned = true;
+        }
+        checkEqual(ofAgent.at("status"), "stopped");
+        require(ofAgent.at("steps").size() == 2);
+        checkEqual(ofAgent.at("steps")[1].at("stopped"), true);
+        // The other way round: a build of the agent that waits behind one of the window leaves the queue when its client
+        // gives up, and the one of the window goes on until it is stopped.
+        abandoned = false;
+        Json waiting, ofWindow;
+        {
+            std::jthread window{[&] { ofWindow = build({{"approve", slow}}); }};
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});  // The window has the turn
+            const auto left = std::chrono::steady_clock::now();
+            {
+                std::jthread agent{[&] { waiting = Json::parse(bridge.build("{}", app::WebBridge<TestApp>::Builder::Agent, false, [&] { return abandoned.load(); })); }};
+                std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                abandoned = true;
+            }
+            check(std::chrono::steady_clock::now() - left < std::chrono::seconds{10});
+            checkEqual(waiting.at("status"), "stopped");
+            check(waiting.at("steps").empty());
+            check(waiting.contains("emulation"));
+            check(ofWindow.is_null());  // Still running
+            check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", true}}));
+        }
+        checkEqual(ofWindow.at("status"), "stopped");
+        manifest(commands);
+        checkEqual(build({{"approve", commands}}).at("status"), "notLoaded");
+    });
+
     then("a message names its file as the editor does: from the project, whatever the tool wrote; a file outside it has none", [&] {
         const auto inside  = (directory / "rtl" / "top.v").generic_string();
         const auto quote   = [](const std::string& text) {

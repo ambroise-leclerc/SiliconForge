@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <functional>
 #include <cstddef>
 #include <filesystem>
 #include <map>
@@ -25,6 +26,7 @@ namespace siliconforge::app::process {
 struct Result {
     bool        started{false};    ///< False when the shell itself could not be started
     bool        timedOut{false};   ///< Ended by the time limit: `exitCode` then means nothing
+    bool        stopped{false};    ///< Ended because it was asked to stop: `exitCode` then means nothing either
     int         exitCode{-1};      ///< As the command ended; 128 + the number of the signal that ended it
     std::string output;            ///< Both streams, in the order they were written, cut at the limit
     bool        truncated{false};  ///< The command wrote more than the limit
@@ -60,8 +62,10 @@ struct Start {
 }
 #endif
 
+/// `stop`, when given, is asked every few milliseconds whether what was started is to end before its time: once it
+/// says so, the command is ended with all it started, as its time limit ends it.
 [[nodiscard]] inline Result start(const Start& what, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
-                                  std::chrono::milliseconds timeout, std::size_t limit) {
+                                  std::chrono::milliseconds timeout, std::size_t limit, const std::function<bool()>& stop = {}) {
     Result     result;
     const auto keep = [&](const char* bytes, std::size_t count) {
         const auto room = limit > result.output.size() ? limit - result.output.size() : std::size_t{0};
@@ -69,6 +73,12 @@ struct Start {
         result.truncated = result.truncated || count > room;
     };
     const auto deadline = std::chrono::steady_clock::now() + timeout;
+    bool       asked    = false;  // To stop
+    const auto over     = [&] {
+        if (!asked && stop && stop())
+            asked = true;
+        return asked || std::chrono::steady_clock::now() >= deadline;
+    };
 #if defined(_WIN32)
     // The command is UTF-8; the environment was read in the code page of the system, as its narrow strings are.
     const auto widen = [](const std::string& text, UINT encoding) {
@@ -177,21 +187,22 @@ struct Start {
             if (!::ReadFile(read.value, buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr) || count == 0)
                 break;
             keep(buffer.data(), count);
-            if (std::chrono::steady_clock::now() >= deadline)
+            if (over())
                 break;
         }
         if (exited) {
             ended = true;
             break;
         }
-        if (std::chrono::steady_clock::now() >= deadline)
+        if (over())
             break;
         ::WaitForSingleObject(child.value, 10);
     }
     DWORD code = 0;
     if (ended && ::GetExitCodeProcess(child.value, &code))
         result.exitCode = static_cast<int>(code);
-    result.timedOut = !ended;
+    result.stopped  = !ended && asked;
+    result.timedOut = !ended && !asked;
     ::TerminateJobObject(job.value, 1);  // Whatever it left running
     return result;
 #else
@@ -273,7 +284,7 @@ struct Start {
                 open = false;
         } else if (exited && !(ready < 0 && errno == EINTR))
             break;  // Everything it wrote has been read.
-        if (std::chrono::steady_clock::now() >= deadline)
+        if (over())
             break;
     }
     ::kill(-child, SIGKILL);  // Whatever is left of its group.
@@ -281,7 +292,8 @@ struct Start {
         while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
         }
     ::close(pipes[0]);
-    result.timedOut = !exited;
+    result.stopped  = !exited && asked;
+    result.timedOut = !exited && !asked;
     if (exited)
         result.exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
     return result;
@@ -293,8 +305,8 @@ struct Start {
 /// when this returns (see above for what that covers). The command is UTF-8 (it comes from a manifest); the environment
 /// is as the system gave it to this process (terminal::currentEnvironment()).
 [[nodiscard]] inline Result shell(const std::string& command, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
-                                  std::chrono::milliseconds timeout, std::size_t limit) {
-    return detail::start({command, {}, {}}, directory, environment, timeout, limit);
+                                  std::chrono::milliseconds timeout, std::size_t limit, const std::function<bool()>& stop = {}) {
+    return detail::start({command, {}, {}}, directory, environment, timeout, limit, stop);
 }
 
 /// Runs the program at `program` with `arguments`, without a shell: the program is that file and no other, and its
