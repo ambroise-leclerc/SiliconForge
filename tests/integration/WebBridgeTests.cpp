@@ -1064,6 +1064,7 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
         check(named("clk").at("port") == Json({{"direction", "input"}, {"pins", {45}}}));
         check(named("key").at("port") == Json({{"direction", "input"}, {"pins", {15}}}));
         check(named("counter").is_object() && !named("counter").contains("port"));
+        checkEqual(listed.at("limit"), 64);  // How many are watched at once, at most
     }
     const auto revision = listed.at("revision").get<unsigned>();
     check(revision > 0);
