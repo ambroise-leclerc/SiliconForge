@@ -547,6 +547,11 @@ private:
         ++watchGeneration;
     }
 
+    /// What a trigger waits for, as sf.design.trigger names it.
+    [[nodiscard]] static std::string_view edgeName(fpga::Trace::Edge edge) noexcept {
+        return edge == fpga::Trace::Edge::rising ? "rising" : edge == fpga::Trace::Edge::falling ? "falling" : "change";
+    }
+
     /// The number of the capture of the watched signals: another one after a reset, another design or another choice.
     [[nodiscard]] double watchEpoch() const noexcept { return static_cast<double>(watchGeneration) * 1048576.0 + static_cast<double>(designTrace.epoch() % 1048576); }
 
@@ -2774,6 +2779,38 @@ private:
                 return nlohmann::json{{"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });
+        // sf.design.trigger(JSON {"signal", "edge"}) arms a trigger on a watched signal, in place of the one there was:
+        // "edge" is "rising" (the default), "falling" or "change". The capture then goes on until that change of the
+        // signal, and for half of what it holds after it, and stops: sf.design.changes says so ("triggered", "stopped"),
+        // and what it holds is what the design did around the change. Arming again, the same or another, lets it record
+        // again; an empty "signal" disarms. Returns {"trigger": {"signal", "edge"} or null}. Another choice of signals,
+        // another design or another chip is another capture, which has no trigger. Refused with unknownSignal for a
+        // signal that is not watched or an edge that is none of the three.
+        app.cppFunction("sf.design.trigger", [this](std::string text) {
+            const auto asked = nlohmann::json::parse(text, nullptr, false);
+            if (!asked.is_object() || !asked.contains("signal") || !asked.at("signal").is_string())
+                throw webfront::BridgeError{std::string{error_code::unknownSignal}, R"(A trigger is a JSON object {"signal", "edge"})"};
+            const auto name = asked.at("signal").get<std::string>();
+            const auto edge = asked.contains("edge") && asked.at("edge").is_string() ? asked.at("edge").get<std::string>() : std::string{"rising"};
+            const auto wanted = edge == "rising" ? std::optional{fpga::Trace::Edge::rising} : edge == "falling" ? std::optional{fpga::Trace::Edge::falling}
+                              : edge == "change" ? std::optional{fpga::Trace::Edge::change} : std::nullopt;
+            if (!wanted)
+                throw webfront::BridgeError{std::string{error_code::unknownSignal}, "A trigger waits for an edge that is rising, falling or change, not " + edge};
+            return simulation.access([&](core::Device& mcu) {
+                followDesign(mcu);
+                std::optional<std::size_t> index;
+                if (!name.empty()) {
+                    for (std::size_t candidate = 0; candidate < designTrace.signals() && !index; ++candidate)
+                        if (designTrace.signal(candidate).name == name)
+                            index = candidate;
+                    if (!index)
+                        throw webfront::BridgeError{std::string{error_code::unknownSignal}, name + " is not watched: a trigger waits for a watched signal"};
+                }
+                designTrace.arm(index, *wanted);
+                return nlohmann::json{{"trigger", index ? nlohmann::json{{"signal", name}, {"edge", edge}} : nlohmann::json(nullptr)}}.dump(
+                    -1, ' ', true, nlohmann::json::error_handler_t::replace);
+            });
+        });
         // sf.design.changes(JSON {"epoch", "cursor", "tail"}): what the watched signals did after the change `cursor` of
         // the capture `epoch`: {"epoch", "first" (the oldest change held), "from" (the number of the first change given),
         // "next" (the cursor to ask with), "now" (cycles), "clockHz", "signals": [{"name", "width"}], "changes": [[cycle,
@@ -2782,7 +2819,9 @@ private:
         // given from its first one. With `tail`, a reader further behind than one call returns is given the latest
         // changes instead of the next ones: a design changes faster than a page reads, and a live view shows the present.
         // "values" are those the signals had just before the change `from` ("" for one that had none yet): what a reader
-        // that missed the changes before draws until each signal changes.
+        // that missed the changes before draws until each signal changes. "trigger" is what the capture waits for
+        // ({"signal", "edge"}, or null), "triggered" the change it was held on ({"cycle", "change": its number}, or null)
+        // and "stopped" whether it records no more (sf.design.trigger).
         app.cppFunction("sf.design.changes", [this](std::string text) {
             const auto asked = nlohmann::json::parse(text, nullptr, false);
             return simulation.access([&](core::Device& mcu) {
@@ -2802,7 +2841,14 @@ private:
                 // "top" and "revision" name the design these signals are those of, as sf.design.signals does: what a
                 // reader does with the signals it drew (stop watching one) is done to that design.
                 const auto* chip = dynamic_cast<const fpga::Device*>(&mcu);
+                // The trigger of the capture: what it waits for, the change it was held on, and whether it has stopped.
+                nlohmann::json trigger = nullptr, triggered = nullptr;
+                if (const auto armed = designTrace.trigger())
+                    trigger = {{"signal", designTrace.signal(armed->signal).name}, {"edge", edgeName(armed->edge)}};
+                if (const auto hit = designTrace.hit())
+                    triggered = {{"cycle", hit->at}, {"change", hit->number}};
                 return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"from", from}, {"next", next},
+                            {"trigger", std::move(trigger)}, {"triggered", std::move(triggered)}, {"stopped", designTrace.stopped()},
                             {"values", designTrace.valuesBefore(from)},
                             {"now", mcu.cycles()},     {"clockHz", mcu.clockHz()},      {"signals", std::move(signals)},
                             {"top", chip && chip->design() ? nlohmann::json(chip->design()->name()) : nlohmann::json(nullptr)},

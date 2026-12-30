@@ -245,6 +245,22 @@ du banc propose « Design signals » :
   La valeur à droite de chaque nom est celle du bord droit du tracé.
 - **Live** suit le design ; un glissement du tracé le fige pour regarder en arrière. La molette et les boutons − et +
   changent la base de temps.
+- **Deux curseurs mesurent.** Un clic sur le tracé pose le curseur A, un clic avec Maj le curseur B ; chacun se pose
+  sur le changement le plus proche quand il y en a un à moins de six pixels. La barre dit l’intervalle entre eux et sa
+  fréquence (« Δt 74.1 ns · 1/Δt 13.50 MHz »), et les lignes donnent les valeurs au curseur A. « Clear cursors » les
+  retire.
+
+  ![Deux curseurs sur le compteur du clignotant : l’intervalle entre deux changements et sa fréquence](images/design-signals-cursors.png)
+- **Un déclenchement fige l’affichage sur un changement.** « Trigger » choisit un signal suivi, et ce qu’on attend de
+  lui : un front montant, un front descendant, ou tout changement (pour un bus, montant veut dire de zéro à une autre
+  valeur). C’est la capture de l’application qui attend, pas la fenêtre, qui ne lit que la fin de ce que fait un
+  design : le changement n’est pas manqué parmi des millions d’autres. La capture continue pour la moitié de ce
+  qu’elle garde, puis s’arrête ; l’affichage se fige avec l’instant du changement en son milieu, marqué « T », et
+  montre ce que le design a fait avant et après. **Live** réarme : ce que le signal a fait pendant l’arrêt ne
+  déclenche rien, c’est son changement suivant qui est attendu, fût-il immédiat. Une remise à zéro commence une autre
+  capture, où le déclenchement attend encore.
+
+  ![Le déclenchement sur la LED du clignotant : l’affichage figé sur l’instant où elle s’allume](images/design-signals-trigger.png)
 - **Export VCD** écrit ce qui est gardé de ces signaux, avec leur hiérarchie.
 - Le bouton × d’une ligne arrête le suivi de ce signal.
 - **Le choix est gardé pour chaque design**, par le nom de son module sommet, avec les préférences de la fenêtre.
@@ -254,16 +270,19 @@ du banc propose « Design signals » :
   aussi ; un design pour lequel aucun choix n’a été fait garde ce qui a été reporté.
 
 Ce que cela n’est pas encore : les signaux du design ne sont pas tracés dans l’analyseur logique avec les broches (un
-port du design, lui, est un signal du design : `led`, `clk`), il n’y a ni déclenchement ni curseurs de mesure, et le
-choix des signaux n’est pas gardé avec la session.
+port du design, lui, est un signal du design : `led`, `clk`), le déclenchement attend un changement d’un seul signal
+et non une valeur ou une combinaison, et le choix des signaux n’est pas gardé avec la session. La fenêtre lit 20 000
+changements de part et d’autre de celui du déclenchement, pas toute la capture : l’export VCD, lui, écrit tout ce qui
+est gardé.
 
-Le pont les sert par quatre fonctions :
+Le pont les sert par cinq fonctions :
 
 | Fonction | Rôle |
 | --- | --- |
 | `sf.design.signals()` | `{"signals": [{"name", "width", "hidden"}], "watched": [noms]}` : les signaux du design avec leur chemin (`uart.tx.counter`), `hidden` pour ceux que Yosys a nommés. Vide sans FPGA ou sans design |
 | `sf.design.watch(noms)` | Suit ces signaux (un tableau JSON de noms, 64 au plus) à la place des précédents. Refusé en bloc par `siliconforge.unknownSignal` (`<nom>: …`), `siliconforge.notAnFpga` ou `siliconforge.overLimit` |
 | `sf.design.changes({"epoch", "cursor", "tail"})` | Les changements depuis le curseur : `{"epoch", "first", "from", "next", "now", "clockHz", "signals", "changes": [[cycle, signal, valeur]]}`, la valeur étant ses bits, poids fort en tête. Avec `tail`, un lecteur en retard de plus d’un appel (16 384 changements) reçoit les derniers plutôt que les suivants |
+| `sf.design.trigger({"signal", "edge"})` | Arme un déclenchement sur un signal suivi, à la place du précédent : `edge` vaut `rising` (par défaut), `falling` ou `change`. La capture continue jusqu’à ce changement, puis pour la moitié de ce qu’elle garde, et s’arrête ; `sf.design.changes` le dit par `trigger`, `triggered` (`{"cycle", "change"}`) et `stopped`. Armer de nouveau la laisse relever ; un `signal` vide désarme. Refusé par `siliconforge.unknownSignal` |
 | `sf.design.vcd()` | Les changements gardés, en VCD, avec la hiérarchie des signaux |
 
 - Les signaux suivis sont relevés à chaque front, tant qu’il y en a : la simulation est plus lente pendant ce temps.
