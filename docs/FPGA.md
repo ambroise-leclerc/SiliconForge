@@ -4,6 +4,31 @@ Un FPGA est, pour SiliconForge, une puce sans processeur ([ADR 0014](adr/0014-ci
 broches sont celles de son boîtier, et ce qu’elles font est le *design* dont on l’a configuré. Ce document décrit ce
 qui existe aujourd’hui dans `arch/fpga` et ce qui n’y est pas encore.
 
+## Le parcours dans la fenêtre
+
+De rien à une LED qui clignote, puis au fichier qu’on programme dans la puce :
+
+1. **Choisir la puce.** Le GW1NSR-4C d’une Tang Nano 4K ou le GW1NR-9 d’une Tang Nano 9K, comme un microcontrôleur
+   (carte **New**, environnement FPGA).
+2. **Démarrer un design.** Dans un dossier de projet sans manifeste, la section Build de l’onglet Bench propose de
+   créer le source d’un clignotant, les contraintes de la carte et un manifeste
+   ([Démarrer un design](PROJECT.md#démarrer-un-design-depuis-la-fenêtre)).
+3. **Construire.** **Build** montre les commandes du manifeste, les lance une fois approuvées, et charge la netliste
+   dans la puce ([Construire le projet](PROJECT.md#construire-le-projet)). Il faut l’OSS CAD Suite sur le poste
+   ([Outils](#outils)).
+4. **Lire les erreurs.** Les messages des outils sont relevés au fichier et à la ligne ; un clic ouvre le source, où
+   la ligne est marquée ([Sources](EDITOR.md)).
+5. **Lire les rapports.** Ce que le design prend de la puce, et la fréquence que chaque horloge atteint après
+   placement-routage ([Jusqu’au bitstream](PROJECT.md#jusquau-bitstream--placement-routage)).
+6. **Observer.** Les broches par les instruments du banc, les signaux internes par l’appareil Design signals
+   ([Signaux internes](#signaux-internes-dun-design)).
+7. **Avec un agent.** Dans le terminal, un agent charge un design (`load_design`) et construit le projet (`build`)
+   avec les commandes que vous avez approuvées ([Agent](AGENT-MCP.md#avec-un-fpga)).
+
+Ce qui n’est pas fait : programmer la carte depuis la fenêtre (le bitstream `build/blink.fs` se charge avec
+`openFPGALoader`, ce qui n’a pas été vérifié faute de carte branchée), le VHDL (GHDL n’est pas dans la distribution
+Windows de l’OSS CAD Suite), et les primitives d’horloge de Gowin (oscillateur interne, PLL).
+
 ## Du source au design
 
 Le « firmware » d’un FPGA est une netlist que Yosys écrit en JSON, après une synthèse générique qui s’arrête avant
@@ -13,7 +38,9 @@ toute cellule d’un fabricant :
 yosys -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
 ```
 
-SiliconForge ne lance pas Yosys : il charge la netlist, comme il charge un fichier HEX pour un microcontrôleur.
+SiliconForge n’embarque pas Yosys : il charge la netlist, comme il charge un fichier HEX pour un microcontrôleur. La
+fenêtre peut lancer cette commande pour vous quand le manifeste du projet la nomme
+([Construire le projet](PROJECT.md#construire-le-projet)).
 
 | Étape | Classe | Rôle |
 |---|---|---|
