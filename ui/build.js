@@ -70,7 +70,10 @@ window.SiliconForgeBuild = (root, host) => {
       tools.textContent = [
         chain.ready ? `Toolchain: ${found.map(named).join(", ")}.`
           : "Yosys was not found on this machine: a design cannot be built. Install OSS CAD Suite, or name an unpacked one with SILICONFORGE_OSS_CAD_SUITE.",
-        chain.ready && absent.length ? `Not on this machine: ${absent.map((tool) => tool.name).join(", ")}.` : "",
+        // Every program that is missing is named, Yosys aside when it was just said: the others are needed to go to
+        // the bitstream, and are best installed with it.
+        ((others) => (others.length ? `${chain.ready ? "Not" : "Also not"} on this machine: ${others.map((tool) => tool.name).join(", ")}.` : ""))(
+          absent.filter((tool) => chain.ready || !tool.needed)),
         !chain.ready && found.length ? `Found: ${found.map(named).join(", ")}.` : "",
         chain.problem ?? "",
       ].filter(Boolean).join(" ");
