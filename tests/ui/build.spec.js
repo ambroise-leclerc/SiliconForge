@@ -196,17 +196,17 @@ describe("Building the project from the window", () => {
     await build().build();
     expect(readout("no-clock").hidden).toBe(false);
     expect(panel().querySelector("[data-section=placed]").hidden).toBe(true);
-    // A build that fails after its report is written (place and route does, on a clock that is not met) shows it.
+    // A build that fails says nothing of a report it did not write: the one of the build before is not its own. (A
+    // report it did write is shown: tests/integration/WebBridgeTests.cpp, where a command can write one.)
     const built1 = build().project.manifest.build;
     await outside({...build().project.manifest, declared: undefined, chip: undefined, build: ["exit 1"]});
     await until(() => build().project.manifest.build[0] === "exit 1", "the failing command read");
-    await write("timing.json", JSON.stringify({fmax: {fast: {achieved: 81.25, constraint: 100}}, utilization: {}}));
     const failed = await run();
     expect(failed.status).toBe("failed");
-    expect(failed.timing.clocks).toEqual([{name: "fast", achieved: 81.25, constraint: 100, met: false}]);
-    expect(panel().querySelector("[data-section=timing]").hidden).toBe(false);
-    expect(panel().querySelector("[data-list=clocks] tr").textContent).toContain("not met");
-    expect(readout("verdict").textContent).toBe("failed");
+    expect(failed.timing).toBeNull();
+    expect(failed.usage).toBeNull();
+    expect(panel().querySelector("[data-section=timing]").hidden).toBe(true);
+    expect(panel().querySelector("[data-section=usage]").hidden).toBe(true);
     await outside({...build().project.manifest, declared: undefined, chip: undefined, build: built1});
     await until(() => build().project.manifest.build[0] === built1[0], "the command back");
     await write("timing.json", "{}");

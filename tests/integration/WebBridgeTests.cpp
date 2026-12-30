@@ -759,13 +759,16 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         check(failed.at("timing").at("clocks")[0] == Json({{"name", "clk"}, {"achieved", 81.25}, {"constraint", 100.0}, {"met", false}}));
         check(failed.at("usage").is_null());  // This build wrote none
         check(failed.at("loaded").is_null());
-        // The same report, an hour old: the build fails before anything is written, and says nothing of it.
-        std::filesystem::last_write_time(directory / "build" / "timing.json", std::filesystem::file_time_type::clock::now() - std::chrono::hours{1});
+        // Built again at once, the build fails before anything is written: the report is the one of the build before,
+        // however recent, and nothing is said of it.
         const std::vector<std::string> first{"exit 1"};
         project(first);
         const auto early = build({{"approve", first}});
         checkEqual(early.at("status"), "failed");
         check(early.at("timing").is_null());
+        // Written again by a build that fails, with the same content: it is this build's own.
+        project(failing);
+        check(build({{"approve", failing}}).at("timing").at("clocks").size() == 1);
     });
     then("a project without a manifest, or without a command, has nothing to build; a wrong manifest is said", [&] {
         manifest({});
