@@ -34,7 +34,7 @@ describe("Starting a design from the window", () => {
     expect(build().project.manifest.declared).toBe(false);
     expect(sf().state.environment).toBe("mcu");
     expect(panel().hidden).toBe(true);
-    expect(await files()).toEqual([]);
+    expect(await files()).toEqual([".gitignore"]);  // What the project holds: a file of its own, which a start keeps
   });
 
   it("offers a design for a board when the chip of the window is an FPGA, the board of that chip first", async () => {
@@ -48,12 +48,22 @@ describe("Starting a design from the window", () => {
     expect(readout("commands").textContent).toBe("no manifest");
     expect(panel().querySelector("[data-action=build]").disabled).toBe(true);
     expect(panel().querySelector(".section-summary").textContent).toBe("no manifest");
-    // Back to a microcontroller, the offer goes; to the other FPGA, it comes back.
+    // Back to a microcontroller, the offer goes; to the other FPGA, it comes back with the board of that one.
     await sf().selectMcu("atmega328p");
     await until(() => panel().hidden, "the offer gone");
     await sf().selectMcu("gw1nsr-4c");
-    await until(() => !panel().hidden && !offer().hidden, "the offer back");
+    await until(() => !panel().hidden && !offer().hidden && select.value === "tang-nano-4k", "the offer back, for the board of the chip");
+    // A board the person chose stays chosen when the chip changes.
+    select.value = "tang-nano-9k";
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+    await sf().selectMcu("gw1nr-9");
+    await sf().waitFor((state) => state.mcuId === "gw1nr-9", 20000);
+    await sf().selectMcu("gw1nsr-4c");
+    await sf().waitFor((state) => state.mcuId === "gw1nsr-4c", 20000);
+    await until(() => !offer().hidden, "the offer");
+    expect(select.value).toBe("tang-nano-9k");
     select.value = "tang-nano-4k";
+    select.dispatchEvent(new Event("change", {bubbles: true}));
   });
 
   it("shows the files it will create, and creates none without a yes", async () => {
@@ -64,7 +74,7 @@ describe("Starting a design from the window", () => {
     if (window.webFrontCapture) await webFrontCapture.screenshot("start-design");
     dialog().querySelector("button[value=cancel]").click();
     expect(await started).toBeNull();
-    expect(await files()).toEqual([]);
+    expect(await files()).toEqual([".gitignore"]);
     expect(offer().hidden).toBe(false);
   });
 
@@ -73,6 +83,11 @@ describe("Starting a design from the window", () => {
     await until(() => dialog().open, "the files shown");
     dialog().querySelector("button[value=create]").click();
     await until(() => build().project?.manifest?.declared === true, "the manifest read");
+    // What was created is said, and what was there already and kept: the .gitignore of the project.
+    expect(build().started).toEqual({board: "tang-nano-4k", created: ["rtl/blink.v", "tang-nano-4k.cst", "siliconforge.json"], kept: [".gitignore"]});
+    expect(readout("started").hidden).toBe(false);
+    expect(readout("started").textContent).toBe("Created: rtl/blink.v, tang-nano-4k.cst, siliconforge.json. Already there and kept as it was: .gitignore.");
+    expect(readout("started").dataset.kept).toBe("1");
     const manifest = build().project.manifest;
     expect(manifest.environment).toBe("fpga");
     expect(manifest.board).toBe("tang-nano-4k");
@@ -89,7 +104,7 @@ describe("Starting a design from the window", () => {
     expect(readout("commands").textContent).toBe("4 commands");
     expect(panel().querySelector("[data-action=build]").disabled).toBe(false);
     expect((await files()).filter((path) => !path.startsWith("."))).toEqual(["rtl/blink.v", "siliconforge.json", "tang-nano-4k.cst"]);
-    expect(JSON.parse(await call("sf.files.read", ".gitignore")).content).toContain("build/");
+    expect(JSON.parse(await call("sf.files.read", ".gitignore")).content).toBe("*.log\n");  // Kept as it was
     expect(JSON.parse(await call("sf.files.read", "rtl/blink.v")).content).toContain("module blink(");
     expect(JSON.parse(await call("sf.files.read", "tang-nano-4k.cst")).content).toContain('IO_LOC "led" 10;');
     // The Sources tab lists them.
