@@ -1506,7 +1506,25 @@ private:
     /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
     /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
     void installDesign(std::string name, std::string_view netlist, std::string_view constraints, const std::function<void(core::Device&)>& before = {}) {
+        // A design that is refused changes nothing (the chip checks it whole before taking it): the emulation that ran
+        // goes on running what it ran.
+        const bool wasRunning = simulation.isRunning();
         simulation.pause();
+        const auto refused = [&](std::string_view code, std::string message) -> webfront::BridgeError {
+            if (wasRunning)
+                simulation.run();
+            return webfront::BridgeError{std::string{code}, std::move(message)};
+        };
+        try {
+            installDesignPaused(std::move(name), netlist, constraints, before);
+        } catch (const webfront::BridgeError& error) {
+            throw refused(error.code(), error.what());
+        }
+        changed();
+    }
+
+    /// The emulation is paused: takes the design, or throws what refuses it and leaves the chip as it was.
+    void installDesignPaused(std::string name, std::string_view netlist, std::string_view constraints, const std::function<void(core::Device&)>& before) {
         simulation.access([&](core::Device& device) {
             if (before)
                 before(device);  // What the caller needs true of the chip that takes the design: it throws otherwise
@@ -1522,7 +1540,6 @@ private:
             firmwareBytes = design::pack(netlist, constraints);  // Kept with the session, as a firmware is (DesignFile.hpp)
             resetSerialOffsetsLocked();
         });
-        changed();
     }
 
     /// Serves components/<type>/render.js from the component library (ADR 0005): a dynamic route, since the modules
