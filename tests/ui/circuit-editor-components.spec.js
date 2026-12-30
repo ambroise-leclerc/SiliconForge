@@ -32,7 +32,7 @@ describe("Circuit editor, first batch of components", () => {
       expect(entry).withContext(type).toBeDefined();
       expect(entry.catalog.presets.length).withContext(type).toBeGreaterThan(0);
     }
-    const {search} = window.SiliconForgePaletteSearch;
+    const {search} = window.siliconForge.modules.PaletteSearch;
     expect(search(catalog, "rgb")[0].type).toBe("rgb-led");
     expect(search(catalog, "buzzer")[0].type).toBe("buzzer");
     expect(search(catalog, "condensateur")[0].type).toBe("capacitor");

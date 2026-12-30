@@ -2,9 +2,7 @@
 // DOM and without a library. Insensitive to case and accents; every term of the query must match, as the beginning of a
 // word or as letters of the name in order ("ptm" finds "Potentiometer"); the value of a resistor ("4k7"), a variant
 // ("red") or an enum value fills the property of the result.
-"use strict";
-
-window.SiliconForgePaletteSearch = (() => {
+export const PaletteSearch = (() => {
   /** Lower case, without accents or the marks of the letters ("Résistance" -> "resistance", "µ" kept as "µ"). */
   // Both are kept: a search normalizes every name, keyword and description of the catalog, the same at each keystroke.
   const kept = (compute) => {

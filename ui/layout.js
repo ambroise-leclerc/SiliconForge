@@ -2,13 +2,13 @@
 // drag, or the arrows when a separator has the focus, gives a size to the instruments or to the column; a double click or
 // Home gives back the size of the style sheet. The sizes are kept for the next window, apart for the column of the Bench
 // tab and for the wide one of the Terminal and the Sources. Under 1000 px the panels stack and there is no separator.
-"use strict";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeLayout = (workspace) => {
+export const createLayout = (workspace) => {
   const storage = "siliconforge.layout";
   const step = 16;
   const limits = {side: [280, 0.62], instruments: [150, 0.7]};  // Pixels at least, share of the work area at most
-  const prefs = window.SiliconForgePrefs;
+  const prefs = Prefs;
   let sizes = {};
   const read = () => { try { sizes = JSON.parse(prefs.get(storage) ?? "{}") ?? {}; } catch { sizes = {}; } };
   read();

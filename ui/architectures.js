@@ -19,9 +19,7 @@
 //   address those bytes, as they are on the stack, give back to. `stack.callBefore(back, wordAt)`
 //   resolves with the call the return address `back` follows ({from, target}, target null when it is not in the
 //   instruction), or with null when no call ends there: `wordAt(address)` resolves with a word of the program.
-"use strict";
-
-window.SiliconForgeArchitectures = (() => {
+export const Architectures = (() => {
   const entries = new Map();
   return {
     /** Adds the provider of an architecture and returns its id; an architecture has one provider. */

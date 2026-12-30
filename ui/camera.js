@@ -5,9 +5,7 @@
 // The state is in the units of the viewBox of the <svg>: a point of the board (p) is at x + p.x * scale on the svg,
 // and the svg itself is mapped to the screen by the browser. Every conversion of the page between the screen and the
 // board goes through `world.getScreenCTM()`, which includes this transform (ui/breadboard.js: pointIn).
-"use strict";
-
-window.SiliconForgeCamera = (() => {
+export const Camera = (() => {
   const minScale = 0.25;
   const maxScale = 8;
   const step = 0.25;           // The keys and the buttons zoom by 25 points of scale

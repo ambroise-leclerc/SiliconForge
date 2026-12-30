@@ -6,16 +6,16 @@
 // The entries that open a file (firmware, circuit, MCU description) ask the application for a dialog of the system
 // (sf.chooseFile): a file chooser of the page opens only on a gesture of the person in the page, which a choice in a
 // native menu is not.
-"use strict";
+import {Registry} from "./registry.js";
 
-window.SiliconForgeMenu = ({examples = [], openShortcuts, openFile, arrange, detach, only = null} = {}) => {
+export const createMenu = ({examples = [], openShortcuts, openFile, arrange, detach, only = null} = {}) => {
   const $ = (id) => document.getElementById(id);
   const click = (id) => () => $(id)?.click();
   /** Chooses in a list of the page, as the person does. */
   const pick = (id, value) => () => { const select = $(id); select.value = value; select.dispatchEvent(new Event("change", {bubbles: true})); };
   const speeds = [...$("speed").options].map((option) => ({value: option.value, label: option.textContent.trim()}));
   const shown = (id) => { const element = $(id); return Boolean(element) && !element.hidden; };
-  const registry = window.SiliconForgeRegistry;
+  const registry = Registry;
   /**
    * Declares a command (ui/registry.js): what choosing it does and where the menu shows it. The ids are stable: the
    * specs and the agents choose by id. The order of the declarations is the order of the entries.

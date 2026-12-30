@@ -1,9 +1,9 @@
 // A disassembler of the AVR instruction set, for the Debug view (ui/debug.js): the words of the program memory as the
 // assembler writes them. It reads what the emulation holds and decides nothing of it: a word the emulated cores refuse
 // is shown as a word (".dw"), whatever it is on other cores.
-"use strict";
+import {Architectures} from "./architectures.js";
 
-window.SiliconForgeAvr = (() => {
+export const Avr = (() => {
   const hex = (value, digits = 2) => `0x${value.toString(16).toUpperCase().padStart(digits, "0")}`;
   const r = (index) => `r${index}`;
   const setFlags = ["sec", "sez", "sen", "sev", "ses", "seh", "set", "sei"];
@@ -127,7 +127,7 @@ window.SiliconForgeAvr = (() => {
   };
 
   // What the CPU section and the Debug view know of an AVR (ui/architectures.js).
-  window.SiliconForgeArchitectures?.register({
+  Architectures?.register({
     id: "avr",
     registers: {
       general: (name) => /^R\d+$/.test(name), generalTitle: "r0 to r31",

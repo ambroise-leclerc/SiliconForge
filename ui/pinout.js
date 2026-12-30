@@ -3,11 +3,8 @@
 //
 // The diagram follows the package (#314): pins on two sides for a DIP or a SOIC, on four sides for a flat pack (QFN,
 // QFP), numbered counter-clockwise from the corner that has the dot, as the data sheets draw them.
-"use strict";
 
-window.SiliconForgeViews = window.SiliconForgeViews || {};
-
-window.SiliconForgeViews.pinout = (container, chip, ctx) => {
+export const createPinoutView = (container, chip, ctx) => {
   const NS = "http://www.w3.org/2000/svg";
   const kinds = {
     ground: "GND", power: "Power", control: "Control", physical: "Physical pin", port: "Port pin", function: "Pin function",

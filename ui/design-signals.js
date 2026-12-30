@@ -12,9 +12,9 @@
 // The ports of the design are among its signals: the chooser says which they are, their direction and the pin the
 // constraints placed them on, and ticks them all at once. Watched with the signals inside the design, a port is what its
 // pin does as the design sees it.
-"use strict";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeDesignSignals = (root, host) => {
+export const createDesignSignals = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const canvas = $("canvas");
   const rows = $(".signals-rows");
@@ -447,7 +447,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // when it is started again, or when the chip is no longer an FPGA; the design that comes back gets its signals back.
   const keptKey = "siliconforge.design.watched";  // {top: [names]}, the most recent designs last
   const maxKept = 24;
-  const prefs = window.SiliconForgePrefs;
+  const prefs = Prefs;
   // An object without a prototype: the name of a module is any identifier, "__proto__" included.
   const allKept = () => {
     const kept = Object.create(null);

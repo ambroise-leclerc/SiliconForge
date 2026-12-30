@@ -9,9 +9,7 @@
 // A command: {id, label, run, menu: [path], shortcut, separator, lead, when}. `menu` is where the application menu
 // shows it; `separator` puts a separator before it, `lead` before the submenu it opens; `when()` false keeps it out of
 // the menu while it can still be run by its id.
-"use strict";
-
-window.SiliconForgeRegistry = (() => {
+export const Registry = (() => {
   const store = (what) => {
     const entries = new Map();
     return {

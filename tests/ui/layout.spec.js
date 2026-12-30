@@ -236,7 +236,7 @@ describe("Separators of the work area", () => {
   });
 
   it("has the application keep the sizes and the theme, where the next window finds them", async () => {
-    const prefs = window.SiliconForgePrefs;
+    const prefs = window.siliconForge.modules.Prefs;
     await prefs.ready;
     expect(prefs.kept).toBe(true);
     const kept = async (key) => { const [found, text] = await webFront.cppFunction("webfront.services.preferences.get")(key); return found ? text : null; };
@@ -303,7 +303,7 @@ describe("Separators of the work area", () => {
     expect(box(".side").width).toBeLessThan(usual.side);
     expect(box(".instruments").height).toBeLessThan(usual.instruments);
     expect(document.querySelector("#instruments [data-action=tile]").getAttribute("aria-pressed")).toBe("false");
-    const prefs = window.SiliconForgePrefs;
+    const prefs = window.siliconForge.modules.Prefs;
     expect(prefs.get("siliconforge.arrangement")).toBe("compact");
     sf().menu.choose("view.arrangement.auto");
     await frame();

@@ -38,7 +38,7 @@ describe("Circuit editor, parts with a protocol", () => {
 
   it("finds the six types in the catalog by their words", async () => {
     const catalog = await sf().catalog();
-    const {search} = window.SiliconForgePaletteSearch;
+    const {search} = window.siliconForge.modules.PaletteSearch;
     const expected = {"74hc595": "shift-register-74hc595", servo: "servo", relais: "relay-module", neopixel: "ws2812-strip", "1-wire": "ds18b20", lm75: "lm75"};
     for (const [words, type] of Object.entries(expected))
       expect(search(catalog, words).map((result) => result.type)).toContain(type);
