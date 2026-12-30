@@ -27,6 +27,7 @@ window.SiliconForgeBuild = (root, host) => {
   let building = false;
   let running = false;   // The commands are running in the application: the build can be asked to stop
   let stopping = false;  // It was asked to: the command it is at is being ended
+  let asked = 0;         // The requests to build made of the application: a stop is for the one it was asked of
   let templates = [];   // What a design can be started for, in a project without a manifest: [{board, name, chip, files}]
   let chain = null;     // The synthesis programs of the machine (sf.toolchain): {ready, problem, tools: [{name, found, version}]}
   let offered = null;   // The chip of the window the board offered first was chosen for
@@ -273,6 +274,7 @@ window.SiliconForgeBuild = (root, host) => {
       /** Asks the application to build with the commands agreed to; while it answers, the build can be stopped. */
       const run = async (commands) => {
         running = true;
+        ++asked;
         render();
         try { return JSON.parse(await host.call("sf.build", JSON.stringify({approve: commands}))); }
         finally { running = false; stopping = false; render(); }
@@ -313,8 +315,10 @@ window.SiliconForgeBuild = (root, host) => {
     render();
     try {
       // Asked again until the application has the build: it may not have reached it yet (its worker is busy), and
-      // the request would be lost. The build that ends meanwhile needs no stopping.
-      while (running) {
+      // the request would be lost. The build that ends meanwhile needs no stopping, and one asked for after it (the
+      // same commands, once agreed to) is not the one that was stopped.
+      const mine = asked;
+      while (running && asked === mine) {
         if (JSON.parse(await host.call("sf.build.stop")).stopping) return true;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
