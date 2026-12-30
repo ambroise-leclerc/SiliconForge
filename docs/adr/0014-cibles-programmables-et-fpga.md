@@ -198,7 +198,8 @@ Chaque type de cellule de Yosys a son test. Ce que le moteur ne simule pas est �
 - Le greffon GHDL est-il fourni par OSS CAD Suite sous Windows ? Constat du 2026-12-29 sur la distribution du
   2026-12-28 : non, ni GHDL ni son greffon n’y sont (`docs/FPGA.md`). Le VHDL n’est donc pas homogène entre les
   systèmes avec cette seule distribution : il faudra une autre source de GHDL sous Windows, ou le dire dans
-  l’interface avant de le proposer.
+  l’interface avant de le proposer. C’est le second qui est fait : le dialogue qui démarre un design en VHDL prévient
+  quand GHDL n’est pas sur le poste (#299). Une source de GHDL pour Windows reste à choisir.
 - Les états X et Z. Décidé pour Z (#345) : la haute impédance existe aux ports du sommet, où est une broche. Un tampon
   à trois états y pilote ou relâche la broche, et le design relit le niveau de la broche ; l’intérieur du design
   reste à deux états. Restent ouverts : les bus trois états internes, et X pour montrer un registre non initialisé.
