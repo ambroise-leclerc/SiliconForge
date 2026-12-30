@@ -923,6 +923,78 @@ const Scenario aTraceIsReadAsItRecords{"A trace is read as it records: by the nu
     });
 }};
 
+const Scenario aTraceIsHeldByItsTrigger{"A trace armed with a trigger goes on for half of what it holds after the change it waits for, then stops", {"fpga", "device", "trace"}, [] {
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip->configure(blink(), constraints(tangNano4k)));
+    require(chip->setOscillator("45", 27'000'000));
+    chip->pin("IOB5A")->setExternal(true);
+    fpga::Trace trace;
+    require(trace.add(*chip->design(), "counter"));
+    require(trace.add(*chip->design(), "led"));
+    trace.limit(8);
+    chip->record(&trace);
+    check(!trace.trigger().has_value());
+    check(!trace.hit().has_value());
+    check(!trace.stopped());
+    // An index that names no followed signal arms nothing.
+    check(!trace.arm(std::size_t{2}));
+    check(!trace.trigger().has_value());
+    // The LED, when it comes on: at the eighth rising edge of the clock, the cycle 15.
+    require(trace.arm(std::size_t{1}, fpga::Trace::Edge::rising));
+    require(trace.trigger().has_value());
+    checkEqual(trace.trigger()->signal, std::size_t{1});
+    chip->run(14);  // Seven edges: the first values of the capture, and the LED still off, are no rising edge
+    check(!trace.hit().has_value());
+    chip->run(40);
+    require(trace.hit().has_value());
+    checkEqual(trace.hit()->at, Cycles{15});
+    checkEqual(trace.hit()->number, u64{10});  // Two first values, seven values of the counter, the eighth, then the LED
+    // Half of what it holds after the change: four changes, the counter at the cycles 17, 19, 21 and 23. Then nothing.
+    check(trace.stopped());
+    checkEqual(trace.next(), u64{15});
+    checkEqual(trace.first(), u64{7});
+    std::vector<Cycles> instants;
+    (void)trace.read(0, 100, [&](const fpga::Trace::Recorded& change) { instants.push_back(change.at); });
+    check(instants == std::vector<Cycles>{11, 13, 15, 15, 17, 19, 21, 23});
+    chip->run(100);
+    checkEqual(trace.next(), u64{15});
+
+    then("armed again, it records again and waits for the next change", [&] {
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::falling));
+        check(!trace.hit().has_value());
+        check(!trace.stopped());
+        const auto from = trace.next();
+        chip->run(64);  // The counter comes back to zero within sixteen edges: the LED goes off
+        require(trace.hit().has_value());
+        check(trace.hit()->number >= from);
+        check(trace.stopped());
+        std::string led;
+        (void)trace.read(trace.hit()->number, 1, [&](const fpga::Trace::Recorded& change) { led = std::string{change.value}; });
+        checkEqual(led, std::string{"0"});
+    });
+    then("any change of a signal of several bits can be waited for, and no trigger lets it record on", [&] {
+        require(trace.arm(std::size_t{0}, fpga::Trace::Edge::change));
+        chip->run(2);  // One edge: the counter takes another value
+        require(trace.hit().has_value());
+        require(trace.arm(std::nullopt));
+        check(!trace.trigger().has_value());
+        check(!trace.hit().has_value());
+        const auto from = trace.next();
+        chip->run(40);
+        check(!trace.stopped());
+        check(trace.next() > from + 8);
+    });
+    then("a reset starts another capture, in which the trigger still waits", [&] {
+        chip->reset();
+        check(!trace.hit().has_value());
+        check(!trace.stopped());
+        require(trace.trigger().has_value());
+        chip->run(40);
+        require(trace.hit().has_value());
+        checkEqual(trace.hit()->at, Cycles{15});
+    });
+}};
+
 const Scenario theSignalsOfADesignAreTraced{"The internal signals of a design are recorded, and written as a VCD", {"fpga", "device", "trace"}, [] {
     auto chip = fpga::create("gw1nsr-4c");
     require(chip->configure(blink(), constraints(tangNano4k)));

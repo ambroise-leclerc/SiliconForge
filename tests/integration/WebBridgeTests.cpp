@@ -1003,6 +1003,46 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
         check(Json::parse(web.call("sf.design.signals")).at("watched").empty());
     });
 
+    then("a trigger holds the capture on a change of a watched signal, and stops it half of what it holds later", [&] {
+        // Refused for a signal that is not watched, and for an edge that is none of the three.
+        web.call("sf.design.watch", {R"(["counter", "led"])"});
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "nothing"})"}); }).code(), app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "sideways"})"}); }).code(), app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"(["counter"])"}); }).code(), app::error_code::unknownSignal);
+        simulation.access([](core::Device& chip) { chip.reset(); });
+        auto held = changes(-1, 0);
+        check(held.at("trigger").is_null() && held.at("triggered").is_null());
+        checkEqual(held.at("stopped"), false);
+        check(Json::parse(web.call("sf.design.trigger", {R"({"signal": "counter"})"})) == Json({{"trigger", {{"signal", "counter"}, {"edge", "rising"}}}}));
+        // The counter leaves zero at the first rising edge of the clock, the cycle 1: the third change of the capture.
+        simulation.access([](core::Device& chip) { chip.run(6); });
+        held = changes(-1, 0);
+        check(held.at("trigger") == Json({{"signal", "counter"}, {"edge", "rising"}}));
+        checkEqual(held.at("triggered").at("cycle"), 1);
+        checkEqual(held.at("triggered").at("change"), 2);
+        checkEqual(held.at("stopped"), false);  // It goes on for half of what it holds
+        // Half of the changes it holds later, it has stopped: the last one is the counter at the cycle 262145, and the
+        // design that runs on adds nothing.
+        simulation.access([](core::Device& chip) { chip.run(600'000); });
+        const auto latest = [&] { return Json::parse(web.call("sf.design.changes", {Json{{"epoch", held.at("epoch")}, {"cursor", 0}, {"tail", true}}.dump()})); };
+        auto last = latest();
+        checkEqual(last.at("stopped"), true);
+        checkEqual(last.at("changes").back()[0].get<std::uint64_t>(), std::uint64_t{2 * (2 + app::WebBridge<TestApp>::maxWatchedChanges / 2) - 3});
+        simulation.access([](core::Device& chip) { chip.run(1000); });
+        check(latest().at("changes").back() == last.at("changes").back());
+        // Armed again, it records again; an empty signal disarms.
+        check(Json::parse(web.call("sf.design.trigger", {R"({"signal": ""})"})).at("trigger").is_null());
+        simulation.access([](core::Device& chip) { chip.run(10); });
+        last = latest();
+        check(last.at("triggered").is_null());
+        checkEqual(last.at("stopped"), false);
+        check(last.at("changes").back()[0].get<std::uint64_t>() > 600'000);
+        // Another choice of signals is another capture: it has no trigger.
+        web.call("sf.design.trigger", {R"({"signal": "led", "edge": "change"})"});
+        web.call("sf.design.watch", {R"(["led"])"});
+        check(changes(-1, 0).at("trigger").is_null());
+    });
+
     then("the signals chosen are recorded from where they are, and read by a cursor", [&] {
         check(Json::parse(web.call("sf.design.watch", {R"(["counter", "led"])"})) == Json({{"watched", {"counter", "led"}}}));
         auto read = changes(-1, 0);

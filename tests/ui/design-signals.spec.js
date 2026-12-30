@@ -180,6 +180,116 @@ describe("The signals of a design in the window", () => {
     expect(signals().bitsAt("counter", held.t[0])).toBe(held.v[0]);
   });
 
+  it("measures with two cursors, each put on the change it is close to", async () => {
+    await call("sf.pause");
+    await sf().waitFor((state) => !state.running, 20000);
+    await signals().sync();
+    signals().set({live: false, right: signals().now, span: 4e-7});
+    await until(() => device().querySelector("[data-readout=signals-timebase]").textContent === "40.0 ns/div", "the time base");
+    const canvas = device().querySelector("canvas");
+    const box = () => canvas.getBoundingClientRect();
+    const from = () => signals().view.right - signals().view.span;
+    const xOf = (time) => box().left + ((time - from()) / signals().view.span) * box().width;
+    const timeAt = (x) => from() + ((x - box().left) / box().width) * signals().view.span;
+    const press = (x, options = {}) => {
+      canvas.dispatchEvent(new PointerEvent("pointerdown", {clientX: x, clientY: box().top + 10, bubbles: true, ...options}));
+      canvas.dispatchEvent(new PointerEvent("pointerup", {clientX: x, clientY: box().top + 10, bubbles: true, ...options}));
+    };
+    const reading = () => device().querySelector("[data-readout=signals-cursors]").textContent;
+    const clear = device().querySelector("[data-action=signals-clear-cursors]");
+    expect(signals().cursors).toEqual([null, null]);
+    expect(reading()).toBe("");
+    expect(clear.hidden).toBe(true);
+    // The counter changes every two cycles of 54 MHz, 37 ns: two of its changes, four cycles apart.
+    const counter = signals().samples("counter");
+    const first = counter.t.at(-6), second = counter.t.at(-4);
+    // A click two pixels off a change puts the cursor A on the change; the rows say the values there.
+    press(xOf(first) + 2);
+    expect(signals().cursors).toEqual([first, null]);
+    await until(() => reading().startsWith("A "), "the instant of the cursor A");
+    expect(clear.hidden).toBe(false);
+    const there = parseInt(signals().bitsAt("counter", first), 2);
+    expect(rows()[0].querySelector("output").textContent).toBe(`0x${there.toString(16).toUpperCase().padStart(6, "0")}`);
+    // With Shift, the cursor B; the bar says the interval and its frequency.
+    press(xOf(second) - 2, {shiftKey: true});
+    expect(signals().cursors).toEqual([first, second]);
+    await until(() => reading() === "Δt 74.1 ns · 1/Δt 13.50 MHz", "what the cursors read");
+    expect(signals().reading).toBe("Δt 74.1 ns · 1/Δt 13.50 MHz");
+    // Far from any change, the cursor is where the pointer is.
+    const between = (xOf(first) + xOf(counter.t.at(-5))) / 2;
+    press(between);
+    expect(signals().cursors[0]).not.toBe(first);
+    expect(Math.abs(signals().cursors[0] - timeAt(between))).toBeLessThan(signals().view.span / box().width);
+    // A drag pans the plot and moves no cursor.
+    const before = signals().cursors, right = signals().view.right;
+    canvas.dispatchEvent(new PointerEvent("pointerdown", {clientX: xOf(first), clientY: box().top + 10, bubbles: true}));
+    canvas.dispatchEvent(new PointerEvent("pointermove", {clientX: xOf(first) + 40, clientY: box().top + 10, bubbles: true}));
+    canvas.dispatchEvent(new PointerEvent("pointerup", {clientX: xOf(first) + 40, clientY: box().top + 10, bubbles: true}));
+    expect(signals().cursors).toEqual(before);
+    expect(signals().view.right).toBeLessThan(right);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("design-signals-cursors");
+    // Cleared, the rows say the values at the right edge again.
+    clear.click();
+    expect(signals().cursors).toEqual([null, null]);
+    await until(() => reading() === "" && clear.hidden, "the cursors cleared");
+    signals().setCursor(1, second);
+    expect(signals().reading.startsWith("B ")).toBe(true);
+    signals().setCursor(1, null);
+  });
+
+  it("holds the display on the change a trigger waits for, with what the design did around it", async () => {
+    const source = device().querySelector("[data-select=signals-trigger]"), edge = device().querySelector("[data-select=signals-edge]");
+    expect([...source.options].map((option) => option.value)).toEqual(["", "counter", "led"]);
+    expect(edge.hidden).toBe(true);
+    // The LED comes on once a second of the board, among millions of changes of the counter: the capture of the
+    // application waits for it, not the page, which reads only the end of what the design does.
+    source.value = "led";
+    source.dispatchEvent(new Event("change", {bubbles: true}));
+    await until(() => !edge.hidden && signals().view.live, "the trigger armed");
+    expect(edge.value).toBe("rising");
+    expect(signals().triggered).toBeNull();
+    await call("sf.run");
+    await until(() => signals().triggered !== null, "the LED coming on", 60000);
+    const at = signals().triggered;
+    expect(signals().view.live).toBe(false);
+    await until(() => device().querySelector("[data-action=signals-live]").getAttribute("aria-pressed") === "false", "the display held");
+    expect(signals().view.right).toBeCloseTo(at + signals().view.span / 2, 12);
+    // What is held is what happened around the change: the LED off before and on after, the counter on both sides.
+    await until(() => signals().samples("led").t.includes(at), "the change of the LED read", 20000);
+    expect(signals().bitsAt("led", at)).toBe("1");
+    expect(signals().bitsAt("led", at - 1e-8)).toBe("0");
+    // The page reads 20 000 changes on each side of it, 740 µs of the counter.
+    await until(() => signals().samples("counter").t.at(-1) > at + 7e-4, "the counter after the change", 20000);
+    const counter = signals().samples("counter");
+    expect(counter.t[0]).toBeLessThan(at - 7e-4);
+    expect(counter.t.includes(at)).toBe(true);
+    // The capture stopped though the design runs on: nothing is added to what is held.
+    expect(sf().state.running).toBe(true);
+    const held = signals().samples("counter").t.length;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await signals().sync();
+    expect(signals().samples("counter").t.length).toBe(held);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("design-signals-trigger");
+    // Live arms it again: the next time the LED comes on, a period of the LED later (2^24 edges of the 27 MHz clock).
+    device().querySelector("[data-action=signals-live]").click();
+    await until(() => signals().view.live && signals().triggered === null, "the view live again");
+    await until(() => signals().triggered !== null, "the LED coming on again", 60000);
+    expect(signals().triggered - at).toBeCloseTo(2 ** 24 / 27e6, 6);
+    // No trigger: the display follows the design again.
+    source.value = "";
+    source.dispatchEvent(new Event("change", {bubbles: true}));
+    await until(() => signals().view.live && edge.hidden, "no trigger");
+    const now = signals().now;
+    await until(() => signals().now > now + 0.01, "the capture going on", 20000);
+    expect(signals().triggered).toBeNull();
+    await call("sf.pause");
+    await sf().waitFor((state) => !state.running, 20000);
+    // A signal that is not watched is no trigger: the application refuses it, and the bar comes back to none.
+    await signals().trigger("nothing");
+    expect(signals().view.trigger.signal).toBe("");
+    signals().set({live: false, right: signals().now});
+  });
+
   it("exports what was recorded as a VCD file, and stops watching a signal from its row", async () => {
     const vcd = await signals().vcd();
     expect(vcd.startsWith("$version SiliconForge $end\n$timescale 1 ps $end\n$scope module top $end\n")).toBe(true);

@@ -2,6 +2,12 @@
 // in its hierarchy, are recorded by the application at each edge (sf.design.watch) and drawn here as they change: a
 // line for a signal of one bit, a band with its value for a bus, in the base chosen. The capture is read by a cursor
 // (sf.design.changes); a live view asks for its latest changes, since a design changes faster than a page reads.
+//
+// Two cursors measure: a click on the plot puts A, a click with Shift puts B, each on the nearest change when one is
+// close; the bar says the interval between them and its frequency, and the rows the values at A. A trigger holds the
+// display on a change of a signal. It is the capture of the application that waits for the change (sf.design.trigger),
+// since the page reads only the end of what a design does: it goes on for half of what it holds, then stops, and the
+// page shows what happened around the change. "Live" arms it again.
 "use strict";
 
 window.SiliconForgeDesignSignals = (root, host) => {
@@ -35,7 +41,15 @@ window.SiliconForgeDesignSignals = (root, host) => {
     right: 0,     // Instant at the right edge when not following the capture
     live: true,
     base: "hex",  // "hex", "dec" or "bin": how the value of a bus is written
+    cursors: [null, null],  // The instants of A and B, in seconds
+    // What holds the display: the name of a watched signal ("" for none) and "rising", "falling" or "change". For a
+    // bus, rising is from zero to another value and falling the way back.
+    trigger: {signal: "", edge: "rising"},
+    triggered: null,  // The instant the display was held on
   };
+  const around = 20000;  // Changes read before and after the one a trigger held the capture on
+  let rebuild = false;   // The next reading starts the signals again: it does not join what is held
+  let readUntil = null;  // The number of the change a reading around a trigger stops at
   let listed = {signals: [], watched: []};  // What the design has, and what is watched (sf.design.signals)
   let failure = "";
 
@@ -45,7 +59,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
   /** Takes what one call of sf.design.changes gives. Returns whether more is waiting. */
   function take(read) {
     const another = read.epoch !== capture.epoch;
-    const again = another || !sameSignals(read.signals) || read.from !== capture.cursor;
+    const again = rebuild || another || !sameSignals(read.signals) || read.from !== capture.cursor;
+    rebuild = false;
     if (again) {
       // Another capture, other signals, or changes missed: what was drawn does not join what comes.
       const clockHz = read.clockHz || capture.clockHz;
@@ -59,12 +74,29 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // Another capture has its own time, which starts again: a view that looks back looks at its present, not at an
     // instant of the capture before, where the new one has nothing.
     if (another && !view.live) view.right = capture.now;
+    // What the cursors and the trigger pointed at is of the capture before.
+    if (another) { view.cursors = [null, null]; view.triggered = null; readUntil = null; }
     for (const [cycle, index, value] of read.changes) {
       const signal = capture.signals[index];
       if (!signal) continue;
       signal.t.push(cycle / capture.clockHz);
       signal.v.push(value);
     }
+    // The capture was held on the change its trigger waited for: the display is held with that instant in its middle,
+    // and what the design did around it is read, in place of the end of the capture a live view was following.
+    if (read.triggered && view.trigger.signal && view.triggered === null) {
+      view.triggered = read.triggered.cycle / capture.clockHz;
+      view.live = false;
+      view.right = view.triggered + view.span / 2;
+      capture.cursor = Math.max(read.first, read.triggered.change - around);
+      readUntil = read.triggered.change + around;
+      rebuild = true;
+      Promise.resolve().then(() => poll(true));  // The whole window, after the reading under way
+      return false;
+    }
+    // Another capture (other signals, another design) has no trigger: the one the view asks for is armed on it.
+    if (!read.trigger && view.trigger.signal && view.triggered === null && capture.signals.some((signal) => signal.name === view.trigger.signal) && !arming)
+      sendTrigger();
     for (const signal of capture.signals) {
       if (signal.t.length <= maxSamples) continue;
       const drop = signal.t.length - maxSamples / 2;
@@ -74,7 +106,25 @@ window.SiliconForgeDesignSignals = (root, host) => {
       signal.v.splice(0, drop);
     }
     capture.cursor = read.next;
+    // What is read around a trigger stops there: the page holds that window, not the whole capture.
+    if (readUntil !== null && capture.cursor >= readUntil) return false;
     return read.changes.length > 0;
+  }
+
+  let arming = false;
+  /** Tells the application what the trigger of the view waits for; the capture records again. */
+  async function sendTrigger() {
+    arming = true;
+    try {
+      await host.call("sf.design.trigger", JSON.stringify(view.trigger));
+      failure = "";
+    } catch (error) {
+      // A signal that is no longer watched, or a chip that has no design: no trigger, and the bar says so.
+      view.trigger.signal = "";
+      failure = error.message ?? String(error);
+    } finally {
+      arming = false;
+    }
   }
 
   /** Whether the capture the application holds is another one than the one drawn (another design, a reset, another
@@ -90,10 +140,13 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // A reading in flight may have been answered before what the caller waits for: one that asks for all reads again
     // after it, and does not take its answer for its own.
     if (polling) return all ? polling.then(() => poll(true)) : polling;
+    // What is held around a trigger was read whole: the capture has stopped, and reading on would let its start go.
+    if (readUntil !== null && capture.cursor >= readUntil) { draw(); return Promise.resolve(); }
     polling = (async () => {
       try {
         for (let calls = 0; calls < (all ? 64 : 2); ++calls) {
-          const text = await host.call("sf.design.changes", JSON.stringify({epoch: capture.epoch, cursor: capture.cursor, tail: view.live && !all}));
+          // A window read around a trigger is read from its start to its end, not from the end of the capture.
+          const text = await host.call("sf.design.changes", JSON.stringify({epoch: capture.epoch, cursor: capture.cursor, tail: view.live && !all && readUntil === null}));
           if (!take(JSON.parse(text))) break;
         }
         failure = "";
@@ -115,6 +168,19 @@ window.SiliconForgeDesignSignals = (root, host) => {
       if (signal.t[middle] <= time) low = middle + 1; else high = middle;
     }
     return low - 1;
+  };
+  /** The instant of the change of a watched signal nearest to `time`, when one is within `reach` seconds; `time` itself otherwise. */
+  const snapped = (time, reach) => {
+    let nearest = time, gap = reach;
+    for (const signal of capture.signals) {
+      const index = indexAt(signal, time);
+      for (const at of [signal.t[index], signal.t[index + 1]]) {
+        if (at === undefined || Math.abs(at - time) > gap) continue;
+        gap = Math.abs(at - time);
+        nearest = at;
+      }
+    }
+    return nearest;
   };
   /** The bits of `signal` at `time`: "" before it had a value, and for an instant whose history is not held. */
   const bitsAt = (signal, time) => {
@@ -144,6 +210,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
     if (magnitude >= 1e-3) return `${(seconds * 1e3).toPrecision(3)} ms`;
     if (magnitude >= 1e-6) return `${(seconds * 1e6).toPrecision(3)} µs`;
     return `${(seconds * 1e9).toPrecision(3)} ns`;
+  };
+
+  const hertz = (frequency) => (frequency >= 1e6 ? `${(frequency / 1e6).toPrecision(4)} MHz` : frequency >= 1e3 ? `${(frequency / 1e3).toPrecision(4)} kHz` : `${frequency.toPrecision(4)} Hz`);
+  /** What the cursors read: the interval between A and B and its frequency, the instant of A alone, "" without a cursor. */
+  const reading = () => {
+    const [a, b] = view.cursors;
+    if (a !== null && b !== null) return a === b ? "Δt 0 s" : `Δt ${si(Math.abs(b - a))} · 1/Δt ${hertz(1 / Math.abs(b - a))}`;
+    return a !== null ? `A ${stamp(a, view.span / 10)}` : b !== null ? `B ${stamp(b, view.span / 10)}` : "";
   };
 
   /** An instant under the plot, with the digits that tell two divisions apart: "1000.04 µs" when a division is 40 ns. */
@@ -176,6 +250,11 @@ window.SiliconForgeDesignSignals = (root, host) => {
           signal.width > 1 ? h("span", {class: "muted"}, ` [${signal.width - 1}:0]`) : ""),
         h("output", {class: "signals-value"}), remove);
     }));
+    // The trigger offers the signals watched; one that is no longer watched triggers nothing.
+    const source = $("[data-select=signals-trigger]");
+    if (!capture.signals.some((signal) => signal.name === view.trigger.signal)) { view.trigger.signal = ""; view.triggered = null; }
+    source.replaceChildren(h("option", {value: ""}, "Trigger: off"), ...capture.signals.map((signal) => h("option", {value: signal.name}, signal.name)));
+    source.value = view.trigger.signal;
   }
 
   function paint() {
@@ -194,8 +273,17 @@ window.SiliconForgeDesignSignals = (root, host) => {
     $("[data-readout=signals-timebase]").textContent = `${si(view.span / 10)}/div`;
     $("[data-action=signals-live]").setAttribute("aria-pressed", String(view.live));
     $("[data-select=signals-base]").value = view.base;
+    $("[data-select=signals-trigger]").value = view.trigger.signal;
+    $("[data-select=signals-edge]").value = view.trigger.edge;
+    $("[data-select=signals-edge]").hidden = !view.trigger.signal;
+    const read = reading();
+    if ($("[data-readout=signals-cursors]").textContent !== read) $("[data-readout=signals-cursors]").textContent = read;
+    $("[data-action=signals-clear-cursors]").hidden = view.cursors[0] === null && view.cursors[1] === null;
+    // The rows say the values at the cursor A, when it is put; at the right edge of the plot otherwise.
+    const valuesAt = view.cursors[0] ?? to;
+    rows.dataset.at = view.cursors[0] === null ? "edge" : "cursor";
     capture.signals.forEach((signal, row) => {
-      const bits = bitsAt(signal, to);
+      const bits = bitsAt(signal, valuesAt);
       rows.children[row].querySelector("output").textContent = bits ? `${signal.width > 1 ? prefix() : ""}${written(bits)}` : "—";
     });
     if (!watching) return;
@@ -293,6 +381,25 @@ window.SiliconForgeDesignSignals = (root, host) => {
       }
       segment(to);
     });
+    // The instant the trigger held the display on, and the cursors, over the traces.
+    const marker = (time, stroke, label) => {
+      if (time === null || time < from || time > to) return;
+      const at = Math.round(x(time)) + 0.5;
+      context.strokeStyle = stroke;
+      context.lineWidth = 1;
+      context.setLineDash([5, 3]);
+      context.beginPath();
+      context.moveTo(at, 0);
+      context.lineTo(at, height - 20);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = stroke;
+      context.textAlign = at > width - 12 ? "right" : "left";
+      context.fillText(label, at + (at > width - 12 ? -3 : 3), 6);
+    };
+    marker(view.triggered, trace, "T");
+    marker(view.cursors[0], ink, "A");
+    marker(view.cursors[1], ink, "B");
   }
 
   // Choosing the signals ---------------------------------------------------------------------------------------------
@@ -438,25 +545,52 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const action = event.target.closest("[data-action]")?.dataset.action;
     if (action === "signals-zoom-in") zoom(0.5);
     else if (action === "signals-zoom-out") zoom(2);
-    else if (action === "signals-live") { if (view.live) hold(); else view.live = true; poll(); draw(); }
+    // Live again: the display follows the design, and a trigger waits for its next change.
+    else if (action === "signals-live") { if (view.live) { hold(); draw(); } else arm().then(() => poll()).then(draw); }
+    else if (action === "signals-clear-cursors") { view.cursors = [null, null]; draw(); }
     else if (action === "signals-choose") openChooser().catch((error) => { failure = error.message ?? String(error); draw(); });
     else if (action === "signals-export") host.call("sf.design.vcd").then(download, (error) => { failure = error.message ?? String(error); draw(); });
   });
   $("[data-select=signals-base]").addEventListener("change", (event) => { view.base = event.target.value; draw(); });
+  /** Makes the view live again: the capture, held or not, records again, and its trigger waits for its next change. */
+  const arm = () => {
+    view.live = true;
+    view.triggered = null;
+    readUntil = null;
+    return view.trigger.signal || capture.signals.length ? sendTrigger() : Promise.resolve();
+  };
+  const setTrigger = async (values) => { Object.assign(view.trigger, values); await arm(); await poll(); draw(); };
+  $("[data-select=signals-trigger]").addEventListener("change", (event) => setTrigger({signal: event.target.value}));
+  $("[data-select=signals-edge]").addEventListener("change", (event) => setTrigger({edge: event.target.value}));
+  /** The instant under a point of the plot. */
+  const timeAt = (clientX) => {
+    const box = canvas.getBoundingClientRect(), [from, to] = timeWindow();
+    return from + ((clientX - box.left) / box.width) * (to - from);
+  };
   canvas.addEventListener("wheel", (event) => { event.preventDefault(); zoom(event.deltaY > 0 ? 1.25 : 0.8); }, {passive: false});
   let drag = null;
   canvas.addEventListener("pointerdown", (event) => {
     hold();
-    drag = {x: event.clientX, right: view.right};
+    drag = {x: event.clientX, right: view.right, moved: false};
     try { canvas.setPointerCapture(event.pointerId); } catch { /* Not an active pointer */ }
     poll(true);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!drag) return;
+    if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;  // A click that trembles is a click
+    drag.moved = true;
     view.right = drag.right - ((event.clientX - drag.x) / canvas.clientWidth) * view.span;
     draw();
   });
-  for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => { drag = null; });
+  canvas.addEventListener("pointerup", (event) => {
+    // A click, not a drag: the cursor A, or B with Shift, on the change nearest to the pointer when one is within six pixels.
+    if (drag && !drag.moved) {
+      view.cursors[event.shiftKey ? 1 : 0] = snapped(timeAt(event.clientX), (6 / canvas.clientWidth) * view.span);
+      draw();
+    }
+    drag = null;
+  });
+  canvas.addEventListener("pointercancel", () => { drag = null; });
   new ResizeObserver(draw).observe(root);
 
   // The capture is read while the device is shown and something is watched: a view that looks back reads once more
@@ -519,6 +653,16 @@ window.SiliconForgeDesignSignals = (root, host) => {
     samples: (name) => capture.signals.find((signal) => signal.name === name) ?? {t: [], v: [], before: "", since: 0},
     /** The bits of a signal at an instant of the board, "" before it had a value. */
     bitsAt: (name, seconds) => { const signal = capture.signals.find((other) => other.name === name); return signal ? bitsAt(signal, seconds) : ""; },
+    /** The instants of the cursors A and B, in seconds; null for one that is not put. */
+    get cursors() { return [...view.cursors]; },
+    /** Puts a cursor (0 for A, 1 for B) at an instant, or takes it away with null. */
+    setCursor(index, seconds) { view.cursors[index ? 1 : 0] = seconds; draw(); },
+    /** What the cursors read, as the bar says it. */
+    get reading() { return reading(); },
+    /** Arms a trigger on a watched signal ("" for none): "rising", "falling" or "change". The view is made live; resolves once the application has it. */
+    trigger: (signal, edge = "rising") => setTrigger({signal, edge}),
+    /** The instant the trigger held the display on, or null. */
+    get triggered() { return view.triggered; },
     get now() { return capture.now; },
     /** The number of the capture drawn: another one after a reset, another design or another choice of signals. */
     get epoch() { return capture.epoch; },

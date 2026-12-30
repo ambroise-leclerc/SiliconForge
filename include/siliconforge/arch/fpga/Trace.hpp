@@ -3,6 +3,8 @@
 #include <siliconforge/arch/fpga/Design.hpp>
 
 #include <deque>
+#include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +29,29 @@ public:
     /// Holds at most `held` changes from now on, the oldest going first (0: no limit, the default). A trace read as it
     /// records, by the window, is bounded this way; one written as a whole is not.
     void limit(std::size_t held);
+
+    /// What a trigger waits for (#347). For a signal of several bits, `rising` is from a value with no bit set to one that
+    /// has some, and `falling` the way back; `change` is any change.
+    enum class Edge { rising, falling, change };
+    /// Arms a trigger on the signal followed at `index` (see signal()), in place of the one there was; with no index,
+    /// none is armed. An armed capture goes on until that change, then for half of what it holds (limit()), and stops:
+    /// what it holds is what happened around the change. Arming again lets it record again. False for an index that
+    /// names no followed signal: nothing is then changed.
+    bool arm(std::optional<std::size_t> index, Edge edge = Edge::rising);
+    /// The signal a trigger is armed on, and what it waits for.
+    struct Trigger {
+        std::size_t signal{0};
+        Edge        edge{Edge::rising};
+    };
+    [[nodiscard]] std::optional<Trigger> trigger() const noexcept { return armed; }
+    /// The change the trigger held the capture on: its instant, and its number in the capture. None until it happens.
+    struct Hit {
+        Cycles at{0};
+        u64    number{0};
+    };
+    [[nodiscard]] std::optional<Hit> hit() const noexcept { return caught; }
+    /// Whether the capture stopped after its trigger: nothing is recorded until it is armed again, or cleared.
+    [[nodiscard]] bool stopped() const noexcept { return caught.has_value() && next() >= stopAt; }
 
     [[nodiscard]] std::size_t signals() const noexcept { return followed.size(); }
     /// The number of changes held, the first values included.
@@ -92,6 +117,9 @@ private:
     std::size_t           most{0};     ///< The most changes held, 0 for no limit
     u64                   dropped{0};  ///< Changes of this capture that the limit let go
     u64                   capture{0};
+    std::optional<Trigger> armed;      ///< The trigger, when one is armed
+    std::optional<Hit>     caught;     ///< The change it held the capture on
+    u64                    stopAt{std::numeric_limits<u64>::max()};  ///< The number of the change the capture stops before, once held
 };
 
 }  // namespace siliconforge::fpga
