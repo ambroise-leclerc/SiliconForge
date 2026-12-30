@@ -308,6 +308,16 @@
             <button class="small toggle" data-action="signals-live" aria-pressed="true" title="Follow the design, or hold the display to look back (drag to pan)">Live</button>
           </span>
           <span class="group">
+            <select data-select="signals-trigger" aria-label="Trigger signal" title="Hold the display when this signal changes; Live arms it again"><option value="">Trigger: off</option></select>
+            <select data-select="signals-edge" aria-label="Trigger on" title="For a bus, rising is from zero to another value" hidden>
+              <option value="rising">↑ rising</option><option value="falling">↓ falling</option><option value="change">any change</option>
+            </select>
+          </span>
+          <span class="group">
+            <output class="readout" data-readout="signals-cursors" title="Click on the plot puts the cursor A, Shift and click the cursor B"></output>
+            <button class="small" data-action="signals-clear-cursors" title="Remove the cursors" hidden>Clear cursors</button>
+          </span>
+          <span class="group">
             <select data-select="signals-base" aria-label="Base of the values" title="How the value of a bus is written">
               <option value="hex">Hexadecimal</option><option value="dec">Decimal</option><option value="bin">Binary</option>
             </select>
