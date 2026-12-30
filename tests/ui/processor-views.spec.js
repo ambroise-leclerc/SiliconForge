@@ -134,6 +134,7 @@ describe("The views of a processor", () => {
     expect(shown($("flags"))).toBe(false);
     expect(shown($("debug"))).toBe(false);
     expect(shown($("led-l"))).toBe(false);
+    if (window.webFrontCapture) await window.webFrontCapture.screenshot("design-section");
     if (wasFoldedThere) toggle.click();
     await choose("atmega328p");
     await until(() => document.body.dataset.environment === "mcu", "the window of the microcontroller");
