@@ -25,6 +25,8 @@ window.SiliconForgeBuild = (root, host) => {
   let result = null;    // What the last build that ran answered
   let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
+  let running = false;   // The commands are running in the application: the build can be asked to stop
+  let stopping = false;  // It was asked to: the command it is at is being ended
   let templates = [];   // What a design can be started for, in a project without a manifest: [{board, name, chip, files}]
   let chain = null;     // The synthesis programs of the machine (sf.toolchain): {ready, problem, tools: [{name, found, version}]}
   let offered = null;   // The chip of the window the board offered first was chosen for
@@ -100,8 +102,12 @@ window.SiliconForgeBuild = (root, host) => {
       said.dataset.kept = String(started.kept.length);
     }
     const button = $("[data-action=build]");
-    button.disabled = building || Boolean(project.problem) || commands.length === 0;
-    button.textContent = building ? "Building…" : "Build";
+    // While its commands run, the button stops the build: a synthesis may last minutes.
+    button.disabled = building ? !running || stopping : Boolean(project.problem) || commands.length === 0;
+    button.textContent = stopping ? "Stopping…" : running ? "Stop" : building ? "Building…" : "Build";
+    button.title = running ? "Stop the build: the command that runs is ended, and those after it do not run"
+      : "Run the commands of the manifest of the project, then load what it names";
+    button.classList.toggle("primary", !running);
     $("[data-readout=commands]").textContent = project.problem ? "" : !manifest?.declared ? "no manifest" : commands.length === 0 ? "no command" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
     const error = $("[data-readout=error]");
     const wrong = project.problem ? `${project.file}${project.problem.path ? ` ${project.problem.path}` : ""}: ${project.problem.message}` : failure || unread;
@@ -110,12 +116,12 @@ window.SiliconForgeBuild = (root, host) => {
     const details = $("[data-section=details]");
     details.hidden = !result;
     let summary = offer ? "no manifest" : "not built yet";
-    if (building) summary = "building…";
+    if (building) summary = stopping ? "stopping…" : "building…";
     else if (result) {
       const errors = result.diagnostics.filter((entry) => entry.severity === "error").length;
       const warnings = result.diagnostics.length - errors;
       const seconds = result.steps.reduce((sum, step) => sum + step.seconds, 0);
-      const said = {built: "built", failed: "failed", notLoaded: "built, not loaded"}[result.status] ?? result.status;
+      const said = {built: "built", failed: "failed", stopped: "stopped", notLoaded: "built, not loaded"}[result.status] ?? result.status;
       // The manifest was changed since: what is shown is the outcome of the one before, and says so.
       const stale = builtFrom !== JSON.stringify(manifest);
       summary = [said, `${seconds.toFixed(1)} s`, errors ? `${errors} error${errors > 1 ? "s" : ""}` : null, warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : null,
@@ -126,7 +132,7 @@ window.SiliconForgeBuild = (root, host) => {
       $("[data-readout=stale]").hidden = !stale;
       $("[data-readout=loaded]").textContent = result.loaded
         ? `Loaded ${result.loaded.design ?? result.loaded.firmware}${result.loaded.constraints ? ` with ${result.loaded.constraints}` : ""}.`
-        : result.problem ?? (result.status === "failed" ? "Nothing was loaded." : "");
+        : result.problem ?? (result.status === "failed" ? "Nothing was loaded." : result.status === "stopped" ? "The build was stopped: nothing was loaded." : "");
       // What the design uses of the chip, when the manifest names the report of the synthesis: each resource the chip
       // counts with what it holds, one that does not fit said so; the cells by type a click away.
       const usage = result.usage ?? null;
@@ -264,13 +270,20 @@ window.SiliconForgeBuild = (root, host) => {
     render();
     try {
       await refresh();  // The project as it is now: its place names the agreement
-      let answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: approved()})));
+      /** Asks the application to build with the commands agreed to; while it answers, the build can be stopped. */
+      const run = async (commands) => {
+        running = true;
+        render();
+        try { return JSON.parse(await host.call("sf.build", JSON.stringify({approve: commands}))); }
+        finally { running = false; stopping = false; render(); }
+      };
+      let answer = await run(approved());
       // The commands are not those agreed to (or none were): shown, and run only with a yes. Asked again if the manifest
       // changes meanwhile.
       while (answer.status === "approval") {
         if (!(await ask(answer.commands))) return answer;  // Nothing ran: what the build before showed stays
         approve(answer.commands);
-        answer = JSON.parse(await host.call("sf.build", JSON.stringify({approve: answer.commands})));
+        answer = await run(answer.commands);
       }
       builtFrom = JSON.stringify(answer.manifest ?? null);  // The manifest the bridge read to run them, not one read since
       result = answer;
@@ -288,6 +301,24 @@ window.SiliconForgeBuild = (root, host) => {
       render();
     }
     return result;
+  }
+
+  /**
+   * Stops the build that runs: the command it is at is ended, with what it started, and those after it do not run. The
+   * build then answers "stopped". Resolves to whether a build was running in the application.
+   */
+  async function stop() {
+    if (!running || stopping) return false;
+    stopping = true;
+    render();
+    try {
+      return JSON.parse(await host.call("sf.build.stop")).stopping;
+    } catch (error) {
+      stopping = false;
+      failure = error.message ?? String(error);
+      render();
+      return false;
+    }
   }
 
   /**
@@ -324,7 +355,7 @@ window.SiliconForgeBuild = (root, host) => {
   root.addEventListener("change", (event) => { if (event.target.matches("[data-select=board]")) chosen = true; });
   root.addEventListener("click", (event) => {
     if (event.target.closest("[data-action=start]")) start().catch((error) => { failure = error.message ?? String(error); render(); });
-    else if (event.target.closest("[data-action=build]")) build();
+    else if (event.target.closest("[data-action=build]")) { if (running) stop(); else build(); }
     else if (event.target.closest("[data-action=build-refresh]")) tools().then(refresh);
   });
 
@@ -340,6 +371,10 @@ window.SiliconForgeBuild = (root, host) => {
     /** What the last build that ran answered; null before any, and after one that was refused. */
     get result() { return result; },
     get building() { return building; },
+    /** Whether the commands are running in the application, and the build can be stopped. */
+    get running() { return running; },
+    /** Stops the build that runs; resolves to whether one was running. */
+    stop,
     /** The dialog that shows the commands before they run. */
     approval,
     /** The synthesis programs of the machine, as sf.toolchain last said them; null before it was asked. */

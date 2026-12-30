@@ -126,7 +126,7 @@ a montrées :
 Une fois les commandes lancées, la réponse est :
 
 ```json
-{"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "seconds": 1.2, "output": "…", "truncated": false}],
+{"status": "built", "manifest": {"…": "le manifeste lu pour lancer ces commandes, comme sf.project le rend"}, "steps": [{"command": "…", "exitCode": 0, "timedOut": false, "stopped": false, "seconds": 1.2, "output": "…", "truncated": false}],
  "diagnostics": [{"file": "rtl/top.v", "path": "rtl/top.v", "line": 12, "column": 0, "severity": "error", "message": "syntax error, unexpected ';'"}],
  "toolchain": {"ready": true, "suite": null}, "usage": null, "timing": null, "loaded": {"design": "build/top.json", "constraints": "tang-nano-4k.cst"}, "problem": null}
 ```
@@ -135,6 +135,7 @@ Une fois les commandes lancées, la réponse est :
 | --- | --- |
 | `built` | Toutes les commandes ont réussi ; `loaded` dit ce qui a été chargé, `null` si le manifeste ne nomme rien à charger |
 | `failed` | Une commande a échoué ou dépassé son temps : les suivantes n’ont pas été lancées, rien n’est chargé |
+| `stopped` | La construction a été arrêtée (`sf.build.stop`) : la commande en cours a été terminée, avec ce qu’elle avait lancé ; les suivantes n’ont pas été lancées, rien n’est chargé |
 | `notLoaded` | Les commandes ont réussi mais le chargement non : `problem` dit pourquoi (une autre puce dans la fenêtre, un fichier absent, un design qui ne convient pas) |
 
 - Les commandes sont lues par l’interpréteur du système (`cmd` sous Windows, `sh` ailleurs), l’une après l’autre,
@@ -146,6 +147,11 @@ Une fois les commandes lancées, la réponse est :
   `mkdir build` nu échoue, comme il échouerait de toute façon à la deuxième construction.
 - Chaque commande a dix minutes et un mébioctet de sortie gardée ; au-delà elle est arrêtée, ou sa sortie coupée
   (`truncated`).
+- **Arrêter.** `sf.build.stop()` demande à la construction en cours de s’arrêter et rend aussitôt
+  `{"stopping": true}`, ou `false` quand rien ne tourne. La commande en cours est terminée avec tout ce qu’elle a
+  lancé, son étape dit `"stopped": true`, et `sf.build` répond `stopped`. Dans la fenêtre, le bouton **Build**
+  devient **Stop** tant que les commandes tournent. Une construction lancée par l’agent s’arrête de même quand son
+  client abandonne l’appel ou que la fenêtre se ferme.
 - **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
   `Warning: …` de Yosys, `fichier:ligne: error: …` et `syntax error` d’Icarus Verilog, `fichier:ligne:colonne:` de
   GHDL. Un message sans endroit (`ERROR: Module … is not part of the design`) a un fichier vide et la ligne 0.

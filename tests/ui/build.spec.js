@@ -259,6 +259,41 @@ describe("Building the project from the window", () => {
     if (window.webFrontCapture) await webFrontCapture.screenshot("build");
   });
 
+  it("stops a build that runs: the command it is at is ended, and nothing more runs", async () => {
+    // A command that lasts, as a synthesis does, read alike by the command interpreter of Windows and by sh.
+    const waits = document.documentElement.dataset.platform === "windows" ? "ping -n 30 127.0.0.1 >nul" : "sleep 30";
+    const commands = ["echo before", waits, "echo never"];
+    await manifest((project) => ({...project, build: commands}));
+    document.getElementById("bench-tab").click();
+    const button = panel().querySelector("[data-action=build]");
+    await until(() => button.textContent === "Build" && !button.disabled, "the build offered");
+    expect(await build().stop()).toBe(false);  // Nothing runs yet
+    const built = build().build();
+    await answer("run");
+    // While the commands run, the button stops them.
+    await until(() => build().running && button.textContent === "Stop", "the build running");
+    expect(button.disabled).toBe(false);
+    expect(button.classList.contains("primary")).toBe(false);
+    expect(panel().querySelector(".section-summary").textContent).toBe("building…");
+    await new Promise((resolve) => setTimeout(resolve, 700));  // Into the command that lasts
+    if (window.webFrontCapture) await webFrontCapture.screenshot("build-stop");
+    const asked = performance.now();
+    button.click();
+    const result = await built;
+    expect(performance.now() - asked).toBeLessThan(10000);
+    expect(result.status).toBe("stopped");
+    expect(result.steps.map((step) => step.stopped)).toEqual([false, true]);
+    expect(result.steps[0].exitCode).toBe(0);
+    expect(result.loaded).toBeNull();
+    expect(readout("verdict").textContent).toBe("stopped");
+    expect(readout("verdict").dataset.status).toBe("stopped");
+    expect(readout("loaded").textContent).toBe("The build was stopped: nothing was loaded.");
+    await until(() => button.textContent === "Build" && !button.disabled, "the build offered again");
+    expect(button.classList.contains("primary")).toBe(true);
+    expect(build().running).toBe(false);
+    expect(await build().stop()).toBe(false);
+  });
+
   it("says what is wrong in a manifest, and offers nothing to run", async () => {
     await manifest((project) => ({...project, formatVersion: 2}));
     await build().refresh();

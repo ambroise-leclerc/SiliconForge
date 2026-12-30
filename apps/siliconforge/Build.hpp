@@ -132,11 +132,12 @@ struct Step {
     process::Result result;
     double          seconds{0};
 
-    [[nodiscard]] bool ok() const noexcept { return result.started && !result.timedOut && result.exitCode == 0; }
+    [[nodiscard]] bool ok() const noexcept { return result.started && !result.timedOut && !result.stopped && result.exitCode == 0; }
     [[nodiscard]] nlohmann::json toJson() const {
         return {{"command", command},
                 {"started", result.started},
                 {"timedOut", result.timedOut},
+                {"stopped", result.stopped},
                 {"exitCode", result.exitCode},
                 {"seconds", std::round(seconds * 1000.0) / 1000.0},
                 {"output", result.output},
@@ -148,6 +149,10 @@ struct Outcome {
     std::vector<Step>       steps;        ///< Those that ran: the build stops at the first that fails
     std::vector<Diagnostic> diagnostics;  ///< Of all of them, in their order
 
+    bool                    halted{false};  ///< The build was asked to stop (run())
+
+    /// The build was asked to stop: the command that was running was ended, and those after it did not run.
+    [[nodiscard]] bool stopped() const noexcept { return halted; }
     /// Every command of the manifest ran, and ended well.
     [[nodiscard]] bool ok(std::size_t commands) const noexcept {
         return steps.size() == commands && std::ranges::all_of(steps, [](const Step& step) { return step.ok(); });
@@ -308,14 +313,21 @@ struct Timing {
 }
 
 /// Runs `commands` in `directory`, in their order, with the environment of the toolchain (the programs of a suite that
-/// is not activated are then found by their name). Stops at the first that does not end well.
+/// is not activated are then found by their name). Stops at the first that does not end well. `stop`, when given, is
+/// asked before each command, and while one runs, whether the build is to stop: the command is then ended, with what
+/// it started, and no other is run.
 [[nodiscard]] inline Outcome run(const std::vector<std::string>& commands, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,
-                                 std::chrono::milliseconds limit = maxCommandTime) {
+                                 std::chrono::milliseconds limit = maxCommandTime, const std::function<bool()>& stop = {}) {
     Outcome outcome;
     for (const auto& command : commands) {
+        if (stop && stop()) {
+            outcome.halted = true;
+            break;
+        }
         const auto began = std::chrono::steady_clock::now();
-        Step       step{command, process::shell(command, directory, environment, limit, maxCommandOutput), 0};
-        step.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        Step       step{command, process::shell(command, directory, environment, limit, maxCommandOutput, stop), 0};
+        step.seconds   = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        outcome.halted = step.result.stopped;
         for (auto& diagnostic : diagnosticsOf(step.result.output))
             outcome.diagnostics.push_back(std::move(diagnostic));
         const bool ok = step.ok();
