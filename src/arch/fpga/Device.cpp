@@ -265,6 +265,16 @@ void Device::record(Trace* next) {
         trace->sample(*loaded, clock);  // The values it starts from
 }
 
+std::vector<Device::Placed> Device::placed() const {
+    std::vector<Placed> all;
+    if (!loaded)
+        return all;
+    for (std::size_t pin = 0; pin < bindings.size(); ++pin)
+        if (const auto& bound = bindings[pin])
+            all.push_back({bound->port, bound->bit, pinNumbers[pin]});
+    return all;
+}
+
 void Device::unconfigure() {
     loaded.reset();
     outputPins.clear();

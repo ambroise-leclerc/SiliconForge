@@ -241,6 +241,12 @@ du banc propose « Design signals » :
 
 - **Signals…** ouvre la liste des signaux du design, rangés par leur chemin dans la hiérarchie (un module instancié
   est un groupe qui se replie). Un filtre cherche par nom ; les noms que Yosys a donnés sont montrés sur demande.
+- **Les ports du design sont ses broches.** Un signal qui est un port du design le dit, avec son sens et la broche où
+  les contraintes l’ont placé (« out · pin 10 ») ; **Tick the ports** les coche tous. Suivi avec les signaux internes,
+  un port montre ce que fait sa broche telle que le design la voit, sur le même axe de temps qu’eux. Ce que le circuit
+  fait de la broche (une tension, une charge) reste l’affaire des instruments du banc.
+
+  ![Le choix des signaux du clignotant : l’horloge, la touche et la LED sont des ports, chacun avec sa broche](images/design-signals-ports.png)
 - Un signal d’un bit est une ligne ; un bus est une bande qui porte sa valeur, en hexadécimal, en décimal ou en binaire.
   La valeur à droite de chaque nom est celle du bord droit du tracé.
 - **Live** suit le design ; un glissement du tracé le fige pour regarder en arrière. La molette et les boutons − et +
@@ -279,7 +285,7 @@ Le pont les sert par cinq fonctions :
 
 | Fonction | Rôle |
 | --- | --- |
-| `sf.design.signals()` | `{"signals": [{"name", "width", "hidden"}], "watched": [noms]}` : les signaux du design avec leur chemin (`uart.tx.counter`), `hidden` pour ceux que Yosys a nommés. Vide sans FPGA ou sans design |
+| `sf.design.signals()` | `{"signals": [{"name", "width", "hidden"}], "watched": [noms]}` : les signaux du design avec leur chemin (`uart.tx.counter`), `hidden` pour ceux que Yosys a nommés. Un port du design a aussi `"port": {"direction": "input"\|"output"\|"inout", "pins": [...]}` : la broche de chaque bit, poids faible d’abord, `null` pour un bit que les contraintes ne placent pas. Vide sans FPGA ou sans design |
 | `sf.design.watch(noms)` | Suit ces signaux (un tableau JSON de noms, 64 au plus) à la place des précédents. Refusé en bloc par `siliconforge.unknownSignal` (`<nom>: …`), `siliconforge.notAnFpga` ou `siliconforge.overLimit` |
 | `sf.design.changes({"epoch", "cursor", "tail"})` | Les changements depuis le curseur : `{"epoch", "first", "from", "next", "now", "clockHz", "signals", "changes": [[cycle, signal, valeur]]}`, la valeur étant ses bits, poids fort en tête. Avec `tail`, un lecteur en retard de plus d’un appel (16 384 changements) reçoit les derniers plutôt que les suivants |
 | `sf.design.trigger({"signal", "edge"})` | Arme un déclenchement sur un signal suivi, à la place du précédent : `edge` vaut `rising` (par défaut), `falling` ou `change`. La capture continue jusqu’à ce changement, puis pour la moitié de ce qu’elle garde, et s’arrête ; `sf.design.changes` le dit par `trigger`, `triggered` (`{"cycle", "change"}`) et `stopped`. Armer de nouveau la laisse relever ; un `signal` vide désarme. Refusé par `siliconforge.unknownSignal` |

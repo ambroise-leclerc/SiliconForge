@@ -2745,15 +2745,34 @@ private:
         });
         // The signals of the design of an FPGA (#347). sf.design.signals: {"signals": [{"name", "width", "hidden"}],
         // "watched": [names]}, the names with their path in the hierarchy ("uart.tx.counter"), `hidden` for those Yosys
-        // named; empty for a chip that is not an FPGA or has no design.
+        // named; empty for a chip that is not an FPGA or has no design. A signal that is a port of the design also has
+        // "port": {"direction": "input", "output" or "inout", "pins": [...]}, the pin of the package the constraints
+        // placed each of its bits on, least significant first, null for a bit they did not place: watched with the
+        // signals inside the design, it is what the pin does as the design sees it.
         app.cppFunction("sf.design.signals", [this] {
             return simulation.access([&](core::Device& mcu) {
                 followDesign(mcu);
                 nlohmann::json signals = nlohmann::json::array(), top = nullptr;
                 if (const auto* chip = dynamic_cast<const fpga::Device*>(&mcu); chip && chip->design()) {
                     top = chip->design()->name();
-                    for (const auto& signal : chip->design()->signals())
-                        signals.push_back({{"name", signal.name}, {"width", signal.width}, {"hidden", signal.hidden}});
+                    const auto ports  = chip->design()->ports();
+                    const auto placed = chip->placed();
+                    for (const auto& signal : chip->design()->signals()) {
+                        nlohmann::json listed{{"name", signal.name}, {"width", signal.width}, {"hidden", signal.hidden}};
+                        // A port of the top has a signal of its name, of its width.
+                        if (const auto port = std::ranges::find(ports, signal.name, &fpga::Design::Port::name);
+                            port != ports.end() && port->width == signal.width) {
+                            nlohmann::json pins = nlohmann::json::array();
+                            pins.get_ref<nlohmann::json::array_t&>().resize(signal.width);  // null: not placed
+                            for (const auto& place : placed)
+                                if (place.port == static_cast<std::size_t>(port - ports.begin()) && place.bit < signal.width)
+                                    pins[place.bit] = place.pin;
+                            using enum fpga::Direction;
+                            listed["port"] = {{"direction", port->direction == Input ? "input" : port->direction == Output ? "output" : "inout"},
+                                              {"pins", std::move(pins)}};
+                        }
+                        signals.push_back(std::move(listed));
+                    }
                 }
                 // The design these signals are those of, by its top and the number it was installed with: what a caller
                 // decides from this list is of that design, and of no other installed meanwhile.

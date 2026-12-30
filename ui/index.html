@@ -334,7 +334,10 @@
           <form method="dialog">
             <h3>Signals of the design</h3>
             <input type="search" data-signals-filter placeholder="Filter by name" aria-label="Filter the signals by name">
-            <label class="signals-option"><input type="checkbox" data-signals-hidden> Show the names Yosys gave</label>
+            <div class="signals-options">
+              <label class="signals-option"><input type="checkbox" data-signals-hidden> Show the names Yosys gave</label>
+              <button type="button" class="small" data-action="signals-ports" title="Tick every port of the design: what its pins do, as the design sees them">Tick the ports</button>
+            </div>
             <div class="signals-tree"></div>
             <p class="error" data-signals-error role="alert"></p>
             <div class="actions"><button type="submit" value="cancel" class="small">Cancel</button><button type="submit" value="watch" class="small primary">Watch</button></div>

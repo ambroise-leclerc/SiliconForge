@@ -969,6 +969,19 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
     const auto listed = Json::parse(web.call("sf.design.signals"));
     // The design the signals are those of: its top, and the number it was installed with.
     checkEqual(listed.at("top"), "blink");
+    {
+        // A port of the design says its direction and the pin the constraints placed it on; a signal inside has none.
+        const auto named = [&](std::string_view name) {
+            for (const auto& signal : listed.at("signals"))
+                if (signal.at("name").get<std::string>() == name)
+                    return signal;
+            return Json{};
+        };
+        check(named("led").at("port") == Json({{"direction", "output"}, {"pins", {10}}}));
+        check(named("clk").at("port") == Json({{"direction", "input"}, {"pins", {45}}}));
+        check(named("key").at("port") == Json({{"direction", "input"}, {"pins", {15}}}));
+        check(named("counter").is_object() && !named("counter").contains("port"));
+    }
     const auto revision = listed.at("revision").get<unsigned>();
     check(revision > 0);
     {
