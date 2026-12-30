@@ -135,9 +135,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     const failed = (error) => { showError(error); sync(); };
     if (value === "__new__") { sync(); openNew(); return; }
     try {
-      if (value.startsWith("file:")) await call("sf.circuit.open", value.slice(5));
+      if (value.startsWith("file:")) { await call("sf.circuit.open", value.slice(5)); noteOpened("file", value.slice(5)); }
       else if (value.startsWith("draft:")) await call("sf.circuit.restore", value.slice(6));
-      else await api.selectCircuit(value);
+      else { await api.selectCircuit(value); noteOpened("circuit", value); }
       showError(null);
     } catch (error) { failed(error); }
     refreshList();
@@ -317,8 +317,32 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     return group;
   };
 
+  // What was opened lately (#312): the circuits of the project, the circuits of the application and the examples, the
+  // latest first, kept with the preferences of the window. The New card offers them again.
+  const recentKey = "siliconforge.recent", recentMost = 6;
+  const recents = () => {
+    try {
+      const kept = JSON.parse(window.SiliconForgePrefs.get(recentKey) ?? "[]");
+      return Array.isArray(kept) ? kept.filter((entry) => ["example", "file", "circuit"].includes(entry?.kind) && typeof entry.id === "string" && entry.id) : [];
+    } catch { return []; }
+  };
+  /** Notes that something was opened: `kind` is "example", "file" (a circuit of the project, by its path) or "circuit" (one of the application). */
+  const noteOpened = (kind, id) => {
+    const kept = recents().filter((entry) => !(entry.kind === kind && entry.id === id));
+    kept.unshift({kind, id});
+    window.SiliconForgePrefs.set(recentKey, JSON.stringify(kept.slice(0, recentMost)));
+  };
+  const openRecent = async ({kind, id}) => {
+    if (kind === "example") await api.loadExample(id);
+    else if (kind === "file") { await call("sf.circuit.open", id); noteOpened(kind, id); }
+    else { await api.selectCircuit(id); noteOpened(kind, id); }
+    showError(null);
+    refreshList();
+  };
+
   const openNew = async () => {
-    const [mcus, targets] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => [])]);
+    const [mcus, targets, examples] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => []), api.examples?.().catch(() => []) ?? []]);
+    const circuits = list;  // The circuits there are now: one that is gone is not offered again
     openCard($("circuit-new"), "New circuit", (form) => {
       const name = document.createElement("input");
       name.name = "name";
@@ -381,13 +405,14 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
           radio.name = "support";
           radio.value = value;
           radio.checked = value === preselected;
-          radio.addEventListener("change", () => { lengths.hidden = (value !== "full" && !value.startsWith("board:")) || standalone(value); });
+          radio.addEventListener("change", () => { lengths.dataset.unasked = String((value !== "full" && !value.startsWith("board:")) || standalone(value)); lengths.hidden = lengths.dataset.unasked === "true" || form.elements.namedItem("start")?.value === "example"; });
           const label = document.createElement("label");
           label.className = "sf-support-tile";
           label.append(radio, supports.thumbnail(value, boards.find((board) => `board:${board.id}` === value)), ` ${text}`);
           return label;
         }));
-        lengths.hidden = standalone(preselected);
+        lengths.dataset.unasked = String(standalone(preselected));
+        lengths.hidden = lengths.dataset.unasked === "true" || form.elements.namedItem("start")?.value === "example";
         // An adapter longer than a half board asks for the long one: the 44 columns of a QFN-88, on 60.
         const widest = Math.max(0, ...boards.filter((board) => board.mount !== "standalone").map((board) => board.size?.[0] ?? 0));
         const length = form.elements.namedItem("board-length");
@@ -446,9 +471,54 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       list.hidden = tiled;
       chips.hidden = !tiled;
       const error = errorLine();
-      form.append(field("Name", name), environment, about, chips, list, support, lengths, error, actions(button("Create", {primary: true, type: "submit"})));
+      // Where the project starts from (#312): an empty board, made here, or an example, chosen in the gallery, which
+      // shows those of the environment chosen first, each with its circuit drawn.
+      const start = choiceGroup("sf-choices-start", "Start from", [
+        choiceTile("start", "empty", {title: "An empty board", caption: "The chip on its support, to wire", checked: true,
+          glyph: `<rect x="4" y="8" width="24" height="16" rx="2"/><path d="M8 13h2M13 13h2M18 13h2M23 13h2M8 19h2M13 19h2M18 19h2M23 19h2"/>`}),
+        choiceTile("start", "example", {title: "An example", caption: "Its circuit and what runs on it",
+          glyph: `<rect x="4" y="6" width="10" height="8" rx="1.5"/><rect x="18" y="6" width="10" height="8" rx="1.5"/><rect x="4" y="18" width="10" height="8" rx="1.5"/><rect x="18" y="18" width="10" height="8" rx="1.5"/>`}),
+      ]);
+      const go = button("Create", {primary: true, type: "submit"});
+      const fromExample = () => form.elements.namedItem("start").value === "example";
+      // An example brings its own name, its support and its board: what an empty board asks is not asked for it.
+      const nameField = field("Name", name);
+      const showStart = () => {
+        const example = fromExample();
+        nameField.hidden = example;
+        support.hidden = example;
+        lengths.hidden = example || lengths.dataset.unasked === "true";
+        go.textContent = example ? "Choose an example…" : "Create";
+      };
+      start.addEventListener("change", showStart);
+      // What was opened lately, to open again in one click.
+      // By the name it has now; what is no longer there (an example of another version, a file removed) is left out.
+      const titleOf = ({kind, id}) => (kind === "example" ? examples.find((example) => example.id === id)?.title
+        : kind === "file" ? circuits.project.find((entry) => entry.path === id)?.name
+        : circuits.builtin.includes(id) ? id : null) ?? null;
+      const known = recents().map((entry) => ({...entry, title: titleOf(entry)})).filter((entry) => entry.title);
+      const recent = document.createElement("fieldset");
+      recent.className = "sf-card-lengths sf-recent";
+      recent.hidden = !known.length;
+      const recentLegend = document.createElement("legend");
+      recentLegend.textContent = "Recent";
+      recent.append(recentLegend, ...known.map((entry) => {
+        const again = button(entry.title, {onClick: () => { closeCard(); openRecent(entry).catch((failure) => showError(failure)); }});
+        again.className = "small sf-recent-entry";
+        again.dataset.recent = `${entry.kind}:${entry.id}`;
+        again.title = entry.kind === "example" ? "An example" : entry.kind === "file" ? `A circuit of the project: ${entry.id}` : "A circuit of the application";
+        return again;
+      }));
+      form.append(recent, nameField, environment, about, chips, list, start, support, lengths, error, actions(go));
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (fromExample()) {
+          // The gallery, with the examples of the environment chosen here first.
+          const chosen = environmentOf(mcu.value);
+          closeCard();
+          api.exampleGallery?.open($("project-menu").querySelector("summary"), {environment: chosen});
+          return;
+        }
         // The supports of the microcontroller chosen, not those of the one before, even when it changes during the wait.
         for (let waited = null; waited !== filling;) await (waited = filling);
         if (!form.isConnected) return;  // The card was closed meanwhile
@@ -622,7 +692,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   cards.className = "ce-starter-cards";
   const help = document.createElement("p");
   help.className = "ce-starter-help";
-  help.innerHTML = "or press <kbd>A</kbd> to browse the catalog, <kbd>1</kbd>–<kbd>5</kbd> for common parts";
+  help.innerHTML = "<span data-lead>or press</span> <kbd>A</kbd> to browse the catalog, <kbd>1</kbd>–<kbd>5</kbd> for common parts";
   // The examples (a firmware with its circuit) are a click away: the link opens their gallery (ui/examples.js).
   // They are not cards here: over a bare board, more cards would take the drops meant for the board and overflow it.
   const more = document.createElement("button");
@@ -669,6 +739,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     try { offered = JSON.parse(await call("sf.circuit.starters")); } catch (error) { console.warn(error.message ?? error); }
     if (startersFor !== key) return;
     starters = offered;
+    // Without a starter for this chip, the line stands alone: it starts its own sentence.
+    help.querySelector("[data-lead]").textContent = offered.length ? "or press" : "Press";
     cards.replaceChildren(...offered.map((starter) => {
       const element = document.createElement("button");
       element.type = "button";
@@ -756,6 +828,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     useDisk,
     get list() { return structuredClone(list); },
     get starters() { return strip.hidden ? [] : starters.map((starter) => starter.id); },
+    /** What was opened lately, the latest first: [{kind: "example" | "file" | "circuit", id}]. */
+    get recents() { return recents(); },
+    noteOpened,
     get startersElement() { return strip; },
     start,
     get toast() { return draftToast?.isConnected ? draftToast : null; },

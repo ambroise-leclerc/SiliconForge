@@ -148,6 +148,7 @@
     /** Loads a built-in firmware with its circuit and runs it. */
     loadExample: async (id) => {
       await restarting("sf.loadExample", id);
+      circuitFiles?.noteOpened("example", id);  // The New card offers it again (#312)
       await watchWithAnalyser(id);
     },
     /** State of a component of the circuit in the last frame: {brightness}, {pressed}, {position, voltage}... */
