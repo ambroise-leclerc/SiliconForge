@@ -1339,7 +1339,11 @@ public:
         return nlohmann::json{{"board", board}, {"created", std::move(created)}, {"kept", std::move(kept)}}.dump();
     }
 
-    [[nodiscard]] std::string build(const std::string& request) {
+    /// Who asks for a build. The window gives back the commands the person agreed to, and that agreement is kept. The
+    /// agent gives nothing: it builds with what the person last agreed to in the window, and can agree to nothing itself.
+    enum class Builder { Window, Agent };
+
+    [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window) {
         const auto manifest = projectManifest();
         if (!manifest)
             throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
@@ -1348,12 +1352,18 @@ public:
                                         manifest->declared ? std::string{"The manifest names no command (\"build\")"}
                                                            : "The project has no manifest (" + std::string{siliconforge::project::manifestName} + ")"};
         const auto dump  = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
-        const auto asked = nlohmann::json::parse(request, nullptr, false);
-        if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
-            return dump({{"status", "approval"}, {"commands", manifest->build}});
-        // What the person agreed to in the window is kept as long as the application runs: the agent builds with it
-        // (the tool `build`), and with nothing else.
-        {
+        if (from == Builder::Agent) {
+            // The commands of the manifest as it is now are those the person last agreed to in the window, or nothing
+            // runs: checked here, where they are run, and never changed by the agent.
+            std::scoped_lock lock{approvedMutex};
+            if (approvedBuild != manifest->build)
+                return dump({{"status", "approval"}, {"commands", manifest->build}});
+        } else {
+            const auto asked = nlohmann::json::parse(request, nullptr, false);
+            if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
+                return dump({{"status", "approval"}, {"commands", manifest->build}});
+            // What the person agreed to in the window is kept as long as the application runs: the agent builds with
+            // it (the tool `build`), and with nothing else. Only the latest agreement holds, as in the window.
             std::scoped_lock lock{approvedMutex};
             approvedBuild = manifest->build;
         }
@@ -1967,13 +1977,8 @@ private:
                        schema({{"run", {{"type", "boolean"}, {"default", true}}}}), true,
                        {}, [this](const Json& arguments, const std::function<bool()>&) {
                            const auto run = mcp::flag(arguments, "run", true);
-                           std::vector<std::string> agreed;
-                           {
-                               std::scoped_lock lock{approvedMutex};
-                               agreed = approvedBuild;
-                           }
-                           // The answer of the window: the commands to agree to, or what the build did.
-                           auto answer = Json::parse(build(Json{{"approve", agreed}}.dump()));
+                           // The commands to agree to, or what the build did: the agent gives no agreement of its own.
+                           auto answer = Json::parse(build("{}", Builder::Agent));
                            if (answer.at("status") == "approval")
                                throw mcp::ToolError{std::format("The person has not agreed to run these commands: ask them to press Build in the Build "
                                                                 "section of the window, where the commands are shown, then call build again. {}",

@@ -2336,6 +2336,11 @@ const Scenario theAgentWorksOnAnFpgaWithItsOwnTools{"The agent is told how a des
         check(refusalOf(tool(bridge, "build")).contains("one more"));
         checkEqual(Json::parse(bridge.build(Json{{"approve", more}}.dump())).at("status"), "built");
         checkEqual(data(tool(bridge, "build")).at("steps").size(), more.size());
+        // Only the latest agreement holds, as in the window: back to the first commands, the agent is refused again,
+        // and its own calls never count as an agreement.
+        manifest(commands);
+        check(refusalOf(tool(bridge, "build")).contains("has not agreed"));
+        check(refusalOf(tool(bridge, "build")).contains("has not agreed"));
     });
     then("the service has no tool that builds", [&] {
         app::Simulation other{mcu::create("atmega328p")};
