@@ -955,7 +955,8 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
     const auto changes = [&](double epoch, double cursor) { return Json::parse(web.call("sf.design.changes", {Json{{"epoch", epoch}, {"cursor", cursor}}.dump()})); };
 
     // A microcontroller has no design: nothing to list, and nothing to watch.
-    check(Json::parse(web.call("sf.design.signals")) == Json({{"signals", Json::array()}, {"watched", Json::array()}}));
+    check(Json::parse(web.call("sf.design.signals")).at("signals").empty() && Json::parse(web.call("sf.design.signals")).at("watched").empty() &&
+          Json::parse(web.call("sf.design.signals")).at("top").is_null());
     checkEqual(rejection([&] { web.call("sf.design.watch", {R"(["counter"])"}); }).code(), app::error_code::notAnFpga);
 
     web.select("gw1nsr-4c");
@@ -966,6 +967,20 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
     web.loadCircuit("fpga-blink.json", circuit::builtinDescription("fpga-blink").dump());
     web.call("sf.loadDesign", {"blink.json", source("designs/blink/blink.json"), source("designs/blink/tang-nano-4k.cst")});
     const auto listed = Json::parse(web.call("sf.design.signals"));
+    // The design the signals are those of: its top, and the number it was installed with.
+    checkEqual(listed.at("top"), "blink");
+    const auto revision = listed.at("revision").get<unsigned>();
+    check(revision > 0);
+    {
+        // Watched under that number, and refused under another: a choice listed for a design is not applied to the next.
+        checkEqual(Json::parse(web.call("sf.design.watch", {Json{{"names", {"led"}}, {"revision", revision}}.dump()})).at("watched"), Json::array({"led"}));
+        checkEqual(rejection([&] { web.call("sf.design.watch", {Json{{"names", {"led"}}, {"revision", revision + 1}}.dump()}); }).code(), app::error_code::unknownSignal);
+        checkEqual(Json::parse(web.call("sf.design.signals")).at("watched"), Json::array({"led"}));  // The refusal changed nothing
+        // The capture names the design too.
+        checkEqual(changes(-1, 0).at("top"), "blink");
+        checkEqual(changes(-1, 0).at("revision").get<unsigned>(), revision);
+        web.call("sf.design.watch", {"[]"});
+    }
     const auto named  = [&](std::string_view name) {
         return std::ranges::find_if(listed.at("signals"), [&](const Json& signal) { return signal.at("name").get<std::string>() == name; });
     };
@@ -1057,7 +1072,8 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
         check(changes(-1, 0).at("changes").empty());
         web.call("sf.design.watch", {R"(["led"])"});
         web.select("atmega328p");
-        check(Json::parse(web.call("sf.design.signals")) == Json({{"signals", Json::array()}, {"watched", Json::array()}}));
+        check(Json::parse(web.call("sf.design.signals")).at("signals").empty() && Json::parse(web.call("sf.design.signals")).at("watched").empty() &&
+          Json::parse(web.call("sf.design.signals")).at("top").is_null());
     });
 }};
 
