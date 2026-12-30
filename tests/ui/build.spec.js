@@ -112,15 +112,19 @@ describe("Building the project from the window", () => {
     const usage = [...panel().querySelectorAll("[data-section=usage] > .build-usage tr")].map((row) => [...row.children].slice(0, 3).map((cell) => cell.textContent));
     expect(panel().querySelector("[data-section=usage]").hidden).toBe(false);
     expect(readout("usage-file").textContent).toBe("usage.json");
+    // The command of this project writes no report: those shown were there before, and the section says so.
+    expect(result.usage.written).toBe(false);
+    expect(readout("usage-age").hidden).toBe(false);
     expect(usage).toEqual([["LUTs", "26 / 4608", "0.6 %"], ["Registers", "24 / 3456", "0.7 %"], ["Block RAMs", "0 / 10", "0 %"], ["PLLs", "0 / 2", "0 %"]]);
     expect(panel().querySelector("[data-list=usage] meter").value).toBe(26);
     expect(panel().querySelectorAll("[data-list=usage] .over").length).toBe(0);
     expect(readout("usage-problem").hidden).toBe(true);
     expect([...panel().querySelectorAll("[data-list=cells] tr")].map((row) => row.textContent)).toEqual(["ALU24", "DFFR24", "GND1", "IBUF2", "LUT12", "OBUF1", "VCC1"]);
-    expect(panel().querySelector(".section-summary").textContent).toContain("26 / 4608 LUT");
+    expect(panel().querySelector(".section-summary").textContent).not.toContain("LUT");  // Not of this build: not in the header
     // What place and route says, from the report the manifest names: the clock reaches 198.6 MHz for the 27 asked.
     expect(panel().querySelector("[data-section=timing]").hidden).toBe(false);
     expect(readout("timing-file").textContent).toBe("timing.json");
+    expect(readout("timing-age").hidden).toBe(false);
     expect(readout("timing-problem").hidden).toBe(true);
     expect(readout("no-clock").hidden).toBe(true);
     expect([...panel().querySelectorAll("[data-list=clocks] tr")].map((row) => [...row.children].map((cell) => cell.textContent)))
@@ -131,7 +135,7 @@ describe("Building the project from the window", () => {
     expect(placed).toContain("DFF24 / 3456");
     expect(placed).toContain("IOB3 / 39");
     expect(placed.some((row) => row.startsWith("BSRAM"))).toBe(false);  // None is used
-    expect(panel().querySelector(".section-summary").textContent).toContain("198.6 MHz");
+    expect(panel().querySelector(".section-summary").textContent).not.toContain("MHz");
     panel().scrollIntoView({block: "start"});
     if (window.webFrontCapture) await webFrontCapture.screenshot("build-usage");
     const steps = [...panel().querySelectorAll("[data-list=steps] details")];
@@ -190,7 +194,7 @@ describe("Building the project from the window", () => {
     expect([...rows[1].children].map((cell) => cell.textContent)).toEqual(["free", "140.0 MHz", "", ""]);
     expect(rows[1].classList.contains("over")).toBe(false);
     expect(panel().querySelector("[data-list=placed] tr").classList.contains("over")).toBe(true);
-    expect(panel().querySelector(".section-summary").textContent).toContain("81.25 MHz (not met)");
+    expect(readout("timing-age").hidden).toBe(false);
     // A design without a clock, then what is not a report of nextpnr.
     await write("timing.json", JSON.stringify({fmax: {}, utilization: {}}));
     await build().build();

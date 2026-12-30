@@ -86,6 +86,7 @@ window.SiliconForgeBuild = (root, host) => {
       $("[data-section=usage]").hidden = !usage;
       if (usage) {
         $("[data-readout=usage-file]").textContent = usage.file;
+        $("[data-readout=usage-age]").hidden = usage.written !== false || Boolean(usage.problem);  // Said: it may not be of this design
         const problem = $("[data-readout=usage-problem]");
         problem.hidden = !usage.problem;
         problem.textContent = usage.problem ? `${usage.file}: ${usage.problem}` : "";
@@ -106,7 +107,7 @@ window.SiliconForgeBuild = (root, host) => {
         $("[data-section=cells]").hidden = cells.length === 0;
         $("[data-list=cells]").replaceChildren(...cells.map(([type, count]) => h("tr", {}, h("th", {scope: "row"}, type), h("td", {class: "value"}, String(count)))));
         const luts = usage.resources.find((resource) => resource.name === "luts");
-        if (luts && !stale) summary += luts.available !== null ? ` · ${luts.used} / ${luts.available} LUT` : ` · ${luts.used} LUT`;
+        if (luts && !stale && usage.written !== false) summary += luts.available !== null ? ` · ${luts.used} / ${luts.available} LUT` : ` · ${luts.used} LUT`;
       }
       // What place and route says, when the manifest names the report of nextpnr: the frequency each clock reaches
       // against the one asked for, one that does not reach it said so; what the placed design takes a click away.
@@ -115,6 +116,7 @@ window.SiliconForgeBuild = (root, host) => {
       if (timing) {
         const mhz = (value) => `${value.toFixed(value < 100 ? 2 : 1)} MHz`;
         $("[data-readout=timing-file]").textContent = timing.file;
+        $("[data-readout=timing-age]").hidden = timing.written !== false || Boolean(timing.problem);
         const problem = $("[data-readout=timing-problem]");
         problem.hidden = !timing.problem;
         problem.textContent = timing.problem ? `${timing.file}: ${timing.problem}` : "";
@@ -130,7 +132,7 @@ window.SiliconForgeBuild = (root, host) => {
           h("td", {class: "value"}, resource.available === null ? String(resource.used) : `${resource.used} / ${resource.available}`))));
         // The header says the clock that is closest to what was asked of it, or the slowest one.
         const tightest = [...timing.clocks].sort((a, b) => (a.constraint === null ? Infinity : a.achieved / a.constraint) - (b.constraint === null ? Infinity : b.achieved / b.constraint) || a.achieved - b.achieved)[0];
-        if (tightest && !stale) summary += ` · ${mhz(tightest.achieved)}${tightest.met ? "" : " (not met)"}`;
+        if (tightest && !stale && timing.written !== false) summary += ` · ${mhz(tightest.achieved)}${tightest.met ? "" : " (not met)"}`;
       }
       // The messages of the tools: one that names a file opens it at its line.
       $("[data-list=diagnostics]").replaceChildren(...result.diagnostics.map((entry) => {

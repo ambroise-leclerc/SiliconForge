@@ -173,7 +173,7 @@ la puce. Une seconde commande le dit, en synthétisant pour la puce et en écriv
 Après une construction réussie, `sf.build` lit ce rapport et rend `usage` :
 
 ```json
-{"file": "build/usage.json", "problem": null,
+{"file": "build/usage.json", "written": true, "problem": null,
  "cells": {"ALU": 24, "DFFR": 24, "GND": 1, "IBUF": 2, "LUT1": 2, "OBUF": 1, "VCC": 1},
  "resources": [{"name": "luts", "used": 26, "available": 4608, "over": false},
                {"name": "registers", "used": 24, "available": 3456, "over": false},
@@ -197,6 +197,9 @@ La section Build de la fenêtre montre ces ressources avec ce que la puce en a, 
 donne les cellules par type sur demande.
 
 ![La section Build après une construction : ce que le clignotant prend d’un GW1NSR-4C](images/build-usage.png)
+
+(La commande de ce projet de test n’écrit pas ses rapports : la section dit qu’ils viennent d’une construction
+précédente.)
 
 ## Jusqu’au bitstream : placement-routage
 
@@ -238,7 +241,7 @@ gowin_pack -d GW1N-9C -o build/top.fs build/pnr.json
 - Après une construction réussie, `sf.build` rend `timing` :
 
   ```json
-  {"file": "build/timing.json", "problem": null,
+  {"file": "build/timing.json", "written": true, "problem": null,
    "clocks": [{"name": "clk_IBUF_I_O", "achieved": 198.57, "constraint": 27.0, "met": true}],
    "placed": [{"name": "ALU", "used": 26, "available": 3456, "over": false},
               {"name": "DFF", "used": 24, "available": 3456, "over": false},
@@ -251,6 +254,10 @@ gowin_pack -d GW1N-9C -o build/top.fs build/pnr.json
 - La section Build montre ces fréquences, signale une horloge qui ne tient pas la sienne, et donne l’occupation sur
   demande ; son en-tête replié dit l’horloge la plus proche de sa limite.
 - Un rapport absent ou qui n’en est pas un ne défait pas la construction : `problem` dit pourquoi.
+- **`written`** dit si cette construction a écrit le rapport (`usage` comme `timing`). Après une construction réussie,
+  un rapport que les commandes ont laissé tel qu’il était est lu quand même (une construction qui ne refait que ce qui
+  a changé le laisse valable) avec `written` à `false` : la section dit alors qu’il vient d’une construction
+  précédente, et l’en-tête replié ne le reprend pas.
 - **Une horloge qui ne tient pas sa fréquence fait échouer la construction** : nextpnr sort en erreur (son message,
   `ERROR: Max frequency for clock … (FAIL at …)`, est relevé), après avoir écrit son rapport. Ce rapport est lu quand
   même, parce que cette construction l’a écrit : la section dit quelle horloge ne tient pas, et de combien. Un rapport
