@@ -312,7 +312,13 @@ window.SiliconForgeBuild = (root, host) => {
     stopping = true;
     render();
     try {
-      return JSON.parse(await host.call("sf.build.stop")).stopping;
+      // Asked again until the application has the build: it may not have reached it yet (its worker is busy), and
+      // the request would be lost. The build that ends meanwhile needs no stopping.
+      while (running) {
+        if (JSON.parse(await host.call("sf.build.stop")).stopping) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return false;
     } catch (error) {
       stopping = false;
       failure = error.message ?? String(error);

@@ -147,11 +147,12 @@ Une fois les commandes lancées, la réponse est :
   `mkdir build` nu échoue, comme il échouerait de toute façon à la deuxième construction.
 - Chaque commande a dix minutes et un mébioctet de sortie gardée ; au-delà elle est arrêtée, ou sa sortie coupée
   (`truncated`).
-- **Arrêter.** `sf.build.stop()` demande à la construction en cours de s’arrêter et rend aussitôt
-  `{"stopping": true}`, ou `false` quand rien ne tourne. La commande en cours est terminée avec tout ce qu’elle a
-  lancé, son étape dit `"stopped": true`, et `sf.build` répond `stopped`. Dans la fenêtre, le bouton **Build**
-  devient **Stop** tant que les commandes tournent. Une construction lancée par l’agent s’arrête de même quand son
-  client abandonne l’appel ou que la fenêtre se ferme.
+- **Arrêter.** `sf.build.stop()` demande à la construction de la fenêtre de s’arrêter et rend aussitôt
+  `{"stopping": true}`, ou `false` quand la fenêtre n’a pas de construction en attente ou en cours. La commande en
+  cours est terminée avec tout ce qu’elle a lancé, son étape dit `"stopped": true`, et `sf.build` répond
+  `stopped` ; une construction qui attendait son tour derrière une autre ne lance rien. Dans la fenêtre, le bouton
+  **Build** devient **Stop** tant que la construction est demandée. Une construction lancée par l’agent n’est pas
+  arrêtée par ce bouton : elle s’arrête quand son client abandonne l’appel ou que la fenêtre se ferme.
 - **Diagnostics.** Les messages qui nomment un endroit d’un source sont relevés : `fichier:ligne: ERROR: …` et
   `Warning: …` de Yosys, `fichier:ligne: error: …` et `syntax error` d’Icarus Verilog, `fichier:ligne:colonne:` de
   GHDL. Un message sans endroit (`ERROR: Module … is not part of the design`) a un fichier vide et la ligne 0.

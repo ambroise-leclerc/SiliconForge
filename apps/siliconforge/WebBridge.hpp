@@ -1404,8 +1404,32 @@ public:
             std::scoped_lock lock{approvedMutex};
             approvedBuild = manifest->build;
         }
-        if (!one.owns_lock())
-            one.lock();  // The window waits here: the person agreed to these very commands
+        // A build of the window can be stopped from the window (sf.build.stop), from here on: while it waits its turn
+        // behind another build, and while its commands run. The request is for the builds of the window, not for one
+        // of the agent that would be running meanwhile, which stops when its client gives up. What was asked before
+        // the window had a build was asked of the one before.
+        struct WindowBuild {
+            WebBridge* bridge;
+            explicit WindowBuild(WebBridge* owner) : bridge(owner) {
+                if (bridge && bridge->windowBuilds.fetch_add(1) == 0)
+                    bridge->windowStopAsked = false;
+            }
+            WindowBuild(const WindowBuild&)            = delete;
+            WindowBuild& operator=(const WindowBuild&) = delete;
+            ~WindowBuild() {
+                if (bridge)
+                    --bridge->windowBuilds;
+            }
+        } const ofWindow{from == Builder::Window ? this : nullptr};
+        const auto stopAsked = [&] { return from == Builder::Window ? windowStopAsked.load() : static_cast<bool>(abandoned && abandoned()); };
+        // The window waits here: the person agreed to these very commands. Asked to stop while it waits, it does not
+        // take its turn: none of its commands runs (build::run asks before the first one), and the build that has the
+        // turn goes on.
+        while (!one.owns_lock() && !one.try_lock()) {
+            if (stopAsked())
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        }
 
         // The directories of what the manifest says the commands write (a design, a firmware, a report) are made first:
         // a tool does not make the directory of its output, and no command that would is read alike by the command
@@ -1434,16 +1458,9 @@ public:
         };
         const auto usageBefore = stamp(manifest->usage), timingBefore = stamp(manifest->timing);
         const auto chain       = toolchain::discover();
-        // A build that is asked to stop (sf.build.stop) ends the command that runs, with what it started, and runs no
-        // other. What was asked before this build had its turn was asked of the one before it.
-        buildStopAsked = false;
-        building       = true;
-        struct Ended {
-            std::atomic<bool>& running;
-            ~Ended() { running = false; }
-        } const ended{building};
-        const auto outcome = build::run(manifest->build, workspace, chain.environment, build::maxCommandTime,
-                                        [&] { return buildStopAsked.load() || (abandoned && abandoned()); });
+        // A build that is asked to stop ends the command that runs, with what it started, and runs no other; asked
+        // while it waited its turn, it runs none.
+        const auto outcome = build::run(manifest->build, workspace, chain.environment, build::maxCommandTime, stopAsked);
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
         for (const auto& step : outcome.steps)
             steps.push_back(step.toJson());
@@ -2956,15 +2973,17 @@ private:
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
         if (capabilities.build)
             onBenchWorker("sf.build", [this](std::string request) { return build(request); });
-        // sf.build.stop() asks the build that runs to stop: the command it is at is ended, with what it started, and
-        // those after it do not run; sf.build then answers with the status "stopped". Answered at once, on the server
-        // context, while the build holds its worker: {"stopping": whether a build was running}.
+        // sf.build.stop() asks the build of the window to stop: the command it is at is ended, with what it started,
+        // and those after it do not run; one that still waits its turn runs none. sf.build then answers with the status
+        // "stopped". A build of the agent is not the window's to stop: it stops when its client gives up. Answered at
+        // once, on the server context, while the build holds its worker: {"stopping": whether the window has a build
+        // that waits or runs}.
         if (capabilities.build)
             app.cppFunction("sf.build.stop", [this] {
-                const bool running = building.load();
-                if (running)
-                    buildStopAsked = true;
-                return nlohmann::json{{"stopping", running}}.dump();
+                const bool active = windowBuilds.load() > 0;
+                if (active)
+                    windowStopAsked = true;
+                return nlohmann::json{{"stopping", active}}.dump();
             });
         app.cppFunction("sf.files.list", [this, json] { return json(sources.list()); });
         app.cppFunction("sf.files.read", [this, reply](std::string path) { return reply(sources.read(path)); });
@@ -3338,8 +3357,8 @@ private:
     std::uint64_t            frameCounter{0};  // Only touched by the pushing thread.
     std::mutex               clientsMutex;
     std::mutex               buildMutex;     // Held while the commands of a build run
-    std::atomic<bool>        building{false};        // The commands of a build are running
-    std::atomic<bool>        buildStopAsked{false};  // The build that runs was asked to stop (sf.build.stop)
+    std::atomic<int>         windowBuilds{0};         // The builds the window asked for that wait their turn or run
+    std::atomic<bool>        windowStopAsked{false};  // They were asked to stop (sf.build.stop)
     std::mutex               approvedMutex;  // Protects approvedBuild
     std::vector<std::string> approvedBuild;  // The commands the person last agreed to run, in the window
     std::map<std::size_t, Client> clients;  // By the id of the page, as its UI gives it

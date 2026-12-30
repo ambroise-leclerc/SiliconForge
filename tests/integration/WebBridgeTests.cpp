@@ -748,6 +748,33 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         check(stopped.at("loaded").is_null());
         // The build is over: nothing to stop any more, and the next one is not stopped by what was asked of this one.
         check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", false}}));
+        // A build of the agent is not the window's to stop; one of the window that waits its turn behind it is: stopped
+        // there, it runs nothing, and the agent's goes on until its client gives up.
+        std::atomic<bool> abandoned{false};
+        Json              ofAgent, queued;
+        {
+            std::jthread agent{[&] { ofAgent = Json::parse(bridge.build("{}", app::WebBridge<TestApp>::Builder::Agent, false, [&] { return abandoned.load(); })); }};
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});  // The agent has the turn
+            check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", false}}));
+            const auto asked = std::chrono::steady_clock::now();
+            {
+                std::jthread window{[&] { queued = build({{"approve", slow}}); }};
+                bool         stopping = false;
+                for (int tries = 0; tries < 400 && !stopping; ++tries) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds{25});
+                    stopping = Json::parse(web.call("sf.build.stop")).at("stopping").get<bool>();
+                }
+                check(stopping);
+            }
+            check(std::chrono::steady_clock::now() - asked < std::chrono::seconds{10});
+            checkEqual(queued.at("status"), "stopped");
+            check(queued.at("steps").empty());
+            check(ofAgent.is_null());  // Still running
+            abandoned = true;
+        }
+        checkEqual(ofAgent.at("status"), "stopped");
+        require(ofAgent.at("steps").size() == 2);
+        checkEqual(ofAgent.at("steps")[1].at("stopped"), true);
         manifest(commands);
         checkEqual(build({{"approve", commands}}).at("status"), "notLoaded");
     });
