@@ -833,7 +833,8 @@ small { font-size: var(--text-xs); }
 /* A chip that a design configures has no serial port of its own and none of the LEDs of an Arduino board: what shows
    them is not shown (#342). The page says the environment on its body (ui/siliconforge.js). */
 /* The signals of a design are a device of the FPGA environment only (#347). */
-body:not([data-environment="fpga"]) .device-bar [data-device="signals"] { display: none; }
+/* A part of the window that the environment shown does not have (ui/environments.js): the serial monitor of an FPGA, the signals of a design for a microcontroller. */
+[data-absent] { display: none !important; }
 .device.signals .signals-plot { display: grid; grid-template-columns: minmax(140px, 240px) 1fr; align-items: start; }
 .device.signals .signals-plot[hidden] { display: none; }
 .signals-rows { list-style: none; margin: 0; padding: 0; }
@@ -852,8 +853,6 @@ body:not([data-environment="fpga"]) .device-bar [data-device="signals"] { displa
 .signals-tree summary { cursor: pointer; font-weight: 600; }
 .signals-choice { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
 .signals-chooser .actions { display: flex; justify-content: flex-end; gap: 8px; }
-body[data-environment="fpga"] .panel.serial,
-body[data-environment="fpga"] .leds { display: none; }
 .pinout { font-family: var(--mono); }
 /* A flat pack is drawn at its size, in the middle: its panel scrolls, sideways too when it is narrower (ui/pinout.js). */
 .view svg.po-flat { max-height: none; margin-inline: auto; }
@@ -1468,6 +1467,8 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ex-veil { position: fixed; z-index: 40; }
 .ex-panel { top: 8%; width: min(860px, calc(100% - 24px)); max-height: 84%; }
 .ex-body { overflow-y: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); grid-auto-rows: max-content; gap: 10px; }
+.ex-body .ex-kind { grid-column: 1 / -1; margin: 6px 0 0; font: 600 var(--text-s) var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.ex-body .ex-kind:first-child { margin-top: 0; }
 .ex-body .ex-card {
   display: flex; flex-direction: column; gap: 4px; height: auto; min-height: 150px; padding: 10px; text-align: left; white-space: normal;
   border: 1px solid var(--panel-edge); border-radius: 8px; background: var(--panel-raised); color: var(--text); font: var(--text-s) var(--sans);

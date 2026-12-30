@@ -51,6 +51,18 @@ environments.register({
 manifeste du projet. Changer de projet recompose la fenêtre sans la recharger ; la disposition est mémorisée par
 environnement.
 
+Réalisé par #313 dans `ui/environments.js`, avec ces écarts :
+
+- L’identifiant est celui que porte la trame d’état, `mcu` et `fpga` (`riscv` est enregistré comme à venir), et non
+  `mcu-avr` et `fpga-gowin` : la fenêtre ne distingue pas encore deux familles d’un même environnement.
+- Le descripteur dit ce que la puce reçoit (`program` : un firmware ou un design, ses extensions, ses dialogues), le nom
+  de la section de ce qu’elle contient (`holds`), les parties et les commandes que la fenêtre a pour lui (`parts`,
+  `commands`), ses exemples, ce qu’est un fichier JSON déposé (`json`) et d’où part un projet (`starters`). Les
+  panneaux et les commandes restent déclarés dans le registre (`ui/registry.js`) : l’environnement dit seulement
+  lesquels il n’a pas.
+- La disposition gardée par environnement est la vue de la plaque, les sections repliées, l’onglet de la colonne
+  latérale et les appareils du banc. Les tailles des panneaux et l’arrangement restent ceux de la fenêtre.
+
 ### 2. Un registre de panneaux et de commandes
 
 ```js
