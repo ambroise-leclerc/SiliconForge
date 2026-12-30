@@ -245,7 +245,10 @@ body:has(#breadboard:not(.selected)) .status-help { visibility: hidden; }
 .project-popover {
   position: absolute; left: 0; top: calc(100% + 6px); z-index: var(--plane-menu); width: 304px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-6);
   border: 1px solid var(--panel-edge); border-radius: var(--radius-xl); background: var(--panel); box-shadow: var(--elevation-high);
+  /* In a short window, or with a large text, the menu scrolls rather than leave its last entries under the window. */
+  max-height: calc(100vh - 60px); overflow-y: auto;
 }
+.project-popover > .project-group { flex: none; }
 .project-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .project-group h3 { flex: 1 1 100%; margin: 0; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
 .project-group select { flex: 1 1 100%; max-width: none; }

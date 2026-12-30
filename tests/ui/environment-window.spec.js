@@ -126,6 +126,13 @@ describe("The window of an environment", () => {
     $("project-menu").open = true;
     expect(shown(list)).toBe(true);
     expect([...list.querySelectorAll(".chip-kind")].map((heading) => heading.textContent)).toEqual(["Microcontroller", "FPGA"]);
+    // The menu stays in the window, whatever it lists: it scrolls when it is taller.
+    const menu = $("project-menu").querySelector(".project-popover"), box = menu.getBoundingClientRect();
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(getComputedStyle(menu).overflowY).toBe("auto");
+    const last = [...menu.querySelectorAll("label.button")].at(-1);
+    last.scrollIntoView({block: "nearest"});
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     // Every chip of the model, with what it is.
     expect(rows().map((row) => row.dataset.chip)).toEqual(jasmine.arrayWithExactContents([...select.options].map((option) => option.value).filter(Boolean)));
     const uno = rows().find((row) => row.dataset.chip === "atmega328p");
