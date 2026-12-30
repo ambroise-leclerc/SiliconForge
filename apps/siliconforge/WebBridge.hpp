@@ -1378,9 +1378,24 @@ public:
         // One build at a time in the directory, from the window or from the agent. The agent waits its turn before
         // anything is read: the manifest and the agreement it is checked against are those of the moment it runs, not
         // of the moment it queued behind a build of the window, which may have agreed to other commands meanwhile.
+        const auto dump = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
+        // What a build answers that was stopped while it waited its turn: none of its commands ran, and nothing of what
+        // it would have written is read, since the build that has the turn is writing there.
+        const auto stoppedBeforeItsTurn = [&](nlohmann::json read) {
+            nlohmann::json answer{{"status", "stopped"},    {"manifest", std::move(read)}, {"steps", nlohmann::json::array()},
+                                  {"diagnostics", nlohmann::json::array()}, {"toolchain", nullptr}, {"usage", nullptr},
+                                  {"timing", nullptr},      {"loaded", nullptr},           {"problem", nullptr}};
+            if (from == Builder::Agent)
+                answer["emulation"] = agentStatus();
+            return dump(answer);
+        };
         std::unique_lock one{buildMutex, std::defer_lock};
-        if (from == Builder::Agent)
-            one.lock();
+        // The agent leaves the queue when its client gives up, or the window closes.
+        while (from == Builder::Agent && !one.try_lock()) {
+            if (abandoned && abandoned())
+                return stoppedBeforeItsTurn(nullptr);
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        }
         const auto manifest = projectManifest();
         if (!manifest)
             throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
@@ -1388,7 +1403,6 @@ public:
             throw webfront::BridgeError{std::string{error_code::nothingToBuild},
                                         manifest->declared ? std::string{"The manifest names no command (\"build\")"}
                                                            : "The project has no manifest (" + std::string{siliconforge::project::manifestName} + ")"};
-        const auto dump  = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
         if (from == Builder::Agent) {
             // The commands of the manifest as it is now are those the person last agreed to in the window, or nothing
             // runs: checked here, where they are run, and never changed by the agent.
@@ -1411,23 +1425,28 @@ public:
         struct WindowBuild {
             WebBridge* bridge;
             explicit WindowBuild(WebBridge* owner) : bridge(owner) {
-                if (bridge && bridge->windowBuilds.fetch_add(1) == 0)
+                if (!bridge)
+                    return;
+                // With the request to stop, which must find this build either not there yet or there with its flag down.
+                std::scoped_lock lock{bridge->windowStopMutex};
+                if (bridge->windowBuilds++ == 0)
                     bridge->windowStopAsked = false;
             }
             WindowBuild(const WindowBuild&)            = delete;
             WindowBuild& operator=(const WindowBuild&) = delete;
             ~WindowBuild() {
-                if (bridge)
-                    --bridge->windowBuilds;
+                if (!bridge)
+                    return;
+                std::scoped_lock lock{bridge->windowStopMutex};
+                --bridge->windowBuilds;
             }
         } const ofWindow{from == Builder::Window ? this : nullptr};
         const auto stopAsked = [&] { return from == Builder::Window ? windowStopAsked.load() : static_cast<bool>(abandoned && abandoned()); };
         // The window waits here: the person agreed to these very commands. Asked to stop while it waits, it does not
-        // take its turn: none of its commands runs (build::run asks before the first one), and the build that has the
-        // turn goes on.
+        // take its turn: it answers at once, and the build that has the turn goes on.
         while (!one.owns_lock() && !one.try_lock()) {
             if (stopAsked())
-                break;
+                return stoppedBeforeItsTurn(manifest->toJson());
             std::this_thread::sleep_for(std::chrono::milliseconds{20});
         }
 
@@ -2980,7 +2999,8 @@ private:
         // that waits or runs}.
         if (capabilities.build)
             app.cppFunction("sf.build.stop", [this] {
-                const bool active = windowBuilds.load() > 0;
+                std::scoped_lock lock{windowStopMutex};
+                const bool       active = windowBuilds > 0;
                 if (active)
                     windowStopAsked = true;
                 return nlohmann::json{{"stopping", active}}.dump();
@@ -3357,7 +3377,8 @@ private:
     std::uint64_t            frameCounter{0};  // Only touched by the pushing thread.
     std::mutex               clientsMutex;
     std::mutex               buildMutex;     // Held while the commands of a build run
-    std::atomic<int>         windowBuilds{0};         // The builds the window asked for that wait their turn or run
+    std::mutex               windowStopMutex;         // Protects windowBuilds, and the lowering of windowStopAsked with it
+    int                      windowBuilds{0};         // The builds the window asked for that wait their turn or run
     std::atomic<bool>        windowStopAsked{false};  // They were asked to stop (sf.build.stop)
     std::mutex               approvedMutex;  // Protects approvedBuild
     std::vector<std::string> approvedBuild;  // The commands the person last agreed to run, in the window
