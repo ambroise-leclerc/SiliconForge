@@ -352,12 +352,13 @@ Le format est celui des projets que Sipeed publie pour ces cartes
 écrit, caractère pour caractère, au projet `led` de la Tang Nano 9K. **Ce qui n’a pas été vérifié** : l’ouverture
 dans Gowin EDA, qui n’est pas installé sur le poste où cela a été écrit.
 
-Côté pont : `sf.project.gowin()` rend `{project: {path, text, state}, timing: {path, text, state} | null, device:
-{series, partNumber, device}, files, left, clocks: [{port, hz, pin}], problems: [{line, message}]}` sans rien écrire
-(`state` : `new`, `same` ou `replaces`) ;
-`sf.project.gowin.write()` écrit et rend `{written, unchanged, project, left, problems}`. Refus :
-`siliconforge.notExportable` (pas un projet FPGA, ou une carte sans puce connue de Gowin EDA ici),
-`siliconforge.invalidProject`. Le service ne le propose pas.
+Côté pont : `sf.project.gowin()` rend `{project: {path, text, state, version}, timing: {…} | null, device: {series,
+partNumber, device}, files, left, clocks: [{port, hz, pin}], problems: [{line, message}]}` sans rien écrire (`state` :
+`new`, `same` ou `replaces` ; `version` : celle du fichier qui est là, `null` sinon).
+`sf.project.gowin.write({project, timing})` reçoit ce qui a été montré et l’écrit, puis rend `{written, unchanged,
+project, left, problems}` ; si le manifeste ou un de ces fichiers a changé depuis, il refuse avec
+`siliconforge.fileChanged` et n’écrit rien. Autres refus : `siliconforge.notExportable` (pas un projet FPGA, ou une
+carte sans puce connue de Gowin EDA ici), `siliconforge.invalidProject`. Le service ne le propose pas.
 
 ## Ce que le manifeste ne fait pas encore
 

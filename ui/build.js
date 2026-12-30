@@ -387,7 +387,8 @@ export const createBuild = (root, host) => {
     problems.replaceChildren(...given.problems.map((problem) => h("li", {class: "error"}, problem.line ? `Line ${problem.line}: ${problem.message}` : problem.message)));
     render();
     if (await answerOf(exporting) !== "write") return null;
-    const done = JSON.parse(await host.call("sf.project.gowin.write"));
+    // What is written is what was shown: a project, or a file, that changed meanwhile is refused, and looked at again.
+    const done = JSON.parse(await host.call("sf.project.gowin.write", JSON.stringify({project: given.project, timing: given.timing})));
     exported = done.written.length ? `Written: ${done.written.join(", ")}. Open ${done.project} in Gowin EDA.` : `${done.project} is up to date.`;
     render();
     return done;
