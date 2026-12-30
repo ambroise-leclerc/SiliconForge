@@ -130,7 +130,8 @@ Réalisé par #312, dans la carte New du menu Project :
   circuit dans sa carte. Les circuits de départ restent proposés sur la plaque vide, une fois le circuit créé : ils
   s’appliquent à un circuit qui existe.
 - « Recent » propose de nouveau, d’un clic, les six derniers circuits et exemples ouverts ; ce qui n’existe plus
-  n’est pas proposé. Ils sont gardés avec les préférences de la fenêtre (`siliconforge.recent`).
+  n’est pas proposé. Ils sont gardés avec les préférences de la fenêtre (`siliconforge.recent`), un circuit de
+  projet avec le dossier de son projet : le même chemin dans un autre projet est un autre circuit.
 - **Écart** : il n’y a pas d’écran d’accueil au lancement. L’application s’ouvre sur le circuit de démonstration, ou
   sur ce que la ligne de commande nomme ; sans circuit ni firmware, la plaque vide propose ses circuits de départ, le
   catalogue et la galerie. Un écran d’accueil changerait ce que la fenêtre montre à son ouverture : décision laissée
