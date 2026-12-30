@@ -6,6 +6,8 @@
 // holds unsaved edits, nothing is replaced: the save is refused by the application, and both versions are shown side by
 // side. Choosing the disk version keeps the local text, which Restore brings back, and which is also kept in the
 // browser storage of the page until it is restored or discarded.
+import {prism} from "./vendor.js";
+
 export const createEditor = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const pollInterval = 1500;
@@ -177,6 +179,10 @@ export const createEditor = (root, host) => {
     syncScroll();
   }
 
+  // Prism, once it is there with all its grammars (ui/vendor.js): asked for by the first file that has one.
+  let Prism = null;
+  const colours = () => prism().then((library) => { Prism = library; });
+  let colouring = null;  // It was asked for by highlight(), and is not there yet
   /** Redraws the colored copy when the text or the language changed. */
   function highlight() {
     drawGutter();
@@ -184,12 +190,14 @@ export const createEditor = (root, host) => {
     const area = $("[data-view=text]");
     const text = area.value;
     const wanted = current ? languageOf(current.path) : null;
-    const language = wanted && window.Prism?.languages?.[wanted] && text.length <= maxHighlighted ? wanted : null;
+    // Before Prism is there (a file shown by another way than openFile), the text is plain, and coloured once it is.
+    if (wanted && !Prism && !colouring) colouring = colours().then(() => highlight(), () => { colouring = null; });
+    const language = wanted && Prism?.languages?.[wanted] && text.length <= maxHighlighted ? wanted : null;
     if (drawn && drawn[0] === text && drawn[1] === language) return;
     drawn = [text, language];
     code.dataset.language = language ?? "plain";
     // The last line break is drawn so that a final empty line has its height. Prism escapes the text it returns.
-    if (language) code.innerHTML = window.Prism.highlight(text, window.Prism.languages[language], language) + "\n";
+    if (language) code.innerHTML = Prism.highlight(text, Prism.languages[language], language) + "\n";
     else code.textContent = text + "\n";
     syncScroll();
   }
@@ -514,16 +522,30 @@ export const createEditor = (root, host) => {
     return buffer;
   }
 
-  async function openFile(path) {
+  // The files asked for: the last one asked for is the one shown, and who asked for another before it waits for it.
+  let opened = 0;
+  let latest = null;
+  function openFile(path) {
+    const asked = ++opened;
+    return (latest = showFile(path, asked));
+  }
+  async function showFile(path, asked) {
     fail(null);
     await host.ready;
     if (!listing.root) await refreshList();  // The key of the kept text names the project.
-    syncBuffer();
     let buffer = buffers.get(path);
     if (!buffer) {
       buffer = await load(path);
-      buffers.set(path, buffer);
+      // Read twice when it was asked for twice: the text the first reading brought is the one kept.
+      if (buffers.has(path)) buffer = buffers.get(path);
+      else buffers.set(path, buffer);
     }
+    // Prism is loaded for the first file it has a grammar for (ui/vendor.js): the file is shown coloured at once.
+    // Without it the text is shown plain.
+    if (!Prism && languageOf(path)) await colours().catch(() => {});
+    if (asked !== opened) return latest;  // Another file was asked for meanwhile: it is the one shown
+    // The file shown until now could be edited while this one was read: its text is taken as it is now.
+    syncBuffer();
     current = buffer;
     conflict = null;
     if (buffer.deleted || buffer.error) mode = "diff";

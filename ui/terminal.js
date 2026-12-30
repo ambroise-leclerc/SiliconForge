@@ -2,6 +2,8 @@
 // shell runs in a native pseudoterminal in the project directory, drawn by xterm.js. The application names the programs
 // (sf.terminal.clients) and keeps each session across page reloads and while another one is shown; the page only
 // attaches to one, resizes it, types in it and hangs it up. Closing a client leaves the bench as it was.
+import {xterm} from "./vendor.js";
+
 export const createTerminal = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -170,13 +172,25 @@ export const createTerminal = (root, host) => {
       // A new session of the client has to join again: what the old one sent does not count.
       // The application keeps the count, for every page; without an answer the session still opens.
       if (restart && client.reportsJoining) await host.call("sf.terminal.restarting", id).catch(() => {});
-      const terminal = new window.Terminal({cursorBlink: true, fontFamily: css("--mono"), fontSize: 13, theme: theme(), scrollback: 5000});
+      // xterm is loaded for the first session (ui/vendor.js). Without it there is no terminal to show.
+      let library;
+      try {
+        library = await xterm();
+      } catch (error) {
+        if (!current()) return null;
+        status = {client: id, running: false, exitCode: null};
+        fail(error);
+        render();
+        throw error;
+      }
+      if (!current()) return null;  // Replaced while it loaded: nothing was created.
+      const terminal = new library.Terminal({cursorBlink: true, fontFamily: css("--mono"), fontSize: 13, theme: theme(), scrollback: 5000});
       shown = {id, terminal, page: null};
       let page = null;
       try {
         const {mount} = await import("./vendor/webfront-pty/pty.mjs");
         page = await mount($("[data-view=screen]"), {
-          terminal, fit: new window.FitAddon.FitAddon(), name: `sf.terminal.${id}`, restart,
+          terminal, fit: new library.FitAddon(), name: `sf.terminal.${id}`, restart,
           onExit: (code) => { if (!current()) return; status = {client: id, running: false, exitCode: code}; stopWatching(); render(); },
           // Most errors (a paste too long, a refused size) leave the session running: it is still looked at.
           onError: (error) => { if (current()) fail(error); },

@@ -9,28 +9,8 @@
   <link rel="stylesheet" href="style.css">
   <script src="platform.js"></script>
   <script src="WebFront.js"></script>
-  <script src="vendor/xterm/xterm.js" defer></script>
-  <script src="vendor/xterm/addon-fit.js" defer></script>
-  <script src="vendor/prism/prism.min.js" data-manual defer></script>
-  <script src="vendor/prism/prism-clike.min.js" defer></script>
-  <script src="vendor/prism/prism-c.min.js" defer></script>
-  <script src="vendor/prism/prism-cpp.min.js" defer></script>
-  <script src="vendor/prism/prism-python.min.js" defer></script>
-  <script src="vendor/prism/prism-json.min.js" defer></script>
-  <script src="vendor/prism/prism-bash.min.js" defer></script>
-  <script src="vendor/prism/prism-cmake.min.js" defer></script>
-  <script src="vendor/prism/prism-javascript.min.js" defer></script>
-  <script src="vendor/prism/prism-css.min.js" defer></script>
-  <script src="vendor/prism/prism-markup.min.js" defer></script>
-  <script src="vendor/prism/prism-markdown.min.js" defer></script>
-  <script src="vendor/prism/prism-yaml.min.js" defer></script>
-  <script src="vendor/prism/prism-makefile.min.js" defer></script>
-  <script src="vendor/prism/prism-toml.min.js" defer></script>
-  <script src="vendor/prism/prism-ini.min.js" defer></script>
-  <script src="vendor/prism/prism-rust.min.js" defer></script>
-  <script src="vendor/prism/prism-verilog.min.js" defer></script>
-  <script src="vendor/prism/prism-vhdl.min.js" defer></script>
-  <!-- The page: a module that imports the others of ui/ (#310). It runs after the scripts above, as they are deferred. -->
+  <!-- The page: a module that imports the others of ui/ (#310). xterm and Prism are loaded when the Terminal and the
+       Sources first need them (ui/vendor.js). -->
   <script type="module" src="siliconforge.js"></script>
 </head>
 <body>
