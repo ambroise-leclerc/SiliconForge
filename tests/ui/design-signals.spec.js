@@ -241,6 +241,7 @@ describe("The signals of a design in the window", () => {
     expect(signals().kept("blink")).toEqual(["counter", "led"]);
     expect(signals().kept("hello")).toEqual(["led"]);
     expect(signals().kept("nothing")).toEqual([]);
+    expect(signals().kept("__proto__")).toEqual([]);  // A name of module like another, with no choice kept
     // The application forgot what was watched when the chip became a microcontroller. The design comes back: once the
     // device is shown, its signals are watched again without being chosen again.
     await sf().loadExample("fpga_blink");
