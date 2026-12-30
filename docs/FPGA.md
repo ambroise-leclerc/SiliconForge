@@ -13,7 +13,8 @@ De rien à une LED qui clignote, puis au fichier qu’on programme dans la puce 
 2. **Démarrer un design.** Dans un dossier de projet sans manifeste, la section Build de l’onglet Bench propose de
    créer le source d’un clignotant, les contraintes de la carte et un manifeste
    ([Démarrer un design](PROJECT.md#démarrer-un-design-depuis-la-fenêtre)).
-3. **Construire.** **Build** montre les commandes du manifeste, les lance une fois approuvées, et charge la netliste
+3. **Construire.** **Build** montre les commandes du manifeste, les lance une fois approuvées (le bouton devient
+   **Stop** tant qu’elles tournent : une synthèse dure parfois des minutes), et charge la netliste
    dans la puce ([Construire le projet](PROJECT.md#construire-le-projet)). Il faut l’OSS CAD Suite sur le poste
    ([Outils](#outils)).
 4. **Lire les erreurs.** Les messages des outils sont relevés au fichier et à la ligne ; un clic ouvre le source, où
