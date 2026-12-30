@@ -32,6 +32,7 @@ struct Manifest {
     std::vector<std::string> sources;
     std::string              top;
     std::vector<std::string> build;
+    std::vector<std::string> program;      ///< The commands that put what was built in the real chip
     std::string              firmware;     ///< What a microcontroller project loads
     std::string              design;       ///< What an FPGA project loads: its netlist...
     std::string              constraints;  ///< ...and the constraints that place it
