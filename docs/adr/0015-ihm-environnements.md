@@ -113,6 +113,19 @@ Les projets récents sont sur le même écran. Tout se fait au clavier.
   n’existent pas dans la fenêtre.
 - La LED de carte et les ports série sont nommés par la description, plus par la page.
 
+Réalisé par #315 :
+
+- `ui/architectures.js` tient un fournisseur par architecture ; celui de l’AVR est enregistré par `ui/avr-disasm.js`. Il
+  dit quels registres sont généraux, quels sont les drapeaux, comment désassembler, ce qu’est un appel et comment lire
+  la pile. La section CPU et la vue Debug ne nomment plus ni `SREG` ni `R0`. Une architecture sans fournisseur montre
+  ses registres comme la trame les donne, sans drapeaux, sans listing ni pile d’appels.
+- La LED de carte vient de la description de la puce (`package.led` : le port et le nom). Une puce qui n’en nomme pas
+  n’a pas de témoin : c’est le cas de l’ATmega2560, dont la carte a sa propre LED, et de l’ATtiny424.
+- Sans processeur, les drapeaux et la vue Debug ne sont pas dans la fenêtre : ce sont des parties de l’environnement
+  `mcu` (`ui/environments.js`). La section elle-même reste, sous le nom « Design », pour ce que le design contient.
+- Reste : le désassembleur de l’AVR est encore chargé pour toute puce, jusqu’aux modules ES (#310). Les témoins `TX` et
+  `RX` sont ceux de l’environnement, pas d’un port série que la description nommerait.
+
 ### 7. L’interface FPGA
 
 - **Éditeur** : coloration VHDL et Verilog, numéros de ligne, marqueurs des diagnostics de code. L’éditeur reste la

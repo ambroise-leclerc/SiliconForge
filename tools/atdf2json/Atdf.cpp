@@ -298,6 +298,8 @@ Json convert(const Node& start, const std::optional<std::string>& package, const
                              {"slotKinds", oldPackage.contains("slotKinds")
                                                ? oldPackage["slotKinds"]
                                                : Json::array({"port", "digital", "function", "ide", "pwm", "function"})}};
+    if (oldPackage.contains("led"))
+        result["package"]["led"] = oldPackage["led"];  // The LED of the boards of the chip: no ATDF file says it
     return result;
 }
 
