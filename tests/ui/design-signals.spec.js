@@ -116,6 +116,14 @@ describe("The signals of a design in the window", () => {
     expect(said("led")).toBe("out · pin 10");
     expect(said("counter")).toBeNull();
     expect(box("led").closest("label").querySelector(".signals-port").dataset.direction).toBe("output");
+    // A bus says the pin of each bit, most significant first; a bit that is not placed keeps its place, and a long bus
+    // says its ends (the whole of it in the title).
+    expect(signals().portSaid({direction: "output", pins: [10, null, 12, 13]})).toBe("out · pins 13 12 – 10");
+    expect(signals().portSaid({direction: "inout", pins: [null, 7]})).toBe("inout · pin 7 –");
+    expect(signals().portSaid({direction: "input", pins: [null, null]})).toBe("in · not placed");
+    const bus = {direction: "output", pins: [1, 2, 3, 4, 5, 6, 7, 8]};
+    expect(signals().portSaid(bus)).toBe("out · pins 8 7 6 … 1");
+    expect(signals().portSaid(bus, true)).toBe("out · pins 8 7 6 5 4 3 2 1");
     // The ports all at once, with what was ticked; nothing left to tick, the button is not offered.
     const all = chooser.querySelector("[data-action=signals-ports]");
     expect(all.disabled).toBe(false);
