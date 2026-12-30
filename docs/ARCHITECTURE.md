@@ -128,10 +128,16 @@ that window, which shows it and loads what it tested (#80).
   interactions to the model, `sf.selectCircuit` / `sf.loadCircuit` / `sf.loadExample` change the circuit, and
   `sf.signals` returns the capture of the instruments as typed arrays. A dynamic route serves
   `components/<type>/render.js` from the component library.
-- `main.cpp` shows the interface in a native window (`webfront::frontend::NativeWebViewFrontend`: WebKitGTK, WebView2
-  or WKWebView) when WebFront found the platform's engine at configuration time, and falls back to the system browser
-  when it was not built or no graphical session is available. The application code is the same for both: `WebBridge`
-  is a template over the WebFront application type.
+- The interface is shown in a native window (`webfront::frontend::NativeWebViewFrontend`: WebKitGTK, WebView2 or
+  WKWebView) when WebFront found the platform's engine at configuration time, and in the system browser when it was not
+  built or no graphical session is available. WebFront's application is one type with the window and another without,
+  and a unit that instantiates one is heavy to compile: each has a unit of its own (`ServeWindow.cpp`,
+  `ServeBrowser.cpp`, both made of `Serving.hpp`), which `main.cpp` reaches through the functions of `Launch.hpp`
+  without instantiating either.
+- The bridge knows no type of application either. `WebBridge` is compiled once (`Bridge.cpp`, behind the class
+  `Bridge`) on a `Host`, which stands for the application, or for the space of a session of the service; `HostOf<App>`
+  is the small part compiled for each of them. The tests of the bridge still instantiate `WebBridge` on a double of
+  the application (#393).
 - `ui/` is plain HTML/CSS/JavaScript, embedded in the executable at build time (`webfront_embed_directory`, class
   `siliconforge::app::EmbeddedUI`); `--ui <dir>` serves a directory in front of it during development
   (`fs::DocumentRootFirstFSWith`). `window.siliconForge` is both the page's model and
