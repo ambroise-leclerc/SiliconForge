@@ -13,17 +13,8 @@ describe("Starting a design from the window", () => {
   const dialog = () => build().starting;
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
   const files = async () => JSON.parse(await call("sf.files.list")).files.map((file) => file.path).sort();
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
-  const refusal = async (promise) => {
-    try { await promise; } catch (error) { return error; }
-    return null;
-  };
+  const {until} = specSupport;
+  const {refusal} = specSupport;
 
   beforeAll(async () => {
     await until(() => sf().mode !== null && build() !== null && sf().state !== null, "the session");

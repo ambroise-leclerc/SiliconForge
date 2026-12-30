@@ -12,13 +12,7 @@ describe("Building the project from the window", () => {
   const readout = (name) => panel().querySelector(`[data-readout=${name}]`);
   const approval = () => build().approval;
   const shown = () => [...approval().querySelectorAll("[data-list=commands] code")].map((code) => code.textContent);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   /** Answers the dialog that shows the commands, once it is open. */
   const answer = async (value) => {
     await until(() => approval().open, "the commands shown");

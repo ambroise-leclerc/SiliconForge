@@ -7,13 +7,7 @@ describe("Sections of the side column", () => {
   const panel = (name) => document.querySelector(`.side-pane [data-fold=${name}]`);
   const section = (name) => sf().sections.get(name);
   const shown = (element) => element.getClientRects().length > 0;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
 
   beforeAll(async () => {
     await webFront.ready;

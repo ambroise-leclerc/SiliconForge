@@ -8,17 +8,8 @@ describe("The signals of a design in the window", () => {
   const sf = () => window.siliconForge;
   const $ = (id) => document.getElementById(id);
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
-  const refusal = async (promise) => {
-    try { await promise; } catch (error) { return error; }
-    return null;
-  };
+  const {until} = specSupport;
+  const {refusal} = specSupport;
   const signals = () => sf().designSignals;
   const device = () => document.querySelector('#instruments [data-device-group="signals"]');
   const button = () => document.querySelector('#instruments .device-bar [data-device="signals"]');

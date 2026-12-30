@@ -10,13 +10,7 @@ describe("Circuit editor, board of the microcontroller", () => {
   const editor = () => sf().circuitEditor;
   const $ = (id) => document.getElementById(id);
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const circuit = () => sf().circuit();
   const point = (name) => document.querySelector(`#breadboard .bb-leg[data-point="${name}"]`);
   const refusal = async (operation) => {

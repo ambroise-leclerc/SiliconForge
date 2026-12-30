@@ -10,13 +10,7 @@ describe("Debug view, calls and watchpoints", () => {
   const root = () => document.getElementById("debug");
   const panel = () => document.querySelector('.side-pane [data-fold="cpu"]');
   const cpp = (name, ...values) => webFront.cppFunction(name)(...values);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   let calls = [];  // The call instructions of the program, by address: the first is the call of main, which never returns
 
   /** Runs from a reset to the instruction at `address`, through a breakpoint removed there. */

@@ -6,13 +6,7 @@ describe("Circuit editor, inputs and sensors", () => {
   const sf = () => window.siliconForge;
   const editor = () => sf().circuitEditor;
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 15000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  };
+  const until = specSupport.untilWithin(15000, 25);
   const pointer = (element, type, x, y, init = {}) => element.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, composed: true,
     pointerId: 7, isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y, ...init}));
   const press = (element, key, init = {}) => element.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init}));

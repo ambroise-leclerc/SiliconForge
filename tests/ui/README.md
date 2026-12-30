@@ -47,6 +47,21 @@ live emulated MCU. It drives the firmware through `window.siliconForge`, the aut
 
 Pins are named after the datasheet (`PB5`) or the Arduino Uno board (`D13`).
 
+## What the specs share
+
+[`support.js`](support.js) is listed first in the `SPECS` of every test (`tests/CMakeLists.txt`): it is loaded in the
+page before the spec, and gives `specSupport` (#308):
+
+| Call | Effect |
+| --- | --- |
+| `until(predicate, what, timeoutMs = 10000, everyMs = 20)` | Waits until `predicate()` holds (it may be asynchronous); rejects with `timeout waiting for <what>`. `what` may be a function that says more of the page at that instant |
+| `untilWithin(timeoutMs, everyMs = 20)` | An `until` with other defaults, for a spec whose waits are longer: `const until = specSupport.untilWithin(20000)` |
+| `refusal(promise)` | The error a promise is rejected with, null when it is fulfilled |
+
+A spec starts with `const {until} = specSupport;`. Twelve specs keep a wait of their own, which does something else:
+those of the sessions (no time limit, or another message), of the terminal and of the agent (they look at the screen of
+the terminal, or return a boolean), and those whose message says where the focus and the selection were.
+
 ## Running the suite
 
 On macOS (WKWebView) and Windows (WebView2), the same specs are registered (#135); they need the desktop session of a logged-in user, with the screen unlocked and the windows visible: a locked screen or a hidden window receives no animation frame, and the waits expire. The CI runs `UI-CircuitEditorJourney` and `UI-Accessibility` on both; the others run on Linux in the CI. On a Mac (2026-12-08, without `UI-TerminalClients`) they pass too; on Windows they have not been run. `UI-Terminal` and `UI-Editor` adapt their few shell commands to `cmd.exe`.

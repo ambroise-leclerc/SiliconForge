@@ -9,13 +9,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 90000;
 describe("Cost of a frame", () => {
   const sf = () => window.siliconForge;
   const frames = 60;
-  const until = async (predicate, what, timeoutMs = 40000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  };
+  const until = specSupport.untilWithin(40000, 5);
   const view = async (name) => {
     document.getElementById(`tab-${name}`).click();
     await until(() => document.getElementById(`tab-${name}`).getAttribute("aria-selected") === "true", `the ${name} view`);
