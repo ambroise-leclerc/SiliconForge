@@ -96,8 +96,10 @@
           </label>
         </div>
         <div class="project-group">
-          <h3>Microcontroller</h3>
-          <select id="mcu-select" aria-label="Microcontroller"></select>
+          <h3>Chip</h3>
+          <!-- The chips are listed by environment, with what each is (#311); this control keeps the choice. -->
+          <select id="mcu-select" aria-label="Chip" hidden></select>
+          <div class="chip-list" id="chip-list" role="group" aria-label="Chip"></div>
           <label class="button" title="Load a JSON MCU description (clears the firmware)">Load MCU…
             <input type="file" id="mcu-file" accept=".json,application/json" hidden>
           </label>
