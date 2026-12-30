@@ -2807,11 +2807,12 @@ private:
                     top = chip->design()->name();
                     const auto ports  = chip->design()->ports();
                     const auto placed = chip->placed();
-                    for (const auto& signal : chip->design()->signals()) {
+                    const auto all    = chip->design()->signals();
+                    for (std::size_t index = 0; index < all.size(); ++index) {
+                        const auto&    signal = all[index];
                         nlohmann::json listed{{"name", signal.name}, {"width", signal.width}, {"hidden", signal.hidden}};
-                        // A port of the top has a signal of its name, of its width.
-                        if (const auto port = std::ranges::find(ports, signal.name, &fpga::Design::Port::name);
-                            port != ports.end() && port->width == signal.width) {
+                        // The signal that is a port of the top: the one of its name on its very nets.
+                        if (const auto port = std::ranges::find(ports, std::optional{index}, &fpga::Design::Port::signal); port != ports.end()) {
                             nlohmann::json pins = nlohmann::json::array();
                             pins.get_ref<nlohmann::json::array_t&>().resize(signal.width);  // null: not placed
                             for (const auto& place : placed)

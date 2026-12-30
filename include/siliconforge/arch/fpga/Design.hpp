@@ -35,6 +35,9 @@ public:
         bool        isSigned{false};
         int         offset{0};    ///< The index of its least significant bit in the source (`[7:4]` has 4)
         bool        upto{false};  ///< Declared `[low:high]` in the source
+        /// The signal that is this port, among signals(): the one of its name on its very nets. A netlist that gives
+        /// its name to other nets leaves the port without one.
+        std::optional<std::size_t> signal{};
     };
     /// A name of the source, or of Yosys, anywhere in the hierarchy: "uart.tx.counter".
     struct Signal {

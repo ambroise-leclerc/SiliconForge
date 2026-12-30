@@ -265,7 +265,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const revision = capture.design?.revision ?? null;
     if (capture.signals.length && revision !== null && ports.revision !== revision && portsAsked !== revision) {
       portsAsked = revision;
-      host.call("sf.design.signals").then((text) => { learn(JSON.parse(text)); listRows(); }, () => {});
+      // What comes back for another design than the one asked for is not what was asked: it is asked again when the
+      // rows are next listed, unless the ports of the design drawn were learnt meanwhile.
+      host.call("sf.design.signals").then((text) => {
+        const answer = JSON.parse(text);
+        if ((answer.revision ?? null) === (capture.design?.revision ?? null)) learn(answer);
+        else if (portsAsked === revision) portsAsked = null;
+        listRows();
+      }, () => { if (portsAsked === revision) portsAsked = null; });
     }
     const known = ports.revision === revision ? ports.of : new Map();
     // Of this design: the next one may place the same ports elsewhere.
