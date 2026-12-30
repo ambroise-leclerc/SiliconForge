@@ -100,6 +100,38 @@ describe("The signals of a design in the window", () => {
     expect(device().querySelector(".signals-empty").hidden).toBe(true);
   });
 
+  it("says which signals are ports of the design, with their pin, and ticks them all at once", async () => {
+    // The rows of the signals watched: the LED is an output of the design on the pin 10, the counter is inside it.
+    await until(() => rows()[1]?.dataset.port === "output", "the row of the LED said to be a port");
+    expect(rows()[1].title).toBe("led (out · pin 10)");
+    expect(rows()[0].dataset.port).toBeUndefined();
+    expect(rows()[0].title).toBe("counter");
+    device().querySelector(".signals-bar [data-action=signals-choose], [data-action=signals-choose]").click();
+    const chooser = signals().chooser;
+    await until(() => chooser.open, "the chooser");
+    const box = (name) => chooser.querySelector(`input[name=signal][value="${name}"]`);
+    const said = (name) => box(name).closest("label").querySelector(".signals-port")?.textContent ?? null;
+    expect(said("clk")).toBe("in · pin 45");
+    expect(said("key")).toBe("in · pin 15");
+    expect(said("led")).toBe("out · pin 10");
+    expect(said("counter")).toBeNull();
+    expect(box("led").closest("label").querySelector(".signals-port").dataset.direction).toBe("output");
+    // The ports all at once, with what was ticked; nothing left to tick, the button is not offered.
+    const all = chooser.querySelector("[data-action=signals-ports]");
+    expect(all.disabled).toBe(false);
+    all.click();
+    expect(["clk", "key", "led", "counter"].map((name) => box(name).checked)).toEqual([true, true, true, true]);
+    expect(all.disabled).toBe(true);
+    box("key").click();
+    expect(all.disabled).toBe(false);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("design-signals-ports");
+    // Not watched without a yes: the choice stays what it was.
+    chooser.querySelector("button[value=cancel]").click();
+    await until(() => !chooser.open, "the chooser closed");
+    expect(rows().map((row) => row.dataset.signal)).toEqual(["counter", "led"]);
+    expect(JSON.parse(await call("sf.design.signals")).watched).toEqual(["counter", "led"]);
+  });
+
   it("draws the signals as they change: a bus with its value in the base chosen", async () => {
     // From a reset: the counter starts at zero and counts the edges of the 27 MHz clock, at the cycles 1, 3, 5...
     // Paused first, so that the design does not run on after its reset; and the frames are waited for at each step:

@@ -8,6 +8,10 @@
 // display on a change of a signal. It is the capture of the application that waits for the change (sf.design.trigger),
 // since the page reads only the end of what a design does: it goes on for half of what it holds, then stops, and the
 // page shows what happened around the change. "Live" arms it again.
+//
+// The ports of the design are among its signals: the chooser says which they are, their direction and the pin the
+// constraints placed them on, and ticks them all at once. Watched with the signals inside the design, a port is what its
+// pin does as the design sees it.
 "use strict";
 
 window.SiliconForgeDesignSignals = (root, host) => {
@@ -52,6 +56,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
   let readUntil = null;  // The number of the change a reading around a trigger stops at
   let listed = {signals: [], watched: []};  // What the design has, and what is watched (sf.design.signals)
   let failure = "";
+  // The ports of a design, by the name of their signal, and the number of the design they are those of: learnt from
+  // each answer of the application that lists its signals.
+  let ports = {revision: null, of: new Map()};
+  let portsAsked = null;  // The design they were last asked for, once
+  function learn(answer) {
+    if (!Array.isArray(answer?.signals)) return;
+    ports = {revision: answer.revision ?? null, of: new Map(answer.signals.filter((signal) => signal.port).map((signal) => [signal.name, signal.port]))};
+  }
 
   const sameSignals = (signals) => signals.length === capture.signals.length
     && signals.every((signal, index) => signal.name === capture.signals[index].name && signal.width === capture.signals[index].width);
@@ -248,7 +260,15 @@ window.SiliconForgeDesignSignals = (root, host) => {
   /** The rows beside the plot: the name of each signal, its width, its value now, and a button that stops watching it. */
   let rowsFor = "";
   function listRows() {
-    const key = capture.signals.map((signal) => `${signal.name}:${signal.width}`).join("|");
+    // A row says which port it is: asked once for a design whose signals this page did not list (it was watched
+    // before the page opened).
+    const revision = capture.design?.revision ?? null;
+    if (capture.signals.length && revision !== null && ports.revision !== revision && portsAsked !== revision) {
+      portsAsked = revision;
+      host.call("sf.design.signals").then((text) => { learn(JSON.parse(text)); listRows(); }, () => {});
+    }
+    const known = ports.revision === revision ? ports.of : new Map();
+    const key = `${known.size}/` + capture.signals.map((signal) => `${signal.name}:${signal.width}`).join("|");
     if (key === rowsFor) return;
     rowsFor = key;
     rows.replaceChildren(...capture.signals.map((signal) => {
@@ -256,7 +276,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
       const remove = h("button", {type: "button", class: "small icon signals-remove", "aria-label": `Stop watching ${signal.name}`, title: "Stop watching this signal"}, "×");
       // For the design whose signals are drawn: a design installed since has its own, which this row is not one of.
       remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name), capture.design).catch(() => {}));
-      return h("li", {"data-signal": signal.name, title: signal.name},
+      const port = known.get(signal.name) ?? null;
+      return h("li", {"data-signal": signal.name, "data-port": port?.direction ?? null, title: port ? `${signal.name} (${portSaid(port)})` : signal.name},
         h("span", {class: "signals-name"}, dot < 0 ? "" : h("span", {class: "muted"}, signal.name.slice(0, dot + 1)), signal.name.slice(dot + 1),
           signal.width > 1 ? h("span", {class: "muted"}, ` [${signal.width - 1}:0]`) : ""),
         h("output", {class: "signals-value"}), remove);
@@ -452,6 +473,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const made = design ?? JSON.parse(await host.call("sf.design.signals"));
     const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify({names, revision: made.revision})));
     listed = {...listed, watched: answer.watched};
+    learn(answer);
     keep(made.top ?? null, answer.watched);
     await poll(true);
     return answer.watched;
@@ -467,6 +489,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // The design, what it has and what is watched are asked of the application, where they are true together: the
     // state the page is sent may be a frame late, and name the design before.
     const now = JSON.parse(await host.call("sf.design.signals"));
+    learn(now);
     const top = now.top ?? null;
     // The person chose signals meanwhile: the choice kept is not applied over theirs.
     if (!top || choices !== chosen || !Array.isArray(allKept()[top])) return null;
@@ -481,6 +504,16 @@ window.SiliconForgeDesignSignals = (root, host) => {
     listed = {...listed, watched: answer.watched};
     await poll(true);
     return answer.watched;
+  }
+
+  /** What a port is, in a few words: "in · pin 45", "out · pins 10 11 13 14", "inout · not placed". */
+  function portSaid(port) {
+    const way = {input: "in", output: "out", inout: "inout"}[port.direction] ?? port.direction;
+    const pins = port.pins.filter((pin) => pin !== null);
+    if (!pins.length) return `${way} · not placed`;
+    // Most significant first, as the width is written; a long bus says its ends.
+    const high = [...pins].reverse();
+    return `${way} · pin${pins.length > 1 ? "s" : ""} ${high.length > 6 ? `${high.slice(0, 3).join(" ")} … ${high.at(-1)}` : high.join(" ")}`;
   }
 
   /** The signals of the design as a tree: a scope of the hierarchy is a group that folds, a signal a box to tick. */
@@ -505,18 +538,25 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const build = (scope) => [
       ...scope.signals.map((signal) => h("label", {class: "signals-choice"},
         h("input", {type: "checkbox", name: "signal", value: signal.name, checked: chosen.has(signal.name)}),
-        h("span", {}, signal.short), h("span", {class: "muted"}, signal.width > 1 ? ` [${signal.width - 1}:0]` : " 1 bit"))),
+        h("span", {}, signal.short), h("span", {class: "muted"}, signal.width > 1 ? ` [${signal.width - 1}:0]` : " 1 bit"),
+        signal.port ? h("span", {class: "signals-port", "data-direction": signal.port.direction}, portSaid(signal.port)) : "")),
       ...[...scope.scopes].map(([name, inner]) => h("details", {open: true}, h("summary", {}, name), ...build(inner))),
     ];
     const list = chooser.querySelector(".signals-tree");
     list.replaceChildren(...build(tree));
     if (!list.children.length) list.append(h("p", {class: "hint"}, listed.signals.length ? "No signal of that name." : "This design has no signal."));
+    offerPorts();
+  }
+  /** "Tick the ports" is offered while a port of the design is not ticked. */
+  function offerPorts() {
+    chooser.querySelector("[data-action=signals-ports]").disabled = !listed.signals.some((signal) => signal.port && !ticking.has(signal.name));
   }
 
   /** What is ticked in the chooser, in the order it was ticked: a filter hides boxes, it does not untick them. */
   let ticking = new Set();
   async function openChooser() {
     listed = JSON.parse(await host.call("sf.design.signals"));
+    learn(listed);
     ticking = new Set(listed.watched);
     chooser.querySelector("[data-signals-filter]").value = "";
     chooser.querySelector("[data-signals-error]").textContent = "";
@@ -528,6 +568,12 @@ window.SiliconForgeDesignSignals = (root, host) => {
   chooser.addEventListener("change", (event) => {
     if (!event.target.matches("input[name=signal]")) return;
     if (event.target.checked) ticking.add(event.target.value); else ticking.delete(event.target.value);
+    offerPorts();
+  });
+  // The ports of the design, all at once: what its pins do, with what is already ticked.
+  chooser.querySelector("[data-action=signals-ports]").addEventListener("click", () => {
+    for (const signal of listed.signals) if (signal.port) ticking.add(signal.name);
+    fillChooser();
   });
   chooser.querySelector("form").addEventListener("submit", async (event) => {
     event.preventDefault();
