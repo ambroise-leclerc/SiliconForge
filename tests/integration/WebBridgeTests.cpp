@@ -6,6 +6,7 @@
 #include <siliconforge/mcu/Description.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <condition_variable>
 #include <filesystem>
@@ -617,6 +618,72 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
         check(std::ranges::find(page.registered, std::string{"sf.project.templates"}) == page.registered.end());
     });
 }};
+
+/// A design started for `board` is built with the open toolchain of the machine, as the Build button does: the
+/// commands of its manifest run, the netlist is loaded in `chip`, both reports are read and the bitstream is there.
+/// Skipped where the toolchain is not installed (it is on no machine of the CI): run it with the OSS CAD Suite in the
+/// PATH, or named by SILICONFORGE_OSS_CAD_SUITE.
+void buildsWithTheToolchainOfTheMachine(const char* board, const char* chip, std::uint64_t registers, std::uint64_t pins) {
+    using Json = nlohmann::json;
+    const auto chain = app::toolchain::discover();
+    for (const char* needed : {"yosys", "nextpnr-himbaechel", "gowin_pack"})
+        if (const auto tool = std::ranges::find(chain.tools, std::string{needed}, &app::toolchain::Tool::name); tool == chain.tools.end() || !tool->path) {
+            skip(needed, " is not on this machine: put the OSS CAD Suite in the PATH, or name it with SILICONFORGE_OSS_CAD_SUITE");
+            return;
+        }
+    const auto directory = std::filesystem::temp_directory_path() / (std::string{"siliconforge-bridge-real-"} + board);
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", std::nullopt, nullptr, {}, directory};
+    web.select(chip);
+    check(Json::parse(bridge.startProject(board)).at("kept").empty());
+    const auto commands = Json::parse(web.call("sf.project")).at("manifest").at("build");
+    requireEqual(commands.size(), std::size_t{4});
+    const auto built = Json::parse(bridge.build(Json{{"approve", commands}}.dump()));
+    if (built.at("status") != "built")  // What the tools said, to read in the report of the test
+        fail(built.dump(1));
+    check(built.at("loaded") == Json({{"design", "build/blink.json"}, {"constraints", std::string{board} + ".cst"}}));
+    check(built.at("diagnostics").empty());
+    checkEqual(built.at("toolchain").at("ready"), true);
+    // What the synthesis for the chip counts: 24 adders and 2 tables are 26 LUTs, 24 flip-flops, of what the chip holds.
+    const auto& usage = built.at("usage");
+    checkEqual(usage.at("written"), true);
+    check(usage.at("problem").is_null());
+    checkEqual(usage.at("resources")[0].at("name"), "luts");
+    checkEqual(usage.at("resources")[0].at("used"), 26);
+    checkEqual(usage.at("resources")[0].at("over"), false);
+    checkEqual(usage.at("resources")[1].at("used"), 24);
+    checkEqual(usage.at("resources")[1].at("available"), registers);
+    // What place and route says: the clock of the 27 MHz crystal is met, and the placed design takes its 3 pins.
+    const auto& timing = built.at("timing");
+    checkEqual(timing.at("written"), true);
+    check(timing.at("problem").is_null());
+    requireEqual(timing.at("clocks").size(), std::size_t{1});
+    checkEqual(timing.at("clocks")[0].at("constraint"), 27.0);
+    checkEqual(timing.at("clocks")[0].at("met"), true);
+    check(timing.at("clocks")[0].at("achieved").get<double>() > 27.0);
+    check(std::ranges::find(timing.at("placed"), Json({{"name", "IOB"}, {"used", 3}, {"available", pins}, {"over", false}})) != timing.at("placed").end());
+    // The bitstream is what would be programmed in the chip.
+    check(std::filesystem::file_size(directory / "build" / "blink.fs") > 100'000);
+    // The netlist the first command wrote is the one the chip was configured with: its top is the design.
+    {
+        std::ifstream netlist{directory / "build" / "blink.json", std::ios::binary};
+        const auto    written = Json::parse(std::string{std::istreambuf_iterator<char>{netlist}, {}});
+        check(written.at("modules").contains("blink"));
+    }
+    checkEqual(Json::parse(web.call("sf.project")).at("manifest").at("chip"), chip);
+    std::filesystem::remove_all(directory);
+}
+
+const Scenario aDesignStartedForATangNano4KIsBuiltByTheToolchainOfTheMachine{
+    "A design started for a Tang Nano 4K is built by the open toolchain of the machine, down to the bitstream", {"app", "bridge", "project", "build", "toolchain"},
+    [] { buildsWithTheToolchainOfTheMachine("tang-nano-4k", "gw1nsr-4c", 3456, 39); }};
+
+const Scenario aDesignStartedForATangNano9KIsBuiltByTheToolchainOfTheMachine{
+    "A design started for a Tang Nano 9K is built by the open toolchain of the machine, down to the bitstream", {"app", "bridge", "project", "build", "toolchain"},
+    [] { buildsWithTheToolchainOfTheMachine("tang-nano-9k", "gw1nr-9", 6480, 71); }};
 
 const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built once its commands are approved: they run, their messages are read, and the design is loaded", {"app", "bridge", "project", "build"}, [] {
     const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-build";
