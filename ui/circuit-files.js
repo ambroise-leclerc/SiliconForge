@@ -137,7 +137,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     try {
       if (value.startsWith("file:")) { await call("sf.circuit.open", value.slice(5)); noteOpened("file", value.slice(5)); }
       else if (value.startsWith("draft:")) await call("sf.circuit.restore", value.slice(6));
-      else { await api.selectCircuit(value); noteOpened("circuit", value); }
+      else await api.selectCircuit(value);  // Noted as opened where it is chosen, whoever asks (api.selectCircuit)
       showError(null);
     } catch (error) { failed(error); }
     refreshList();
@@ -335,7 +335,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const openRecent = async ({kind, id}) => {
     if (kind === "example") await api.loadExample(id);
     else if (kind === "file") { await call("sf.circuit.open", id); noteOpened(kind, id); }
-    else { await api.selectCircuit(id); noteOpened(kind, id); }
+    else await api.selectCircuit(id);
     showError(null);
     refreshList();
   };
@@ -650,6 +650,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     conflict = null;
     closeCard();
     await call("sf.circuit.open", path);
+    noteOpened("file", path);
     refreshList();
   };
   $("circuit-save").addEventListener("click", () => save().catch((error) => showError(error)));
