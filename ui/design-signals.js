@@ -268,7 +268,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
       host.call("sf.design.signals").then((text) => { learn(JSON.parse(text)); listRows(); }, () => {});
     }
     const known = ports.revision === revision ? ports.of : new Map();
-    const key = `${known.size}/` + capture.signals.map((signal) => `${signal.name}:${signal.width}`).join("|");
+    // Of this design: the next one may place the same ports elsewhere.
+    const key = `${revision}/${known.size}/` + capture.signals.map((signal) => `${signal.name}:${signal.width}`).join("|");
     if (key === rowsFor) return;
     rowsFor = key;
     rows.replaceChildren(...capture.signals.map((signal) => {
@@ -277,7 +278,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
       // For the design whose signals are drawn: a design installed since has its own, which this row is not one of.
       remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name), capture.design).catch(() => {}));
       const port = known.get(signal.name) ?? null;
-      return h("li", {"data-signal": signal.name, "data-port": port?.direction ?? null, title: port ? `${signal.name} (${portSaid(port)})` : signal.name},
+      return h("li", {"data-signal": signal.name, "data-port": port?.direction ?? null, title: port ? `${signal.name} (${portSaid(port, true)})` : signal.name},
         h("span", {class: "signals-name"}, dot < 0 ? "" : h("span", {class: "muted"}, signal.name.slice(0, dot + 1)), signal.name.slice(dot + 1),
           signal.width > 1 ? h("span", {class: "muted"}, ` [${signal.width - 1}:0]`) : ""),
         h("output", {class: "signals-value"}), remove);
@@ -506,14 +507,17 @@ window.SiliconForgeDesignSignals = (root, host) => {
     return answer.watched;
   }
 
-  /** What a port is, in a few words: "in · pin 45", "out · pins 10 11 13 14", "inout · not placed". */
-  function portSaid(port) {
+  /**
+   * What a port is, in a few words: "in · pin 45", "out · pins 10 11 13 14", "inout · not placed". The pins are those
+   * of its bits, most significant first, as the width is written; a bit the constraints did not place keeps its place
+   * as "–" ("out · pins 10 – 12"). A long bus says its ends, unless `whole`.
+   */
+  function portSaid(port, whole = false) {
     const way = {input: "in", output: "out", inout: "inout"}[port.direction] ?? port.direction;
-    const pins = port.pins.filter((pin) => pin !== null);
-    if (!pins.length) return `${way} · not placed`;
-    // Most significant first, as the width is written; a long bus says its ends.
-    const high = [...pins].reverse();
-    return `${way} · pin${pins.length > 1 ? "s" : ""} ${high.length > 6 ? `${high.slice(0, 3).join(" ")} … ${high.at(-1)}` : high.join(" ")}`;
+    const placed = port.pins.filter((pin) => pin !== null).length;
+    if (!placed) return `${way} · not placed`;
+    const high = [...port.pins].reverse().map((pin) => pin ?? "–");
+    return `${way} · pin${placed > 1 ? "s" : ""} ${!whole && high.length > 6 ? `${high.slice(0, 3).join(" ")} … ${high.at(-1)}` : high.join(" ")}`;
   }
 
   /** The signals of the design as a tree: a scope of the hierarchy is a group that folds, a signal a box to tick. */
@@ -539,7 +543,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
       ...scope.signals.map((signal) => h("label", {class: "signals-choice"},
         h("input", {type: "checkbox", name: "signal", value: signal.name, checked: chosen.has(signal.name)}),
         h("span", {}, signal.short), h("span", {class: "muted"}, signal.width > 1 ? ` [${signal.width - 1}:0]` : " 1 bit"),
-        signal.port ? h("span", {class: "signals-port", "data-direction": signal.port.direction}, portSaid(signal.port)) : "")),
+        signal.port ? h("span", {class: "signals-port", "data-direction": signal.port.direction, title: portSaid(signal.port, true)}, portSaid(signal.port)) : "")),
       ...[...scope.scopes].map(([name, inner]) => h("details", {open: true}, h("summary", {}, name), ...build(inner))),
     ];
     const list = chooser.querySelector(".signals-tree");
@@ -692,6 +696,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
 
   return {
     view,
+    /** What a port is, as the chooser and the rows say it. */
+    portSaid,
     /** Sets the view: `span` (seconds across the plot), `live`, `right` (seconds), `base` ("hex", "dec", "bin"). */
     set(values) {
       Object.assign(view, values);
