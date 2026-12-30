@@ -363,6 +363,7 @@
       <section class="panel build" id="build" data-fold="build" aria-label="Build" hidden>
         <h2 class="panel-header">Build <span class="muted" data-readout="commands"></span>
           <button class="small end" data-action="build-refresh" title="Read the manifest of the project (siliconforge.json) again">Refresh</button>
+          <button class="small" data-action="program" title="Run the commands of the manifest that put what was built in the chip of the board" hidden>Program</button>
           <button class="small primary" data-action="build" title="Run the commands of the manifest of the project, then load what it names">Build</button></h2>
         <p class="error" role="alert" data-readout="error" hidden></p>
         <p class="notice" role="status" data-readout="started" hidden></p>
@@ -377,6 +378,11 @@
         <div class="build-export" data-section="export" hidden>
           <button class="small" data-action="export-gowin" title="Write a project for Gowin EDA, the tools of the maker of the chip, with the sources and the pins of this one">Export for Gowin EDA…</button>
           <output class="hint" data-readout="exported"></output>
+        </div>
+        <div class="build-program" data-section="program" hidden>
+          <h3>Board</h3>
+          <p class="build-title"><output class="verdict" data-readout="program-verdict"></output> <output data-readout="program-said"></output></p>
+          <div data-list="program-steps"></div>
         </div>
         <div class="build-result" data-section="details" hidden>
           <p class="build-title"><output class="verdict" data-readout="verdict"></output> <output data-readout="loaded"></output></p>

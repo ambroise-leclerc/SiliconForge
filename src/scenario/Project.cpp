@@ -60,6 +60,7 @@ nlohmann::json Manifest::toJson() const {
     text("timing", timing);
     result["sources"] = sources;
     result["build"]   = build;
+    result["program"] = program;
     return result;
 }
 
@@ -94,6 +95,7 @@ std::expected<Manifest, DescriptionError> parse(std::string_view text) {
         manifest.timing      = document.value("timing", std::string{});
         manifest.sources     = document.value("sources", std::vector<std::string>{});
         manifest.build       = document.value("build", std::vector<std::string>{});
+        manifest.program     = document.value("program", std::vector<std::string>{});
 
         // The board, then the chip it carries: the one the manifest names, or its only one.
         if (!manifest.board.empty()) {
