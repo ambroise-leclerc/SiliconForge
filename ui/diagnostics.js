@@ -4,9 +4,7 @@
 //
 // The C++ works everything out (src/circuit/Diagnostics.cpp, pushed with the state when the list changes, once a
 // diagnostic held 150 ms of simulated time): this page shows, and sends the correction it was given as an ordinary edit.
-"use strict";
-
-window.SiliconForgeDiagnostics = ({api, editor, camera}) => {
+export const createDiagnostics = ({api, editor, camera}) => {
   const icons = {
     error: '<circle cx="7" cy="7" r="6"/><path d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"/>',
     warning: '<path d="M7 1.6l5.8 10.2H1.2z"/><path d="M7 5.6v3M7 10.2v.4"/>',

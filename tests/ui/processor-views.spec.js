@@ -41,7 +41,7 @@ describe("The views of a processor", () => {
   });
 
   it("has a provider for the AVR architecture, registered once", () => {
-    const architectures = window.SiliconForgeArchitectures;
+    const architectures = window.siliconForge.modules.Architectures;
     expect(architectures.ids).toEqual(["avr"]);
     const avr = architectures.get("avr");
     expect(avr.registers.general("R17")).toBe(true);

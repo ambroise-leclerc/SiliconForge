@@ -41,7 +41,7 @@ describe("Circuit editor, palette", () => {
   }, 40000);
 
   it("searches without the DOM: abbreviations, accents, values, variants, and the order of the ranking", () => {
-    const {search} = window.SiliconForgePaletteSearch;
+    const {search} = window.siliconForge.modules.PaletteSearch;
     const top = (query, count = 1) => search(catalog, query).slice(0, count);
     expect(top("ptm")[0].type).toBe("potentiometer");
     expect(top("resistance")[0].type).toBe("resistor");
@@ -66,7 +66,7 @@ describe("Circuit editor, palette", () => {
     expect(top("pot")[0].marks).toEqual([0, 1, 2]);
     // An empty query lists the whole catalog, and the counters of the categories add up.
     expect(search(catalog, "").length).toBe(catalog.types.length);
-    const rows = window.SiliconForgePaletteSearch.countByCategory(catalog, search(catalog, ""));
+    const rows = window.siliconForge.modules.PaletteSearch.countByCategory(catalog, search(catalog, ""));
     expect(rows[0].count).toBe(catalog.types.length);
     expect(rows.filter((row) => row.depth === 0 && row.id).reduce((sum, row) => sum + row.count, 0)).toBe(catalog.types.length);
   });
@@ -158,7 +158,7 @@ describe("Circuit editor, palette", () => {
     const inCategory = (id) => catalog.types.filter((entry) => entry.catalog.category === id || entry.catalog.category.startsWith(`${id}/`)).length;
     for (const category of catalog.categories) expect(count(category.id)).withContext(category.id).toBe(inCategory(category.id));
     type("led");
-    const found = window.SiliconForgePaletteSearch.search(catalog, "led");
+    const found = window.siliconForge.modules.PaletteSearch.search(catalog, "led");
     expect(count("")).toBe(found.length);
     expect(count("opto/leds")).toBe(found.filter((result) => catalog.types.find((entry) => entry.type === result.type).catalog.category === "opto/leds").length);
     // Tab passes from one category to the next.

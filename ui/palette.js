@@ -2,10 +2,10 @@
 // or browse a catalog set in order. A dialog over the breadboard with the search field, the categories, the list and the
 // preview of the part in light; choosing arms the part under the pointer as the dock does (ui/catalog.js).
 // The search is a pure function (ui/palette-search.js).
-"use strict";
+import {PaletteSearch} from "./palette-search.js";
 
-window.SiliconForgePalette = ({api, arm, board, typing, onChoose = () => {}}) => {
-  const Search = window.SiliconForgePaletteSearch;
+export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) => {
+  const Search = PaletteSearch;
   const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const $make = (tag, className, text) => {
     const element = document.createElement(tag);

@@ -6,9 +6,7 @@
 // and the drawing follow the typing; the C++ validates it and its verdict prevails. A burst of changes of one field is
 // one entry of the undo history: each change after the first joins it (circuitEditor.amend) until 500 ms have passed
 // without a change, or the field loses the focus.
-"use strict";
-
-window.SiliconForgeInspector = (api, editor) => {
+export const createInspector = (api, editor) => {
   // Values --------------------------------------------------------------------------------------------------------
   const prefixes = {p: -12, n: -9, u: -6, "µ": -6, "μ": -6, m: -3, k: 3, M: 6, G: 9};
   /**

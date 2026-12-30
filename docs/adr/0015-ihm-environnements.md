@@ -110,6 +110,19 @@ Les fichiers de `ui/` deviennent des modules importés depuis une racine. Les gl
 `window.siliconForge`, qui reste l’API d’automatisation. Les aides recopiées (fabrique d’éléments, annonces, boîtes de
 dialogue, `until` des specs) n’existent plus qu’une fois. Toujours aucune étape de construction ni dépendance Node.
 
+Réalisé par #310, en plusieurs pas :
+
+- **Fait : les fichiers de `ui/` sont des modules.** `index.html` charge `siliconforge.js` en module, qui importe les
+  autres ; ce qu’un fichier offre est ce qu’il exporte (`createEditor`, `Prefs`, `Environments`…), et ce dont il dépend
+  se lit dans ses imports. Les 28 globales `window.SiliconForge*` de la page n’existent plus. Les bibliothèques
+  embarquées (xterm, Prism) et `WebFront.js` restent des scripts classiques, chargés avant.
+- **Gardé : `window.SiliconForge`**, avec `components`, `boards`, `breadboardDrawing` et `supports`. C’est le contrat
+  des dessins de composants et de cartes (`components/<type>/render.js`, `boards/<id>/render.js`), chargés par leur
+  nom quand un circuit en a besoin, et qui s’enregistrent par `SiliconForge.components.define`. En faire des modules
+  changerait le contrat de 43 fichiers, et de ceux qu’un projet ajoute.
+- **Pour les specs**, `window.siliconForge.modules` donne ce qu’elles lisaient dans des globales : `Prefs`,
+  `PaletteSearch`, `Camera`, `Architectures`, `Avr`.
+
 ### 5. L’accueil et le choix de l’environnement
 
 « Nouveau projet », et le lancement sans projet, proposent trois temps, en cartes illustrées :

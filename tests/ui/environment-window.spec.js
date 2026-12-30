@@ -38,7 +38,7 @@ describe("The window of an environment", () => {
     // A run before this one may have left a layout: each environment starts from none.
     const environments = sf().environments;
     for (const id of environments.ids)
-      for (const name of ["view", "sections", "side", "devices"]) window.SiliconForgePrefs.remove(environments.key(`siliconforge.${name}`, id));
+      for (const name of ["view", "sections", "side", "devices"]) window.siliconForge.modules.Prefs.remove(environments.key(`siliconforge.${name}`, id));
     $("tab-breadboard").click();
     sf().devices.show(["logic"]);
   }, 40000);
@@ -165,14 +165,14 @@ describe("The window of an environment", () => {
     // Two devices side by side, which the person chose.
     const tile = document.querySelector(".device-bar [data-action=tile]");
     if (tile.getAttribute("aria-pressed") !== "true") tile.click();
-    expect(JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices")).tileChosen).toBe(true);
+    expect(JSON.parse(window.siliconForge.modules.Prefs.get("siliconforge.devices")).tileChosen).toBe(true);
     // The FPGA has no layout yet: it starts from the one of the start, not from the one just left. Then its own: the
     // pinout, the signals of its design.
     await choose("gw1nsr-4c", "fpga");
     expect(view()).toBe("breadboard");
     expect(sf().side.selected).toBe("bench");
     expect(sf().devices.visible).toEqual(["logic"]);
-    expect(JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices@fpga")).tileChosen).toBe(false);
+    expect(JSON.parse(window.siliconForge.modules.Prefs.get("siliconforge.devices@fpga")).tileChosen).toBe(false);
     $("tab-pinout").click();
     sf().devices.show(["signals"]);
     const serial = document.querySelector('.side-pane [data-fold="cpu"]');
@@ -192,8 +192,8 @@ describe("The window of an environment", () => {
     expect(sf().devices.visible).toEqual(["signals"]);
     expect(serial.classList.contains("collapsed")).toBe(!folded);
     // What is kept is kept under the key of the environment.
-    expect(window.SiliconForgePrefs.get("siliconforge.view")).toBe("pins");
-    expect(window.SiliconForgePrefs.get("siliconforge.view@fpga")).toBe("pinout");
+    expect(window.siliconForge.modules.Prefs.get("siliconforge.view")).toBe("pins");
+    expect(window.siliconForge.modules.Prefs.get("siliconforge.view@fpga")).toBe("pinout");
     await choose("atmega328p", "mcu");
     sf().side.select("bench");
     $("tab-breadboard").click();

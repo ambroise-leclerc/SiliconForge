@@ -168,7 +168,7 @@ describe("New card by environment", () => {
   });
 
   it("offers again what was opened lately", async () => {
-    window.SiliconForgePrefs.remove("siliconforge.recent");
+    window.siliconForge.modules.Prefs.remove("siliconforge.recent");
     await open();
     expect(card().querySelector(".sf-recent").hidden).toBe(true);
     await close();
@@ -198,7 +198,7 @@ describe("New card by environment", () => {
     expect(sf().circuitEditor.files.recents[0]).toEqual({kind: "example", id: "counter"});
     expect(sf().circuitEditor.files.recents.length).toBe(2);
     // No more than six are kept, and what is no longer in the application is not offered.
-    window.SiliconForgePrefs.set("siliconforge.recent", JSON.stringify([{kind: "example", id: "gone"}, {kind: "odd", id: "x"}, {kind: "example", id: "counter"}]));
+    window.siliconForge.modules.Prefs.set("siliconforge.recent", JSON.stringify([{kind: "example", id: "gone"}, {kind: "odd", id: "x"}, {kind: "example", id: "counter"}]));
     await open();
     expect([...card().querySelectorAll(".sf-recent button[data-recent]")].map((entry) => entry.dataset.recent)).toEqual(["example:counter"]);
     await close();
@@ -212,10 +212,10 @@ describe("New card by environment", () => {
     // circuit, and is not offered here.
     const root = JSON.parse(await webFront.cppFunction("sf.project")()).root;
     expect(sf().circuitEditor.files.recents[0]).toEqual({kind: "file", id: "circuits/c7.json", root});
-    window.SiliconForgePrefs.set("siliconforge.recent", JSON.stringify([{kind: "file", id: "circuits/arduino-demo.json", root: "/another/project"}, {kind: "example", id: "demo"}]));
+    window.siliconForge.modules.Prefs.set("siliconforge.recent", JSON.stringify([{kind: "file", id: "circuits/arduino-demo.json", root: "/another/project"}, {kind: "example", id: "demo"}]));
     await open();
     expect([...card().querySelectorAll(".sf-recent button[data-recent]")].map((entry) => entry.dataset.recent)).toEqual(["example:demo"]);
     await close();
-    window.SiliconForgePrefs.remove("siliconforge.recent");
+    window.siliconForge.modules.Prefs.remove("siliconforge.recent");
   });
 });

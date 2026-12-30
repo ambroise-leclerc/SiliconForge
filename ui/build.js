@@ -1,9 +1,9 @@
 // Building the project from the window (#346, ADR 0014 decision 7): the commands its manifest names (siliconforge.json)
 // are shown before they run the first time, and again whenever they change; their output and the messages of the tools
 // that name a place in a source are shown, and a message opens its file at its line in the editor.
-"use strict";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeBuild = (root, host) => {
+export const createBuild = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const approval = document.getElementById("build-approval");
   const starting = document.getElementById("build-start");
@@ -17,7 +17,7 @@ window.SiliconForgeBuild = (root, host) => {
     return element;
   };
   const usageNames = {luts: "LUTs", registers: "Registers", blockRams: "Block RAMs", plls: "PLLs"};
-  const prefs = window.SiliconForgePrefs;
+  const prefs = Prefs;
   const approvedKey = "siliconforge.build.approved";  // {root of a project: the commands agreed to for it}
 
   let project = null;   // What sf.project last said: {file, manifest, problem}

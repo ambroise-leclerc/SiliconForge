@@ -45,7 +45,7 @@ describe("Debug view", () => {
       expect(line.querySelector(".debug-break").disabled).toBe(guessed);
     }
     // The vectors of an AVR firmware are jumps: the listing at address 0 starts with one.
-    const first = window.SiliconForgeAvr.disassemble([...await webFront.cppFunction("sf.debug.read")("program", 0, 8)], 0);
+    const first = window.siliconForge.modules.Avr.disassemble([...await webFront.cppFunction("sf.debug.read")("program", 0, 8)], 0);
     expect(first[0].text).toMatch(/^(jmp|rjmp) 0x[0-9A-F]{4}$/);
     expect(first[0].target).toBeGreaterThan(0);
   });

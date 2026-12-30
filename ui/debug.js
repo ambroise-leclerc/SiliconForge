@@ -3,12 +3,12 @@
 // sf.debug.* and changes nothing of it but the breakpoints and the watchpoints. "Step over" runs a call to its return.
 // The call stack is read from the stack of the chip: return addresses that follow a call instruction. It reads while the section is shown: at each step when the
 // emulation is paused, a few times a second while it runs.
-"use strict";
+import {Architectures} from "./architectures.js";
 
-window.SiliconForgeDebug = (root, {call, panel}) => {
+export const createDebug = (root, {call, panel}) => {
   // What is known of the processor comes from the provider of its architecture (ui/architectures.js): without one,
   // no listing, no step over a call, no call stack.
-  const provider = () => window.SiliconForgeArchitectures.get(state?.arch);
+  const provider = () => Architectures.get(state?.arch);
   const $ = (selector) => root.querySelector(selector);
   const hex = (value, digits = 2) => `0x${value.toString(16).toUpperCase().padStart(digits, "0")}`;
   const code = $("[data-debug=code]"), where = $("[data-debug=where]");
