@@ -1,21 +1,13 @@
 // Building the project from the window (#346, ADR 0014 decision 7): the commands its manifest names (siliconforge.json)
 // are shown before they run the first time, and again whenever they change; their output and the messages of the tools
 // that name a place in a source are shown, and a message opens its file at its line in the editor.
+import {answerOf, h} from "./dom.js";
 import {Prefs} from "./prefs.js";
 
 export const createBuild = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const approval = document.getElementById("build-approval");
   const starting = document.getElementById("build-start");
-  const h = (tag, attributes = {}, ...children) => {
-    const element = document.createElement(tag);
-    for (const [key, value] of Object.entries(attributes)) {
-      if (key === "class") element.className = value;
-      else if (value !== false && value !== null && value !== undefined) element.setAttribute(key, value === true ? "" : value);
-    }
-    element.append(...children);
-    return element;
-  };
   const usageNames = {luts: "LUTs", registers: "Registers", blockRams: "Block RAMs", plls: "PLLs"};
   const prefs = Prefs;
   const approvedKey = "siliconforge.build.approved";  // {root of a project: the commands agreed to for it}
@@ -255,12 +247,7 @@ export const createBuild = (root, host) => {
   /** Shows the commands and resolves to whether the person agreed to run them. */
   function ask(commands) {
     approval.querySelector("[data-list=commands]").replaceChildren(...commands.map((command) => h("li", {}, h("code", {}, command))));
-    return new Promise((resolve) => {
-      const done = () => { approval.removeEventListener("close", done); resolve(approval.returnValue === "run"); };
-      approval.addEventListener("close", done);
-      approval.returnValue = "";
-      approval.showModal();
-    });
+    return answerOf(approval).then((answer) => answer === "run");
   }
 
   /** Builds the project: asks before commands the person has not agreed to yet, runs them, shows what they said. */
@@ -339,13 +326,7 @@ export const createBuild = (root, host) => {
     const template = templates.find((entry) => entry.board === board);
     if (!template) throw new Error(`No design is started for the board ${board}`);
     starting.querySelector("[data-list=files]").replaceChildren(...template.files.map((file) => h("li", {}, h("code", {}, file))));
-    const agreed = await new Promise((resolve) => {
-      const done = () => { starting.removeEventListener("close", done); resolve(starting.returnValue === "create"); };
-      starting.addEventListener("close", done);
-      starting.returnValue = "";
-      starting.showModal();
-    });
-    if (!agreed) return null;
+    if (await answerOf(starting) !== "create") return null;
     failure = "";
     started = null;
     let refused = "";

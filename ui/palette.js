@@ -2,18 +2,12 @@
 // or browse a catalog set in order. A dialog over the breadboard with the search field, the categories, the list and the
 // preview of the part in light; choosing arms the part under the pointer as the dock does (ui/catalog.js).
 // The search is a pure function (ui/palette-search.js).
+import {liveRegion, make} from "./dom.js";
 import {PaletteSearch} from "./palette-search.js";
 
 export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) => {
   const Search = PaletteSearch;
   const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const $make = (tag, className, text) => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
-  };
-
   let catalog = null;
   let parts = null;            // The catalog of the components, which the boards are added to
   let injected = false;        // A spec gave its own catalog
@@ -30,14 +24,14 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   const thumbnails = new Map();   // Key -> the <svg> markup drawn, kept
 
   // The structure ----------------------------------------------------------------------------------------------------------
-  const veil = $make("div", "pal-veil");
+  const veil = make("div", "pal-veil");
   veil.hidden = true;
-  const panel = $make("div", "pal-panel");
+  const panel = make("div", "pal-panel");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-modal", "true");
   panel.setAttribute("aria-label", "Component catalog");
-  const head = $make("div", "pal-head");
-  const field = $make("input", "pal-search");
+  const head = make("div", "pal-head");
+  const field = make("input", "pal-search");
   field.type = "text";
   field.placeholder = "Search components… (> for commands)";
   field.setAttribute("role", "combobox");
@@ -47,21 +41,19 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   field.setAttribute("aria-autocomplete", "list");
   field.autocomplete = "off";
   field.spellcheck = false;
-  const escape = $make("kbd", "pal-esc", "Esc");
-  head.append($make("span", "pal-glass", "⌕"), field, escape);
-  const body = $make("div", "pal-body");
-  const categories = $make("div", "pal-categories");
+  const escape = make("kbd", "pal-esc", "Esc");
+  head.append(make("span", "pal-glass", "⌕"), field, escape);
+  const body = make("div", "pal-body");
+  const categories = make("div", "pal-categories");
   categories.setAttribute("role", "listbox");
   categories.setAttribute("aria-label", "Categories");
-  const list = $make("div", "pal-list");
+  const list = make("div", "pal-list");
   list.id = "pal-list";
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Components");
-  const preview = $make("div", "pal-preview");
-  const live = $make("div", "visually-hidden");
-  live.setAttribute("aria-live", "polite");
-  live.setAttribute("role", "status");
-  const foot = $make("div", "pal-foot");
+  const preview = make("div", "pal-preview");
+  const live = liveRegion().element;  // Written at once: the count of what a search finds
+  const foot = make("div", "pal-foot");
   foot.innerHTML = "<span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> place</span><span><kbd>⇥</kbd> category</span><span><kbd>→</kbd> variants</span><span><kbd>Shift</kbd>+<kbd>↵</kbd> place several</span>";
   body.append(categories, list, preview);
   panel.append(head, body, foot, live);
@@ -130,7 +122,7 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     return sub ? found?.subcategories?.find((item) => item.id === sub)?.label ?? found?.label ?? path : found?.label ?? path;
   };
   const marked = (name, marks) => {
-    const element = $make("span", "pal-name");
+    const element = make("span", "pal-name");
     const set = new Set(marks);
     for (let i = 0; i < name.length;) {
       if (set.has(i)) {
@@ -149,18 +141,18 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   };
   const rowFor = (result, index) => {
     const entry = entryOf(result.type);
-    const row = $make("div", "pal-row");
+    const row = make("div", "pal-row");
     row.id = `pal-row-${index}`;
     row.setAttribute("role", "option");
     row.dataset.type = result.type;
     row.setAttribute("aria-selected", String(index === active));
     row.draggable = false;
-    const thumb = $make("span", "pal-thumb");
+    const thumb = make("span", "pal-thumb");
     thumb.__thumb = {type: result.type, properties: result.properties};
-    const text = $make("span", "pal-text");
+    const text = make("span", "pal-text");
     const family = entry.catalog?.family?.name;
-    const name = family ? $make("span", "pal-name", family) : result.label === result.name ? marked(result.name, result.marks) : $make("span", "pal-name", result.label);
-    const description = $make("span", "pal-description", (entry.description || "").split(/(?<=\.)\s/)[0]);
+    const name = family ? make("span", "pal-name", family) : result.label === result.name ? marked(result.name, result.marks) : make("span", "pal-name", result.label);
+    const description = make("span", "pal-description", (entry.description || "").split(/(?<=\.)\s/)[0]);
     text.append(name, description);
     row.append(thumb, text);
     row.setAttribute("aria-label", `${result.label}. ${description.textContent}`);
@@ -208,13 +200,13 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       return;
     }
     categories.replaceChildren(...rows.map((row) => {
-      const item = $make("button", classOf(row));
+      const item = make("button", classOf(row));
       item.type = "button";
       item.tabIndex = -1;
       item.dataset.category = row.id;
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", String(row.id === category));
-      item.append($make("span", "pal-category-label", row.label), $make("span", "pal-count", String(row.count)));
+      item.append(make("span", "pal-category-label", row.label), make("span", "pal-count", String(row.count)));
       item.setAttribute("aria-label", `${row.label}, ${row.count}`);
       item.addEventListener("click", () => { category = row.id; refresh(); field.focus(); });
       return item;
@@ -226,7 +218,7 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
   /** Appends the next `count` nodes that wait. */
   const build = (count = Infinity) => {
     const fragment = document.createDocumentFragment();
-    for (const make of waiting.splice(0, count)) fragment.append(make());
+    for (const later of waiting.splice(0, count)) fragment.append(later());
     list.append(fragment);
   };
   const buildToScroll = () => {
@@ -281,19 +273,19 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     panel.dataset.mode = "commands";
     list.classList.remove("pal-windowed");
     list.replaceChildren(...results.map((result, index) => {
-      const row = $make("div", "pal-row pal-command");
+      const row = make("div", "pal-row pal-command");
       row.id = `pal-row-${index}`;
       row.setAttribute("role", "option");
       row.dataset.command = result.command;
       row.setAttribute("aria-selected", String(index === active));
-      row.append($make("span", "pal-text", result.name));
+      row.append(make("span", "pal-text", result.name));
       row.addEventListener("pointermove", () => { if (active !== index) light(index, {scroll: false}); });
       row.addEventListener("click", () => runCommand(result.command));
       return row;
     }));
     if (!results.length) {
-      const nothing = $make("div", "pal-none");
-      nothing.append($make("p", "", api.menu ? "No command matches." : "The commands are not ready yet."));
+      const nothing = make("div", "pal-none");
+      nothing.append(make("p", "", api.menu ? "No command matches." : "The commands are not ready yet."));
       list.append(nothing);
       active = -1;
       field.removeAttribute("aria-activedescendant");
@@ -326,19 +318,19 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     list.classList.toggle("pal-windowed", results.length > 200);
     list.replaceChildren();
     if (!results.length) {
-      const nothing = $make("div", "pal-none");
-      nothing.append($make("p", "", `No component matches “${query}”.`));
+      const nothing = make("div", "pal-none");
+      nothing.append(make("p", "", `No component matches “${query}”.`));
       const near = Search.nearest(catalog, query).map(entryOf);
       if (near.length) {
-        nothing.append($make("p", "pal-near-title", "Nearest:"));
+        nothing.append(make("p", "pal-near-title", "Nearest:"));
         for (const entry of near) {
-          const button = $make("button", "pal-near", entry.name);
+          const button = make("button", "pal-near", entry.name);
           button.type = "button";
           button.addEventListener("click", () => { field.value = entry.name; refresh(); field.focus(); });
           nothing.append(button);
         }
       }
-      const link = $make("a", "pal-doc", "How to add a component type");
+      const link = make("a", "pal-doc", "How to add a component type");
       // The documentation is not served by the application: the link goes to the repository.
       link.href = "https://github.com/ambroise-leclerc/SiliconForge/blob/develop/docs/CIRCUITS.md#ajouter-un-type-de-composant";
       link.target = "_blank";
@@ -355,7 +347,7 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       let index = 0;
       const commons = grouped ? results.filter((result) => Number.isInteger(entryOf(result.type)?.catalog?.common))
         .sort((a, b) => entryOf(a.type).catalog.common - entryOf(b.type).catalog.common) : [];
-      const heading = (text) => waiting.push(() => { const h = $make("div", "pal-heading", text); h.setAttribute("role", "presentation"); return h; });
+      const heading = (text) => waiting.push(() => { const h = make("div", "pal-heading", text); h.setAttribute("role", "presentation"); return h; });
       const add = (result) => { const at = index++; ordered.push(result); waiting.push(() => rowFor(result, at)); };
       const ordered = [];
       if (commons.length) { heading("Common"); commons.forEach(add); }
@@ -436,16 +428,16 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     preview.replaceChildren();
     if (!result) return;
     const entry = entryOf(result.type);
-    const big = $make("div", "pal-big");
-    preview.append(big, $make("h3", "pal-title", result.label), $make("p", "pal-about", entry.description));
-    const pins = $make("p", "pal-pins");
-    pins.append($make("span", "pal-pins-label", "Pins "), ...entry.terminals.flatMap((terminal, at) => [at ? " ─ " : "", $make("code", "", terminal.name)]));
+    const big = make("div", "pal-big");
+    preview.append(big, make("h3", "pal-title", result.label), make("p", "pal-about", entry.description));
+    const pins = make("p", "pal-pins");
+    pins.append(make("span", "pal-pins-label", "Pins "), ...entry.terminals.flatMap((terminal, at) => [at ? " ─ " : "", make("code", "", terminal.name)]));
     preview.append(pins);
     const shown = Object.entries(entry.properties ?? {}).filter(([, schema]) => schema.unit || schema.enum).slice(0, 4);
     if (shown.length) {
-      const table = $make("dl", "pal-properties");
+      const table = make("dl", "pal-properties");
       for (const [name, schema] of shown) {
-        table.append($make("dt", "", name), $make("dd", "", [result.properties?.[name] ?? schema.default, schema.unit].filter((part) => part !== undefined).join(" ")));
+        table.append(make("dt", "", name), make("dd", "", [result.properties?.[name] ?? schema.default, schema.unit].filter((part) => part !== undefined).join(" ")));
       }
       preview.append(table);
     }
@@ -453,16 +445,16 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     const family = entry.catalog?.family?.name;
     const siblings = family ? catalog.types.filter((other) => other.catalog?.family?.name === family) : [];
     if (presets.length || siblings.length) {
-      const bar = $make("div", "pal-presets");
+      const bar = make("div", "pal-presets");
       for (const sibling of siblings) {
-        const pill = $make("button", "pal-preset", sibling.catalog.family.variant);
+        const pill = make("button", "pal-preset", sibling.catalog.family.variant);
         pill.type = "button";
         pill.dataset.type = sibling.type;
         pill.addEventListener("click", () => choose(sibling.type, {}));
         bar.append(pill);
       }
       for (const preset of presets) {
-        const pill = $make("button", "pal-preset", preset.label);
+        const pill = make("button", "pal-preset", preset.label);
         pill.type = "button";
         pill.addEventListener("click", () => choose(result.type, preset.properties ?? {}));
         bar.append(pill);
@@ -471,10 +463,10 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
     }
     const used = entry.usedIn ?? [];
     if (used.length) {
-      const where = $make("p", "pal-used");
+      const where = make("p", "pal-used");
       where.append("Used in: ");
       used.forEach((name, at) => {
-        const link = $make("button", "pal-used-link", name);
+        const link = make("button", "pal-used-link", name);
         link.type = "button";
         link.addEventListener("click", () => { close({restore: false}); api.selectCircuit(name).catch(() => {}); });
         where.append(at ? ", " : "", link);
@@ -516,7 +508,7 @@ export const createPalette = ({api, arm, board, typing, onChoose = () => {}}) =>
       becomes the support, there; released elsewhere, or on Escape, nothing changes. */
   const carry = (type, first) => {
     const carrier = entryOf(type).board;
-    const ghost = $make("div", "pal-carried");
+    const ghost = make("div", "pal-carried");
     ghost.dataset.type = type;
     ghost.append(window.SiliconForge.supports.thumbnail(type, carrier));
     document.body.append(ghost);

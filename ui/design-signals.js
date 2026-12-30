@@ -12,6 +12,7 @@
 // The ports of the design are among its signals: the chooser says which they are, their direction and the pin the
 // constraints placed them on, and ticks them all at once. Watched with the signals inside the design, a port is what its
 // pin does as the design sees it.
+import {h} from "./dom.js";
 import {Prefs} from "./prefs.js";
 
 export const createDesignSignals = (root, host) => {
@@ -22,16 +23,6 @@ export const createDesignSignals = (root, host) => {
   const chooser = $("dialog");
   const rowHeight = 28;
   const maxSamples = 60000;  // A signal: the older half is dropped beyond
-  const h = (tag, attributes = {}, ...children) => {
-    const element = document.createElement(tag);
-    for (const [key, value] of Object.entries(attributes)) {
-      if (key === "class") element.className = value;
-      else if (value !== false && value !== null && value !== undefined) element.setAttribute(key, value === true ? "" : value);
-    }
-    element.append(...children);
-    return element;
-  };
-
   // Capture --------------------------------------------------------------------------------------------------------
   const capture = {
     epoch: -1, cursor: 0, now: 0, clockHz: 54e6,

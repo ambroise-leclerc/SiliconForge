@@ -7,6 +7,7 @@
 // built for each one, shows what the electrical model computes and sends the settings through sf.component.set. The
 // jacks of a faceplate carry the symbol and the colour of the marker the breadboard draws on the hole where the lead is
 // connected (components/<type>/render.js), with the name of that hole.
+import {h} from "./dom.js";
 import {Environments} from "./environments.js";
 import {Prefs} from "./prefs.js";
 
@@ -29,16 +30,6 @@ export const createDevices = (root, host) => {
     generator: "signal generator",
     load: "variable load",
     multimeter: "multimeter",
-  };
-
-  const h = (tag, attributes = {}, ...children) => {
-    const element = document.createElement(tag);
-    for (const [key, value] of Object.entries(attributes)) {
-      if (key === "class") element.className = value;
-      else element.setAttribute(key, value);
-    }
-    element.append(...children);
-    return element;
   };
 
   // Symbols and colours: the ones of the markers on the breadboard ----------------------------------------------------
