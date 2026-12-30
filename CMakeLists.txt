@@ -23,9 +23,10 @@ option(SILICONFORGE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 #   WebBridgeTests.cpp and ApplicationMcpTests.cpp of the bridge tests                            2.9 and 2.5 GB
 #   every other file                                                                              under 1.2 GB
 # With MSVC a unit of the application takes 5.4 GB. Compiled all at once, as Ninja does, they need more than a machine
-# of 16 GB has. Two pools hold them: the units of the application go one at a time (two on the CI, where the figures
-# above leave room), and Bridge.cpp and the files of the bridge tests one at a time beside them. The rest of the build
-# keeps every core. The other generators ignore the pools.
+# of 16 GB has. Two pools hold them: the units of the application go one at a time, and Bridge.cpp and the files of
+# the bridge tests one at a time beside them. The rest of the build keeps every core. Two units of the application at
+# once were tried on the CI (4 cores): each then took three times as long, and the build 11.8 minutes instead of 10.3.
+# The other generators ignore the pools.
 set(SILICONFORGE_APPLICATION_COMPILE_JOBS 1 CACHE STRING "How many units of the application (4.4 GB each with GCC, 5.4 GB with MSVC) Ninja compiles at once")
 set(SILICONFORGE_HEAVY_COMPILE_JOBS 1 CACHE STRING "How many files of the bridge and of its tests (up to 3 GB each with GCC) Ninja compiles at once")
 # CMake reads the variable CMAKE_JOB_POOLS only while the global property is not set: the pools a parent project or a
