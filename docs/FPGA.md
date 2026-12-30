@@ -42,8 +42,8 @@ projets publiés par Sipeed).
 Ce qui n’est pas vérifié non plus : la programmation d’une vraie carte. Le bouton Program lance `openFPGALoader` et
 montre ce qu’il répond, mais aucune carte n’était branchée : le bitstream produit n’a été chargé dans aucune puce.
 
-Ce qui n’est pas fait : le VHDL (GHDL n’est pas dans la distribution Windows de l’OSS CAD Suite), et les primitives
-d’horloge de Gowin (oscillateur interne, PLL).
+Ce qui n’est pas fait : les primitives d’horloge de Gowin (oscillateur interne, PLL). Le VHDL passe par GHDL, vérifié
+sous Linux seulement ([En VHDL](#en-vhdl)).
 
 ## Du source au design
 
@@ -57,6 +57,29 @@ yosys -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -
 SiliconForge n’embarque pas Yosys : il charge la netlist, comme il charge un fichier HEX pour un microcontrôleur. La
 fenêtre peut lancer cette commande pour vous quand le manifeste du projet la nomme
 ([Construire le projet](PROJECT.md#construire-le-projet)).
+
+### En VHDL
+
+Le moteur exécute une netliste, quel que soit le langage du source. Un source VHDL passe par GHDL et son greffon
+Yosys (`ghdl-yosys-plugin`), qui rendent la même netliste générique :
+
+```sh
+yosys -m ghdl -p "ghdl --std=08 blink.vhd -e blink; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
+```
+
+`designs/blink-vhdl` est le jumeau VHDL du clignotant, et l’exemple « FPGA blink in VHDL » le charge. Vérifié le
+2026-12-30 avec l’OSS CAD Suite pour Linux du 2026-12-28 (GHDL 7.0.0-dev, Yosys 0.72) :
+
+- la netliste de GHDL a les mêmes cellules que celle du Verilog (un registre de 24 bits avec sa remise à zéro, un
+  additionneur), les mêmes ports et le signal `counter` par son nom ; un test fait tourner les deux côte à côte, front
+  après front, touche comprise (`FpgaDesignTests`), et la spec `UI-FpgaProject` voit l’exemple clignoter ;
+- la chaîne ouverte va du VHDL au bitstream : `ghdl` puis `synth_gowin`, `nextpnr-himbaechel` et `gowin_pack`
+  donnent un bitstream de 1,1 Mo pour la Tang Nano 4K, à 198 MHz pour 27 demandés ;
+- un message de GHDL est relevé à son fichier, sa ligne et sa colonne (`bad.vhd:1:1:error: …`), comme ceux de Yosys.
+
+Ce qui n’est pas vérifié : sous macOS ; et sous Windows, où la distribution de l’OSS CAD Suite n’a ni GHDL ni son
+greffon (voir [La chaîne retenue](#la-chaîne-retenue)) : le VHDL s’y construit avec un GHDL installé à part, ou sous
+WSL. Un design ne se démarre depuis la fenêtre qu’en Verilog.
 
 | Étape | Classe | Rôle |
 |---|---|---|
@@ -452,5 +475,6 @@ limite de temps et une limite sur la sortie gardée ; ce qu’elle a lancé est 
 
 La chaîne ouverte retenue est [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build). Constat sur la
 distribution Windows du 2026-12-28 : Yosys 0.72, Icarus Verilog, nextpnr-himbaechel, `gowin_pack` et openFPGALoader y
-sont ; GHDL et son greffon Yosys n’y sont pas. Le VHDL n’est donc pas disponible de la même façon sur les trois
-systèmes avec cette seule distribution.
+sont ; GHDL et son greffon Yosys n’y sont pas. La distribution Linux de la même date les a (GHDL 7.0.0-dev), et le
+VHDL y a été vérifié ([En VHDL](#en-vhdl)). Le VHDL n’est donc pas disponible de la même façon sur les trois systèmes
+avec cette seule distribution.

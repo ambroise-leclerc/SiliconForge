@@ -330,8 +330,10 @@ Les prochains développements porteront sur les points suivants.
   atteint, et on observe ses signaux internes ([le parcours](docs/FPGA.md#le-parcours-dans-la-fenêtre)). Le bitstream
   se programme dans la carte depuis la fenêtre (openFPGALoader), et le projet s’exporte pour Gowin EDA, les outils du
   fabricant : ces deux pas n’ont été essayés ni sur une vraie carte ni dans Gowin EDA. Le moteur est vérifié contre
-  Icarus Verilog et reste plus lent que le temps réel à 27 MHz. Restent à venir : le VHDL et les primitives d’horloge
-  de Gowin (oscillateur interne, PLL) ([ADR 0015](docs/adr/0015-ihm-environnements.md)).
+  Icarus Verilog et reste plus lent que le temps réel à 27 MHz. Un design écrit en VHDL s’exécute aussi, synthétisé
+  par GHDL ([vérifié sous Linux](docs/FPGA.md#en-vhdl) ; la distribution Windows de la chaîne ouverte n’a pas GHDL).
+  Restent à venir : les primitives d’horloge de Gowin (oscillateur interne, PLL)
+  ([ADR 0015](docs/adr/0015-ihm-environnements.md)).
 - **Une première cible physique** ([#65](https://github.com/ambroise-leclerc/SiliconForge/issues/65)) : étendre le
   banc à une vraie carte.
 
