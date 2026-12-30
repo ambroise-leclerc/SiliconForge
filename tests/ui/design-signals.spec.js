@@ -275,6 +275,15 @@ describe("The signals of a design in the window", () => {
     await until(() => signals().view.live && signals().triggered === null, "the view live again");
     await until(() => signals().triggered !== null, "the LED coming on again", 60000);
     expect(signals().triggered - at).toBeCloseTo(2 ** 24 / 27e6, 6);
+    // Another choice of signals while the display is held on its trigger is shown at once: the window that was read
+    // does not keep the page from reading the capture that replaces it. The trigger, whose signal is still watched, is
+    // armed on it.
+    await until(() => signals().samples("counter").t.at(-1) > signals().triggered + 7e-4, "the second window read", 20000);
+    expect(await signals().watch(["led"])).toEqual(["led"]);
+    await until(() => signals().lanes().map((lane) => lane.name).join() === "led", "the LED alone");
+    expect(await signals().watch(["counter", "led"])).toEqual(["counter", "led"]);
+    await until(() => signals().lanes().length === 2, "the two signals again");
+    await until(() => signals().triggered !== null && signals().samples("counter").t.includes(signals().triggered), "the LED coming on in the capture of the two signals", 60000);
     // A reset is another capture: the display is no longer held on the one before, and the trigger, still armed, waits
     // in the one that starts. The LED comes on 2^23 edges after the reset.
     const epoch = signals().epoch;
@@ -297,7 +306,9 @@ describe("The signals of a design in the window", () => {
     await signals().trigger("nothing");
     expect(signals().view.trigger.signal).toBe("");
     signals().set({live: false, right: signals().now});
-  });
+    // Five times the LED is waited for, a third to two thirds of a second of the board each time, by a design that is
+    // slower than the board while its signals are recorded: more than the 30 seconds a case has by default.
+  }, 180000);
 
   it("exports what was recorded as a VCD file, and stops watching a signal from its row", async () => {
     const vcd = await signals().vcd();
