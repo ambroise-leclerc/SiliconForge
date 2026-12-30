@@ -497,6 +497,7 @@
     $("firmware").textContent = s.firmware || (fpga ? "no design" : "no firmware");
     if (document.body.dataset.environment !== (s.environment ?? "mcu")) {
       document.body.dataset.environment = s.environment ?? "mcu";
+      queueMicrotask(() => projectBuild?.update());  // What the Build section offers depends on the environment
       $("firmware").title = fpga ? "Design" : "Firmware";
       const input = $("firmware-file"), label = input.parentElement;
       input.accept = fpga ? ".json,.cst" : ".hex,.ihx,.elf";
@@ -1431,6 +1432,10 @@
   projectBuild = window.SiliconForgeBuild($("build"), {
     call,
     canBuild: () => mode?.build === true,
+    // A design is started for an FPGA: the offer is made when the chip of the window is one (#384).
+    fpga: () => state?.environment === "fpga",
+    chip: () => state?.mcuId ?? null,
+    started: () => editor.refresh().catch(() => {}),  // The files just created are listed in the Sources tab
     summarize: (text) => sections.get("build")?.summarize(text),
     // A message of a tool names a file of the project: shown in the Sources tab, at its line.
     reveal: (file, line) => { side.select("editor"); return editor.reveal(file, line); },

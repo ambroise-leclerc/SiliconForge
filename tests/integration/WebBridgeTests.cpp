@@ -541,6 +541,83 @@ const Scenario theManifestOfTheProjectIsGivenToThePage{"The page is given the ma
     std::filesystem::remove_all(directory, error);
 }};
 
+const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started for a board in a project that has no manifest, over no file that is there", {"app", "bridge", "project", "build"}, [] {
+    const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-start";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    using Json = nlohmann::json;
+    const auto source = [](const char* relative) {
+        std::ifstream file{std::filesystem::path{SILICONFORGE_SOURCE_DIR} / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    const auto text = [&](const char* relative) {
+        std::ifstream file{directory / relative, std::ios::binary};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    app::Simulation simulation{mcu::create("atmega328p")};
+    TestApp         web;
+    app::WebBridge  bridge{web, simulation, "", std::nullopt, nullptr, {}, directory};
+
+    then("what can be started is said: a board, the chip it carries, the files", [&] {
+        const auto templates = Json::parse(web.call("sf.project.templates"));
+        require(templates.size() == 2);
+        checkEqual(templates[0].at("board"), "tang-nano-4k");
+        checkEqual(templates[0].at("name"), "Tang Nano 4K");
+        checkEqual(templates[0].at("chip"), "gw1nsr-4c");
+        check(templates[0].at("files") == Json({"rtl/blink.v", "tang-nano-4k.cst", ".gitignore", "siliconforge.json"}));
+        checkEqual(templates[1].at("chip"), "gw1nr-9");
+        check(templates[1].at("files") == Json({"rtl/blink.v", "tang-nano-9k.cst", ".gitignore", "siliconforge.json"}));
+    });
+    then("started, the project has the source and the constraints of the shipped design, and a manifest that is read", [&] {
+        const auto started = Json::parse(bridge.startProject("tang-nano-9k"));
+        check(started.at("created") == Json({"rtl/blink.v", "tang-nano-9k.cst", ".gitignore", "siliconforge.json"}));
+        check(started.at("kept").empty());
+        checkEqual(text("rtl/blink.v"), source("designs/blink/blink.v"));
+        checkEqual(text("tang-nano-9k.cst"), source("designs/blink/tang-nano-9k.cst"));
+        check(text(".gitignore").contains("build/"));
+        const auto manifest = siliconforge::project::read(directory);
+        require(manifest.has_value());
+        checkEqual(manifest->environment, std::string{"fpga"});
+        checkEqual(manifest->board, std::string{"tang-nano-9k"});
+        checkEqual(manifest->chip, std::string{"gw1nr-9"});
+        checkEqual(manifest->top, std::string{"blink"});
+        require(manifest->build.size() == 4);
+        check(manifest->build[0].contains("write_json build/blink.json"));
+        check(manifest->build[1].contains("synth_gowin -top blink -json build/synth.json"));
+        check(manifest->build[2].contains("--device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C --vopt cst=tang-nano-9k.cst"));
+        checkEqual(manifest->build[3], std::string{"gowin_pack -d GW1N-9C -o build/blink.fs build/pnr.json"});
+        checkEqual(manifest->design, std::string{"build/blink.json"});
+        checkEqual(manifest->timing, std::string{"build/timing.json"});
+        // sf.project gives it to the page, and sf.build asks for its commands to be approved.
+        checkEqual(Json::parse(web.call("sf.project")).at("manifest").at("declared"), true);
+        checkEqual(Json::parse(bridge.build("{}")).at("status"), "approval");
+        // A project that has a manifest is started no more, whatever the board.
+        checkEqual(rejection([&] { (void)bridge.startProject("tang-nano-4k"); }).code(), app::error_code::projectExists);
+        check(!std::filesystem::exists(directory / "tang-nano-4k.cst"));
+    });
+    then("a file that is there is kept as it is; a board no design starts for is refused", [&] {
+        std::filesystem::create_directories(directory / "rtl");
+        { std::ofstream{directory / "rtl" / "blink.v", std::ios::binary} << "// mine\n"; }
+        { std::ofstream{directory / ".gitignore", std::ios::binary} << "*.log\n"; }
+        const auto started = Json::parse(bridge.startProject("tang-nano-4k"));
+        check(started.at("created") == Json({"tang-nano-4k.cst", "siliconforge.json"}));
+        check(started.at("kept") == Json({"rtl/blink.v", ".gitignore"}));
+        checkEqual(text("rtl/blink.v"), std::string{"// mine\n"});
+        checkEqual(text(".gitignore"), std::string{"*.log\n"});
+    });
+    then("a board no design starts for is refused, and nothing is written", [&] {
+        checkEqual(rejection([&] { (void)bridge.startProject("mega2560"); }).code(), app::error_code::projectExists);
+        check(std::filesystem::is_empty(directory));
+    });
+    then("the service starts no design: it builds none", [&] {
+        app::Simulation other{mcu::create("atmega328p")};
+        TestApp         page;
+        app::WebBridge  service{page, other, "", "atmega328p", nullptr, {}, directory, app::Capabilities::saas()};
+        check(std::ranges::find(page.registered, std::string{"sf.project.start"}) == page.registered.end());
+        check(std::ranges::find(page.registered, std::string{"sf.project.templates"}) == page.registered.end());
+    });
+}};
+
 const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built once its commands are approved: they run, their messages are read, and the design is loaded", {"app", "bridge", "project", "build"}, [] {
     const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-build";
     std::filesystem::remove_all(directory);

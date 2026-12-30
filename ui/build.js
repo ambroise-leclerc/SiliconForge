@@ -6,6 +6,7 @@
 window.SiliconForgeBuild = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const approval = document.getElementById("build-approval");
+  const starting = document.getElementById("build-start");
   const h = (tag, attributes = {}, ...children) => {
     const element = document.createElement(tag);
     for (const [key, value] of Object.entries(attributes)) {
@@ -24,6 +25,7 @@ window.SiliconForgeBuild = (root, host) => {
   let result = null;    // What the last build that ran answered
   let builtFrom = null; // The manifest it was built from, as text: a result is of that manifest and of no other
   let building = false;
+  let templates = [];   // What a design can be started for, in a project without a manifest: [{board, name, chip, files}]
   let failure = "";     // Why the last build could not be asked for; kept until the next build or another manifest
   let unread = "";      // Why the manifest could not be read
 
@@ -47,19 +49,31 @@ window.SiliconForgeBuild = (root, host) => {
     // The section is there for a project that says how it is built, on a session that may run commands.
     // ...and stays while it has something to say: the outcome of a build whose commands were since removed, or why a
     // build was refused.
-    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread);
+    // A project without a manifest is offered a design to start, when the chip of the window is an FPGA.
+    const offer = Boolean(project && !project.problem && manifest && !manifest.declared && templates.length && host.fpga?.());
+    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer);
     if (root.hidden) return;
+    $("[data-section=start]").hidden = !offer;
+    if (offer) {
+      const select = $("[data-select=board]");
+      if (select.options.length !== templates.length) {
+        select.replaceChildren(...templates.map((template) => new Option(template.name, template.board)));
+        // The board that carries the chip of the window comes first to hand.
+        const mine = templates.find((template) => template.chip === host.chip?.());
+        if (mine) select.value = mine.board;
+      }
+    }
     const button = $("[data-action=build]");
     button.disabled = building || Boolean(project.problem) || commands.length === 0;
     button.textContent = building ? "Building…" : "Build";
-    $("[data-readout=commands]").textContent = project.problem ? "" : commands.length === 0 ? "no command" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
+    $("[data-readout=commands]").textContent = project.problem ? "" : !manifest?.declared ? "no manifest" : commands.length === 0 ? "no command" : commands.length === 1 ? "1 command" : `${commands.length} commands`;
     const error = $("[data-readout=error]");
     const wrong = project.problem ? `${project.file}${project.problem.path ? ` ${project.problem.path}` : ""}: ${project.problem.message}` : failure || unread;
     error.hidden = !wrong;
     error.textContent = wrong;
     const details = $("[data-section=details]");
     details.hidden = !result;
-    let summary = "not built yet";
+    let summary = offer ? "no manifest" : "not built yet";
     if (building) summary = "building…";
     else if (result) {
       const errors = result.diagnostics.filter((entry) => entry.severity === "error").length;
@@ -170,6 +184,8 @@ window.SiliconForgeBuild = (root, host) => {
     try {
       const read = JSON.parse(await host.call("sf.project"));
       if (mine !== reading) return project;
+      if (templates.length === 0 && read.manifest && !read.manifest.declared) templates = JSON.parse(await host.call("sf.project.templates"));
+      if (mine !== reading) return project;
       if (JSON.stringify(read.manifest ?? null) !== JSON.stringify(project?.manifest ?? null)) failure = "";  // It was said of the manifest before
       project = read;
       unread = "";
@@ -223,8 +239,36 @@ window.SiliconForgeBuild = (root, host) => {
     return result;
   }
 
+  /**
+   * Starts a design for a board in a project without a manifest: shows the files that will be created, and creates
+   * them with a yes. Resolves to {board, created, kept}, to null when the person did not agree.
+   */
+  async function start(board = $("[data-select=board]").value) {
+    const template = templates.find((entry) => entry.board === board);
+    if (!template) throw new Error(`No design is started for the board ${board}`);
+    starting.querySelector("[data-list=files]").replaceChildren(...template.files.map((file) => h("li", {}, h("code", {}, file))));
+    const agreed = await new Promise((resolve) => {
+      const done = () => { starting.removeEventListener("close", done); resolve(starting.returnValue === "create"); };
+      starting.addEventListener("close", done);
+      starting.returnValue = "";
+      starting.showModal();
+    });
+    if (!agreed) return null;
+    failure = "";
+    let started = null;
+    try {
+      started = JSON.parse(await host.call("sf.project.start", board));
+    } catch (error) {
+      failure = error.message ?? String(error);
+    }
+    await refresh();
+    host.started?.(started);
+    return started;
+  }
+
   root.addEventListener("click", (event) => {
-    if (event.target.closest("[data-action=build]")) build();
+    if (event.target.closest("[data-action=start]")) start().catch((error) => { failure = error.message ?? String(error); render(); });
+    else if (event.target.closest("[data-action=build]")) build();
     else if (event.target.closest("[data-action=build-refresh]")) refresh();
   });
 
@@ -242,6 +286,14 @@ window.SiliconForgeBuild = (root, host) => {
     get building() { return building; },
     /** The dialog that shows the commands before they run. */
     approval,
+    /** What a design can be started for in a project without a manifest: [{board, name, chip, files}]. */
+    get templates() { return templates; },
+    /** Starts a design for a board (the one chosen in the section by default); see start(). */
+    start,
+    /** The dialog that shows the files a started design creates. */
+    starting,
+    /** Draws the section again: what it offers depends on the chip of the window. */
+    update: render,
     /** Forgets the commands agreed to: the next build shows them again. */
     forget: () => approve(null),
   };
