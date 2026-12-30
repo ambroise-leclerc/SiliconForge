@@ -4,9 +4,10 @@
 // typed arrays through sf.signals. Nothing is sampled: an edge is where the firmware put it, to the cycle, whatever
 // the speed of the emulation. This module keeps the capture, draws it on a canvas (digital lanes or voltages), and
 // measures it: frequency, duty cycle, voltages, cursors, a trigger, and a UART decoder.
-"use strict";
+import {Environments} from "./environments.js";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeInstruments = (root, host) => {
+export const createInstruments = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const canvas = $("canvas");
   // Trace colours, as on an oscilloscope: bright on the dark screen, darker on the light one.
@@ -538,7 +539,7 @@ window.SiliconForgeInstruments = (root, host) => {
       g.fillStyle = colours.text;
       g.textAlign = "center";
       g.fillText(shown().length ? "Every channel is hidden: click a channel above to show its lane."
-        : `No signal yet: ${window.SiliconForgeEnvironments.current.program.start}, or pick channels.`, plot.x + plot.w / 2, plot.y + plot.h / 2);
+        : `No signal yet: ${Environments.current.program.start}, or pick channels.`, plot.x + plot.w / 2, plot.y + plot.h / 2);
     }
 
     // Trigger instant and cursors.
@@ -767,9 +768,9 @@ window.SiliconForgeInstruments = (root, host) => {
   let exported = -Infinity;
 
   function remember() {
-    window.SiliconForgePrefs.set("siliconforge.instrument", view.mode);
+    Prefs.set("siliconforge.instrument", view.mode);
   }
-  view.mode = window.SiliconForgePrefs.get("siliconforge.instrument") === "scope" ? "scope" : "logic";
+  view.mode = Prefs.get("siliconforge.instrument") === "scope" ? "scope" : "logic";
 
   $("[data-select=baud]").replaceChildren(new Option("auto baud", "0"), ...bauds.map((rate) => new Option(`${rate} baud`, String(rate))));
   readColours();

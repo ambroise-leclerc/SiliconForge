@@ -38,7 +38,7 @@ describe("Debug view, calls and watchpoints", () => {
     if (panel().classList.contains("collapsed")) panel().querySelector(".section-toggle").click();
     const bytes = [];
     for (let at = 0; at < 2048; at += 1024) bytes.push(...await cpp("sf.debug.read", "program", at, 1024));
-    calls = window.SiliconForgeAvr.disassemble(bytes, 0).filter((line) => /^call /.test(line.text));
+    calls = window.siliconForge.modules.Avr.disassemble(bytes, 0).filter((line) => /^call /.test(line.text));
   });
   afterAll(async () => { await cpp("sf.clearBreakpoints"); await cpp("sf.clearWatchpoints"); });
 

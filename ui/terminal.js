@@ -2,9 +2,7 @@
 // shell runs in a native pseudoterminal in the project directory, drawn by xterm.js. The application names the programs
 // (sf.terminal.clients) and keeps each session across page reloads and while another one is shown; the page only
 // attaches to one, resizes it, types in it and hangs it up. Closing a client leaves the bench as it was.
-"use strict";
-
-window.SiliconForgeTerminal = (root, host) => {
+export const createTerminal = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 

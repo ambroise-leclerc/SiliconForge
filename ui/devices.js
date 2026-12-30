@@ -7,9 +7,10 @@
 // built for each one, shows what the electrical model computes and sends the settings through sf.component.set. The
 // jacks of a faceplate carry the symbol and the colour of the marker the breadboard draws on the hole where the lead is
 // connected (components/<type>/render.js), with the name of that hole.
-"use strict";
+import {Environments} from "./environments.js";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeDevices = (root, host) => {
+export const createDevices = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const bar = $(".device-bar");
   const groups = {
@@ -214,7 +215,7 @@ window.SiliconForgeDevices = (root, host) => {
 
   // Selection ----------------------------------------------------------------------------------------------------
   /** The key the devices shown are kept under, for the environment shown (or `environment`): ui/environments.js. */
-  const keptKey = (environment) => window.SiliconForgeEnvironments.key("siliconforge.devices", environment);
+  const keptKey = (environment) => Environments.key("siliconforge.devices", environment);
   let visible = new Set(["logic"]);
   let tile = false;
   let suggested = null;    // What the arrangement of the panels last asked for, which preferences arriving later do not undo
@@ -231,7 +232,7 @@ window.SiliconForgeDevices = (root, host) => {
     root.dataset.devices = String(visible.size);
     bar.querySelector("[data-action=tile]").setAttribute("aria-pressed", String(tile));
     const text = JSON.stringify({visible: [...visible], tile, tileChosen});
-    if (window.SiliconForgePrefs.get(keptKey()) !== text) window.SiliconForgePrefs.set(keptKey(), text);
+    if (Prefs.get(keptKey()) !== text) Prefs.set(keptKey(), text);
   }
 
   /** Shows exactly these devices; the analyser and the oscilloscope exclude each other, the last one named wins. */
@@ -275,7 +276,7 @@ window.SiliconForgeDevices = (root, host) => {
     // arrangement of the panels suggests it, not as the environment just left had it.
     const fresh = () => { visible = new Set([mode()]); tile = false; tileChosen = false; };
     try {
-      const saved = JSON.parse(window.SiliconForgePrefs.get(keptKey()) ?? "null");
+      const saved = JSON.parse(Prefs.get(keptKey()) ?? "null");
       if (saved && Array.isArray(saved.visible)) {
         tile = Boolean(saved.tile);
         // Kept before the arrangements existed (no word of who chose), "side by side" was the person's own choice.
@@ -288,12 +289,12 @@ window.SiliconForgeDevices = (root, host) => {
   restore();
   const restored = () => { restore(); if (suggested !== null && !tileChosen) tile = suggested; if (!tile && visible.size > 1) visible = new Set([[...visible].pop()]); apply(); };
   // The devices shown are kept for each environment (#313): what arrives for another one waits for it to be shown.
-  for (const id of window.SiliconForgeEnvironments.ids) {
+  for (const id of Environments.ids) {
     const key = keptKey(id);
-    window.SiliconForgePrefs.onRestore(key, () => { if (key === keptKey()) restored(); });
+    Prefs.onRestore(key, () => { if (key === keptKey()) restored(); });
   }
   // The mode of the analyser kept apart: it is taken, then the devices shown have the last word, as when the page starts.
-  window.SiliconForgePrefs.onRestore("siliconforge.instrument", (kept) => {
+  Prefs.onRestore("siliconforge.instrument", (kept) => {
     host.instruments?.set({mode: kept === "scope" ? "scope" : "logic"});
     restored();
   });

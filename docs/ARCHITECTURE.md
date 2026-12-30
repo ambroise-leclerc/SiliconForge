@@ -142,6 +142,10 @@ that window, which shows it and loads what it tested (#80).
   `siliconforge::app::EmbeddedUI`); `--ui <dir>` serves a directory in front of it during development
   (`fs::DocumentRootFirstFSWith`). `window.siliconForge` is both the page's model and
   the automation API used by UI tests.
+- The files of `ui/` are ES modules, without a build step: `index.html` loads `siliconforge.js`, which imports the
+  others. A file offers what it exports and names what it needs in its imports; the page has no global of its own but
+  `window.siliconForge` and `window.SiliconForge`, the contract of the rendering modules of components and boards
+  ([ADR 0015](adr/0015-ihm-environnements.md), #310).
 - The board views are generic: `sf.chip()` gives the package pins and labels for the **pinout** view, `sf.circuit()`
   the circuit for the **breadboard** view, which draws each component with the rendering module of its type and knows
   none itself. `ui/instruments.js` draws the logic analyser and the oscilloscope. A dynamically loaded MCU needs no

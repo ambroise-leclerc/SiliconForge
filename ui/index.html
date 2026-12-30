@@ -9,19 +9,6 @@
   <link rel="stylesheet" href="style.css">
   <script src="platform.js"></script>
   <script src="WebFront.js"></script>
-  <script src="registry.js" defer></script>
-  <script src="environments.js" defer></script>
-  <script src="prefs.js" defer></script>
-  <script src="breadboard.js" defer></script>
-  <script src="circuit-editor.js" defer></script>
-  <script src="catalog.js" defer></script>
-  <script src="supports.js" defer></script>
-  <script src="inspector.js" defer></script>
-  <script src="pinout.js" defer></script>
-  <script src="instruments.js" defer></script>
-  <script src="devices.js" defer></script>
-  <script src="design-signals.js" defer></script>
-  <script src="build.js" defer></script>
   <script src="vendor/xterm/xterm.js" defer></script>
   <script src="vendor/xterm/addon-fit.js" defer></script>
   <script src="vendor/prism/prism.min.js" data-manual defer></script>
@@ -43,24 +30,8 @@
   <script src="vendor/prism/prism-rust.min.js" defer></script>
   <script src="vendor/prism/prism-verilog.min.js" defer></script>
   <script src="vendor/prism/prism-vhdl.min.js" defer></script>
-  <script src="architectures.js" defer></script>
-  <script src="avr-disasm.js" defer></script>
-  <script src="debug.js" defer></script>
-  <script src="bench.js" defer></script>
-  <script src="agent.js" defer></script>
-  <script src="terminal.js" defer></script>
-  <script src="editor.js" defer></script>
-  <script src="camera.js" defer></script>
-  <script src="palette-search.js" defer></script>
-  <script src="palette.js" defer></script>
-  <script src="diagnostics.js" defer></script>
-  <script src="shortcuts.js" defer></script>
-  <script src="menu.js" defer></script>
-  <script src="layout.js" defer></script>
-  <script src="views.js" defer></script>
-  <script src="examples.js" defer></script>
-  <script src="circuit-files.js" defer></script>
-  <script src="siliconforge.js" defer></script>
+  <!-- The page: a module that imports the others of ui/ (#310). It runs after the scripts above, as they are deferred. -->
+  <script type="module" src="siliconforge.js"></script>
 </head>
 <body>
   <header class="appbar">

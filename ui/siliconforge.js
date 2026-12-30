@@ -4,13 +4,46 @@
 //
 // window.siliconForge is also the automation API used by UI tests (tests/ui): it can drive the firmware like a user,
 // and wait for serial output or pin states in simulated time.
-"use strict";
+//
+// This file is the root of the page (#310): index.html loads it as a module, and every other file of ui/ is a module it
+// imports, directly or not. What a file offers is what it exports; nothing is a global of the window but
+// window.siliconForge, and window.SiliconForge, the contract of the drawings of components and boards (ui/breadboard.js),
+// which are loaded by their name as the circuit needs them.
+import {createAgent} from "./agent.js";
+import {Architectures} from "./architectures.js";
+import {Avr} from "./avr-disasm.js";  // Registers the AVR views of a processor with Architectures
+import {createBench} from "./bench.js";
+import {createBreadboardView} from "./breadboard.js";
+import {createBuild} from "./build.js";
+import {Camera} from "./camera.js";
+import {createCatalog} from "./catalog.js";
+import {createCircuitEditor} from "./circuit-editor.js";
+import {createCircuitFiles} from "./circuit-files.js";
+import {createDebug} from "./debug.js";
+import {createDesignSignals} from "./design-signals.js";
+import {createDevices} from "./devices.js";
+import {createDiagnostics} from "./diagnostics.js";
+import {createEditor} from "./editor.js";
+import {Environments} from "./environments.js";
+import {createExamples} from "./examples.js";
+import {createInspector} from "./inspector.js";
+import {createInstruments} from "./instruments.js";
+import {createLayout} from "./layout.js";
+import {createMenu} from "./menu.js";
+import {PaletteSearch} from "./palette-search.js";
+import {createPinoutView} from "./pinout.js";
+import {Prefs} from "./prefs.js";
+import {Registry} from "./registry.js";
+import {createShortcuts} from "./shortcuts.js";
+import "./supports.js";  // window.SiliconForge.supports, for the drawings of boards
+import {createTerminal} from "./terminal.js";
+import {createWindows} from "./views.js";
 
 (() => {
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
   const $ = (id) => document.getElementById(id);
-  const prefs = window.SiliconForgePrefs;
-  const environments = window.SiliconForgeEnvironments;  // What differs between a microcontroller and an FPGA (ui/environments.js)
+  const prefs = Prefs;
+  const environments = Environments;  // What differs between a microcontroller and an FPGA (ui/environments.js)
   /** The key of a preference of the layout: what is shown where is kept for each environment (#313). */
   const layoutKey = (name, environment) => environments.key(`siliconforge.${name}`, environment);
   /** `apply(text)` is given a preference of the layout that arrives from the application, when it is the one of the environment shown. */
@@ -261,7 +294,13 @@
       },
     },
     /** The registry of the page (ui/registry.js, #307): `panels` and `commands`, each with `all`, `ids`, `get(id)`, `has(id)` and `register(entry)`. */
-    get registry() { return window.SiliconForgeRegistry; },
+    get registry() { return Registry; },
+    /**
+     * What the modules of the page share with no instance of their own, for the tests: the preferences (ui/prefs.js),
+     * the search of the palette (ui/palette-search.js), the camera of the board (ui/camera.js), the views of a
+     * processor by architecture (ui/architectures.js) and the AVR disassembler (ui/avr-disasm.js).
+     */
+    modules: Object.freeze({Prefs, PaletteSearch, Camera, Architectures, Avr}),
     /** The application menu of the native window (ui/menu.js): `installed`, `items`, `ids`, `choose(id)`, `activate(id)`; null until the examples are known. */
     get menu() { return menu; },
     /** The native context menu of the window (ui/menu.js): the id chosen, null when dismissed, undefined without one. */
@@ -697,22 +736,22 @@
           ? "Click a port to drive it: released → high → low → released." : `No package description for ${s.mcu}: see the Pins tab.`;
         breadboardView = null;
         if (chip) {
-          breadboardView = window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged);
+          breadboardView = createBreadboardView($("breadboard"), chip, viewContext, plugged);
           views.push({root: $("breadboard"), view: breadboardView, behind: true});
           if (!circuitEditor) {
-            circuitEditor = window.SiliconForgeCircuitEditor(api);
+            circuitEditor = createCircuitEditor(api);
             circuitEditor.onSelection = markSelection;
-            inspector = window.SiliconForgeInspector(api, circuitEditor);
+            inspector = createInspector(api, circuitEditor);
             circuitEditor.inspector = inspector;
-            dock = window.SiliconForgeCatalog(api, circuitEditor);
-            diagnostics = window.SiliconForgeDiagnostics({api, editor: circuitEditor, camera: circuitEditor.camera});
-            shortcuts = window.SiliconForgeShortcuts({board: () => breadboardView?.board, typing: (event) => event.target.closest?.("input, textarea, select, [contenteditable], .terminal, .editor, .cm-editor, .xterm")});
+            dock = createCatalog(api, circuitEditor);
+            diagnostics = createDiagnostics({api, editor: circuitEditor, camera: circuitEditor.camera});
+            shortcuts = createShortcuts({board: () => breadboardView?.board, typing: (event) => event.target.closest?.("input, textarea, select, [contenteditable], .terminal, .editor, .cm-editor, .xterm")});
           }
           circuitEditor.attach(breadboardView.board, s.circuitRevision);
           dock.attach(breadboardView.board);
           diagnostics.attach(breadboardView.board);
           circuitFiles.attach(breadboardView.board, plugged);
-          views.push({root: $("pinout"), view: window.SiliconForgeViews.pinout($("pinout"), chip, viewContext), behind: true});
+          views.push({root: $("pinout"), view: createPinoutView($("pinout"), chip, viewContext), behind: true});
         }
         syncCircuitSelection(plugged);
         boardRevision = revision;
@@ -989,7 +1028,7 @@
     if (s.processor === false) { renderDesign(s); return; }
     // Which registers are the general ones, and what the flags are, the architecture says (ui/architectures.js): one
     // the page has no provider for shows its registers as the frame gives them.
-    const known = window.SiliconForgeArchitectures.get(s.arch)?.registers ?? null;
+    const known = Architectures.get(s.arch)?.registers ?? null;
     const general = (name) => Boolean(known?.general(name));
     const special = s.registers.filter(([name]) => !general(name));
     const registers = s.registers.filter(([name]) => general(name));
@@ -1141,7 +1180,7 @@
 
   function bindControls() {
     bindSections();
-    layout = window.SiliconForgeLayout(document.querySelector(".workspace"));
+    layout = createLayout(document.querySelector(".workspace"));
     // On a large screen the devices of the bench are side by side under the board.
     // Not in the window of a detached view, which has no arrangement: its devices are those the main window hands it.
     if (!document.documentElement.dataset.only) {
@@ -1602,15 +1641,15 @@
   theme = prefs.get("siliconforge.theme") || theme;
   applyTheme(theme);
   prefs.onRestore("siliconforge.theme", (kept) => { if (kept === "light" || kept === "dark") applyTheme(kept); });
-  instruments = window.SiliconForgeInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
-  designSignals = window.SiliconForgeDesignSignals($("instruments").querySelector("[data-device-group=signals]"), {
+  instruments = createInstruments($("instruments"), {call, get state() { return state; }, get circuit() { return circuit; }});
+  designSignals = createDesignSignals($("instruments").querySelector("[data-device-group=signals]"), {
     call, get state() { return state; },
     leave: () => devices?.show(devices.visible.filter((device) => device !== "signals")),
   });
   // The channel pointed at lights its ring on the leg and the whole net of that leg.
   const lightChannel = (pin) => { breadboardView?.board.lightChannel(pin); circuitEditor?.lightPinNet(pin); };
   instruments.onHover = (pin) => { if (windowViews?.only === "instruments") tell("channel.lit", pin); else lightChannel(pin); };
-  devices = window.SiliconForgeDevices($("instruments"), {
+  devices = createDevices($("instruments"), {
     get state() { return state; }, get circuit() { return circuit; }, instruments,
     setComponent: (id, name, value) => viewContext.setComponent(id, name, value),
     // An empty device offers its part: armed as from the catalog, on the breadboard, where the next click places it.
@@ -1632,8 +1671,8 @@
   // and leaves for it: what the modules start once the link is up (the lists of the bench, of the agent, of the
   // terminal...) is not started there (#152). `sessionReady` never settles in the lobby.
   const sessionReady = modeReady.then((session) => (session.mode === "lobby" ? new Promise(() => {}) : undefined));
-  bench = window.SiliconForgeBench($("bench"), {call, ready: sessionReady});
-  projectBuild = window.SiliconForgeBuild($("build"), {
+  bench = createBench($("bench"), {call, ready: sessionReady});
+  projectBuild = createBuild($("build"), {
     call,
     canBuild: () => mode?.build === true,
     // A design is started for an FPGA: the offer is made when the chip of the window is one (#384).
@@ -1655,7 +1694,7 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) projectBuild.refresh(); });
   });
   side = sideTabs();
-  agent = window.SiliconForgeAgent($("agent"), {
+  agent = createAgent($("agent"), {
     call, ready: sessionReady,
     visible: () => side.selected === "bench",
     badge: (count) => {
@@ -1673,13 +1712,13 @@
     revision: () => state?.circuitRevision,
     highlight: (ids, on) => circuitEditor?.highlight(ids, on),
   });
-  terminal = window.SiliconForgeTerminal($("terminal"), {
+  terminal = createTerminal($("terminal"), {
     call, ready: sessionReady, available: modeReady.then((session) => session.terminal),
     select: (visible) => side.select(visible ? "terminal" : "bench"),
   });
-  exampleGallery = window.SiliconForgeExamples({api, showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); }});
-  circuitFiles = window.SiliconForgeCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
-  editor = window.SiliconForgeEditor($("editor"), {
+  exampleGallery = createExamples({api, showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); }});
+  circuitFiles = createCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
+  editor = createEditor($("editor"), {
     call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench"),
     saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },
   });
@@ -1689,10 +1728,10 @@
   // The window as its environment has it, from the first image; the layout was just read, for this same environment.
   composeEnvironment(environments.current, false);
   environments.onChange((environment) => composeEnvironment(environment));
-  debug = window.SiliconForgeDebug($("debug"), {call, panel: document.querySelector('.side-pane [data-fold="cpu"]')});
+  debug = createDebug($("debug"), {call, panel: document.querySelector('.side-pane [data-fold="cpu"]')});
   // The views in a window of their own (ui/views.js). The window service comes with the menu, once the lists it shows are read.
   let offerWindows = null;
-  windowViews = window.SiliconForgeWindows({
+  windowViews = createWindows({
     prefs, service: new Promise((resolve) => { offerWindows = resolve; }),
     shownTab: () => side.selected,
     // The sources opened in this page stay in this page: another window would read the files as they are on the disk.
@@ -1825,7 +1864,7 @@
       return examples;
     }).catch((error) => { showFirmwareError(error); return []; })
       .then((examples) => {
-        menu = window.SiliconForgeMenu({examples, only: windowViews.only, detach: (name) => windowViews.toggle(name).catch((error) => console.warn(error.message ?? error)), arrange: (choice) => layout?.arrangement.choose(choice), openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
+        menu = createMenu({examples, only: windowViews.only, detach: (name) => windowViews.toggle(name).catch((error) => console.warn(error.message ?? error)), arrange: (choice) => layout?.arrangement.choose(choice), openShortcuts: () => shortcuts?.open(), openFile: (kind) => api.openFile(kind).catch((error) => console.warn(error.message))});
         if (wantedTitle !== null) menu.setTitle(wantedTitle);
         menu.windows.then((windows) => {
           offerWindows(windows);
