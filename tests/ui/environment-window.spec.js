@@ -132,11 +132,17 @@ describe("The window of an environment", () => {
     expect(uno.textContent).toContain("ATmega328P");
     expect(uno.querySelector("small").textContent).toBe("PDIP28 · 28 pins");
     expect(pressed()).toEqual(["atmega328p"]);
-    // A row chooses its chip, as the selector did; the window follows.
-    rows().find((row) => row.dataset.chip === "gw1nsr-4c").click();
+    // A row chooses its chip, as the selector did; the window follows. The menu closes on the choice, as on any of its
+    // actions, and the focus goes back to its button: it is never left nowhere. The rows are the same ones after it.
+    const fpga = rows().find((row) => row.dataset.chip === "gw1nsr-4c");
+    fpga.focus();
+    fpga.click();
     await sf().waitFor((state) => state.mcuId === "gw1nsr-4c", 20000);
     await until(() => pressed().join() === "gw1nsr-4c", "the row of the FPGA chosen");
     expect(select.value).toBe("gw1nsr-4c");
+    expect($("project-menu").open).toBe(false);
+    expect(document.activeElement).toBe($("project-menu").querySelector("summary"));
+    expect(rows().find((row) => row.dataset.chip === "gw1nsr-4c")).toBe(fpga);
     await until(() => document.body.dataset.environment === "fpga", "the window of the FPGA");
     rows().find((row) => row.dataset.chip === "atmega328p").click();
     await sf().waitFor((state) => state.mcuId === "atmega328p", 20000);
