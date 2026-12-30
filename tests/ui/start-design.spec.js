@@ -53,6 +53,11 @@ describe("Starting a design from the window", () => {
     await until(() => panel().hidden, "the offer gone");
     await sf().selectMcu("gw1nsr-4c");
     await until(() => !panel().hidden && !offer().hidden && select.value === "tang-nano-4k", "the offer back, for the board of the chip");
+    // From one FPGA straight to the other, the board offered follows.
+    await sf().selectMcu("gw1nr-9");
+    await until(() => select.value === "tang-nano-9k", "the board of the other chip");
+    await sf().selectMcu("gw1nsr-4c");
+    await until(() => select.value === "tang-nano-4k", "the board of the first chip again");
     // A board the person chose stays chosen when the chip changes.
     select.value = "tang-nano-9k";
     select.dispatchEvent(new Event("change", {bubbles: true}));
