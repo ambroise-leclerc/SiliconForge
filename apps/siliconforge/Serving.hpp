@@ -110,10 +110,10 @@ int serveSessions(App& web, session::Store& store, SessionStart start, const Opt
 }
 
 /// Serves the interface until the window is closed or, without a window, until the program is stopped.
-/// `window`: the application has the native window, and shows the interface in it.
+/// `hasWindow`: the application has the native window, and shows the interface in it.
 template <typename App>
 int serve(App& web, Simulation& simulation, const Options& options, const std::string& firmwareName, SelectedCircuit circuit,
-          const std::filesystem::path& workspace, bool window) {
+          const std::filesystem::path& workspace, bool hasWindow) {
     // The bridge is compiled once, for an application of any type (Bridge.hpp): the host stands for this one.
     HostOf<App> host{web};
     Bridge      bridge{host, simulation, firmwareName,
@@ -247,7 +247,7 @@ int serve(App& web, Simulation& simulation, const Options& options, const std::s
         simulation.run();
     // In its window the application is not a page to open: the address is told where the interface is served to be opened
     // (a browser, another machine), or when the person chose the port (--port, WEBFRONT_PORT) or the address.
-    const bool inWindow = window && options.display == Display::Window;
+    const bool inWindow = hasWindow && options.display == Display::Window;
     const char* const environmentPort = std::getenv("WEBFRONT_PORT");  // WebFront reads it when --port gives none
     if (!inWindow || !options.port.empty() || (environmentPort && *environmentPort) || options.address != "127.0.0.1")
         std::println("SiliconForge: http://{}:{}/", options.address == "0.0.0.0" ? "localhost" : options.address, web.port());
