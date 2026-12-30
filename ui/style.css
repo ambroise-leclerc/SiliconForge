@@ -984,6 +984,9 @@ small { font-size: var(--text-xs); }
 .build-diagnostic button.link, .build-place { font-family: var(--mono); }
 .build-start .hint { margin: var(--space-3) 0; }
 .build-tools { margin: var(--space-3) 0; overflow-wrap: anywhere; }
+.build-export { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-3) 0; }
+.build-export output { overflow-wrap: anywhere; }
+.build-problems { margin: var(--space-3) 0 0; padding-left: 20px; font-size: var(--text-s); }
 .build-tools[data-state="missing"] { color: var(--warn); }
 .build-usage { border-collapse: collapse; font-size: var(--text-s); }
 .build-usage th { text-align: left; font-weight: 400; padding: var(--space-1) var(--space-6) var(--space-1) 0; }
