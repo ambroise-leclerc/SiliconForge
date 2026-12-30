@@ -320,13 +320,18 @@ window.SiliconForgeDesignSignals = (root, host) => {
 
   let choices = 0;  // The choices the person made: a restoration that is under way gives way to one
 
-  /** Watches these signals in place of those watched: the application refuses a name the design does not have. */
-  async function watch(names) {
+  /**
+   * Watches these signals in place of those watched: the application refuses a name the design does not have. The
+   * choice is made for one design, `design` ({top, revision}, as sf.design.signals names it: the one whose signals the
+   * chooser listed), or the one of now when none is given: it is refused if another was installed meanwhile, and is
+   * kept for that design and no other.
+   */
+  async function watch(names, design = null) {
     ++choices;
-    const top = host.state?.design?.top ?? null;
-    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify(names)));
+    const made = design ?? JSON.parse(await host.call("sf.design.signals"));
+    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify({names, revision: made.revision})));
     listed = {...listed, watched: answer.watched};
-    keep(top, answer.watched);
+    keep(made.top ?? null, answer.watched);
     await poll(true);
     return answer.watched;
   }
@@ -409,7 +414,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // The signals ticked, shown by the filter or not; those watched first in their order: a signal added goes below.
     const names = [...listed.watched.filter((name) => ticking.has(name)), ...[...ticking].filter((name) => !listed.watched.includes(name))];
     try {
-      await watch(names);
+      await watch(names, {top: listed.top, revision: listed.revision});  // For the design whose signals were listed
       chooser.close();
     } catch (error) {
       chooser.querySelector("[data-signals-error]").textContent = error.message ?? String(error);
