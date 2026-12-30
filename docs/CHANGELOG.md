@@ -89,6 +89,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ### Changed
 - Les fichiers de l’interface sont des modules ES : chacun exporte ce qu’il offre et importe ce dont il dépend, et les globales `window.SiliconForge*` de la page disparaissent. `window.siliconForge` (automatisation) et `window.SiliconForge` (dessins de composants et de cartes) restent (#310).
+- xterm et Prism ne sont chargés qu’à la première session du Terminal et au premier fichier des Sources : la fenêtre charge 20 scripts et 354 ko de moins à l’ouverture. Le démarrage est mesuré par `UI-Startup` (`docs/benchmarks/ui-startup.json`) (#310).
 - Le menu Project liste les puces par environnement, avec le boîtier et les broches de chacune, à la place d’un sélecteur natif d’identifiants ; le dock et la pastille de sélection suivent la largeur de la plaque, les registres celle de la section CPU, et non plus celle de la fenêtre (#311).
 - La page passe deux fois moins de temps sur chaque trame d’état (0,34 à 0,56 ms au lieu de 0,95 à 1,20 ms) : une vue de la plaque n’est dessinée que lorsqu’elle est montrée, et la liste des broches comme les registres du CPU n’écrivent que ce qui a changé (#309).
 - Construire depuis les sources demande moitié moins de mémoire : la plus grosse compilation passe de 8,8 à 4,4 Go avec GCC, le pont étant compilé une seule fois et chaque type d’application WebFront dans sa propre unité (#393).

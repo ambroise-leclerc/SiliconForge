@@ -338,6 +338,13 @@ if(SILICONFORGE_BUILD_APP)
         # The cost of a frame, by consumer of the page (#308): the reference of docs/benchmarks/ui-render-cost.json.
         webfront_add_jasmine_test(NAME UI-RenderCost TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/render-cost.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 240)
+        # The start of the page (#310): what it loads, and the reference of docs/benchmarks/ui-startup.json.
+        # Its project directory holds one file, which the Sources open: Prism is loaded for it, not before.
+        set(_ui_startup_project ${CMAKE_CURRENT_BINARY_DIR}/ui-startup-project)
+        file(WRITE ${_ui_startup_project}/notes.json "{\"read\": \"by the Sources\"}\n")
+        webfront_add_jasmine_test(NAME UI-Startup TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/startup.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        set_tests_properties(UI-Startup PROPERTIES WORKING_DIRECTORY ${_ui_startup_project})
         # The registry of the page (ui/registry.js): the views and the menu are drawn from the panels and commands it holds.
         webfront_add_jasmine_test(NAME UI-Registry TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/registry.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)

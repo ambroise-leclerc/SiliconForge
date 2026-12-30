@@ -145,6 +145,7 @@ import {createWindows} from "./views.js";
       const started = probe ? performance.now() : 0;
       const next = JSON.parse(json);
       if (probe) { probe.cost.parse += performance.now() - started; probe.characters += json.length; }
+      if (!state) performance.mark("siliconforge:first-frame");  // The start of the page is measured to here (#310)
       // The stream started again (reset, new firmware, new chip): what a frame sent before left here goes.
       if (state && (state.chipRevision !== next.chipRevision || state.serialRevision !== next.serialRevision)) clearSerial();
       state = next;
@@ -526,6 +527,7 @@ import {createWindows} from "./views.js";
     pinState,
   };
   window.siliconForge = api;
+  performance.mark("siliconforge:ready");  // The page can be driven: its modules are loaded and run
 
   // Rendering -----------------------------------------------------------------------------------------------------
   function formatTime(seconds) {
