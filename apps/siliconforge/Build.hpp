@@ -234,6 +234,67 @@ namespace detail {
     return usage;
 }
 
+/// What place and route says of a design (#381), read from the report nextpnr writes with `--report`: for each clock
+/// the frequency the placed design reaches and the one that was asked for, and what the placed design takes of the
+/// chip, by kind of cell, with what the chip has of it. The critical paths of the report are not read: they name the
+/// sources by the path they had on the machine that ran the tools.
+struct Timing {
+    struct Clock {
+        std::string           name;        ///< The net of the clock, as nextpnr names it
+        double                achieved{0};  ///< MHz
+        std::optional<double> constraint;  ///< MHz, when one was asked for (`--freq`, or a constraint of the design)
+        [[nodiscard]] bool    met() const noexcept { return !constraint || achieved >= *constraint; }
+    };
+    std::vector<Clock>           clocks;  ///< By name
+    std::vector<Usage::Resource> placed;  ///< The kinds of cells the design uses at least one of, by name
+
+    [[nodiscard]] nlohmann::json toJson() const {
+        auto timed = nlohmann::json::array(), taken = nlohmann::json::array();
+        for (const auto& clock : clocks)
+            timed.push_back({{"name", clock.name},
+                             {"achieved", clock.achieved},
+                             {"constraint", clock.constraint ? nlohmann::json(*clock.constraint) : nlohmann::json(nullptr)},
+                             {"met", clock.met()}});
+        for (const auto& resource : placed)
+            taken.push_back({{"name", resource.name},
+                             {"used", resource.used},
+                             {"available", resource.available ? nlohmann::json(*resource.available) : nlohmann::json(nullptr)},
+                             {"over", resource.available && resource.used > *resource.available}});
+        return {{"clocks", std::move(timed)}, {"placed", std::move(taken)}};
+    }
+};
+
+/// Reads a report of nextpnr (`--report`).
+[[nodiscard]] inline std::expected<Timing, std::string> timingOf(std::string_view report) {
+    const auto document = nlohmann::json::parse(report, nullptr, false);
+    if (document.is_discarded() || !document.is_object())
+        return std::unexpected{std::string{"Not a JSON document: the report nextpnr writes with --report is expected"}};
+    const auto fmax = document.find("fmax"), utilization = document.find("utilization");
+    if (fmax == document.end() || !fmax->is_object() || utilization == document.end() || !utilization->is_object())
+        return std::unexpected{std::string{"Not a report of nextpnr --report: it has no \"fmax\" and \"utilization\""}};
+    const auto positive = [](const nlohmann::json& value) { return value.is_number() && value.get<double>() >= 0 && std::isfinite(value.get<double>()); };
+    Timing     timing;
+    for (const auto& [name, clock] : fmax->items()) {
+        if (!clock.is_object() || !clock.contains("achieved") || !positive(clock.at("achieved")))
+            return std::unexpected{std::format("Not a report of nextpnr --report: the clock {} has no frequency (\"achieved\")", name)};
+        Timing::Clock read{name, clock.at("achieved").get<double>(), std::nullopt};
+        if (const auto constraint = clock.find("constraint"); constraint != clock.end() && positive(*constraint))
+            read.constraint = constraint->get<double>();
+        timing.clocks.push_back(std::move(read));
+    }
+    for (const auto& [name, count] : utilization->items()) {
+        if (!count.is_object() || !count.contains("used") || !count.at("used").is_number_unsigned())
+            return std::unexpected{std::format("Not a report of nextpnr --report: the count of {} is not a number (\"used\")", name)};
+        if (count.at("used").get<std::uint64_t>() == 0)
+            continue;
+        Usage::Resource resource{name, count.at("used").get<std::uint64_t>(), std::nullopt};
+        if (const auto available = count.find("available"); available != count.end() && available->is_number_unsigned())
+            resource.available = available->get<std::uint64_t>();
+        timing.placed.push_back(std::move(resource));
+    }
+    return timing;
+}
+
 /// Runs `commands` in `directory`, in their order, with the environment of the toolchain (the programs of a suite that
 /// is not activated are then found by their name). Stops at the first that does not end well.
 [[nodiscard]] inline Outcome run(const std::vector<std::string>& commands, const std::filesystem::path& directory, const std::map<std::string, std::string>& environment,

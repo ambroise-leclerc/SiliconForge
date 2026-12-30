@@ -1328,11 +1328,27 @@ public:
         //
         // A command that makes the directory itself must hold when the directory is there (`mkdir -p`, `if not exist`):
         // it is there from the second build on whatever is done here, so a bare `mkdir build` never built twice.
-        for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage})
+        for (const auto* written : {&manifest->design, &manifest->firmware, &manifest->usage, &manifest->timing})
             if (!written->empty())
                 (void)sources.makeFoldersOf(*written);
-        const auto chain   = toolchain::discover();
-        const auto outcome = build::run(manifest->build, workspace, chain.environment);
+        // What a report is before the commands run (when it was last written, and its size): after a build that fails,
+        // a report is this build's own only if it is not as it was.
+        const auto stamp = [&](const std::string& file) -> std::optional<std::pair<std::filesystem::file_time_type, std::uintmax_t>> {
+            if (file.empty())
+                return std::nullopt;
+            std::error_code error;
+            const auto      path = sources.directory() / project::detail::fromUtf8(file);
+            const auto      time = std::filesystem::last_write_time(path, error);
+            if (error)
+                return std::nullopt;
+            const auto size = std::filesystem::file_size(path, error);
+            if (error)
+                return std::nullopt;
+            return std::pair{time, size};
+        };
+        const auto usageBefore = stamp(manifest->usage), timingBefore = stamp(manifest->timing);
+        const auto chain       = toolchain::discover();
+        const auto outcome     = build::run(manifest->build, workspace, chain.environment);
         nlohmann::json steps = nlohmann::json::array(), diagnostics = nlohmann::json::array();
         for (const auto& step : outcome.steps)
             steps.push_back(step.toJson());
@@ -1349,16 +1365,30 @@ public:
                               {"diagnostics", std::move(diagnostics)},
                               {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}},
                               {"usage", nullptr},
+                              {"timing", nullptr},
                               {"loaded", nullptr},
                               {"problem", nullptr}};
-        if (!outcome.ok(manifest->build.size()))
-            return dump(answer);
-        answer["status"] = "built";
+        const bool built = outcome.ok(manifest->build.size());
         const auto limit = capabilities.firmwareLimit != 0 ? capabilities.firmwareLimit : std::size_t{64} * 1024 * 1024;
+        // A report is read after a build that succeeded. After one that failed it is read too when this build wrote it:
+        // place and route fails when a clock does not reach the frequency asked of it, and its report says which. A
+        // report an earlier build left there, however recent, says nothing of this one: it is as it was.
+        //
+        // Known limit: a report this build wrote again with the very time and size it had (a copy that keeps the time
+        // of its source, or two builds within the resolution of a file system that keeps coarse times) is taken for
+        // the old one and not read. What failed is still said: the message of the tool is among the diagnostics.
+        //
+        // After a build that succeeded a report is read whether this build wrote it or not (a build that does only
+        // what is out of date leaves a report that still holds), and the answer says which: `written` is false for a
+        // report that is as it was, which the page says is the one an earlier build left.
+        const auto written = [&](const std::string& file, const auto& before) {
+            const auto now = stamp(file);
+            return now.has_value() && now != before;
+        };
         // What the design uses of the chip, when the manifest names the report the synthesis wrote: read whatever
         // becomes of the loading, and a report that cannot be read does not undo the build.
-        if (!manifest->usage.empty()) {
-            nlohmann::json said{{"file", manifest->usage}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
+        if (const bool fresh = written(manifest->usage, usageBefore); !manifest->usage.empty() && (built || fresh)) {
+            nlohmann::json said{{"file", manifest->usage}, {"written", fresh}, {"cells", nullptr}, {"resources", nlohmann::json::array()}, {"problem", nullptr}};
             nlohmann::json chip = nlohmann::json::object();
             try {
                 if (!manifest->chip.empty())
@@ -1375,6 +1405,20 @@ public:
             }
             answer["usage"] = std::move(said);
         }
+        // What place and route says of the design, when the manifest names the report nextpnr wrote: read the same way.
+        if (const bool fresh = written(manifest->timing, timingBefore); !manifest->timing.empty() && (built || fresh)) {
+            nlohmann::json said{{"file", manifest->timing}, {"written", fresh}, {"clocks", nlohmann::json::array()}, {"placed", nlohmann::json::array()}, {"problem", nullptr}};
+            if (const auto report = sources.readBytes(manifest->timing, limit); !report)
+                said["problem"] = report.error().message;
+            else if (const auto timing = build::timingOf(*report); !timing)
+                said["problem"] = timing.error();
+            else
+                said.update(timing->toJson());
+            answer["timing"] = std::move(said);
+        }
+        if (!built)
+            return dump(answer);
+        answer["status"] = "built";
         // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
         const auto refuse = [&](std::string why) {
             answer["status"]  = "notLoaded";

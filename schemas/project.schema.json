@@ -47,6 +47,10 @@
     "usage": {
       "description": "What the design uses of the chip: the report Yosys writes with `stat -json` once the design is synthesized for the chip (synth_gowin), relative to the directory. Read after a build and compared with what the chip holds.",
       "$ref": "#/definitions/file"
+    },
+    "timing": {
+      "description": "What place and route says of the design: the report nextpnr writes with `--report` (JSON), relative to the directory. Read after a build: the frequency each clock reaches against the one asked for, and what the placed design takes of the chip.",
+      "$ref": "#/definitions/file"
     }
   },
   "definitions": {
