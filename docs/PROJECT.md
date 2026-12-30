@@ -81,6 +81,32 @@ Le fichier est relu à chaque appel : l’éditeur, l’agent ou le terminal peu
 Le dossier de travail d’une session du service (voir [SAAS](SAAS.md)) est garni avec un manifeste : un projet de
 microcontrôleur sur un ATmega328P, avec les sources des exemples et le firmware de son scénario.
 
+## Démarrer un design depuis la fenêtre
+
+Dans un dossier de projet **sans manifeste**, quand la puce de la fenêtre est un FPGA, la section Build de l’onglet
+Bench propose de démarrer un design pour une carte (#384). **Start a design…** montre les fichiers qui seront créés,
+puis les crée :
+
+| Fichier | Contenu |
+| --- | --- |
+| `rtl/blink.v` | Le clignotant de `designs/blink` : l’horloge de 27 MHz divisée par un compteur de 24 bits |
+| `tang-nano-4k.cst` ou `tang-nano-9k.cst` | Les contraintes de la carte : horloge, LED, touche |
+| `.gitignore` | `build/`, où la construction écrit |
+| `siliconforge.json` | Le manifeste, avec les quatre commandes de la chaîne ouverte jusqu’au bitstream (voir « Jusqu’au bitstream »), la netliste à charger et les deux rapports |
+
+- **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la réponse le dit. Un projet
+  qui a déjà un manifeste ne se démarre pas.
+- Le projet créé se construit tel quel avec l’OSS CAD Suite ; sans elle, Build échoue à la première commande et la
+  section dit que Yosys manque.
+- Cartes proposées : Tang Nano 4K et Tang Nano 9K, celle qui porte la puce de la fenêtre en premier. Ce que la chaîne
+  ouverte appelle leur puce est dans `apps/siliconforge/Starter.hpp`.
+- Le service ne le propose pas : il ne construit pas.
+
+![Le dialogue qui montre les fichiers d’un design démarré pour une Tang Nano 4K](images/start-design.png)
+
+Côté pont : `sf.project.templates()` rend `[{board, name, chip, files}]`, et `sf.project.start(board)` rend
+`{board, created, kept}` ou refuse avec `siliconforge.projectExists`.
+
 ## Construire le projet
 
 `sf.build({"approve": [commandes]})` lance les commandes de `build` dans le dossier du projet, puis charge ce que le
@@ -277,3 +303,4 @@ clignotant de `designs/blink`, pour les deux cartes.
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
 - La carte n’est pas programmée depuis la fenêtre.
+- Un design ne se démarre que pour une carte, avec un seul modèle (le clignotant en Verilog).
