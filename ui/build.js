@@ -411,16 +411,28 @@ export const createBuild = (root, host) => {
    * Starts a design for a board in a project without a manifest: shows the files that will be created, and creates
    * them with a yes. Resolves to {board, created, kept}, to null when the person did not agree.
    */
-  async function start(board = $("[data-select=board]").value) {
+  async function start(board = $("[data-select=board]").value, language = $("[data-select=language]").value) {
     const template = templates.find((entry) => entry.board === board);
     if (!template) throw new Error(`No design is started for the board ${board}`);
-    starting.querySelector("[data-list=files]").replaceChildren(...template.files.map((file) => h("li", {}, h("code", {}, file))));
+    const files = template.languages?.[language];
+    if (!files) throw new Error(`No design is started in ${language}`);
+    starting.querySelector("[data-list=files]").replaceChildren(...files.map((file) => h("li", {}, h("code", {}, file))));
+    // VHDL is built through GHDL and its Yosys plugin, which the OSS CAD Suite does not have on every system: said
+    // before the design is started, when the machine was looked at and has none.
+    const vhdl = language === "vhdl";
+    starting.querySelector("[data-readout=needs]").textContent = vhdl
+      ? "The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula) and GHDL with its Yosys plugin."
+      : "The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula).";
+    const missing = starting.querySelector("[data-readout=missing]");
+    const absent = vhdl && chain?.tools.some((tool) => tool.name === "ghdl" && !tool.found);
+    missing.hidden = !absent;
+    missing.textContent = absent ? "GHDL was not found on this machine: the design is created, and its build fails until GHDL is there (the OSS CAD Suite for Windows does not have it)." : "";
     if (await answerOf(starting) !== "create") return null;
     failure = "";
     started = null;
     let refused = "";
     try {
-      started = JSON.parse(await host.call("sf.project.start", board));
+      started = JSON.parse(await host.call("sf.project.start", vhdl ? JSON.stringify({board, language}) : board));
     } catch (error) {
       refused = error.message ?? String(error);
     }
@@ -520,7 +532,7 @@ export const createBuild = (root, host) => {
     get toolchain() { return chain; },
     /** What a design can be started for in a project without a manifest: [{board, name, chip, files}]. */
     get templates() { return templates; },
-    /** Starts a design for a board (the one chosen in the section by default); see start(). */
+    /** Starts a design for a board, in a language ("verilog" or "vhdl"): those chosen in the section by default; see start(). */
     start,
     /** What the last start created and kept: {board, created, kept}, or null. */
     get started() { return started; },

@@ -95,6 +95,11 @@ puis les crée :
 | `.gitignore` | `build/`, où la construction écrit |
 | `siliconforge.json` | Le manifeste, avec les quatre commandes de la chaîne ouverte jusqu’au bitstream (voir « Jusqu’au bitstream »), la commande qui programme la carte, la netliste à charger et les deux rapports |
 
+- **En Verilog ou en VHDL.** Le langage se choisit à côté de la carte. En VHDL le source est `rtl/blink.vhd`, et les
+  deux premières commandes passent par GHDL (`yosys -m ghdl -p "ghdl --std=08 rtl/blink.vhd -e blink; …"`). Elles ont
+  été lancées jusqu’au bitstream, pour les deux cartes, avec l’OSS CAD Suite pour Linux du 2026-12-28. Le dialogue
+  prévient quand GHDL n’est pas sur le poste : la distribution Windows ne l’a pas, et la construction y échoue à la
+  première commande tant qu’il n’est pas installé à part.
 - **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la section dit lesquels ont
   été créés et lesquels ont été gardés (le design n’est alors pas tout à fait celui qui était montré). Un projet
   qui a déjà un manifeste ne se démarre pas.
@@ -107,8 +112,11 @@ puis les crée :
 
 ![Le dialogue qui montre les fichiers d’un design démarré pour une Tang Nano 4K](images/start-design.png)
 
-Côté pont : `sf.project.templates()` rend `[{board, name, chip, files}]`, et `sf.project.start(board)` rend
-`{board, created, kept}` ou refuse avec `siliconforge.projectExists`.
+![Le même dialogue pour un design en VHDL, sur un poste où GHDL n’est pas installé](images/start-design-vhdl.png)
+
+Côté pont : `sf.project.templates()` rend `[{board, name, chip, files, languages: {verilog, vhdl}}]`, et
+`sf.project.start(board)`, ou `sf.project.start({"board", "language"})` pour le VHDL, rend `{board, language, created,
+kept}` ou refuse avec `siliconforge.projectExists`.
 
 ## Construire le projet
 
@@ -400,4 +408,4 @@ carte sans puce connue de Gowin EDA ici), `siliconforge.invalidProject`. Le serv
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
-- Un design ne se démarre que pour une carte, avec un seul modèle (le clignotant en Verilog).
+- Un design ne se démarre que pour une carte, avec un seul modèle (le clignotant, en Verilog ou en VHDL).

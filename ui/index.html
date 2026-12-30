@@ -136,7 +136,8 @@
       <h3 id="build-start-title">Start a design in this project?</h3>
       <p>These files are created in the project directory. A file that is there already is kept as it is.</p>
       <ul class="build-commands" data-list="files"></ul>
-      <p class="hint">The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula).</p>
+      <p class="hint" data-readout="needs">The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula).</p>
+      <p class="warning" data-readout="missing" hidden></p>
       <div class="actions"><button type="submit" value="cancel" class="small">Cancel</button><button type="submit" value="create" class="small primary" autofocus>Create</button></div>
     </form>
   </dialog>
@@ -374,6 +375,9 @@
           <p class="hint">This project has no manifest (siliconforge.json): nothing says how it is built. Start a design for a board, with its source, its constraints and the commands of the open toolchain.</p>
           <div class="bench-controls">
             <select data-select="board" aria-label="Board" title="The board the design is for"></select>
+            <select data-select="language" aria-label="Language" title="The language the design is written in. VHDL is built through GHDL">
+              <option value="verilog">Verilog</option><option value="vhdl">VHDL</option>
+            </select>
             <button data-action="start" title="Show the files that will be created, then create them">Start a design…</button>
           </div>
         </div>

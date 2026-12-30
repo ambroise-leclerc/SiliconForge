@@ -568,6 +568,35 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
         check(templates[0].at("files") == Json({"rtl/blink.v", "tang-nano-4k.cst", ".gitignore", "siliconforge.json"}));
         checkEqual(templates[1].at("chip"), "gw1nr-9");
         check(templates[1].at("files") == Json({"rtl/blink.v", "tang-nano-9k.cst", ".gitignore", "siliconforge.json"}));
+        // In each language a design is started in: Verilog, which `files` is, and VHDL.
+        check(templates[0].at("languages").at("verilog") == templates[0].at("files"));
+        check(templates[0].at("languages").at("vhdl") == Json({"rtl/blink.vhd", "tang-nano-4k.cst", ".gitignore", "siliconforge.json"}));
+    });
+    then("a design is started in VHDL when it is asked for: its source, and commands that go through GHDL", [&] {
+        const auto started = Json::parse(bridge.startProject(R"({"board": "tang-nano-4k", "language": "vhdl"})"));
+        checkEqual(started.at("language"), "vhdl");
+        check(started.at("created") == Json({"rtl/blink.vhd", "tang-nano-4k.cst", ".gitignore", "siliconforge.json"}));
+        check(text("rtl/blink.vhd").contains("entity blink is"));
+        check(!std::filesystem::exists(directory / "rtl" / "blink.v"));
+        const auto manifest = siliconforge::project::parse(text("siliconforge.json"));
+        if (!manifest)
+            fail(manifest.error().path, ": ", manifest.error().message);
+        check(manifest->sources == std::vector<std::string>{"rtl/blink.vhd"});
+        require(manifest->build.size() == 4);
+        // As they were run to the bitstream with the OSS CAD Suite for Linux: GHDL reads the source, Yosys does the rest.
+        checkEqual(manifest->build[0], std::string{"yosys -m ghdl -q -p \"ghdl --std=08 rtl/blink.vhd -e blink; hierarchy -check -top blink; proc; opt; memory -nomap; opt; "
+                                                   "write_json build/blink.json\""});
+        checkEqual(manifest->build[1], std::string{"yosys -m ghdl -q -p \"ghdl --std=08 rtl/blink.vhd -e blink; synth_gowin -top blink -json build/synth.json; "
+                                                   "tee -q -o build/usage.json stat -json\""});
+        check(manifest->build[2].contains("--device GW1NSR-LV4CQN48PC6/I5 --vopt family=GW1NS-4 --vopt cst=tang-nano-4k.cst"));
+        check(manifest->program == std::vector<std::string>{"openFPGALoader -b tangnano4k build/blink.fs"});
+    });
+    then("a language no design is started in is refused, and nothing is written; a board by its name is in Verilog", [&] {
+        checkEqual(rejection([&] { (void)bridge.startProject(R"({"board": "tang-nano-4k", "language": "chisel"})"); }).code(), app::error_code::projectExists);
+        checkEqual(rejection([&] { (void)bridge.startProject(R"({"language": "vhdl"})"); }).code(), app::error_code::projectExists);
+        check(std::filesystem::is_empty(directory));
+        checkEqual(Json::parse(bridge.startProject(R"({"board": "tang-nano-4k"})")).at("language"), "verilog");
+        check(std::filesystem::exists(directory / "rtl" / "blink.v"));
     });
     then("started, the project has the source and the constraints of the shipped design, and a manifest that is read", [&] {
         const auto started = Json::parse(bridge.startProject("tang-nano-9k"));

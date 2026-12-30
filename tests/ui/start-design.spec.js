@@ -78,6 +78,35 @@ describe("Starting a design from the window", () => {
     select.dispatchEvent(new Event("change", {bubbles: true}));
   });
 
+  it("offers the design in Verilog or in VHDL, and says what VHDL needs", async () => {
+    const language = panel().querySelector("[data-select=language]");
+    expect([...language.options].map((option) => option.value)).toEqual(["verilog", "vhdl"]);
+    expect(language.value).toBe("verilog");
+    const dialog = build().starting;
+    const files = () => [...dialog.querySelectorAll("[data-list=files] code")].map((code) => code.textContent);
+    // In VHDL: its source, and a word of GHDL, which is not on every machine.
+    language.value = "vhdl";
+    const asked = build().start();
+    await until(() => dialog.open, "the files shown");
+    const board = panel().querySelector("[data-select=board]").value;
+    expect(files()).toEqual(["rtl/blink.vhd", `${board}.cst`, ".gitignore", "siliconforge.json"]);
+    expect(dialog.querySelector("[data-readout=needs]").textContent).toContain("GHDL");
+    const ghdl = build().toolchain?.tools.find((tool) => tool.name === "ghdl");
+    expect(dialog.querySelector("[data-readout=missing]").hidden).toBe(Boolean(!ghdl || ghdl.found));
+    if (window.webFrontCapture) await webFrontCapture.screenshot("start-design-vhdl");
+    dialog.querySelector("button[value=cancel]").click();
+    expect(await asked).toBeNull();
+    // In Verilog nothing is said of GHDL.
+    language.value = "verilog";
+    const again = build().start();
+    await until(() => dialog.open, "the files shown");
+    expect(files()[0]).toBe("rtl/blink.v");
+    expect(dialog.querySelector("[data-readout=needs]").textContent).not.toContain("GHDL");
+    expect(dialog.querySelector("[data-readout=missing]").hidden).toBe(true);
+    dialog.querySelector("button[value=cancel]").click();
+    expect(await again).toBeNull();
+  });
+
   it("shows the files it will create, and creates none without a yes", async () => {
     const started = build().start();
     await until(() => dialog().open, "the files shown");
@@ -96,7 +125,7 @@ describe("Starting a design from the window", () => {
     dialog().querySelector("button[value=create]").click();
     await until(() => build().project?.manifest?.declared === true, "the manifest read");
     // What was created is said, and what was there already and kept: the .gitignore of the project.
-    expect(build().started).toEqual({board: "tang-nano-4k", created: ["rtl/blink.v", "tang-nano-4k.cst", "siliconforge.json"], kept: [".gitignore"]});
+    expect(build().started).toEqual({board: "tang-nano-4k", language: "verilog", created: ["rtl/blink.v", "tang-nano-4k.cst", "siliconforge.json"], kept: [".gitignore"]});
     expect(readout("started").hidden).toBe(false);
     expect(readout("started").textContent).toBe("Created: rtl/blink.v, tang-nano-4k.cst, siliconforge.json. Already there and kept as it was: .gitignore.");
     expect(readout("started").dataset.kept).toBe("1");
