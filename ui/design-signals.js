@@ -25,6 +25,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // Capture --------------------------------------------------------------------------------------------------------
   const capture = {
     epoch: -1, cursor: 0, now: 0, clockHz: 54e6,
+    design: null,  // {top, revision}: the design the signals drawn are those of, as the application names it
     // {name, width, t: seconds[], v: bits[], before: bits or "", since: seconds}: `before` is its value from `since`
     // until t[0]; what it did before `since` is not held (changes missed, or dropped here beyond maxSamples).
     signals: [],
@@ -52,6 +53,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
       capture.signals = read.signals.map((signal, index) => ({name: signal.name, width: signal.width, t: [], v: [], before: read.values?.[index] ?? "", since}));
       capture.epoch = read.epoch;
     }
+    capture.design = {top: read.top ?? null, revision: read.revision};  // The design these signals are those of
     capture.clockHz = read.clockHz || capture.clockHz;
     capture.now = read.now / capture.clockHz;
     // Another capture has its own time, which starts again: a view that looks back looks at its present, not at an
@@ -167,7 +169,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
     rows.replaceChildren(...capture.signals.map((signal) => {
       const dot = signal.name.startsWith("$") ? -1 : signal.name.lastIndexOf(".");
       const remove = h("button", {type: "button", class: "small icon signals-remove", "aria-label": `Stop watching ${signal.name}`, title: "Stop watching this signal"}, "×");
-      remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name)).catch(() => {}));
+      // For the design whose signals are drawn: a design installed since has its own, which this row is not one of.
+      remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name), capture.design).catch(() => {}));
       return h("li", {"data-signal": signal.name, title: signal.name},
         h("span", {class: "signals-name"}, dot < 0 ? "" : h("span", {class: "muted"}, signal.name.slice(0, dot + 1)), signal.name.slice(dot + 1),
           signal.width > 1 ? h("span", {class: "muted"}, ` [${signal.width - 1}:0]`) : ""),
@@ -293,9 +296,70 @@ window.SiliconForgeDesignSignals = (root, host) => {
   }
 
   // Choosing the signals ---------------------------------------------------------------------------------------------
-  /** Watches these signals in place of those watched: the application refuses a name the design does not have. */
-  async function watch(names) {
-    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify(names)));
+  // The choice is kept for each design, by the name of its top module (#347): the application forgets what was watched
+  // when it is started again, or when the chip is no longer an FPGA; the design that comes back gets its signals back.
+  const keptKey = "siliconforge.design.watched";  // {top: [names]}, the most recent designs last
+  const maxKept = 24;
+  const prefs = window.SiliconForgePrefs;
+  // An object without a prototype: the name of a module is any identifier, "__proto__" included.
+  const allKept = () => {
+    const kept = Object.create(null);
+    try {
+      const all = JSON.parse(prefs.get(keptKey) ?? "{}");
+      if (all && typeof all === "object" && !Array.isArray(all)) for (const [top, names] of Object.entries(all)) kept[top] = names;
+    } catch { /* Nothing kept that can be read */ }
+    return kept;
+  };
+  const keptFor = (top) => { const names = allKept()[top]; return Array.isArray(names) ? names.filter((name) => typeof name === "string") : []; };
+  function keep(top, names) {
+    if (!top) return;
+    const all = allKept();
+    delete all[top];
+    all[top] = names;  // An empty choice is one too: the person watches nothing of this design
+    const tops = Object.keys(all);
+    for (const old of tops.slice(0, Math.max(0, tops.length - maxKept))) delete all[old];
+    prefs.set(keptKey, JSON.stringify(all));
+  }
+
+  let choices = 0;  // The choices the person made: a restoration that is under way gives way to one
+
+  /**
+   * Watches these signals in place of those watched: the application refuses a name the design does not have. The
+   * choice is made for one design, `design` ({top, revision}, as sf.design.signals names it: the one whose signals the
+   * chooser listed), or the one of now when none is given: it is refused if another was installed meanwhile, and is
+   * kept for that design and no other.
+   */
+  async function watch(names, design = null) {
+    ++choices;
+    const made = design ?? JSON.parse(await host.call("sf.design.signals"));
+    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify({names, revision: made.revision})));
+    listed = {...listed, watched: answer.watched};
+    keep(made.top ?? null, answer.watched);
+    await poll(true);
+    return answer.watched;
+  }
+
+  /**
+   * Gives the design shown the choice kept for it: the signals of that choice it still has are watched, in place of
+   * what the application carried over from the design before (the signals both have). A design no choice was ever
+   * made for keeps what was carried over. Resolves to the signals watched, null when nothing had to change.
+   */
+  async function restore() {
+    const chosen = choices;
+    // The design, what it has and what is watched are asked of the application, where they are true together: the
+    // state the page is sent may be a frame late, and name the design before.
+    const now = JSON.parse(await host.call("sf.design.signals"));
+    const top = now.top ?? null;
+    // The person chose signals meanwhile: the choice kept is not applied over theirs.
+    if (!top || choices !== chosen || !Array.isArray(allKept()[top])) return null;
+    const names = keptFor(top);
+    const has = new Set(now.signals.map((signal) => signal.name));
+    const still = names.filter((name) => has.has(name));
+    // Already the choice that was kept: no new capture is started for nothing.
+    if (still.length === now.watched.length && still.every((name, index) => name === now.watched[index])) return null;
+    // Watched only if the design is still the one that was listed: another one installed meanwhile is refused, and the
+    // look is made again for it.
+    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify({names: still, revision: now.revision})));
     listed = {...listed, watched: answer.watched};
     await poll(true);
     return answer.watched;
@@ -353,7 +417,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // The signals ticked, shown by the filter or not; those watched first in their order: a signal added goes below.
     const names = [...listed.watched.filter((name) => ticking.has(name)), ...[...ticking].filter((name) => !listed.watched.includes(name))];
     try {
-      await watch(names);
+      await watch(names, {top: listed.top, revision: listed.revision});  // For the design whose signals were listed
       chooser.close();
     } catch (error) {
       chooser.querySelector("[data-signals-error]").textContent = error.message ?? String(error);
@@ -399,12 +463,31 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // when the design stops, to hold what was recorded since.
   let wasRunning = false;
   let ticks = 0;
+  let seenDesign = null;  // The design last seen, whether the device is shown or not: its revision and its top
+  let attempted = false;  // The kept choice was looked at for this appearance of the design: once each time it appears
+  let restoring = false;
+  let retryAt = 0;        // Not before this instant, after an attempt the application did not answer
+  // What the application kept may arrive after the device was first shown: the choice is looked at again.
+  prefs.onRestore(keptKey, () => { attempted = false; });
   setInterval(() => {
-    if (root.hidden || !root.isConnected) return;
     const state = host.state;
+    const top = state?.design?.top ?? null;
+    // Another design, or none: the next look is at a design that appears. Followed while the device is hidden too, and
+    // by the number the application gives each design it installs: a design that went and came back between two looks
+    // is not taken for one that never left.
+    const design = top === null ? null : `${state.design.revision ?? 0}:${top}`;
+    if (design !== seenDesign) { seenDesign = design; attempted = false; }
+    if (root.hidden || !root.isConnected) return;
     // A chip that is no FPGA has no design: the device gives its place back.
     if (state && state.environment !== "fpga") { host.leave?.(); return; }
     const watched = state?.design?.watched ?? 0;
+    // A design that appears gets the choice the person made for it, whatever was carried over from the one before.
+    if (top && !attempted && !restoring && performance.now() >= retryAt) {
+      attempted = true;
+      restoring = true;
+      // An attempt that fails (the application did not answer) is made again, a little later, for the same design.
+      restore().catch(() => { attempted = false; retryAt = performance.now() + 2000; }).finally(() => { restoring = false; draw(); });
+    }
     if (!watched && !capture.signals.length) { draw(); return; }
     if (view.live || (wasRunning && !state?.running) || watched !== capture.signals.length) poll(!view.live);
     // A view that looks back does not read what the design does meanwhile; it still sees, twice a second, that what
@@ -420,8 +503,12 @@ window.SiliconForgeDesignSignals = (root, host) => {
       Object.assign(view, values);
       draw();
     },
-    /** Watches these signals of the design, by their names with their path; resolves to those watched. */
+    /** Watches these signals of the design, by their names with their path; resolves to those watched. The choice is kept for the design. */
     watch,
+    /** Gives the design shown the choice kept for it; resolves to the signals then watched, or to null when nothing changed. */
+    restore,
+    /** The signals kept for a design, by the name of its top module. */
+    kept: keptFor,
     /** The signals of the design and those watched: {signals: [{name, width, hidden}], watched: [names]}. */
     signals: async () => (listed = JSON.parse(await host.call("sf.design.signals"))),
     /** Reads all that was recorded since the last reading, and paints. */

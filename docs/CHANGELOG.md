@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- L’appareil Design signals garde, pour chaque design, les signaux que vous avez choisis : le design qui revient (après un redémarrage, ou un passage par un microcontrôleur) les retrouve (#347).
 - La section Build dit quels outils de la chaîne ouverte sont sur le poste avant qu’une construction ne soit tentée, et comment y remédier quand Yosys manque (#391).
 - L’agent travaille sur un FPGA : `status` dit ce que la puce est et donne les étapes d’un design, `load_design` charge une netliste et ses contraintes, et `build` lance les commandes du manifeste que la personne a approuvées dans la fenêtre, sans pouvoir les approuver à sa place (#386).
 - Démarrer un design depuis la fenêtre : dans un projet sans manifeste, la section Build propose de créer, pour une Tang Nano 4K ou 9K, le source d’un clignotant, ses contraintes et un manifeste qui se construit tel quel jusqu’au bitstream ; aucun fichier existant n’est remplacé (#384).
