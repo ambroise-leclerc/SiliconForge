@@ -717,6 +717,92 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
     const auto      build = [&](const Json& request) { return Json::parse(bridge.build(request.dump())); };
     check(std::ranges::find(web.registered, std::string{"sf.build"}) != web.registered.end());
 
+    then("the project is given as one for Gowin EDA: its sources, its pins, the clock of its board", [&] {
+        check(std::ranges::find(web.registered, std::string{"sf.project.gowin"}) != web.registered.end());
+        const auto project = [&](Json more) {
+            Json written{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"design", "build/top.json"}, {"constraints", "tang-nano-4k.cst"}};
+            written.update(more);
+            std::ofstream{directory / "siliconforge.json"} << written.dump();
+        };
+        project({{"sources", {"rtl/blink.v", "rtl/pkg.vhd", "gen/top.py"}}, {"top", "blink"}});
+        const auto given = Json::parse(web.call("sf.project.gowin"));
+        checkEqual(given.at("project").at("path"), "blink.gprj");
+        // As the projects of the maker of the board are written: the part, then the files with their kind.
+        checkEqual(given.at("project").at("text").get<std::string>(),
+                   "<?xml version=\"1\" encoding=\"UTF-8\"?>\n<!DOCTYPE gowin-fpga-project>\n<Project>\n    <Template>FPGA</Template>\n    <Version>5</Version>\n"
+                   "    <Device name=\"GW1NSR-4C\" pn=\"GW1NSR-LV4CQN48PC6/I5\">gw1nsr4c-000</Device>\n    <FileList>\n"
+                   "        <File path=\"rtl/blink.v\" type=\"file.verilog\" enable=\"1\"/>\n"
+                   "        <File path=\"rtl/pkg.vhd\" type=\"file.vhdl\" enable=\"1\"/>\n"
+                   "        <File path=\"tang-nano-4k.cst\" type=\"file.cst\" enable=\"1\"/>\n"
+                   "        <File path=\"blink.sdc\" type=\"file.sdc\" enable=\"1\"/>\n"
+                   "    </FileList>\n</Project>\n");
+        check(given.at("device") == Json({{"series", "GW1NSR-4C"}, {"partNumber", "GW1NSR-LV4CQN48PC6/I5"}, {"device", "gw1nsr4c-000"}}));
+        check(given.at("files") == Json::array({"rtl/blink.v", "rtl/pkg.vhd", "tang-nano-4k.cst", "blink.sdc"}));
+        check(given.at("left") == Json::array({"gen/top.py"}));  // A generator: Gowin EDA has no kind for it
+        // The 27 MHz oscillator of the board is on the pin 45, where the constraints place clk.
+        check(given.at("clocks") == Json::array({{{"port", "clk"}, {"hz", 27000000}, {"pin", 45}}}));
+        checkEqual(given.at("timing").at("path"), "blink.sdc");
+        check(given.at("timing").at("text").get<std::string>().ends_with("create_clock -name clk -period 37.037 -waveform {0 18.519} [get_ports {clk}]\n"));
+        check(given.at("problems").empty());
+        // Nothing was written: the page writes what it is given.
+        check(!std::filesystem::exists(directory / "blink.gprj") && !std::filesystem::exists(directory / "blink.sdc"));
+
+        // Written in the project directory, the constraints of time and the project that lists them; written again as
+        // they are, nothing changes; a project file that says something else is replaced.
+        check(std::ranges::find(web.registered, std::string{"sf.project.gowin.write"}) != web.registered.end());
+        const auto read = [&](const char* name) {
+            std::ifstream file{directory / name, std::ios::binary};
+            std::string   text{std::istreambuf_iterator<char>{file}, {}};
+            std::erase(text, '\r');
+            return text;
+        };
+        const auto first = Json::parse(web.call("sf.project.gowin.write"));
+        check(first.at("written") == Json::array({"blink.sdc", "blink.gprj"}));
+        check(first.at("unchanged").empty());
+        checkEqual(first.at("project"), "blink.gprj");
+        check(first.at("left") == Json::array({"gen/top.py"}));
+        checkEqual(read("blink.gprj"), given.at("project").at("text").get<std::string>());
+        checkEqual(read("blink.sdc"), given.at("timing").at("text").get<std::string>());
+        const auto again = Json::parse(web.call("sf.project.gowin.write"));
+        check(again.at("written").empty());
+        check(again.at("unchanged") == Json::array({"blink.sdc", "blink.gprj"}));
+        { std::ofstream{directory / "blink.gprj", std::ios::binary} << "<Project/>\n"; }
+        const auto replaced = Json::parse(web.call("sf.project.gowin.write"));
+        check(replaced.at("written") == Json::array({"blink.gprj"}));
+        check(replaced.at("unchanged") == Json::array({"blink.sdc"}));
+        checkEqual(read("blink.gprj"), given.at("project").at("text").get<std::string>());
+        std::filesystem::remove(directory / "blink.gprj");
+        std::filesystem::remove(directory / "blink.sdc");
+
+        // Without a top, the project has the name of its directory. Constraints of time of its own are listed, and none
+        // is written for it.
+        project({{"sources", {"rtl/blink.v", "timing/board.sdc"}}});
+        const auto own = Json::parse(web.call("sf.project.gowin"));
+        checkEqual(own.at("project").at("path").get<std::string>(), directory.filename().string() + ".gprj");
+        check(own.at("timing").is_null());
+        check(own.at("files") == Json::array({"rtl/blink.v", "timing/board.sdc", "tang-nano-4k.cst"}));
+
+        // A constraint on a pin the chip does not have is said, with its line; the others still give the clock.
+        { std::ofstream{directory / "wrong.cst", std::ios::binary} << "IO_LOC \"clk\" 45;\nIO_LOC \"led\" 99;\n"; }
+        Json wrong{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"design", "build/top.json"}, {"constraints", "wrong.cst"},
+                   {"sources", {"rtl/blink.v"}}, {"top", "blink"}};
+        std::ofstream{directory / "siliconforge.json"} << wrong.dump();
+        const auto said = Json::parse(web.call("sf.project.gowin"));
+        require(said.at("problems").size() == 1);
+        checkEqual(said.at("problems")[0].at("line"), 2);
+        check(said.at("problems")[0].at("message").get<std::string>().contains("99"));
+        checkEqual(said.at("clocks").size(), std::size_t{1});
+
+        // Not a project Gowin EDA can take: a microcontroller project, an FPGA project without a board.
+        std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "mcu"}}.dump();
+        checkEqual(rejection([&] { web.call("sf.project.gowin"); }).code(), app::error_code::notExportable);
+        std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"chip", "gw1nsr-4c"}}.dump();
+        checkEqual(rejection([&] { web.call("sf.project.gowin"); }).code(), app::error_code::notExportable);
+        std::ofstream{directory / "siliconforge.json"} << "{";
+        checkEqual(rejection([&] { web.call("sf.project.gowin"); }).code(), app::error_code::invalidProject);
+        manifest(commands);
+    });
+
     then("a build that runs is stopped when it is asked to: its command is ended, and nothing is loaded", [&] {
         check(std::ranges::find(web.registered, std::string{"sf.build.stop"}) != web.registered.end());
         // No build runs: nothing to stop.

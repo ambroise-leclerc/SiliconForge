@@ -322,6 +322,40 @@ manque (aucune machine de la CI ne l’a) :
 SILICONFORGE_OSS_CAD_SUITE=/chemin/vers/oss-cad-suite build/tests/siliconforge_bridge_tests "[toolchain]"
 ```
 
+## Vers Gowin EDA, les outils du fabricant
+
+Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit aussi comme un projet pour Gowin EDA (#301) : dans la section Build,
+**Export for Gowin EDA…** montre ce qui sera écrit, puis l’écrit à la racine du projet.
+
+![Le dialogue qui montre le projet écrit pour Gowin EDA : le fichier de projet, les contraintes de temps, la puce et l’horloge](images/build-gowin.png)
+
+| Fichier | Contenu |
+| --- | --- |
+| `<nom>.gprj` | Le fichier de projet : la puce de la carte et la liste des fichiers, là où ils sont. `<nom>` est le `top` du manifeste, à défaut le nom du dossier |
+| `<nom>.sdc` | Les contraintes de temps : un `create_clock` par horloge de la carte de référence de la puce, pour le port que les contraintes placent sur sa broche. Pas écrit quand les `sources` nomment déjà un `.sdc` |
+
+- Le fichier de projet nomme les `sources` et les `constraints` du manifeste sans les copier : la chaîne ouverte et
+  Gowin EDA construisent depuis les mêmes fichiers. Les contraintes de broches (`.cst`) sont déjà au format de Gowin.
+- Une source dont Gowin EDA ne connaît pas le genre (un générateur, une note) est laissée de côté, et le dialogue le dit.
+  Les genres : `.v`, `.sv`, `.vh`, `.svh` (Verilog), `.vhd`, `.vhdl` (VHDL), `.cst`, `.sdc`.
+- **Le brochage est vérifié contre la puce** : une contrainte qui place un port sur une broche que la puce n’a pas est
+  dite dans le dialogue, avec sa ligne.
+- Réécrit, un fichier qui dit déjà la même chose n’est pas touché ; un fichier de projet qui dit autre chose est
+  remplacé (il se déduit du manifeste).
+- Le module sommet n’est pas écrit dans le projet : Gowin EDA le trouve, ou on le lui dit dans sa configuration.
+
+Le format est celui des projets que Sipeed publie pour ces cartes
+([TangNano-4K-example](https://github.com/sipeed/TangNano-4K-example),
+[TangNano-9K-example](https://github.com/sipeed/TangNano-9K-example)), lus le 2026-12-30 : un test compare ce qui est
+écrit, caractère pour caractère, au projet `led` de la Tang Nano 9K. **Ce qui n’a pas été vérifié** : l’ouverture
+dans Gowin EDA, qui n’est pas installé sur le poste où cela a été écrit.
+
+Côté pont : `sf.project.gowin()` rend `{project: {path, text}, timing: {path, text} | null, device: {series,
+partNumber, device}, files, left, clocks: [{port, hz, pin}], problems: [{line, message}]}` sans rien écrire ;
+`sf.project.gowin.write()` écrit et rend `{written, unchanged, project, left, problems}`. Refus :
+`siliconforge.notExportable` (pas un projet FPGA, ou une carte sans puce connue de Gowin EDA ici),
+`siliconforge.invalidProject`. Le service ne le propose pas.
+
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
