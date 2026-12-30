@@ -393,7 +393,7 @@ export const createBuild = (root, host) => {
     render();
     if (await answerOf(exporting) !== "write") return null;
     // What is written is what was shown: a project, or a file, that changed meanwhile is refused, and looked at again.
-    const done = JSON.parse(await host.call("sf.project.gowin.write", JSON.stringify({project: given.project, timing: given.timing})));
+    const done = JSON.parse(await host.call("sf.project.gowin.write", JSON.stringify({project: given.project, timing: given.timing, left: given.left, problems: given.problems})));
     exported = done.written.length ? `Written: ${done.written.join(", ")}. Open ${done.project} in Gowin EDA.` : `${done.project} is up to date.`;
     render();
     return done;
