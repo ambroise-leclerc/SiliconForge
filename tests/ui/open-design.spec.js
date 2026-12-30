@@ -7,13 +7,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 
 describe("A design opened from the dialogs of the system", () => {
   const sf = () => window.siliconForge;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
 
   beforeAll(async () => {
     await webFront.ready;

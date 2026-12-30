@@ -17,13 +17,7 @@ describe("MCU descriptions in the window", () => {
   const chipName = () => $("#breadboard .bb-chip-name")?.textContent;
 
   /** Resolves when `predicate()` holds, polling the page for at most `timeoutMs`. */
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!predicate()) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
 
   /** Gives the MCU file input a description, as the chooser would. */
   const chooseMcu = (name, description) => {

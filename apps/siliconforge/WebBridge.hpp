@@ -1644,6 +1644,68 @@ public:
             .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
     }
 
+    /// The commands of the window that wait their turn or run, a build or the programming of the board: counted while
+    /// one of these lives, so that sf.build.stop finds them. A null owner counts nothing (a build of the agent).
+    struct WindowBuild {
+        WebBridge* bridge;
+        explicit WindowBuild(WebBridge* owner) : bridge(owner) {
+            if (!bridge)
+                return;
+            // With the request to stop, which must find this build either not there yet or there with its flag down.
+            std::scoped_lock lock{bridge->windowStopMutex};
+            if (bridge->windowBuilds++ == 0)
+                bridge->windowStopAsked = false;
+        }
+        WindowBuild(const WindowBuild&)            = delete;
+        WindowBuild& operator=(const WindowBuild&) = delete;
+        ~WindowBuild() {
+            if (!bridge)
+                return;
+            std::scoped_lock lock{bridge->windowStopMutex};
+            --bridge->windowBuilds;
+        }
+    };
+
+    /// Puts what was built in the real chip (#301): runs the commands of `program` of the manifest, in the project
+    /// directory, with the environment of the toolchain found (openFPGALoader is one of its programs). As for a build,
+    /// `request` is JSON {"approve": [commands]}: unless it names the very commands of the manifest, nothing runs and
+    /// the answer is {"status": "approval", "commands"}, for the page to show them and ask. Returns {"status":
+    /// "programmed", "failed" or "stopped", "manifest", "steps", "toolchain": {"ready", "suite"}}. A build and a
+    /// programming never run together, and sf.build.stop ends the command that runs. Nothing of the emulation
+    /// changes: the chip of the window is not the one of the board. Refused with invalidProject for a manifest that is
+    /// wrong, with nothingToBuild for one that names no such command.
+    [[nodiscard]] std::string program(const std::string& request) {
+        const auto dump = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
+        const auto manifest = projectManifest();
+        if (!manifest)
+            throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
+        if (manifest->program.empty())
+            throw webfront::BridgeError{std::string{error_code::nothingToBuild},
+                                        manifest->declared ? std::string{"The manifest names no command that programs the board (\"program\")"}
+                                                           : "The project has no manifest (" + std::string{siliconforge::project::manifestName} + ")"};
+        const nlohmann::json asked = nlohmann::json::parse(request, nullptr, false);
+        if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->program))
+            return dump({{"status", "approval"}, {"commands", manifest->program}});
+        const WindowBuild ofWindow{this};
+        const auto        stopAsked = [&] { return windowStopAsked.load(); };
+        // After the build that runs, if one does: what is programmed is what it writes.
+        std::unique_lock one{buildMutex, std::defer_lock};
+        while (!one.try_lock()) {
+            if (stopAsked())
+                return dump({{"status", "stopped"}, {"manifest", manifest->toJson()}, {"steps", nlohmann::json::array()}, {"toolchain", nullptr}});
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        }
+        const auto     chain   = toolchain::discover();
+        const auto     outcome = build::run(manifest->program, workspace, chain.environment, build::maxCommandTime, stopAsked);
+        nlohmann::json steps   = nlohmann::json::array();
+        for (const auto& step : outcome.steps)
+            steps.push_back(step.toJson());
+        return dump({{"status", outcome.stopped() ? "stopped" : outcome.ok(manifest->program.size()) ? "programmed" : "failed"},
+                     {"manifest", manifest->toJson()},
+                     {"steps", std::move(steps)},
+                     {"toolchain", {{"ready", chain.ready()}, {"suite", chain.toJson().at("suite")}}}});
+    }
+
     /// Who asks for a build. The window gives back the commands the person agreed to, and that agreement is kept. The
     /// agent gives nothing: it builds with what the person last agreed to in the window, and can agree to nothing itself.
     enum class Builder { Window, Agent };
@@ -1700,25 +1762,7 @@ public:
         // behind another build, and while its commands run. The request is for the builds of the window, not for one
         // of the agent that would be running meanwhile, which stops when its client gives up. What was asked before
         // the window had a build was asked of the one before.
-        struct WindowBuild {
-            WebBridge* bridge;
-            explicit WindowBuild(WebBridge* owner) : bridge(owner) {
-                if (!bridge)
-                    return;
-                // With the request to stop, which must find this build either not there yet or there with its flag down.
-                std::scoped_lock lock{bridge->windowStopMutex};
-                if (bridge->windowBuilds++ == 0)
-                    bridge->windowStopAsked = false;
-            }
-            WindowBuild(const WindowBuild&)            = delete;
-            WindowBuild& operator=(const WindowBuild&) = delete;
-            ~WindowBuild() {
-                if (!bridge)
-                    return;
-                std::scoped_lock lock{bridge->windowStopMutex};
-                --bridge->windowBuilds;
-            }
-        } const ofWindow{from == Builder::Window ? this : nullptr};
+        const WindowBuild ofWindow{from == Builder::Window ? this : nullptr};
         const auto stopAsked = [&] { return from == Builder::Window ? windowStopAsked.load() : static_cast<bool>(abandoned && abandoned()); };
         // The window waits here: the person agreed to these very commands. Asked to stop while it waits, it does not
         // take its turn: it answers at once, and the build that has the turn goes on.
@@ -3311,6 +3355,10 @@ private:
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
         if (capabilities.build)
             onBenchWorker("sf.build", [this](std::string request) { return build(request); });
+        // sf.program(JSON {"approve": [commands]}) runs the commands of `program` of the manifest, which put what was
+        // built in the real chip (#301): see program(). Asked for and stopped as a build is.
+        if (capabilities.build)
+            onBenchWorker("sf.program", [this](std::string request) { return program(request); });
         // sf.build.stop() asks the build of the window to stop: the command it is at is ended, with what it started,
         // and those after it do not run; one that still waits its turn runs none. sf.build then answers with the status
         // "stopped". A build of the agent is not the window's to stop: it stops when its client gives up. Answered at

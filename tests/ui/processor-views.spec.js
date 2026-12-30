@@ -8,13 +8,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 describe("The views of a processor", () => {
   const sf = () => window.siliconForge;
   const $ = (id) => document.getElementById(id);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const shown = (element) => getComputedStyle(element).display !== "none";
   const choose = async (chip) => {
     await sf().selectMcu(chip);

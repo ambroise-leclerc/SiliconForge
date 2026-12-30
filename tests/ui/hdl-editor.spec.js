@@ -11,13 +11,7 @@ describe("The editor for a design", () => {
   const $ = (selector) => root().querySelector(selector);
   const area = () => $("[data-view=text]");
   const tokens = (kind) => [...$("[data-view=highlight]").querySelectorAll(`.token.${kind}`)].map((token) => token.textContent);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
   /** Builds the project, agreeing to its commands when they are shown. */
   const build = async () => {

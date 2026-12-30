@@ -8,13 +8,7 @@ describe("Circuit editor, dock", () => {
   const dock = () => editor().dock;
   const board = () => document.querySelector("#breadboard svg.breadboard");
   const tile = (type) => document.querySelector(`#breadboard .ce-dock-tile[data-type="${CSS.escape(type)}"]`);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${typeof what === "function" ? what() : what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const screenOf = (spec) => {
     const rowY = {j: 78, i: 96, h: 114, g: 132, f: 150, e: 186, d: 204, c: 222, b: 240, a: 258};
     const [, row, column] = /^([a-j])(\d+)$/.exec(spec);

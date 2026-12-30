@@ -8,13 +8,7 @@ describe("Circuit editor, view", () => {
   const camera = () => editor().camera;
   const board = () => document.querySelector("#breadboard svg.breadboard");
   const world = () => board().querySelector(".bb-world");
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const rowY = {j: 78, i: 96, h: 114, g: 132, f: 150, e: 186, d: 204, c: 222, b: 240, a: 258, "T-": 22, "T+": 40, "B+": 296, "B-": 314};
   /** The point of a hole on the screen: through the root group of the board, which carries the camera. */

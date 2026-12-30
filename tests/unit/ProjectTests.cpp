@@ -77,6 +77,21 @@ const Scenario aManifestSaysWhatAProjectTargets{"A manifest says what a project 
         check(!shown.contains("firmware"));
         check(shown.at("sources") == Json::array({"rtl/top.v"}));
     });
+    then("a project says how what it builds is put in the real chip", [&] {
+        auto manifest       = tangNano();
+        manifest["program"] = {"openFPGALoader -b tangnano4k build/top.fs"};
+        const auto with = project::parse(manifest.dump());
+        require(with);
+        check(with->program == std::vector<std::string>{"openFPGALoader -b tangnano4k build/top.fs"});
+        check(with->toJson().at("program") == Json::array({"openFPGALoader -b tangnano4k build/top.fs"}));
+        // None is named: the board is programmed elsewhere, or not at all.
+        check(parsed->program.empty());
+        check(parsed->toJson().at("program").empty());
+        // As the commands of a build: texts, and not without end.
+        checkEqual(refusal(tangNano(), [](Json& changed) { changed["program"] = "openFPGALoader"; }).path, std::string{"/program"});
+        checkEqual(refusal(tangNano(), [](Json& changed) { changed["program"] = Json::array({""}); }).path, std::string{"/program/0"});
+        checkEqual(refusal(tangNano(), [](Json& changed) { changed["program"] = Json::array({"a", "b", "c", "d", "e", "f", "g", "h", "i"}); }).path, std::string{"/program"});
+    });
     then("a microcontroller project names its chip and its firmware", [&] {
         const auto mcu = project::parse(R"({"formatVersion": 1, "environment": "mcu", "chip": "atmega328p", "sources": ["src/blink.c"],
                                             "build": ["make"], "firmware": "build/blink.hex"})");
