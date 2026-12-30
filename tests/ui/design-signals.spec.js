@@ -275,6 +275,15 @@ describe("The signals of a design in the window", () => {
     await until(() => signals().view.live && signals().triggered === null, "the view live again");
     await until(() => signals().triggered !== null, "the LED coming on again", 60000);
     expect(signals().triggered - at).toBeCloseTo(2 ** 24 / 27e6, 6);
+    // A reset is another capture: the display is no longer held on the one before, and the trigger, still armed, waits
+    // in the one that starts. The LED comes on 2^23 edges after the reset.
+    const epoch = signals().epoch;
+    await until(() => signals().samples("counter").t.at(-1) > signals().triggered + 7e-4, "the second window read", 20000);
+    await call("sf.reset");
+    await call("sf.run");
+    await until(() => signals().epoch !== epoch && signals().view.live, "the capture after the reset", 20000);
+    await until(() => signals().triggered !== null, "the LED coming on after the reset", 60000);
+    expect(signals().triggered).toBeCloseTo((2 ** 24 - 1) / 54e6, 9);
     // No trigger: the display follows the design again.
     source.value = "";
     source.dispatchEvent(new Event("change", {bubbles: true}));

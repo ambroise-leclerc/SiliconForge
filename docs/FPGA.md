@@ -256,7 +256,9 @@ du banc propose « Design signals » :
   valeur). C’est la capture de l’application qui attend, pas la fenêtre, qui ne lit que la fin de ce que fait un
   design : le changement n’est pas manqué parmi des millions d’autres. La capture continue pour la moitié de ce
   qu’elle garde, puis s’arrête ; l’affichage se fige avec l’instant du changement en son milieu, marqué « T », et
-  montre ce que le design a fait avant et après. **Live** réarme.
+  montre ce que le design a fait avant et après. **Live** réarme : ce que le signal a fait pendant l’arrêt ne
+  déclenche rien, c’est son prochain changement qui est attendu. Une remise à zéro commence une autre capture, où le
+  déclenchement attend encore.
 
   ![Le déclenchement sur la LED du clignotant : l’affichage figé sur l’instant où elle s’allume](images/design-signals-trigger.png)
 - **Export VCD** écrit ce qui est gardé de ces signaux, avec leur hiérarchie.

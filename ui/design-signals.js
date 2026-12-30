@@ -74,8 +74,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
     // Another capture has its own time, which starts again: a view that looks back looks at its present, not at an
     // instant of the capture before, where the new one has nothing.
     if (another && !view.live) view.right = capture.now;
-    // What the cursors and the trigger pointed at is of the capture before.
-    if (another) { view.cursors = [null, null]; view.triggered = null; readUntil = null; }
+    // What the cursors and the trigger pointed at is of the capture before. A display that was held on its trigger
+    // follows the design again: the trigger, still armed, waits in the capture that starts.
+    if (another) {
+      if (view.triggered !== null) view.live = true;
+      view.cursors = [null, null];
+      view.triggered = null;
+      readUntil = null;
+    }
     for (const [cycle, index, value] of read.changes) {
       const signal = capture.signals[index];
       if (!signal) continue;
@@ -106,8 +112,9 @@ window.SiliconForgeDesignSignals = (root, host) => {
       signal.v.splice(0, drop);
     }
     capture.cursor = read.next;
-    // What is read around a trigger stops there: the page holds that window, not the whole capture.
-    if (readUntil !== null && capture.cursor >= readUntil) return false;
+    // What is read around a trigger stops there: the page holds that window, not the whole capture. A capture that
+    // stopped short of it (it holds less than the window after the change) has nothing more to give.
+    if (readUntil !== null && (capture.cursor >= readUntil || (read.stopped && !read.changes.length))) { readUntil = capture.cursor; return false; }
     return read.changes.length > 0;
   }
 
@@ -623,10 +630,13 @@ window.SiliconForgeDesignSignals = (root, host) => {
       restore().catch(() => { attempted = false; retryAt = performance.now() + 2000; }).finally(() => { restoring = false; draw(); });
     }
     if (!watched && !capture.signals.length) { draw(); return; }
-    if (view.live || (wasRunning && !state?.running) || watched !== capture.signals.length) poll(!view.live);
+    // What a trigger held is read until its window is whole: the capture goes on recording after the change, and the
+    // page may have seen the change before what follows it was there.
+    const reading = readUntil !== null && capture.cursor < readUntil;
+    if (view.live || reading || (wasRunning && !state?.running) || watched !== capture.signals.length) poll(!view.live);
     // A view that looks back does not read what the design does meanwhile; it still sees, twice a second, that what
-    // it shows is of another capture, and reads that one.
-    else if (++ticks % 5 === 0) stale().then((other) => { if (other) poll(true); }, () => {});
+    // it shows is of another capture, and reads that one: the window of a trigger of the capture before is let go.
+    else if (++ticks % 5 === 0) stale().then((other) => { if (other) { readUntil = null; poll(true); } }, () => {});
     wasRunning = Boolean(state?.running);
   }, 100);
 

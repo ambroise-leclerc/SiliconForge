@@ -972,9 +972,31 @@ const Scenario aTraceIsHeldByItsTrigger{"A trace armed with a trigger goes on fo
         (void)trace.read(trace.hit()->number, 1, [&](const fpga::Trace::Recorded& change) { led = std::string{change.value}; });
         checkEqual(led, std::string{"0"});
     });
+    then("what a signal did while the capture was stopped is not the change a trigger armed again waits for", [&] {
+        // The LED comes on at the cycles 15, 47, 79... and goes off at the cycles 31, 63, 95...; the chip is at the cycle
+        // 154, the LED on. Held on the LED going off (the cycle 159), the capture stops four changes later with the LED
+        // off. The LED comes on again at the cycles 175 and 207, unseen. Armed then for a rising edge, the capture
+        // resumes with the LED on: that is where the signal is, not an edge. The next one is at the cycle 239.
+        checkEqual(chip->cycles(), Cycles{154});
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::falling));
+        chip->run(64);
+        require(trace.hit().has_value());
+        checkEqual(trace.hit()->at, Cycles{159});
+        require(trace.stopped());
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::rising));
+        const auto from = trace.next();
+        chip->run(4);
+        check(!trace.hit().has_value());
+        check(trace.next() > from);  // It records again: where the LED and the counter are, then what they do
+        chip->run(64);
+        require(trace.hit().has_value());
+        checkEqual(trace.hit()->at, Cycles{239});
+    });
     then("any change of a signal of several bits can be waited for, and no trigger lets it record on", [&] {
         require(trace.arm(std::size_t{0}, fpga::Trace::Edge::change));
-        chip->run(2);  // One edge: the counter takes another value
+        chip->run(2);  // One edge: the capture, which had stopped, says where the counter is; that is no change of its own
+        check(!trace.hit().has_value());
+        chip->run(2);  // The next edge: the counter takes another value
         require(trace.hit().has_value());
         require(trace.arm(std::nullopt));
         check(!trace.trigger().has_value());

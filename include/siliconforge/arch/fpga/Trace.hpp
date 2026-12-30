@@ -35,8 +35,9 @@ public:
     enum class Edge { rising, falling, change };
     /// Arms a trigger on the signal followed at `index` (see signal()), in place of the one there was; with no index,
     /// none is armed. An armed capture goes on until that change, then for half of what it holds (limit()), and stops:
-    /// what it holds is what happened around the change. Arming again lets it record again. False for an index that
-    /// names no followed signal: nothing is then changed.
+    /// what it holds is what happened around the change. Arming again lets it record again, from what the signals are
+    /// worth then: what they did while it was stopped is recorded as their state when it resumes, and triggers nothing.
+    /// False for an index that names no followed signal: nothing is then changed.
     bool arm(std::optional<std::size_t> index, Edge edge = Edge::rising);
     /// The signal a trigger is armed on, and what it waits for.
     struct Trigger {
@@ -120,6 +121,7 @@ private:
     std::optional<Trigger> armed;      ///< The trigger, when one is armed
     std::optional<Hit>     caught;     ///< The change it held the capture on
     u64                    stopAt{std::numeric_limits<u64>::max()};  ///< The number of the change the capture stops before, once held
+    bool                   resuming{false};  ///< It was stopped: the next sample says where the signals are, and triggers nothing
 };
 
 }  // namespace siliconforge::fpga
