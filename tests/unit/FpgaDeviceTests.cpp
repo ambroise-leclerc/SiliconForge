@@ -992,6 +992,36 @@ const Scenario aTraceIsHeldByItsTrigger{"A trace armed with a trigger goes on fo
         require(trace.hit().has_value());
         checkEqual(trace.hit()->at, Cycles{239});
     });
+    then("armed again just before a change, it is held on that change: the first sample after it", [&] {
+        // Held on the LED going off (the cycle 159) and stopped four changes later, the chip at the cycle 174. Armed
+        // for a rising edge, with the LED still off: it comes on at the cycle 175, the very next sample.
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::falling));
+        chip->run(20);
+        require(trace.stopped());
+        checkEqual(chip->cycles(), Cycles{174});
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::rising));
+        chip->run(2);
+        require(trace.hit().has_value());
+        checkEqual(trace.hit()->at, Cycles{175});
+    });
+    then("armed again, it is held on a change that brings the signal back to the value last recorded", [&] {
+        // Stopped with the LED on (the trigger of the start, on its rising edge, the chip now at the cycle 154 with the
+        // LED on again since the cycle 143). Armed for a falling edge: the LED goes off at the cycle 159. Stopped again
+        // with the LED off; the LED comes on at 175, unseen. Armed for a falling edge once more at the cycle 190: the LED
+        // goes off at the cycle 191, the very next sample, back to the value last recorded.
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::falling));
+        chip->run(36);
+        require(trace.stopped());
+        checkEqual(trace.hit()->at, Cycles{159});
+        checkEqual(chip->cycles(), Cycles{190});
+        require(trace.arm(std::size_t{1}, fpga::Trace::Edge::falling));
+        chip->run(2);
+        require(trace.hit().has_value());
+        checkEqual(trace.hit()->at, Cycles{191});
+        std::string led;
+        (void)trace.read(trace.hit()->number, 1, [&](const fpga::Trace::Recorded& change) { led = std::string{change.value}; });
+        checkEqual(led, std::string{"0"});
+    });
     then("the change it was held on is still held when the capture holds very little", [&] {
         // A capture of one change, armed on the counter one cycle before the counter and the LED change together (the
         // cycle 15 of a chip that starts again): the counter is recorded, and the LED, which changes in the same
@@ -1013,9 +1043,7 @@ const Scenario aTraceIsHeldByItsTrigger{"A trace armed with a trigger goes on fo
     });
     then("any change of a signal of several bits can be waited for, and no trigger lets it record on", [&] {
         require(trace.arm(std::size_t{0}, fpga::Trace::Edge::change));
-        chip->run(2);  // One edge: the capture, which had stopped, says where the counter is; that is no change of its own
-        check(!trace.hit().has_value());
-        chip->run(2);  // The next edge: the counter takes another value
+        chip->run(2);  // One edge: the counter takes another value
         require(trace.hit().has_value());
         require(trace.arm(std::nullopt));
         check(!trace.trigger().has_value());

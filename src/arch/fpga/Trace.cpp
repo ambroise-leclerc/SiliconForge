@@ -74,30 +74,31 @@ bool fires(Trace::Edge edge, std::string_view before, std::string_view after) {
 bool Trace::arm(std::optional<std::size_t> index, Edge edge) {
     if (index && *index >= followed.size())
         return false;
-    resuming = resuming || stopped();
-    armed    = index ? std::optional{Trigger{*index, edge}} : std::nullopt;
+    armed = index ? std::optional{Trigger{*index, edge}} : std::nullopt;
     caught.reset();
     stopAt = std::numeric_limits<u64>::max();
     return true;
 }
 
 void Trace::sample(const Design& design, Cycles at) {
-    if (stopped())
-        return;  // Held by its trigger: what it holds stays what happened around it
     std::string value;
     for (std::size_t index = 0; index < followed.size(); ++index) {
-        // Held, and as much recorded after the change as is kept: the signals that change later in this same sample are
-        // not recorded either, or the limit would let the change itself go.
-        if (stopped())
-            break;
         auto& one = followed[index];
         value.assign(one.width, '0');
         for (u32 bit = 0; bit < one.width; ++bit)
             if (design.signalLevel(one.signal, bit))
                 value[one.width - 1 - bit] = '1';
-        if (value == one.value)
+        // What the signal was at the sample before, recorded or not: a capture held by its trigger records nothing, and
+        // still sees its signals, so that a trigger armed again waits for a change that comes after it.
+        const bool changed = !one.seen.empty() && one.seen != value;
+        const bool fired   = changed && armed && !caught && armed->signal == index && fires(armed->edge, one.seen, value);
+        one.seen = value;
+        // Held, and as much recorded after the change as is kept: what it holds stays what happened around it. The
+        // signals that change later in the sample it stops in are not recorded either, or the limit would let the
+        // change itself go. The change a trigger is held on is recorded even when the signal comes back, in the first
+        // sample after a stop, to the value last recorded: it went elsewhere meanwhile, unrecorded.
+        if (stopped() || (value == one.value && !fired))
             continue;
-        const bool fired = armed && !caught && !resuming && armed->signal == index && fires(armed->edge, one.value, value);
         one.value = value;
         recorded.push_back({at, static_cast<u32>(index), value});
         one.changed = dropped + recorded.size();
@@ -107,7 +108,6 @@ void Trace::sample(const Design& design, Cycles at) {
             stopAt = most != 0 ? next() + most / 2 : std::numeric_limits<u64>::max();
         }
     }
-    resuming = false;
     while (most != 0 && recorded.size() > most) {
         // The change that goes is what its signal is worth until the next one held.
         followed[recorded.front().followed].before = std::move(recorded.front().value);
@@ -121,10 +121,10 @@ void Trace::clear() noexcept {
     dropped = 0;
     ++capture;
     caught.reset();  // The trigger stays armed: it waits for its change in the capture that starts
-    resuming = false;
     stopAt = std::numeric_limits<u64>::max();
     for (auto& one : followed) {
         one.value.clear();
+        one.seen.clear();
         one.before.clear();
         one.changed = 0;
     }
