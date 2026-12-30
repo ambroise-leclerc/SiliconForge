@@ -272,6 +272,9 @@ describe("Circuit editor, new circuit and files", () => {
     await until(() => !files().startersElement.hidden && files().startersElement.isConnected, "the empty state");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(files().starters).toEqual([]);
-    expect(files().startersElement.textContent).toContain("press A to browse the catalog");
+    // Without a starter the line stands alone: it starts its own sentence, on a surface of its own over the board.
+    expect(files().startersElement.textContent).toBe("Press A to browse the catalog, 1–5 for common parts, or open an example…");
+    const line = files().startersElement.querySelector(".ce-starter-help");
+    expect(getComputedStyle(line).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   }, 20000);
 });
