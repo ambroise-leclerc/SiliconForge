@@ -31,19 +31,22 @@ public:
     void limit(std::size_t held);
 
     /// What a trigger waits for (#347). For a signal of several bits, `rising` is from a value with no bit set to one that
-    /// has some, and `falling` the way back; `change` is any change.
-    enum class Edge { rising, falling, change };
+    /// has some, and `falling` the way back; `change` is any change; `equals` is the signal taking a given value, from
+    /// another one.
+    enum class Edge { rising, falling, change, equals };
     /// Arms a trigger on the signal followed at `index` (see signal()), in place of the one there was; with no index,
     /// none is armed. An armed capture goes on until that change, then for half of what it holds (limit()), and stops:
     /// what it holds is what happened around the change. Arming again lets it record again. A stopped capture goes on
     /// looking at its signals: what they did meanwhile is recorded as their state when it resumes, and is no change for
     /// the trigger, which waits for the next one, be it at the very next sample. False for an index that names no
-    /// followed signal: nothing is then changed.
-    bool arm(std::optional<std::size_t> index, Edge edge = Edge::rising);
+    /// followed signal: nothing is then changed. `value` is what `equals` waits for: the bits of the signal, most
+    /// significant first, as many as it has; false, and nothing changed, when it is anything else.
+    bool arm(std::optional<std::size_t> index, Edge edge = Edge::rising, std::string_view value = {});
     /// The signal a trigger is armed on, and what it waits for.
     struct Trigger {
         std::size_t signal{0};
         Edge        edge{Edge::rising};
+        std::string value{};  ///< `equals`: the bits waited for, most significant first
     };
     [[nodiscard]] std::optional<Trigger> trigger() const noexcept { return armed; }
     /// The change the trigger held the capture on: its instant, and its number in the capture. None until it happens.
