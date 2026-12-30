@@ -758,14 +758,19 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
             std::erase(text, '\r');
             return text;
         };
-        const auto first = Json::parse(web.call("sf.project.gowin.write"));
+        // What is written is what was shown: the two files as sf.project.gowin gave them.
+        const auto approve = [](const Json& shown) { return std::vector<std::string>{Json{{"project", shown.at("project")}, {"timing", shown.at("timing")}}.dump()}; };
+        const auto first   = Json::parse(web.call("sf.project.gowin.write", approve(given)));
         check(first.at("written") == Json::array({"blink.sdc", "blink.gprj"}));
         check(first.at("unchanged").empty());
         checkEqual(first.at("project"), "blink.gprj");
         check(first.at("left") == Json::array({"gen/top.py"}));
         checkEqual(read("blink.gprj"), given.at("project").at("text").get<std::string>());
         checkEqual(read("blink.sdc"), given.at("timing").at("text").get<std::string>());
-        const auto again = Json::parse(web.call("sf.project.gowin.write"));
+        // What was shown before the files were there is not what would be written now: refused, nothing changes.
+        checkEqual(rejection([&] { web.call("sf.project.gowin.write", approve(given)); }).code(), siliconforge::app::project::code::fileChanged);
+        checkEqual(rejection([&] { web.call("sf.project.gowin.write", {"{}"}); }).code(), siliconforge::app::project::code::fileChanged);
+        const auto again = Json::parse(web.call("sf.project.gowin.write", approve(Json::parse(web.call("sf.project.gowin")))));
         check(again.at("written").empty());
         check(again.at("unchanged") == Json::array({"blink.sdc", "blink.gprj"}));
         checkEqual(Json::parse(web.call("sf.project.gowin")).at("project").at("state"), "same");
@@ -774,7 +779,12 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         const auto warned = Json::parse(web.call("sf.project.gowin"));
         checkEqual(warned.at("project").at("state"), "replaces");
         checkEqual(warned.at("timing").at("state"), "same");
-        const auto replaced = Json::parse(web.call("sf.project.gowin.write"));
+        check(warned.at("project").at("version").is_string());
+        // The file changes again while it is shown: what was agreed to is not replacing this one.
+        { std::ofstream{directory / "blink.gprj", std::ios::binary} << "<Project><!-- mine --></Project>\n"; }
+        checkEqual(rejection([&] { web.call("sf.project.gowin.write", approve(warned)); }).code(), siliconforge::app::project::code::fileChanged);
+        checkEqual(read("blink.gprj"), std::string{"<Project><!-- mine --></Project>\n"});
+        const auto replaced = Json::parse(web.call("sf.project.gowin.write", approve(Json::parse(web.call("sf.project.gowin")))));
         check(replaced.at("written") == Json::array({"blink.gprj"}));
         check(replaced.at("unchanged") == Json::array({"blink.sdc"}));
         checkEqual(read("blink.gprj"), given.at("project").at("text").get<std::string>());

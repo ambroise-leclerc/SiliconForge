@@ -1369,9 +1369,10 @@ public:
     }
 
     /// The project of the working directory as a project for Gowin EDA (#301, GowinProject.hpp), from its manifest:
-    /// {"project": {"path", "text", "state"}, "timing": {"path", "text", "state"} or null, "device": {"series",
+    /// {"project": {"path", "text", "state", "version"}, "timing": the same or null, "device": {"series",
     /// "partNumber", "device"}, with "state" what writing the file would do: "new", "same" (it is there and says that
-    /// already) or "replaces" (it is there and says something else),
+    /// already) or "replaces" (it is there and says something else), and "version" the one of the file that is there,
+    /// null when none is,
     /// "files": [the files the project lists], "left": [the sources Gowin EDA has no kind for],
     /// "clocks": [{"port", "hz", "pin"}], "problems": [{"line", "message"}]}. The project file names the sources and
     /// the constraints of pins where they are; the constraints of time are the clocks of the reference board of the
@@ -1460,16 +1461,18 @@ public:
         // What writing a file would do to the project directory: a file that is there with another text is one the
         // person may have written, and is said to be replaced before it is.
         const auto file = [this](const std::string& path, std::string text) {
-            std::string_view state = "replaces";
+            std::string_view state   = "replaces";
+            nlohmann::json   version = nullptr;
             if (const auto now = sources.version(path); now && now->at("version").is_null()) {
                 state = "new";
             } else if (const auto there = sources.read(path)) {
+                version             = there->at("version");
                 std::string content = there->at("content").get<std::string>();
                 std::erase(content, '\r');
                 if (content == text)
                     state = "same";
             }
-            return nlohmann::json{{"path", path}, {"text", std::move(text)}, {"state", state}};
+            return nlohmann::json{{"path", path}, {"text", std::move(text)}, {"state", state}, {"version", std::move(version)}};
         };
         nlohmann::json timing = nullptr;
         if (!timed && !clocks.empty()) {
@@ -1486,12 +1489,20 @@ public:
             .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
     }
 
-    /// Writes the project for Gowin EDA that gowinProject() gives, in the project directory: its constraints of time
-    /// when it has some to write, then the project file that lists them. A file that is there with another text is
-    /// replaced: these files are written from the manifest, and say again what it says. Returns {"written": [paths],
+    /// Writes the project for Gowin EDA that gowinProject() gave, in the project directory: its constraints of time
+    /// when it has some to write, then the project file that lists them. `approved` is what the person was shown and
+    /// agreed to: JSON {"project", "timing"} as gowinProject() gave them. What would be written now must be that very
+    /// thing, the same files, the same texts over the same files that were there: a manifest, or a file, that changed
+    /// since is refused with project::code::fileChanged, and nothing is written. Returns {"written": [paths],
     /// "unchanged": [paths], "project": path}, with what gowinProject() says of the rest ("left", "problems").
-    [[nodiscard]] std::string writeGowinProject() const {
-        auto           given = nlohmann::json::parse(gowinProject());
+    [[nodiscard]] std::string writeGowinProject(const std::string& approved) const {
+        checkSize("the project approved", approved.size(), capabilities.jsonLimit);
+        const auto shown = nlohmann::json::parse(approved, nullptr, false);
+        auto       given = nlohmann::json::parse(gowinProject());
+        if (!shown.is_object() || !shown.contains("project") || !shown.contains("timing") || shown.at("project") != given.at("project") ||
+            shown.at("timing") != given.at("timing"))
+            throw webfront::BridgeError{std::string{project::code::fileChanged},
+                                        "What would be written for Gowin EDA is no longer what was shown: the project or its files changed since"};
         nlohmann::json written = nlohmann::json::array(), unchanged = nlohmann::json::array();
         const auto     done = [](const std::expected<nlohmann::json, project::Failure>& result) {
             if (!result)
@@ -1507,12 +1518,12 @@ public:
                 unchanged.push_back(path);
                 continue;
             }
-            // A file that came, or changed, since it was looked at is refused by create() and by write(): nothing is
+            // A file that came, or changed, in the instant since is refused by create() and by write(): nothing is
             // replaced that was not said to be.
             if (state == "new")
                 (void)done(sources.create(path, text));
             else
-                (void)done(sources.write(path, text, done(sources.read(path)).at("version").get<std::string>()));
+                (void)done(sources.write(path, text, given.at(which).at("version").get<std::string>()));
             written.push_back(path);
         }
         return nlohmann::json{{"written", std::move(written)}, {"unchanged", std::move(unchanged)}, {"project", given.at("project").at("path")},
@@ -3165,11 +3176,11 @@ private:
             app.cppFunction("sf.project.start", [this](std::string board) { return startProject(board); });
         }
         // sf.project.gowin() gives the project as one for Gowin EDA, the tools of the maker of the chip (#301): see
-        // gowinProject(). It writes nothing: sf.project.gowin.write() writes those files in the project directory, see
-        // writeGowinProject(). With sf.build, since what is written is a project to build elsewhere: not in the service.
+        // gowinProject(). It writes nothing: sf.project.gowin.write(JSON {"project", "timing"} as it gave them) writes
+        // those files in the project directory, see writeGowinProject(). With sf.build, since what is written is a project to build elsewhere: not in the service.
         if (capabilities.build) {
             app.cppFunction("sf.project.gowin", [this] { return gowinProject(); });
-            app.cppFunction("sf.project.gowin.write", [this] { return writeGowinProject(); });
+            app.cppFunction("sf.project.gowin.write", [this](std::string approved) { return writeGowinProject(approved); });
         }
         // sf.build(JSON {"approve": [commands]}) runs the commands of the manifest, then loads what the manifest names (#346).
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
