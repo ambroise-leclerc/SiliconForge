@@ -1343,7 +1343,9 @@ public:
     /// agent gives nothing: it builds with what the person last agreed to in the window, and can agree to nothing itself.
     enum class Builder { Window, Agent };
 
-    [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window) {
+    /// `runLoaded`, for the agent: what the build loaded is run, and the answer holds the state of the emulation
+    /// (`emulation`), both before another build takes its turn.
+    [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window, bool runLoaded = false) {
         // One build at a time in the directory, from the window or from the agent. The agent waits its turn before
         // anything is read: the manifest and the agreement it is checked against are those of the moment it runs, not
         // of the moment it queued behind a build of the window, which may have agreed to other commands meanwhile.
@@ -1471,18 +1473,28 @@ public:
                 said.update(timing->toJson());
             answer["timing"] = std::move(said);
         }
-        if (!built)
+        // The agent reads the pins next: what its build loaded is run, and the state of the emulation taken, while this
+        // build still has its turn (one of the window that waits would load its own before the agent looks).
+        const auto done = [&] {
+            if (from == Builder::Agent) {
+                if (runLoaded && answer.at("status") == "built" && !answer.at("loaded").is_null())
+                    simulation.run();
+                answer["emulation"] = agentStatus();
+            }
             return dump(answer);
+        };
+        if (!built)
+            return done();
         answer["status"] = "built";
         // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
         const auto refuse = [&](std::string why) {
             answer["status"]  = "notLoaded";
             answer["problem"] = std::move(why);
-            return dump(answer);
+            return done();
         };
         const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
         if (manifest->design.empty() && manifest->firmware.empty())
-            return dump(answer);  // Nothing to load: built is all there is to say
+            return done();  // Nothing to load: built is all there is to say
         // What is named is loaded in the chip the project says it is for: without one, where it goes is not known.
         if (manifest->chip.empty())
             return refuse(std::format("The manifest names what to load ({}) but no chip (\"chip\" or \"board\"): nothing was loaded",
@@ -1516,7 +1528,7 @@ public:
         } catch (const webfront::BridgeError& error) {
             return refuse(error.what());
         }
-        return dump(answer);
+        return done();
     }
 
 private:
@@ -1984,8 +1996,9 @@ private:
                        schema({{"run", {{"type", "boolean"}, {"default", true}}}}), true,
                        {}, [this](const Json& arguments, const std::function<bool()>&) {
                            const auto run = mcp::flag(arguments, "run", true);
-                           // The commands to agree to, or what the build did: the agent gives no agreement of its own.
-                           auto answer = Json::parse(build("{}", Builder::Agent));
+                           // The commands to agree to, or what the build did: the agent gives no agreement of its own. What
+                           // was loaded runs, and the state of the emulation is taken, within the turn of this build.
+                           auto answer = Json::parse(build("{}", Builder::Agent, run));
                            if (answer.at("status") == "approval")
                                throw mcp::ToolError{std::format("The person has not agreed to run these commands: ask them to press Build in the Build "
                                                                 "section of the window, where the commands are shown, then call build again. {}",
@@ -1999,11 +2012,6 @@ private:
                                }
                            }
                            answer.erase("manifest");
-                           // What was loaded is left at its reset, as after Build in the window: it is run for the agent,
-                           // which is about to read its pins.
-                           if (run && answer.at("status") == "built" && !answer.at("loaded").is_null())
-                               simulation.run();
-                           answer["emulation"] = agentStatus();
                            return answer;
                        }});
         agent.push_back({"run", "Run", "Runs the emulation at the speed chosen in the window.", schema(), true,
