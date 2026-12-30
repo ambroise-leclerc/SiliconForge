@@ -7,13 +7,7 @@ describe("Circuit editor, parts with a protocol", () => {
   const sf = () => window.siliconForge;
   const editor = () => sf().circuitEditor;
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 15000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  };
+  const until = specSupport.untilWithin(15000, 25);
   const errors = [];
   const row = (names, hole, first) => Object.fromEntries(names.map((name, i) => [name, `${hole}${first + i}`]));
   // Where each type goes on the free columns of the board, from its footprint

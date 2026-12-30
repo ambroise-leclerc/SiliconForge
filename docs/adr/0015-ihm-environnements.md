@@ -126,6 +126,9 @@ Réalisé par #310, en plusieurs pas :
   la région lue par les lecteurs d’écran en cinq, et le dialogue qui rend la valeur de son bouton en deux : chacune
   n’existe plus qu’une fois (`h`, `make`, `liveRegion`, `answerOf`). Les fabriques qui posent leur élément dans un
   parent (`ui/inspector.js`, les dessins SVG) restent où elles sont : elles ne font pas la même chose.
+- **Fait : l’aide des specs** (`tests/ui/support.js`, #308). `until` était recopié dans 58 specs ; 46 prennent
+  celui de `specSupport`, chargé avant chaque spec. Les douze autres gardent une attente qui fait autre chose (sans
+  limite de temps, ou avec un message qui dit où étaient le focus et la sélection).
 - **Fait, dans la mesure que les chiffres justifient : le chargement à la demande.** `UI-Startup` mesure le démarrage
   (`docs/benchmarks/ui-startup.json`) : la page est pilotable en 0,2 s et dessine sa première trame à 0,25 s, avec des
   scripts classiques comme avec des modules ; l’écart entre les deux est plus petit que celui d’un démarrage au

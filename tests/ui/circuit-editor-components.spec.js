@@ -7,13 +7,7 @@ describe("Circuit editor, first batch of components", () => {
   const sf = () => window.siliconForge;
   const editor = () => sf().circuitEditor;
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 15000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${typeof what === "function" ? what() : what}`);
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  };
+  const until = specSupport.untilWithin(15000, 25);
   const errors = [];
 
   beforeAll(async () => {

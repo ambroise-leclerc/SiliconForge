@@ -7,21 +7,12 @@ describe("An FPGA project in the window", () => {
   const sf = () => window.siliconForge;
   const $ = (id) => document.getElementById(id);
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const card = () => document.querySelector(".sf-card");
   const radios = (name) => [...card().querySelectorAll(`input[name=${name}]`)];
   const tileOf = (radio) => radio.closest("label");
   const support = (board) => card().querySelector(`input[name=support][value="board:${board}"]`);
-  const refusal = async (promise) => {
-    try { await promise; } catch (error) { return error; }
-    return null;
-  };
+  const {refusal} = specSupport;
   /** Gives the input of the firmware files, as the chooser would. */
   const choose = (files) => {
     const transfer = new DataTransfer();

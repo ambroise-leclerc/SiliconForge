@@ -8,13 +8,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 describe("The window of an environment", () => {
   const sf = () => window.siliconForge;
   const $ = (id) => document.getElementById(id);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const shown = (element) => getComputedStyle(element).display !== "none";
   const view = () => document.querySelector(".tabs [data-view][aria-selected=true]")?.dataset.view;
   const choose = async (chip, environment) => {

@@ -10,13 +10,7 @@ describe("Views in a window of their own", () => {
   const views = () => sf().views;
   const box = (selector) => document.querySelector(selector).getBoundingClientRect();
   const shown = (selector) => box(selector).width > 0 && box(selector).height > 0;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   /** What the window of a view of this main window tells it, as the application relays it. */
   const told = (topic, value) => sf().onTold(topic, JSON.stringify({owner: views().owner, value}));
   const kept = async (key) => { const [found, text] = await webFront.cppFunction("webfront.services.preferences.get")(key); return found ? text : null; };

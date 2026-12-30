@@ -7,13 +7,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 describe("A chip without a processor in the window", () => {
   const sf = () => window.siliconForge;
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   /** The code an sf.* function is refused with. */
   const refusal = async (promise) => {
     try { await promise; } catch (error) { return error.code; }
