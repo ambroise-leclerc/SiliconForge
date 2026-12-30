@@ -37,7 +37,7 @@ describe("Cost of a frame", () => {
     await until(() => sf().renderCost.frames >= frames, `${frames} frames`);
     const measured = sf().renderCost.stop();
     const each = Object.fromEntries(Object.entries(measured.cost).map(([name, total]) => [name, Number((total / measured.frames).toFixed(3))]));
-    const line = `${label}: ${measured.perFrame.toFixed(2)} ms per frame over ${measured.frames} frames ${JSON.stringify(each)}`;
+    const line = `${label}: ${measured.perFrame.toFixed(2)} ms per frame over ${measured.frames} frames of ${measured.size} characters ${JSON.stringify(each)}`;
     console.log(line);
     (window.siliconForgeMeasures ??= []).push(line);
     return measured;
@@ -48,6 +48,7 @@ describe("Cost of a frame", () => {
     // No limit in time here: the figures depend on the machine, and are read in docs/benchmarks/ui-render-cost.json.
     const total = Object.values(measured.cost).reduce((sum, value) => sum + value, 0);
     expect(measured.perFrame).withContext("the sum of the consumers, for one frame").toBeCloseTo(total / measured.frames, 6);
+    expect(measured.size).withContext("the characters of a frame").toBeGreaterThan(1000);
     expect(Object.values(measured.cost).every((value) => Number.isFinite(value) && value >= 0)).toBe(true);
   };
 
@@ -60,7 +61,7 @@ describe("Cost of a frame", () => {
   });
 
   it("measures nothing outside a measure", () => {
-    expect(sf().renderCost.stop()).toEqual({frames: 0, cost: {}, perFrame: 0});
+    expect(sf().renderCost.stop()).toEqual({frames: 0, cost: {}, perFrame: 0, size: 0});
     expect(sf().renderCost.consumers).toContain("pins");
     expect(sf().renderCost.frames).toBe(0);
   });
@@ -82,5 +83,77 @@ describe("Cost of a frame", () => {
     await view("pins");
     check(await measure("200 parts, pins"));
     await view("breadboard");
+  });
+});
+
+// What is not shown is not drawn (#309): a view of the board catches up when it is shown again; the list of the pins and
+// the registers of the CPU stay up to date, shown or not, and write in the page only where a value differs.
+describe("A frame is given to what is shown", () => {
+  const sf = () => window.siliconForge;
+  const $ = (id) => document.getElementById(id);
+  const until = async (predicate, what, timeoutMs = 10000) => {
+    const deadline = performance.now() + timeoutMs;
+    while (!(await predicate())) {
+      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
+  const io = () => document.querySelector('.po-io[data-pin="PD2"]');
+  const leg = () => document.querySelector('#breadboard [data-pin="PD2"]');
+  const row = () => document.querySelector('.pin[data-pin="PD2"]');
+  const frames = async (count) => {
+    const from = sf().state.frame;
+    await sf().waitFor((state) => state.frame >= from + count, 10000);
+  };
+
+  afterAll(async () => {
+    await sf().setPin("D2", null);
+    $("tab-breadboard").click();
+  });
+
+  it("does not draw a view of the board that is not shown, which catches up when it is shown again", async () => {
+    // The pinout is shown while the pin is low.
+    $("tab-pinout").click();
+    await sf().setPin("D2", 0);
+    await until(() => io().dataset.state === "0", "the pin low on the pinout");
+    // The board is shown while the pin rises: it follows, the pinout does not.
+    $("tab-breadboard").click();
+    await sf().setPin("D2", 1);
+    await sf().waitForPin("D2", sf().pinState.high, 10000);
+    await until(() => leg()?.dataset.state === "1", "the pin high on the board");
+    await frames(3);
+    expect(io().dataset.state).withContext("the pinout, not shown").toBe("0");
+    // Shown again, it is drawn at once with the frame of the moment.
+    $("tab-pinout").click();
+    expect(io().dataset.state).withContext("the pinout, shown again").toBe("1");
+    // And the other way round.
+    await sf().setPin("D2", 0);
+    await until(() => io().dataset.state === "0", "the pin low on the pinout again");
+    await frames(3);
+    expect(leg().dataset.state).withContext("the board, not shown").toBe("1");
+    $("tab-breadboard").click();
+    expect(leg().dataset.state).withContext("the board, shown again").toBe("0");
+  });
+
+  it("keeps the list of the pins up to date while it is not shown, in the same rows", async () => {
+    expect($("view-pins").classList.contains("selected")).toBe(false);
+    const before = row();
+    await sf().setPin("D2", 1);
+    await until(() => row().dataset.state === "1", "the row of the pin high");
+    await sf().setPin("D2", 0);
+    await until(() => row().dataset.state === "0", "the row of the pin low");
+    expect(row()).toBe(before);
+  });
+
+  it("writes the registers of the CPU where they change, in the same elements", async () => {
+    if (!sf().state.running) await sf().run();
+    await until(() => $("registers").children.length === 32, "the registers");
+    const first = $("registers").firstElementChild, counter = $("special").querySelector("[data-register=PC] .value");
+    const shown = counter.textContent;
+    await until(() => counter.textContent !== shown, "the program counter moving");
+    await frames(5);
+    expect($("registers").firstElementChild).toBe(first);
+    expect($("special").querySelector("[data-register=PC] .value")).toBe(counter);
+    expect(first.querySelector(".value").textContent).toMatch(/^[0-9A-F]{2}$/);
   });
 });
