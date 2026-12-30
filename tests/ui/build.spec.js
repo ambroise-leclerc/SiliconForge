@@ -79,6 +79,7 @@ describe("Building the project from the window", () => {
     expect(dialog.querySelector("button[value=write]").textContent).toBe("Write");
     expect(dialog.querySelector("[data-readout=device]").textContent)
       .toBe("For the GW1NSR-4C (GW1NSR-LV4CQN48PC6/I5). The project lists rtl/top.v, tang-nano-4k.cst, blink.sdc. Clock: clk at 27 MHz.");
+    expect(dialog.querySelector("[data-readout=top]").textContent).toContain("Top module: blink.");
     expect(dialog.querySelector("[data-readout=left]").hidden).toBe(true);
     expect(dialog.querySelector("[data-list=problems]").hidden).toBe(true);
     if (window.webFrontCapture) await webFrontCapture.screenshot("build-gowin");

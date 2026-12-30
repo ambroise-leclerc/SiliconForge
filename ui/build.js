@@ -379,6 +379,10 @@ export const createBuild = (root, host) => {
     exporting.querySelector("[data-readout=device]").textContent =
       `For the ${given.device.series} (${given.device.partNumber}). The project lists ${given.files.join(", ")}.`
       + (given.clocks.length ? ` Clock${given.clocks.length > 1 ? "s" : ""}: ${given.clocks.map((clock) => `${clock.port} at ${clock.hz / 1e6} MHz`).join(", ")}.` : "");
+    // The project file does not say the top module: Gowin EDA finds it when the sources hold one, and is told otherwise.
+    const top = exporting.querySelector("[data-readout=top]");
+    top.hidden = !given.top;
+    top.textContent = given.top ? `Top module: ${given.top}. The project file does not name it: when the sources hold several, set it in the configuration of the project in Gowin EDA (Synthesize, Top Module/Entity).` : "";
     const left = exporting.querySelector("[data-readout=left]");
     left.hidden = given.left.length === 0;
     left.textContent = given.left.length ? `Left out, Gowin EDA has no kind for ${given.left.length > 1 ? "them" : "it"}: ${given.left.join(", ")}.` : "";
