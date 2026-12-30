@@ -444,19 +444,24 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // when the design stops, to hold what was recorded since.
   let wasRunning = false;
   let ticks = 0;
-  let appeared = null;    // The design the kept choice was last looked at for: once each time a design appears
+  let seenTop = null;     // The design last seen, whether the device is shown or not
+  let attempted = false;  // The kept choice was looked at for this appearance of the design: once each time it appears
   let restoring = false;
+  // What the application kept may arrive after the device was first shown: the choice is looked at again.
+  prefs.onRestore(keptKey, () => { attempted = false; });
   setInterval(() => {
     const state = host.state;
-    if (!state?.design?.top) appeared = null;  // No design: the next one is a design that appears
+    const top = state?.design?.top ?? null;
+    // Another design, or none: the next look is at a design that appears. Followed while the device is hidden too, or
+    // a design that went and came back meanwhile would be taken for one that never left.
+    if (top !== seenTop) { seenTop = top; attempted = false; }
     if (root.hidden || !root.isConnected) return;
     // A chip that is no FPGA has no design: the device gives its place back.
     if (state && state.environment !== "fpga") { host.leave?.(); return; }
     const watched = state?.design?.watched ?? 0;
     // A design that appears with nothing watched gets back the signals the person chose for it.
-    const top = state?.design?.top ?? null;
-    if (top && appeared !== top && !restoring) {
-      appeared = top;
+    if (top && !attempted && !restoring) {
+      attempted = true;
       if (!watched) {
         restoring = true;
         restore().catch(() => null).finally(() => { restoring = false; draw(); });

@@ -255,6 +255,23 @@ describe("The signals of a design in the window", () => {
     expect(await signals().restore()).toEqual(["led"]);
     // With something watched, nothing is restored over it.
     expect(await signals().restore()).toBeNull();
+    // The design goes and comes back while the device is hidden, and the application lost what was watched: shown
+    // again, the device gives the kept signals back.
+    await signals().watch(["counter", "led"]);
+    button().click();
+    await until(() => device().hidden, "the device hidden");
+    await sf().loadExample("fpga_hello");
+    await sf().waitFor((state) => state.design?.top === "hello" && state.running, 20000);
+    await call("sf.pause");
+    await sf().loadExample("fpga_blink");
+    await sf().waitFor((state) => state.design?.top === "blink" && state.running, 20000);
+    await call("sf.pause");
+    await call("sf.design.watch", "[]");
+    await sf().waitFor((state) => state.design.watched === 0, 20000);
+    button().click();
+    await until(() => !device().hidden, "the device shown");
+    await until(() => sf().state.design.watched === 2, "the kept signals watched again");
+    expect((await signals().signals()).watched).toEqual(["counter", "led"]);
     // The person watches nothing of this design: that choice is kept too, and nothing comes back.
     await signals().watch([]);
     expect(signals().kept("blink")).toEqual([]);
