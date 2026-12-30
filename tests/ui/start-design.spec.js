@@ -121,6 +121,14 @@ describe("Starting a design from the window", () => {
     expect(refused.code).toBe("siliconforge.projectExists");
     expect((await files()).includes("tang-nano-9k.cst")).toBe(false);
     expect((await refusal(call("sf.project.start", "arduino-uno"))).code).toBe("siliconforge.projectExists");
+    // Asked through the section all the same, the refusal is said there.
+    const again = build().start("tang-nano-9k");
+    await until(() => dialog().open, "the files shown");
+    dialog().querySelector("button[value=create]").click();
+    expect(await again).toBeNull();
+    expect(readout("error").hidden).toBe(false);
+    expect(readout("error").textContent).toContain("has a manifest already");
+    expect(readout("started").hidden).toBe(true);
   });
 
   it("builds the project it started, or says that the toolchain is not on this machine", async () => {

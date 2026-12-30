@@ -270,12 +270,16 @@ window.SiliconForgeBuild = (root, host) => {
     if (!agreed) return null;
     failure = "";
     started = null;
+    let refused = "";
     try {
       started = JSON.parse(await host.call("sf.project.start", board));
     } catch (error) {
-      failure = error.message ?? String(error);
+      refused = error.message ?? String(error);
     }
     await refresh();
+    // Why it was refused stays said, even when the manifest read now is another one (one that came meanwhile): the
+    // refusal names the files that were written before it.
+    if (refused) { failure = refused; render(); }
     host.started?.(started);
     return started;
   }
