@@ -9,6 +9,7 @@
 
 #include <array>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,21 +47,34 @@ struct File {
     std::string content;
 };
 
+/// The language a started design is written in. VHDL goes through GHDL and its Yosys plugin (`yosys -m ghdl`), which
+/// the OSS CAD Suite has for Linux and not for Windows: the commands were run to the bitstream with the one for
+/// Linux of 2026-12-28 (GHDL 7.0.0-dev).
+enum class Language { Verilog, Vhdl };
+inline constexpr std::array<std::string_view, 2> languages{"verilog", "vhdl"};
+[[nodiscard]] inline std::optional<Language> languageOf(std::string_view name) {
+    return name == "verilog" ? std::optional{Language::Verilog} : name == "vhdl" ? std::optional{Language::Vhdl} : std::nullopt;
+}
+
 /// The files of a design started for `board`, the manifest last: a project is one once everything else is there.
-[[nodiscard]] inline std::vector<File> files(const Board& board) {
+[[nodiscard]] inline std::vector<File> files(const Board& board, Language language = Language::Verilog) {
     const auto constraints = std::format("{}.cst", board.id);
+    const bool vhdl        = language == Language::Vhdl;
+    // How Yosys is given the source: its own reader for Verilog, GHDL for VHDL.
+    const std::string_view source = vhdl ? "rtl/blink.vhd" : "rtl/blink.v";
+    const std::string_view yosys  = vhdl ? "yosys -m ghdl -q -p \"ghdl --std=08 rtl/blink.vhd -e blink; " : "yosys -q -p \"read_verilog rtl/blink.v; ";
     const nlohmann::json manifest{
         {"formatVersion", siliconforge::project::formatVersion},
         {"environment", "fpga"},
         {"board", board.id},
-        {"sources", {"rtl/blink.v"}},
+        {"sources", {source}},
         {"top", "blink"},
         {"build",
          {
              // What SiliconForge runs: the generic synthesis, memories kept as they are written.
-             "yosys -q -p \"read_verilog rtl/blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"",
+             std::format("{}hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"", yosys),
              // What the chip takes: the synthesis for it, and its report.
-             "yosys -q -p \"read_verilog rtl/blink.v; synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\"",
+             std::format("{}synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\"", yosys),
              // Place and route at the 27 MHz of the crystal of the board, then the bitstream.
              std::format("nextpnr-himbaechel -q --json build/synth.json --write build/pnr.json --device {} --vopt family={} --vopt cst={} --freq 27 --report build/timing.json",
                          board.device, board.family, constraints),
@@ -72,24 +86,29 @@ struct File {
         {"constraints", constraints},
         {"usage", "build/usage.json"},
         {"timing", "build/timing.json"}};
-    return {{"rtl/blink.v", std::string{embedded::design("blink/blink.v")}},
+    return {{std::string{source}, std::string{embedded::design(vhdl ? "blink-vhdl/blink.vhd" : "blink/blink.v")}},
             {constraints, std::string{embedded::design(std::format("blink/{}", constraints))}},
             {".gitignore", "# What the build writes: the netlist, the reports and the bitstream. The reports name the sources by their path\n# on the machine that built them.\nbuild/\n"},
             {std::string{siliconforge::project::manifestName}, manifest.dump(2) + "\n"}};
 }
 
-/// What can be started, for the page: `[{board, name, chip, files: [paths]}]`.
+/// What can be started, for the page: `[{board, name, chip, files: [paths], languages: {verilog: [paths], vhdl:
+/// [paths]}}]`. `files` are those of the design in Verilog, the language a design is started in unless another is asked.
 [[nodiscard]] inline nlohmann::json toJson() {
     auto listed = nlohmann::json::array();
     for (const auto& board : boards) {
         const auto* described = circuit::BoardLibrary::builtin().find(board.id);
-        auto        paths     = nlohmann::json::array();
-        for (const auto& file : files(board))
-            paths.push_back(file.path);
+        const auto  pathsOf   = [&](Language language) {
+            auto paths = nlohmann::json::array();
+            for (const auto& file : files(board, language))
+                paths.push_back(file.path);
+            return paths;
+        };
         listed.push_back({{"board", board.id},
                           {"name", described ? described->value("name", std::string{board.id}) : std::string{board.id}},
                           {"chip", described && described->contains("mcu") && !described->at("mcu").empty() ? described->at("mcu").front() : nlohmann::json(nullptr)},
-                          {"files", std::move(paths)}});
+                          {"files", pathsOf(Language::Verilog)},
+                          {"languages", {{"verilog", pathsOf(Language::Verilog)}, {"vhdl", pathsOf(Language::Vhdl)}}}});
     }
     return listed;
 }
