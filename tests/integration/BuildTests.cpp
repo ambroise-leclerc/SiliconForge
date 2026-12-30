@@ -308,6 +308,22 @@ const Scenario theCommandsOfABuildRunInOrder{"The commands of a build run in ord
     });
 }};
 
+const Scenario theEndOfATextIsCutAtACharacter{"The end of a text is cut where a character starts", {"app", "build"}, [] {
+    using app::build::tail;
+    checkEqual(tail("short", 10), std::string{"short"});
+    checkEqual(tail("0123456789", 4), std::string{"6789"});
+    // "é" is two bytes (C3 A9), "€" three (E2 82 AC): a cut that falls inside one starts at the next character.
+    const std::string accents = "a\xC3\xA9\xC3\xA9\xC3\xA9";  // a é é é
+    checkEqual(tail(accents, 4), std::string{"\xC3\xA9\xC3\xA9"});
+    checkEqual(tail(accents, 3), std::string{"\xC3\xA9"});  // The third byte from the end is the second half of an é
+    checkEqual(tail(accents, 1), std::string{});            // Only half a character would be left
+    const std::string euros = "\xE2\x82\xAC\xE2\x82\xAC";
+    checkEqual(tail(euros, 5), std::string{"\xE2\x82\xAC"});
+    checkEqual(tail(euros, 4), std::string{"\xE2\x82\xAC"});
+    // What is kept is text a JSON document takes as it is.
+    check(nlohmann::json(tail(std::string(3000, 'x') + accents + euros, 9)).dump().size() > 2);
+}};
+
 const Scenario whatADesignUsesOfAChipIsReadFromTheReportOfYosys{"What a design uses of a chip is read from the report of Yosys, and compared with what the chip holds", {"app", "build", "usage"}, [] {
     using app::build::usageOf;
     const auto data = [](const char* name) {

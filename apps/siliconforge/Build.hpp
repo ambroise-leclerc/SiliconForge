@@ -154,6 +154,18 @@ struct Outcome {
     }
 };
 
+/// The end of a UTF-8 text: at most its last `kept` bytes, from the start of a character (cutting inside one would
+/// leave bytes that are no text).
+[[nodiscard]] inline std::string tail(std::string text, std::size_t kept) {
+    if (text.size() <= kept)
+        return text;
+    auto from = text.size() - kept;
+    while (from < text.size() && (static_cast<unsigned char>(text[from]) & 0xC0) == 0x80)  // A continuation byte: not a start
+        ++from;
+    text.erase(0, from);
+    return text;
+}
+
 /// What a design uses of a chip (#346), read from the report Yosys writes with `stat -json` once the design is
 /// synthesized for the chip (`synth_gowin`): the cells of the whole design by type, and for a family that is known what
 /// they take of each resource the description of the chip counts (`resources`: luts, registers, blockRams, plls).
