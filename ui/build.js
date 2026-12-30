@@ -69,7 +69,8 @@ window.SiliconForgeBuild = (root, host) => {
       tools.dataset.state = chain.ready ? "ready" : "missing";
       tools.textContent = [
         chain.ready ? `Toolchain: ${found.map(named).join(", ")}.`
-          : "Yosys was not found on this machine: a design cannot be built. Install OSS CAD Suite, or name an unpacked one with SILICONFORGE_OSS_CAD_SUITE.",
+          // The commands of a manifest are its own: only those of the open toolchain need it.
+          : "Yosys was not found on this machine: commands that use the open toolchain will fail. Install OSS CAD Suite, or name an unpacked one with SILICONFORGE_OSS_CAD_SUITE.",
         // Every program that is missing is named, Yosys aside when it was just said: the others are needed to go to
         // the bitstream, and are best installed with it.
         ((others) => (others.length ? `${chain.ready ? "Not" : "Also not"} on this machine: ${others.map((tool) => tool.name).join(", ")}.` : ""))(
