@@ -4,7 +4,8 @@
 #include "SessionState.hpp"
 #include "SessionStore.hpp"
 #include "Simulation.hpp"
-#include "WebBridge.hpp"
+#include "Bridge.hpp"
+#include "HostOf.hpp"
 
 #include <siliconforge/core/loader/ProgramImage.hpp>
 #include <siliconforge/mcu/Description.hpp>
@@ -207,7 +208,8 @@ private:
         // Destroyed in the reverse order: the space first (its pages close and its functions are gone), then the bridge
         // and the emulation it observes, which end() moves out first to destroy them away from the server thread.
         std::unique_ptr<Simulation>       simulation;
-        std::unique_ptr<WebBridge<Space>> bridge;
+        std::unique_ptr<HostOf<Space>>    host;  // The space for the bridge, which it outlives
+        std::unique_ptr<Bridge>           bridge;
         std::unique_ptr<Space>            space;
         webfront::UISubscription          started;
         std::optional<webfront::TaskHandle> grace;
@@ -254,6 +256,7 @@ private:
                 ++running;
             } catch (const std::exception&) {
                 live.bridge.reset();
+                live.host.reset();
                 live.simulation.reset();
                 store.release(id);
                 refusal = session::Refusal::failed;
@@ -373,9 +376,10 @@ private:
         const auto runs    = saved.running.value_or(!firmwareName.empty());
         live.simulation = std::make_unique<Simulation>(std::move(device));
         live.simulation->setSpeed(saved.speed.value_or(start.speed));
-        live.bridge = std::make_unique<WebBridge<Space>>(*live.space, *live.simulation, firmwareName,
-                                                         catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
-                                                         circuitName, directory, start.capabilities);
+        live.host   = std::make_unique<HostOf<Space>>(*live.space);
+        live.bridge = std::make_unique<Bridge>(*live.host, *live.simulation, firmwareName,
+                                               catalog ? std::optional<std::string_view>{*catalog} : std::nullopt, board,
+                                               circuitName, directory, start.capabilities);
         live.bridge->keepSources(std::move(mcuText), std::move(firmwareBytes));
         if (resumed)
             live.bridge->restoreDocument(*saved.circuit);
@@ -383,7 +387,7 @@ private:
         if (runs)
             live.simulation->run();  // Before the first save, which records the run state; a bare chip may run too.
         live.bridge->persist(directory, restored.created);
-        live.bridge->adopt(ui);
+        live.bridge->adopt(live.host->browser(ui));
     }
 
     /// Whether the emulation of a session is still stopping: its last save is not written yet.
@@ -435,6 +439,7 @@ private:
             return;
         auto simulation = std::move(found->second.simulation);
         auto bridge     = std::move(found->second.bridge);
+        auto host       = std::move(found->second.host);
         auto id         = found->first;
         if (found->second.grace)
             found->second.grace->requestStop();
@@ -446,8 +451,9 @@ private:
             std::scoped_lock lock{stoppingMutex};
             stopping.insert(id);
         }
-        reapers.push_back(std::async(std::launch::async, [this, id = std::move(id), bridge = std::move(bridge), simulation = std::move(simulation)]() mutable {
+        reapers.push_back(std::async(std::launch::async, [this, id = std::move(id), bridge = std::move(bridge), host = std::move(host), simulation = std::move(simulation)]() mutable {
             bridge.reset();  // Saves the last state of the session.
+            host.reset();
             simulation.reset();
             store.release(id);
             {
