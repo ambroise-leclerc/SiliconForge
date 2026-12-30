@@ -62,6 +62,21 @@ A spec starts with `const {until} = specSupport;`. Twelve specs keep a wait of t
 those of the sessions (no time limit, or another message), of the terminal and of the agent (they look at the screen of
 the terminal, or return a boolean), and those whose message says where the focus and the selection were.
 
+## The registry of the page
+
+`siliconForge.registry` ([`ui/registry.js`](../../ui/registry.js), #307) says once what a panel is and what a command
+is; the windows of the views, the application menu and the commands of the palette are drawn from it.
+
+| Call | Effect |
+| --- | --- |
+| `registry.panels.all`, `.ids`, `.get(id)`, `.has(id)` | The panels, in the order of the entries of the View menu: `{id, title, region, window: {width, height}, tab, button, holds, show, detach}`. `tab` and `button` are the ids of the controls that show the panel or give it a window; `holds` names the panels it contains |
+| `registry.commands.all`, `.ids`, `.get(id)`, `.has(id)` | The commands: `{id, label, run, menu: [path], shortcut, separator, lead, when}`. `menu` is where the application menu shows it; `when()` false keeps it out of the menu while it can still be run |
+| `registry.panels.register(entry)`, `registry.commands.register(entry)` | Adds an entry and returns its id. An entry needs an id, and an id is registered once; what is registered is kept as it was given (frozen) |
+| `menu.choose(id)` | Does what the command does, as the menu and the palette do (`>` in the palette lists the commands) |
+
+What it is not yet: a panel is not mounted from its declaration alone (its tab and its pane are in `ui/index.html`),
+and the keys are not dispatched from the commands (each part of the page listens to its own).
+
 ## Running the suite
 
 On macOS (WKWebView) and Windows (WebView2), the same specs are registered (#135); they need the desktop session of a logged-in user, with the screen unlocked and the windows visible: a locked screen or a hidden window receives no animation frame, and the waits expire. The CI runs `UI-CircuitEditorJourney` and `UI-Accessibility` on both; the others run on Linux in the CI. On a Mac (2026-12-08, without `UI-TerminalClients`) they pass too; on Windows they have not been run. `UI-Terminal` and `UI-Editor` adapt their few shell commands to `cmd.exe`.
