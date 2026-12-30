@@ -782,8 +782,16 @@
    * name, its package and its pins. The hidden selector stays the model: a row chooses in it, as a tile of New does.
    */
   function renderChipList() {
-    const select = $("mcu-select");
+    const select = $("mcu-select"), list = $("chip-list");
     const options = [...select.options].filter((option) => option.value);
+    // The same chips as before: the choice alone moved. The rows stay, and the focus with them.
+    const offering = `${options.map((option) => `${option.value}=${option.textContent}`).join("|")}|${chipTargets.length}`;
+    if (list.dataset.offering === offering) {
+      for (const row of list.querySelectorAll("button[data-chip]")) row.setAttribute("aria-pressed", String(row.dataset.chip === select.value));
+      return;
+    }
+    list.dataset.offering = offering;
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.chip : null;
     const described = (id) => chipTargets.find((target) => target.id === id) ?? null;
     const rowOf = (option) => {
       const target = option.dataset.loaded ? null : described(option.value);
@@ -815,7 +823,9 @@
     }
     // A chip of an environment the page does not know, and the description the person loaded, which is no chip of the catalogue.
     rows.push(...options.filter((option) => !placed.has(option)).map(rowOf));
-    $("chip-list").replaceChildren(...rows);
+    list.replaceChildren(...rows);
+    // The row that had the focus is made again: the focus goes to the one that stands for the same chip.
+    if (focused !== null) (rows.find((row) => row.dataset?.chip === focused) ?? rows.find((row) => row.dataset?.chip))?.focus();
   }
 
   function showMcuError(error) {
