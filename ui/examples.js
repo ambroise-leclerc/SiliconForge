@@ -29,6 +29,7 @@ window.SiliconForgeExamples = ({api, showError}) => {
   veil.append(panel);
   let opened = false, opener = null;
   let examples = [], catalog = null;
+  let leading = null;  // The environment whose examples come first, when another one than that of the window was asked for
   const arts = new Map();  // id of an example -> the element that holds its drawing, made once
   const starts = new Map();  // That element -> what draws it, until it has been in sight
   // Where the drawings wait while their card is not shown (a search, the gallery closed): still in the page, since a
@@ -115,7 +116,8 @@ window.SiliconForgeExamples = ({api, showError}) => {
     // The gallery follows the environment of the window (#313): its examples first, then those of each other
     // environment, under its name when there is more than one kind to tell apart.
     const environments = window.SiliconForgeEnvironments;
-    const kinds = [environments.current, ...environments.all.filter((kind) => kind !== environments.current)]
+    const first = environments.get(leading) ?? environments.current;
+    const kinds = [first, ...environments.all.filter((kind) => kind !== first)]
       .map((kind) => ({kind, own: kept.filter((example) => kind.examples(example))})).filter(({own}) => own.length);
     const placed = new Set(kinds.flatMap(({own}) => own));
     const rest = kept.filter((example) => !placed.has(example));  // Of no environment the page knows
@@ -142,10 +144,12 @@ window.SiliconForgeExamples = ({api, showError}) => {
   };
   /**
    * Opens the gallery; resolved once the cards are there. `from` is what the focus goes back to when it closes: the
-   * control that opened it, which a click does not always focus (WebKit).
+   * control that opened it, which a click does not always focus (WebKit). With `environment`, the examples of that
+   * environment come first, in place of those of the environment of the window.
    */
-  const open = async (from = null) => {
+  const open = async (from = null, {environment = null} = {}) => {
     if (opened) return;
+    leading = environment;
     opener = from ?? document.activeElement;
     opened = true;
     document.body.append(veil);

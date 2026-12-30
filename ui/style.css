@@ -1288,7 +1288,11 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ce-starter-art { grid-row: 1 / span 2; display: block; min-width: 32px; min-height: 32px; pointer-events: none; }
 .ce-starter-title { font: 600 var(--text-s) var(--sans); }
 .ce-starter-text { font: var(--text-s) var(--sans); color: var(--muted); }
-.ce-starter-help { margin: 0; font: var(--text-s) var(--sans); color: var(--muted); }
+/* On a surface of its own: the line lies over the holes of the board, which showed through its words. */
+.ce-starter-help { margin: 0; padding: var(--space-2) var(--space-6); font: var(--text-s) var(--sans); color: var(--muted); background: var(--panel-raised); border: 1px solid var(--panel-edge); border-radius: var(--radius-pill); }
+/* What was opened lately, in the New card (#312). */
+.sf-recent { gap: var(--space-2) var(--space-3); }
+.sf-recent-entry { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-starter-help kbd { font: var(--text-xs) var(--mono); padding: 0 var(--space-2); border: 1px solid var(--panel-edge); border-radius: var(--radius-s); color: var(--text); }
 /* A starter being built: its parts and wires are revealed one by one, 120 ms apart (ui/circuit-files.js). */
 .ce-building svg [data-id] { opacity: 0; }
