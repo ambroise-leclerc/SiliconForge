@@ -1,5 +1,7 @@
 // The help of the shortcuts (#135): `?` opens a panel that lists the shortcuts of the charter of the editor, by use, with a
 // search. `?` is read as `event.key === "?"`, so that it is Shift+, on an AZERTY keyboard as it is Shift+/ on a QWERTY one.
+import {make} from "./dom.js";
+
 export const createShortcuts = ({typing, board}) => {
   const groups = [
     ["Parts", [["A", "Open the catalog (also Ctrl+K)"], ["1–9", "Arm one of the common parts of the dock"], ["Enter", "Place the armed part, with the keyboard"],
@@ -15,27 +17,21 @@ export const createShortcuts = ({typing, board}) => {
     ["File", [["Ctrl+S", "Save the circuit"], ["Ctrl+Shift+S", "Save the circuit under another name"]]],
     ["Help", [["?", "This list"], ["Ctrl+Shift+P", "The commands of the menus, in the catalog (or > in its search)"]]],
   ];
-  const $make = (tag, className, text) => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
-  };
   // Cmd stands for Ctrl on macOS (the charter).
   const platform = (keys) => (document.documentElement.dataset.platform === "macos" ? keys.replace("Ctrl", "Cmd") : keys);
-  const veil = $make("div", "pal-veil sc-veil");
+  const veil = make("div", "pal-veil sc-veil");
   veil.hidden = true;
-  const panel = $make("div", "pal-panel sc-panel");
+  const panel = make("div", "pal-panel sc-panel");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-modal", "true");
   panel.setAttribute("aria-label", "Keyboard shortcuts");
-  const head = $make("div", "pal-head");
-  const field = $make("input", "pal-search");
+  const head = make("div", "pal-head");
+  const field = make("input", "pal-search");
   field.type = "text";
   field.placeholder = "Search the shortcuts…";
   field.setAttribute("aria-label", "Search the shortcuts");
-  head.append($make("span", "pal-glass", "⌨"), field, $make("kbd", "pal-esc", "Esc"));
-  const body = $make("div", "sc-body");
+  head.append(make("span", "pal-glass", "⌨"), field, make("kbd", "pal-esc", "Esc"));
+  const body = make("div", "sc-body");
   panel.append(head, body);
   veil.append(panel);
   let opened = false, opener = null;
@@ -47,18 +43,18 @@ export const createShortcuts = ({typing, board}) => {
     for (const [title, rows] of groups) {
       const kept = rows.filter(([keys, what]) => words.every((word) => `${title} ${keys} ${what}`.toLowerCase().includes(word)));
       if (!kept.length) continue;
-      const section = $make("section", "sc-group");
-      section.append($make("h3", "", title));
-      const list = $make("dl", "sc-list");
+      const section = make("section", "sc-group");
+      section.append(make("h3", "", title));
+      const list = make("dl", "sc-list");
       for (const [keys, what] of kept) {
-        list.append($make("dt", "", ""), $make("dd", "", what));
-        list.lastElementChild.previousElementSibling.append(...keys.split(" ").map((key) => $make("kbd", "", platform(key))));
+        list.append(make("dt", "", ""), make("dd", "", what));
+        list.lastElementChild.previousElementSibling.append(...keys.split(" ").map((key) => make("kbd", "", platform(key))));
         ++shown;
       }
       section.append(list);
       body.append(section);
     }
-    if (!shown) body.append($make("p", "sc-none", `No shortcut matches “${field.value}”.`));
+    if (!shown) body.append(make("p", "sc-none", `No shortcut matches “${field.value}”.`));
   };
   const open = () => {
     if (opened) return;

@@ -6,6 +6,8 @@
 // and the drawing follow the typing; the C++ validates it and its verdict prevails. A burst of changes of one field is
 // one entry of the undo history: each change after the first joins it (circuitEditor.amend) until 500 ms have passed
 // without a change, or the field loses the focus.
+import {liveRegion} from "./dom.js";
+
 export const createInspector = (api, editor) => {
   // Values --------------------------------------------------------------------------------------------------------
   const prefixes = {p: -12, n: -9, u: -6, "µ": -6, "μ": -6, m: -3, k: 3, M: 6, G: 9};
@@ -89,8 +91,7 @@ export const createInspector = (api, editor) => {
   const card = make("form", {class: "ce-inspector ce-floating", "aria-label": "Inspector", novalidate: true});
   card.hidden = true;
   card.addEventListener("submit", (event) => event.preventDefault());
-  const live = make("div", {class: "visually-hidden", role: "status"});  // Polite, as the status role is
-  const announce = (text) => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
+  const {element: live, say: announce} = liveRegion({named: false});  // Polite, as the status role is
 
   let context = null;  // {board, selection, layerOf}, from the circuit editor
   let shown = null;    // What the card shows: {key, kind, ids, parts, type, description, fields}
