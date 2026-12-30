@@ -1053,6 +1053,44 @@ const Scenario aTraceIsHeldByItsTrigger{"A trace armed with a trigger goes on fo
         check(!trace.stopped());
         check(trace.next() > from + 8);
     });
+    then("a value of a signal of several bits can be waited for: the capture is held when the signal takes it", [&] {
+        const auto width = trace.signal(0).width;
+        const auto bitsOf = [&](unsigned number) {
+            std::string bits(width, '0');
+            for (u32 bit = 0; bit < width; ++bit)
+                if (((number >> bit) & 1U) != 0)
+                    bits[width - 1 - bit] = '1';
+            return bits;
+        };
+        // What is not a value of the signal arms nothing, and leaves the trigger there was.
+        require(trace.arm(std::size_t{0}, fpga::Trace::Edge::change));
+        check(!trace.arm(std::size_t{0}, fpga::Trace::Edge::equals, "1"));               // Not as wide as the signal
+        check(!trace.arm(std::size_t{0}, fpga::Trace::Edge::equals, std::string(width, 'x')));
+        check(!trace.arm(std::size_t{0}, fpga::Trace::Edge::equals));                    // No value at all
+        check(trace.trigger()->edge == fpga::Trace::Edge::change);
+        // The value the counter takes six edges from now: nothing before it holds the capture.
+        std::string now;
+        chip->run(2);
+        // The last change of the counter: the LED may have changed after it, at the same edge.
+        (void)trace.read(trace.next() >= 2 ? trace.next() - 2 : 0, 2, [&](const fpga::Trace::Recorded& change) {
+            if (change.signal == 0)
+                now = std::string{change.value};
+        });
+        require(!now.empty());
+        const auto wanted = bitsOf((static_cast<unsigned>(std::stoul(now, nullptr, 2)) + 6U) & ((1U << width) - 1U));
+        require(trace.arm(std::size_t{0}, fpga::Trace::Edge::equals, wanted));
+        checkEqual(trace.trigger()->value, wanted);
+        chip->run(10);  // Five edges
+        check(!trace.hit().has_value());
+        chip->run(2);   // The sixth
+        require(trace.hit().has_value());
+        std::string held;
+        (void)trace.read(trace.hit()->number, 1, [&](const fpga::Trace::Recorded& change) { held = std::string{change.value}; });
+        checkEqual(held, wanted);
+        // Another edge of the trigger forgets the value.
+        require(trace.arm(std::size_t{0}, fpga::Trace::Edge::rising));
+        check(trace.trigger()->value.empty());
+    });
     then("a reset starts another capture, in which the trigger still waits", [&] {
         chip->reset();
         check(!trace.hit().has_value());
