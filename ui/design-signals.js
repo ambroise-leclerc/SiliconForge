@@ -142,6 +142,9 @@ export const createDesignSignals = (root, host) => {
       if (view.trigger.edge === "equals" && capture.signals.some((signal) => signal.name === view.trigger.signal)) {
         view.trigger.value = "";
         triggerRefused = error.message ?? String(error);  // Kept apart: the next reading of the capture clears `failure`
+        // The trigger there was is no longer what the bar shows: it is taken away, so that nothing holds the capture
+        // on a condition that is not said.
+        await host.call("sf.design.trigger", JSON.stringify({signal: ""})).catch(() => {});
       } else {
         view.trigger.signal = "";
         failure = error.message ?? String(error);
