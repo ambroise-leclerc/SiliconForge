@@ -911,6 +911,7 @@ small { font-size: var(--text-xs); }
 .signals-tree details { margin-left: var(--space-6); }
 .signals-tree summary { cursor: pointer; font-weight: 600; }
 .signals-choice { display: flex; gap: var(--space-3); align-items: center; padding: 1px 0; }
+.signals-value { width: 11ch; font: var(--text-s) var(--mono); }
 .signals-port { margin-left: auto; padding: 0 var(--space-3); border: 1px solid var(--panel-edge); border-radius: var(--radius-pill); color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }
 .signals-options { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .signals-chooser .actions { display: flex; justify-content: flex-end; gap: var(--space-4); }

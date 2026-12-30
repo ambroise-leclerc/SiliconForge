@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Dans Design signals, un déclenchement attend aussi une valeur : « = value » fige l’affichage à l’instant où un bus prend la valeur tapée, en hexadécimal, en binaire ou en décimal (#300).
 - Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit comme un projet pour Gowin EDA, les outils du fabricant : « Export for Gowin EDA… », dans la section Build, écrit le fichier de projet (mêmes sources, mêmes broches) et l’horloge de la carte en contrainte de temps. Non ouvert dans Gowin EDA : comparé aux projets que Sipeed publie (#301).
 - Une construction en cours s’arrête depuis la fenêtre : le bouton Build devient Stop tant que les commandes tournent, la commande en cours est terminée avec ce qu’elle avait lancé, et rien n’est chargé (#299).
 - La carte New demande d’où part le projet (une plaque vide, ou un exemple choisi dans la galerie de son environnement) et propose de nouveau, d’un clic, ce qui a été ouvert récemment ; sur une plaque vide sans circuit de départ, la ligne d’aide est lisible (#312).

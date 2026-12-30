@@ -7,7 +7,8 @@
 // close; the bar says the interval between them and its frequency, and the rows the values at A. A trigger holds the
 // display on a change of a signal. It is the capture of the application that waits for the change (sf.design.trigger),
 // since the page reads only the end of what a design does: it goes on for half of what it holds, then stops, and the
-// page shows what happened around the change. "Live" arms it again.
+// page shows what happened around the change. "Live" arms it again. A trigger also waits for a value: the instant a
+// bus takes the one that is typed, in hexadecimal, in binary or in decimal.
 //
 // The ports of the design are among its signals: the chooser says which they are, their direction and the pin the
 // constraints placed them on, and ticks them all at once. Watched with the signals inside the design, a port is what its
@@ -39,7 +40,7 @@ export const createDesignSignals = (root, host) => {
     cursors: [null, null],  // The instants of A and B, in seconds
     // What holds the display: the name of a watched signal ("" for none) and "rising", "falling" or "change". For a
     // bus, rising is from zero to another value and falling the way back.
-    trigger: {signal: "", edge: "rising"},
+    trigger: {signal: "", edge: "rising", value: ""},  // `value` is what "equals" waits for, as it was typed
     triggered: null,  // The instant the display was held on
   };
   const around = 20000;  // Changes read before and after the one a trigger held the capture on
@@ -104,7 +105,9 @@ export const createDesignSignals = (root, host) => {
       return false;
     }
     // Another capture (other signals, another design) has no trigger: the one the view asks for is armed on it.
-    if (!read.trigger && view.trigger.signal && view.triggered === null && capture.signals.some((signal) => signal.name === view.trigger.signal) && !arming)
+    // A trigger that waits for a value not typed yet asks for nothing.
+    const unsaid = view.trigger.edge === "equals" && !view.trigger.value.trim();
+    if (!read.trigger && view.trigger.signal && !unsaid && view.triggered === null && capture.signals.some((signal) => signal.name === view.trigger.signal) && !arming)
       sendTrigger();
     for (const signal of capture.signals) {
       if (signal.t.length <= maxSamples) continue;
@@ -122,16 +125,27 @@ export const createDesignSignals = (root, host) => {
   }
 
   let arming = false;
+  let triggerRefused = "";  // Why the value a trigger was to wait for was refused; said until another is armed
   /** Tells the application what the trigger of the view waits for; the capture records again. */
   async function sendTrigger() {
     arming = true;
     try {
-      await host.call("sf.design.trigger", JSON.stringify(view.trigger));
+      // A value is asked for only by the edge that waits for one; until one is typed, nothing is armed.
+      const {signal, edge, value} = view.trigger;
+      const unsaid = edge === "equals" && !value.trim();  // The value is still to be typed
+      await host.call("sf.design.trigger", JSON.stringify(unsaid ? {signal: ""} : edge === "equals" ? {signal, edge, value: value.trim()} : {signal, edge}));
       failure = "";
+      if (!unsaid) triggerRefused = "";  // What was refused stays said until another value is armed
     } catch (error) {
-      // A signal that is no longer watched, or a chip that has no design: no trigger, and the bar says so.
-      view.trigger.signal = "";
-      failure = error.message ?? String(error);
+      // A signal that is no longer watched, or a chip that has no design: no trigger, and the bar says so. A value the
+      // signal cannot take leaves the signal chosen, for the value to be typed again.
+      if (view.trigger.edge === "equals" && capture.signals.some((signal) => signal.name === view.trigger.signal)) {
+        view.trigger.value = "";
+        triggerRefused = error.message ?? String(error);  // Kept apart: the next reading of the capture clears `failure`
+      } else {
+        view.trigger.signal = "";
+        failure = error.message ?? String(error);
+      }
     } finally {
       arming = false;
     }
@@ -307,6 +321,12 @@ export const createDesignSignals = (root, host) => {
     $("[data-select=signals-trigger]").value = view.trigger.signal;
     $("[data-select=signals-edge]").value = view.trigger.edge;
     $("[data-select=signals-edge]").hidden = !view.trigger.signal;
+    const wanted = $("[data-input=signals-value]");
+    wanted.hidden = !view.trigger.signal || view.trigger.edge !== "equals";
+    if (document.activeElement !== wanted && wanted.value !== view.trigger.value) wanted.value = view.trigger.value;
+    // Why a trigger was not armed (a value the signal cannot take), beside what was typed.
+    const refused = watching && view.trigger.signal && view.trigger.edge === "equals" ? triggerRefused : "";
+    if ($("[data-readout=signals-refused]").textContent !== refused) $("[data-readout=signals-refused]").textContent = refused;
     const read = reading();
     if ($("[data-readout=signals-cursors]").textContent !== read) $("[data-readout=signals-cursors]").textContent = read;
     $("[data-action=signals-clear-cursors]").hidden = view.cursors[0] === null && view.cursors[1] === null;
@@ -637,6 +657,8 @@ export const createDesignSignals = (root, host) => {
   const setTrigger = async (values) => { Object.assign(view.trigger, values); await arm(); await poll(); draw(); };
   $("[data-select=signals-trigger]").addEventListener("change", (event) => setTrigger({signal: event.target.value}));
   $("[data-select=signals-edge]").addEventListener("change", (event) => setTrigger({edge: event.target.value}));
+  // The value a trigger waits for: armed when it is typed (Enter, or the field left), not at each key.
+  $("[data-input=signals-value]").addEventListener("change", (event) => setTrigger({value: event.target.value}));
   /** The instant under a point of the plot. */
   const timeAt = (clientX) => {
     const box = canvas.getBoundingClientRect(), [from, to] = timeWindow();
@@ -741,8 +763,11 @@ export const createDesignSignals = (root, host) => {
     setCursor(index, seconds) { view.cursors[index ? 1 : 0] = seconds; draw(); },
     /** What the cursors read, as the bar says it. */
     get reading() { return reading(); },
-    /** Arms a trigger on a watched signal ("" for none): "rising", "falling" or "change". The view is made live; resolves once the application has it. */
-    trigger: (signal, edge = "rising") => setTrigger({signal, edge}),
+    /**
+     * Arms a trigger on a watched signal ("" for none): "rising", "falling", "change", or "equals" with the `value` the
+     * signal is to take ("0x2A", "0b101010", "42"). The view is made live; resolves once the application has it.
+     */
+    trigger: (signal, edge = "rising", value = "") => setTrigger({signal, edge, value: String(value)}),
     /** The instant the trigger held the display on, or null. */
     get triggered() { return view.triggered; },
     get now() { return capture.now; },

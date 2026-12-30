@@ -273,6 +273,12 @@ du banc propose « Design signals » :
   capture, où le déclenchement attend encore.
 
   ![Le déclenchement sur la LED du clignotant : l’affichage figé sur l’instant où elle s’allume](images/design-signals-trigger.png)
+- **Un déclenchement attend aussi une valeur.** « = value » fige l’affichage à l’instant où le signal prend la valeur
+  tapée à côté, en hexadécimal (`0x2A`), en binaire (`0b101010`) ou en décimal (`42`) : l’état d’un automate, une
+  adresse, un compteur qui arrive à son terme. Une valeur que le signal ne peut pas prendre (trop large pour lui) est
+  refusée, et dite à côté du champ.
+
+  ![Le déclenchement sur une valeur : l’affichage figé à l’instant où le compteur prend 5](images/design-signals-trigger-value.png)
 - **Export VCD** écrit ce qui est gardé de ces signaux, avec leur hiérarchie.
 - Le bouton × d’une ligne arrête le suivi de ce signal.
 - **Le choix est gardé pour chaque design**, par le nom de son module sommet, avec les préférences de la fenêtre.
@@ -282,8 +288,8 @@ du banc propose « Design signals » :
   aussi ; un design pour lequel aucun choix n’a été fait garde ce qui a été reporté.
 
 Ce que cela n’est pas encore : les signaux du design ne sont pas tracés dans l’analyseur logique avec les broches (un
-port du design, lui, est un signal du design : `led`, `clk`), le déclenchement attend un changement d’un seul signal
-et non une valeur ou une combinaison, et le choix des signaux n’est pas gardé avec la session. La fenêtre lit 20 000
+port du design, lui, est un signal du design : `led`, `clk`), le déclenchement attend un changement ou une valeur
+d’un seul signal et non une combinaison de plusieurs, et le choix des signaux n’est pas gardé avec la session. La fenêtre lit 20 000
 changements de part et d’autre de celui du déclenchement, pas toute la capture : l’export VCD, lui, écrit tout ce qui
 est gardé.
 
@@ -294,7 +300,7 @@ Le pont les sert par cinq fonctions :
 | `sf.design.signals()` | `{"signals": [{"name", "width", "hidden"}], "watched": [noms]}` : les signaux du design avec leur chemin (`uart.tx.counter`), `hidden` pour ceux que Yosys a nommés. Un port du design a aussi `"port": {"direction": "input"\|"output"\|"inout", "pins": [...]}` : la broche de chaque bit, poids faible d’abord, `null` pour un bit que les contraintes ne placent pas. Vide sans FPGA ou sans design |
 | `sf.design.watch(noms)` | Suit ces signaux (un tableau JSON de noms, 64 au plus) à la place des précédents. Refusé en bloc par `siliconforge.unknownSignal` (`<nom>: …`), `siliconforge.notAnFpga` ou `siliconforge.overLimit` |
 | `sf.design.changes({"epoch", "cursor", "tail"})` | Les changements depuis le curseur : `{"epoch", "first", "from", "next", "now", "clockHz", "signals", "changes": [[cycle, signal, valeur]]}`, la valeur étant ses bits, poids fort en tête. Avec `tail`, un lecteur en retard de plus d’un appel (16 384 changements) reçoit les derniers plutôt que les suivants |
-| `sf.design.trigger({"signal", "edge"})` | Arme un déclenchement sur un signal suivi, à la place du précédent : `edge` vaut `rising` (par défaut), `falling` ou `change`. La capture continue jusqu’à ce changement, puis pour la moitié de ce qu’elle garde, et s’arrête ; `sf.design.changes` le dit par `trigger`, `triggered` (`{"cycle", "change"}`) et `stopped`. Armer de nouveau la laisse relever ; un `signal` vide désarme. Refusé par `siliconforge.unknownSignal` |
+| `sf.design.trigger({"signal", "edge", "value"})` | Arme un déclenchement sur un signal suivi, à la place du précédent : `edge` vaut `rising` (par défaut), `falling`, `change`, ou `equals` pour l’instant où le signal prend `value` (un nombre, ou un texte `"0x2A"`, `"0b101010"`, `"42"` ; rendu en hexadécimal). La capture continue jusqu’à ce changement, puis pour la moitié de ce qu’elle garde, et s’arrête ; `sf.design.changes` le dit par `trigger`, `triggered` (`{"cycle", "change"}`) et `stopped`. Armer de nouveau la laisse relever ; un `signal` vide désarme. Refusé par `siliconforge.unknownSignal` |
 | `sf.design.vcd()` | Les changements gardés, en VCD, avec la hiérarchie des signaux |
 
 - Les signaux suivis sont relevés à chaque front, tant qu’il y en a : la simulation est plus lente pendant ce temps.
