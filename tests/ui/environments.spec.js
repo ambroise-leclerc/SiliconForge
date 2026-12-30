@@ -144,8 +144,12 @@ describe("New card by environment", () => {
     expect(nameField.hidden).toBe(false);
     expect(card().querySelector(".sf-card-support").hidden).toBe(false);
     // With the FPGA chosen, the gallery opens on the examples of the FPGA, though the window shows a microcontroller.
+    // The name, which an example does not ask for, may be left empty.
     radios("environment").find((radio) => radio.value === "fpga").click();
+    card().querySelector("input[name=name]").value = "";
+    expect(card().checkValidity()).toBe(false);
     radios("start").find((radio) => radio.value === "example").click();
+    expect(card().noValidate).toBe(true);
     const before = (await sf().circuit())?.id ?? null;
     card().querySelector("button[type=submit]").click();
     const gallery = sf().exampleGallery;

@@ -341,8 +341,10 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   };
 
   const openNew = async () => {
-    const [mcus, targets, examples] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => []), api.examples?.().catch(() => []) ?? []]);
-    const circuits = list;  // The circuits there are now: one that is gone is not offered again
+    // The circuits are listed again first: one that was removed since is not offered among the recent ones, and one
+    // that was added is.
+    const [mcus, targets, examples] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => []), api.examples?.().catch(() => []) ?? [], refreshList()]);
+    const circuits = list;
     openCard($("circuit-new"), "New circuit", (form) => {
       const name = document.createElement("input");
       name.name = "name";
@@ -488,6 +490,8 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
         nameField.hidden = example;
         support.hidden = example;
         lengths.hidden = example || lengths.dataset.unasked === "true";
+        // What is not asked is not checked either: a name left empty does not keep the gallery from opening.
+        form.noValidate = example;
         go.textContent = example ? "Choose an example…" : "Create";
       };
       start.addEventListener("change", showStart);
