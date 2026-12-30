@@ -310,6 +310,10 @@ if(SILICONFORGE_BUILD_APP)
         # The environments and the chips of the New card (#312): tiles, the list of the microcontrollers as their model.
         webfront_add_jasmine_test(NAME UI-Environments TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/environments.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        # The window composed from the environment of its chip (#313): recomposed without reloading, a layout per
+        # environment, the examples and the dropped files that follow it.
+        webfront_add_jasmine_test(NAME UI-EnvironmentWindow TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/environment-window.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
         # A chip without a processor in the window (#305): an FPGA selected, its frames, what only a processor does.
         webfront_add_jasmine_test(NAME UI-Fpga TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/fpga.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)

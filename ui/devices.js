@@ -213,6 +213,8 @@ window.SiliconForgeDevices = (root, host) => {
   }
 
   // Selection ----------------------------------------------------------------------------------------------------
+  /** The key the devices shown are kept under, for the environment shown (or `environment`): ui/environments.js. */
+  const keptKey = (environment) => window.SiliconForgeEnvironments.key("siliconforge.devices", environment);
   let visible = new Set(["logic"]);
   let tile = false;
   let suggested = null;    // What the arrangement of the panels last asked for, which preferences arriving later do not undo
@@ -229,7 +231,7 @@ window.SiliconForgeDevices = (root, host) => {
     root.dataset.devices = String(visible.size);
     bar.querySelector("[data-action=tile]").setAttribute("aria-pressed", String(tile));
     const text = JSON.stringify({visible: [...visible], tile, tileChosen});
-    if (window.SiliconForgePrefs.get("siliconforge.devices") !== text) window.SiliconForgePrefs.set("siliconforge.devices", text);
+    if (window.SiliconForgePrefs.get(keptKey()) !== text) window.SiliconForgePrefs.set(keptKey(), text);
   }
 
   /** Shows exactly these devices; the analyser and the oscilloscope exclude each other, the last one named wins. */
@@ -270,7 +272,7 @@ window.SiliconForgeDevices = (root, host) => {
 
   const restore = () => {
     try {
-      const saved = JSON.parse(window.SiliconForgePrefs.get("siliconforge.devices") ?? "null");
+      const saved = JSON.parse(window.SiliconForgePrefs.get(keptKey()) ?? "null");
       if (saved && Array.isArray(saved.visible)) {
         tile = Boolean(saved.tile);
         // Kept before the arrangements existed (no word of who chose), "side by side" was the person's own choice.
@@ -284,7 +286,11 @@ window.SiliconForgeDevices = (root, host) => {
   };
   restore();
   const restored = () => { restore(); if (suggested !== null && !tileChosen) tile = suggested; if (!tile && visible.size > 1) visible = new Set([[...visible].pop()]); apply(); };
-  window.SiliconForgePrefs.onRestore("siliconforge.devices", restored);
+  // The devices shown are kept for each environment (#313): what arrives for another one waits for it to be shown.
+  for (const id of window.SiliconForgeEnvironments.ids) {
+    const key = keptKey(id);
+    window.SiliconForgePrefs.onRestore(key, () => { if (key === keptKey()) restored(); });
+  }
   // The mode of the analyser kept apart: it is taken, then the devices shown have the last word, as when the page starts.
   window.SiliconForgePrefs.onRestore("siliconforge.instrument", (kept) => {
     host.instruments?.set({mode: kept === "scope" ? "scope" : "logic"});
@@ -313,6 +319,8 @@ window.SiliconForgeDevices = (root, host) => {
       }
     },
     show,
+    /** Shows the devices kept for the environment shown now. */
+    restore: restored,
     get visible() { return [...visible]; },
     get analyserVisible() { return visible.has("logic") || visible.has("scope"); },
     get tile() { return tile; },

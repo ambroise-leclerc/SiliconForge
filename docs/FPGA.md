@@ -282,7 +282,8 @@ Le pont les sert par quatre fonctions :
   plaque, chaque broche du boîtier sur la broche de même numéro. La QFN-88 occupe 44 colonnes et demande la plaque
   de 60.
 - **Charger un design.** À la place du firmware, « Load design… » prend deux fichiers choisis ensemble : la netlist
-  que Yosys a écrite (`.json`) et ses contraintes (`.cst`). Ce qui ne convient pas est dit avec son endroit
+  que Yosys a écrite (`.json`) et ses contraintes (`.cst`). Les deux fichiers déposés ensemble sur la fenêtre sont pris
+  de même. Ce qui ne convient pas est dit avec son endroit
   (`netlist/modules/top/cells/ram: …`, `constraints/3: …`). Côté pont : `sf.loadDesign(nom, netlist, contraintes)`,
   refusé avec `siliconforge.invalidDesign` ou `siliconforge.notAnFpga`.
 - **Trame d’état.** `environment` vaut `fpga`, `processor` est faux, et `design` dit ce que la puce exécute

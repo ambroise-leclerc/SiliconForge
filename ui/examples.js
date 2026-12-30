@@ -104,14 +104,31 @@ window.SiliconForgeExamples = ({api, showError}) => {
     const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
     keepDrawings();
     const kept = examples.filter((example) => words.every((word) => `${example.title} ${example.description} ${example.firmware} ${example.circuit}`.toLowerCase().includes(word)));
-    body.replaceChildren(...kept.map((example) => {
+    const cardOf = (example) => {
       const card = make("button", "ex-card");
       card.type = "button";
       card.dataset.example = example.id;
       card.setAttribute("aria-label", `${example.title}: ${example.description}`);
       card.append(draw(example), make("span", "ex-title", example.title), make("span", "ex-text", example.description), make("span", "ex-file", example.firmware));
       return card;
-    }));
+    };
+    // The gallery follows the environment of the window (#313): its examples first, then those of each other
+    // environment, under its name when there is more than one kind to tell apart.
+    const environments = window.SiliconForgeEnvironments;
+    const kinds = [environments.current, ...environments.all.filter((kind) => kind !== environments.current)]
+      .map((kind) => ({kind, own: kept.filter((example) => kind.examples(example))})).filter(({own}) => own.length);
+    const placed = new Set(kinds.flatMap(({own}) => own));
+    const rest = kept.filter((example) => !placed.has(example));  // Of no environment the page knows
+    body.replaceChildren();
+    for (const {kind, own} of kinds) {
+      if (kinds.length > 1 || rest.length) {
+        const heading = make("h3", "ex-kind", kind.title);
+        heading.dataset.environment = kind.id;
+        body.append(heading);
+      }
+      body.append(...own.map(cardOf));
+    }
+    body.append(...rest.map(cardOf));
     for (const host of body.querySelectorAll(".ex-art")) if (starts.has(host)) inSight.observe(host);
     if (!kept.length) body.append(make("p", "sc-none", examples.length ? `No example matches “${field.value}”.` : "No example in this application."));
   };
