@@ -65,8 +65,15 @@ if(WIN32)
     target_link_libraries(SiliconForge_app INTERFACE ws2_32 bcrypt)
 endif()
 
+# The bridge of an emulation, compiled once (#393): the application, its build for the interface specs and the tests of
+# the MCP link it, where each compiled it again for every type of WebFront application it serves.
+add_library(SiliconForge_bridge STATIC Bridge.cpp)
+add_library(SiliconForge::bridge ALIAS SiliconForge_bridge)
+target_link_libraries(SiliconForge_bridge PUBLIC SiliconForge::app PRIVATE SiliconForge_options)
+siliconforge_heavy_compile(SiliconForge_bridge siliconforge_heavy)
+
 add_executable(siliconforge main.cpp)
-target_link_libraries(siliconforge PRIVATE SiliconForge::app SiliconForge_options)
+target_link_libraries(siliconforge PRIVATE SiliconForge::bridge SiliconForge_options)
 siliconforge_heavy_compile(siliconforge siliconforge_application)  # 8 GB to compile with GCC (see the root CMakeLists.txt)
 include(GNUInstallDirs)
 install(TARGETS siliconforge RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT siliconforge)

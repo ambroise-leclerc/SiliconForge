@@ -6,6 +6,7 @@
 #include "Capabilities.hpp"
 #include "CircuitTools.hpp"
 #include "ApplicationMcp.hpp"
+#include "Host.hpp"
 #include "Project.hpp"
 #include "SessionState.hpp"
 #include "Terminal.hpp"
@@ -474,6 +475,27 @@ private:
         UI          ui;
         std::size_t serialOffset;
     };
+
+    /// Frames queued for a page and not written to the network yet. A page that stands for one of any application
+    /// (Host.hpp) does not know: its host does.
+    [[nodiscard]] std::size_t pendingWrites(const UI& ui) const {
+        if constexpr (requires { app.pendingWrites(ui); })
+            return app.pendingWrites(ui);
+        else
+            return ui.pendingWrites();
+    }
+
+    /// Registers `name`, a function of one text whose `work` runs on the worker of the bench: the Promise of the page
+    /// settles when it is done, from the server context, which keeps serving every page meanwhile.
+    void onBenchWorker(std::string name, std::function<std::string(std::string)> work) {
+        if constexpr (requires { app.cppFunctionOnWorker(name, benchWorker.get_scheduler(), work); })
+            app.cppFunctionOnWorker(std::move(name), benchWorker.get_scheduler(), std::move(work));
+        else
+            app.cppFunction(std::move(name), [this, work = std::move(work)](std::string argument) {
+                namespace ex = webfront::networking::ex;
+                return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(argument)) | ex::then(work));
+            });
+    }
 
     /// What feeds a pin: the supply of its I/O bank on the board of the circuit, else the voltage of the chip (#304).
     /// The level a pin driven high is at, and the one a click on a pin applies.
@@ -1652,7 +1674,7 @@ private:
     void serveAgent([[maybe_unused]] std::uint16_t mcpPort) {
         if (!capabilities.agent)
             return;
-        if constexpr (requires { app.allowsPtyPages(); app.mcpCatalog(); }) {
+        if constexpr (applicationmcp::Served<App>) {
             if (!app.allowsPtyPages())
                 return;  // Served to other machines: the agent's tools would be theirs too.
             // A token chosen by the user (SILICONFORGE_MCP_TOKEN) lets a client that reads its servers from its configuration
@@ -2805,12 +2827,7 @@ private:
         // A scenario can simulate up to an hour: the run goes to a worker thread and the Promise settles when it is
         // done, so the server thread keeps serving every browser meanwhile. The pool has one thread, so two runs of
         // the same scenario never write the same files at once. The answer is sent from the server context.
-        app.cppFunction("sf.bench.run", [this](std::string file) {
-            namespace ex = webfront::networking::ex;
-            return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(file)) | ex::then([space = benchSpace()](std::string name) {
-                                                                  return benchReply(bench::run(name, space));
-                                                              }));
-        });
+        onBenchWorker("sf.bench.run", [space = benchSpace()](std::string file) { return benchReply(bench::run(file, space)); });
         // The agent terminal (ADR 0009): the programs the page may open in a pseudoterminal, as JSON text. The sessions
         // themselves are the callbacks of WebFront's PTY page, registered here under sf.terminal.<client>.
         // Not registered at all in a session without a terminal (ADR 0012): the page gets "unknown function".
@@ -2878,10 +2895,7 @@ private:
         // sf.build(JSON {"approve": [commands]}) runs the commands of the manifest, then loads what the manifest names (#346).
         // Not in the service, which runs no command. The work goes to a worker thread: a synthesis lasts.
         if (capabilities.build)
-            app.cppFunction("sf.build", [this](std::string request) {
-                namespace ex = webfront::networking::ex;
-                return ex::starts_on(benchWorker.get_scheduler(), ex::just(std::move(request)) | ex::then([this](std::string asked) { return build(asked); }));
-            });
+            onBenchWorker("sf.build", [this](std::string request) { return build(request); });
         app.cppFunction("sf.files.list", [this, json] { return json(sources.list()); });
         app.cppFunction("sf.files.read", [this, reply](std::string path) { return reply(sources.read(path)); });
         app.cppFunction("sf.files.version", [this, reply](std::string path) { return reply(sources.version(path)); });
@@ -3066,7 +3080,7 @@ private:
 
     void pushState() {
         // Snapshot under simulation -> clients locks. Send only after releasing both locks.
-        std::vector<std::pair<webfront::WebLinkId, Client>> targets;
+        std::vector<std::pair<std::size_t, Client>> targets;
         nlohmann::json state;
         std::string serialOutput;
         std::uint64_t epoch{};
@@ -3169,7 +3183,7 @@ private:
         });
 
         for (auto& [id, client] : targets) {
-            if (client.ui.pendingWrites() > 4)  // A slow browser skips frames instead of accumulating them.
+            if (pendingWrites(client.ui) > 4)  // A slow browser skips frames instead of accumulating them.
                 continue;
             auto offset = client.serialOffset > serialOutput.size() ? 0 : client.serialOffset;
             // A frame carries at most maxSerialPerFrame bytes of serial output, so that a large burst does not delay the pins.
@@ -3256,7 +3270,7 @@ private:
     std::mutex               buildMutex;     // Held while the commands of a build run
     std::mutex               approvedMutex;  // Protects approvedBuild
     std::vector<std::string> approvedBuild;  // The commands the person last agreed to run, in the window
-    std::map<webfront::WebLinkId, Client> clients;
+    std::map<std::size_t, Client> clients;  // By the id of the page, as its UI gives it
     webfront::UISubscription closed;
     std::jthread             pusher;
     // Persistence (#94): the settings of the page and what the restore said, the changes counted, and their saver.

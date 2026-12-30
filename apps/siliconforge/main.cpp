@@ -6,7 +6,8 @@
 #include "Confinement.hpp"
 #include "OpenWindow.hpp"
 #include "SessionHost.hpp"
-#include "WebBridge.hpp"
+#include "Bridge.hpp"
+#include "HostOf.hpp"
 
 #include <EmbeddedUI.hpp>
 
@@ -606,10 +607,12 @@ int runService(const Options& options, SelectedCircuit circuit, std::optional<Pr
 template <typename App>
 int serve(App& web, app::Simulation& simulation, const Options& options, const std::string& firmwareName, SelectedCircuit circuit,
           const std::filesystem::path& workspace) {
-    app::WebBridge<App> bridge{web, simulation, firmwareName,
-                               options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
-                               std::move(circuit.description), std::move(circuit.name), workspace, capabilities(options),
-                               options.mcpPort};
+    // The bridge is compiled once, for an application of any type (Bridge.hpp): the host stands for this one.
+    app::HostOf<App> host{web};
+    app::Bridge      bridge{host, simulation, firmwareName,
+                            options.mcuFile ? std::nullopt : std::optional<std::string_view>{options.mcu},
+                            std::move(circuit.description), std::move(circuit.name), workspace, capabilities(options),
+                            options.mcpPort};
     webfront::testing::JasmineTest tests{web};  // Inert unless the build is a WebFront Jasmine test target.
     // The page of the native window sets its application menu (ui/menu.js) through the window service, which answers the
     // embedded view only: a page in a browser is refused and keeps its buttons.

@@ -151,6 +151,11 @@ webfront::mcp::JsonResult perform(Journal& journal, const webfront::mcp::Call& c
     }
 }
 
+/// Whether `App` has an MCP the tools of the window are served on: WebFront's application when it allows PTY pages, and
+/// what stands for one (Host.hpp), which answers for its application.
+template <typename App>
+concept Served = requires(App& app) { app.allowsPtyPages(); } && (requires(App& app) { app.mcpCatalog(); } || requires(App& app) { app.serveMcp; });
+
 /// `app.shutdown()` while a tool may still be waiting on a worker. WebFront then finds its server context without work and
 /// a task still suspended, and says so: it keeps the join, to be asked again once the work, which its stop request ends,
 /// is back (WebFront, docs/ASYNC_EXECUTION.md). An application that does not come back within callTimeout is reported.

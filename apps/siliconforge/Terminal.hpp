@@ -757,7 +757,12 @@ nlohmann::json registerClients(App& app, const std::filesystem::path& directory,
             auto variables = environment;
             for (auto& [name, value] : launch.environment)
                 variables[name] = std::move(value);
-            webfront::registerPtyPage(app, {.argv = std::move(argv), .directory = directory, .environment = std::move(variables), .size = {}}, callbackName(id));
+            webfront::PtyOptions page{.argv = std::move(argv), .directory = directory, .environment = std::move(variables), .size = {}};
+            // What stands for an application of any type (Host.hpp) registers the page on it.
+            if constexpr (requires { app.registerPtyPage(std::move(page), callbackName(id)); })
+                app.registerPtyPage(std::move(page), callbackName(id));
+            else
+                webfront::registerPtyPage(app, std::move(page), callbackName(id));
         };
         for (const auto& client : clients) {
             auto program = find(client.program, path);

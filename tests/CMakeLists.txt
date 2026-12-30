@@ -168,7 +168,7 @@ if(SILICONFORGE_BUILD_APP)
         integration/AgentToolsTests.cpp integration/ApplicationMcpTests.cpp integration/SessionTests.cpp integration/BuildTests.cpp support/Main.cpp)
     add_dependencies(siliconforge_bridge_tests siliconforge)
     siliconforge_heavy_compile(siliconforge_bridge_tests siliconforge_heavy)  # Two of its files include WebBridge.hpp
-    target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::app SiliconForge_options WebFront::Bdd)
+    target_link_libraries(siliconforge_bridge_tests PRIVATE SiliconForge::bridge SiliconForge_options WebFront::Bdd)
     target_compile_definitions(siliconforge_bridge_tests PRIVATE SILICONFORGE_APP="$<TARGET_FILE:siliconforge>" SILICONFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}" SILICONFORGE_FIRMWARE_DIR="${SILICONFORGE_FIRMWARE_DIR}")
     # A minute each: the two scenarios that build a design with the open toolchain of the machine (tag [toolchain],
     # skipped where it is not installed) run a synthesis, a place and route and a bitstream, six seconds on the
@@ -227,7 +227,7 @@ if(SILICONFORGE_BUILD_APP)
         if(SILICONFORGE_FIRMWARE_FROM_SOURCE)
             add_dependencies(siliconforge_ui_test firmware)
         endif()
-        target_link_libraries(siliconforge_ui_test PRIVATE SiliconForge::app SiliconForge_options)
+        target_link_libraries(siliconforge_ui_test PRIVATE SiliconForge::bridge SiliconForge_options)
         webfront_add_jasmine_test(NAME UI-Uart TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/board.spec.js ARGS --port 0 ${SILICONFORGE_FIRMWARE_DIR}/uart_echo.hex)
         webfront_add_jasmine_test(NAME UI-Blink TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
