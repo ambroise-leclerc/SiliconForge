@@ -59,6 +59,11 @@ cmake --build build
 ctest --test-dir build -L ui --output-on-failure
 ```
 
+The interface is embedded in the executable, so a change of `ui/` is tested once the application is built again, which
+takes minutes. While working on the interface, configure with `-DSILICONFORGE_UI_FROM_SOURCES=ON`: the specs are then
+given `ui/` of the source tree (`--ui`), in front of the embedded interface, and a change is tested at once. What is
+delivered is the embedded interface: before a pull request, run the specs on a build without the option, as the CI does.
+
 `UI-CircuitEditorView`, `UI-CircuitEditorMcuBoard` and `UI-CircuitEditorLoad` require the work of an image to take at most
 16 ms, 9 times in 10. The interval between images, painting included (at most 17 ms), is only reported there: it depends on
 the machine, is not held on the Linux CI runner, and is required on a machine with a GPU, from its desktop session, with
