@@ -815,9 +815,28 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         std::ofstream{directory / "siliconforge.json"} << wrong.dump();
         const auto said = Json::parse(web.call("sf.project.gowin"));
         require(said.at("problems").size() == 1);
+        checkEqual(said.at("problems")[0].at("file"), "wrong.cst");
         checkEqual(said.at("problems")[0].at("line"), 2);
         check(said.at("problems")[0].at("message").get<std::string>().contains("99"));
         checkEqual(said.at("clocks").size(), std::size_t{1});
+
+        // A project that is built with Gowin EDA only names no design: its constraints of pins are among its sources,
+        // and the clock of the board is found there all the same.
+        std::ofstream{directory / "siliconforge.json"}
+            << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"sources", {"rtl/blink.v", "tang-nano-4k.cst"}}, {"top", "blink"}}.dump();
+        const auto sourced = Json::parse(web.call("sf.project.gowin"));
+        check(sourced.at("files") == Json::array({"rtl/blink.v", "tang-nano-4k.cst", "blink.sdc"}));
+        check(sourced.at("clocks") == Json::array({{{"port", "clk"}, {"hz", 27000000}, {"pin", 45}}}));
+        check(sourced.at("timing").is_object());
+        // What is not a constraints file is said with its line, and the project is still given.
+        { std::ofstream{directory / "broken.cst", std::ios::binary} << "IO_LOC \"clk\" 45;\nIO_LOC oops\n"; }
+        std::ofstream{directory / "siliconforge.json"}
+            << Json{{"formatVersion", 1}, {"environment", "fpga"}, {"board", "tang-nano-4k"}, {"sources", {"rtl/blink.v", "broken.cst"}}}.dump();
+        const auto broken = Json::parse(web.call("sf.project.gowin"));
+        require(broken.at("problems").size() == 1);
+        checkEqual(broken.at("problems")[0].at("file"), "broken.cst");
+        checkEqual(broken.at("problems")[0].at("line"), 2);
+        check(broken.at("project").at("text").get<std::string>().contains("broken.cst"));
 
         // Not a project Gowin EDA can take: a microcontroller project, an FPGA project without a board.
         std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1}, {"environment", "mcu"}}.dump();
