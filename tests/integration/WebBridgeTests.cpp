@@ -976,6 +976,9 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
         checkEqual(Json::parse(web.call("sf.design.watch", {Json{{"names", {"led"}}, {"revision", revision}}.dump()})).at("watched"), Json::array({"led"}));
         checkEqual(rejection([&] { web.call("sf.design.watch", {Json{{"names", {"led"}}, {"revision", revision + 1}}.dump()}); }).code(), app::error_code::unknownSignal);
         checkEqual(Json::parse(web.call("sf.design.signals")).at("watched"), Json::array({"led"}));  // The refusal changed nothing
+        // The capture names the design too.
+        checkEqual(changes(-1, 0).at("top"), "blink");
+        checkEqual(changes(-1, 0).at("revision").get<unsigned>(), revision);
         web.call("sf.design.watch", {"[]"});
     }
     const auto named  = [&](std::string_view name) {

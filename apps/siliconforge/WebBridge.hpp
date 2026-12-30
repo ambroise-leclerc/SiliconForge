@@ -2777,9 +2777,14 @@ private:
                 const auto next = designTrace.read(from, maxChangesPerCall, [&](const fpga::Trace::Recorded& change) {
                     given.push_back(nlohmann::json::array({change.at, change.signal, change.value}));
                 });
+                // "top" and "revision" name the design these signals are those of, as sf.design.signals does: what a
+                // reader does with the signals it drew (stop watching one) is done to that design.
+                const auto* chip = dynamic_cast<const fpga::Device*>(&mcu);
                 return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"from", from}, {"next", next},
                             {"values", designTrace.valuesBefore(from)},
                             {"now", mcu.cycles()},     {"clockHz", mcu.clockHz()},      {"signals", std::move(signals)},
+                            {"top", chip && chip->design() ? nlohmann::json(chip->design()->name()) : nlohmann::json(nullptr)},
+                            {"revision", designRevision},
                             {"changes", std::move(given)}}
                     .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });

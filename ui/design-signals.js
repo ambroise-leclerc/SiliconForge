@@ -25,6 +25,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // Capture --------------------------------------------------------------------------------------------------------
   const capture = {
     epoch: -1, cursor: 0, now: 0, clockHz: 54e6,
+    design: null,  // {top, revision}: the design the signals drawn are those of, as the application names it
     // {name, width, t: seconds[], v: bits[], before: bits or "", since: seconds}: `before` is its value from `since`
     // until t[0]; what it did before `since` is not held (changes missed, or dropped here beyond maxSamples).
     signals: [],
@@ -52,6 +53,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
       capture.signals = read.signals.map((signal, index) => ({name: signal.name, width: signal.width, t: [], v: [], before: read.values?.[index] ?? "", since}));
       capture.epoch = read.epoch;
     }
+    capture.design = {top: read.top ?? null, revision: read.revision};  // The design these signals are those of
     capture.clockHz = read.clockHz || capture.clockHz;
     capture.now = read.now / capture.clockHz;
     // Another capture has its own time, which starts again: a view that looks back looks at its present, not at an
@@ -167,7 +169,8 @@ window.SiliconForgeDesignSignals = (root, host) => {
     rows.replaceChildren(...capture.signals.map((signal) => {
       const dot = signal.name.startsWith("$") ? -1 : signal.name.lastIndexOf(".");
       const remove = h("button", {type: "button", class: "small icon signals-remove", "aria-label": `Stop watching ${signal.name}`, title: "Stop watching this signal"}, "×");
-      remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name)).catch(() => {}));
+      // For the design whose signals are drawn: a design installed since has its own, which this row is not one of.
+      remove.addEventListener("click", () => watch(capture.signals.map((other) => other.name).filter((name) => name !== signal.name), capture.design).catch(() => {}));
       return h("li", {"data-signal": signal.name, title: signal.name},
         h("span", {class: "signals-name"}, dot < 0 ? "" : h("span", {class: "muted"}, signal.name.slice(0, dot + 1)), signal.name.slice(dot + 1),
           signal.width > 1 ? h("span", {class: "muted"}, ` [${signal.width - 1}:0]`) : ""),
