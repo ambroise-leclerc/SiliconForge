@@ -271,6 +271,7 @@ describe("The signals of a design in the window", () => {
     await sf().waitFor((state) => state.design?.top === "blink" && state.running, 20000);
     await call("sf.pause");
     expect((await signals().signals()).watched).toEqual(["led"]);  // What the application carried over
+    expect(sf().state.design.revision).toBeGreaterThan(0);          // Each design installed has its number
     button().click();
     await until(() => !device().hidden, "the device shown");
     await until(() => sf().state.design.watched === 2, "the kept choice watched again");

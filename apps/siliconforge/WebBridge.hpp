@@ -1559,6 +1559,7 @@ private:
                 before(device);  // What the caller needs true of the chip that takes the design: it throws otherwise
             if (auto configured = design::configure(device, netlist, constraints); !configured)
                 throw webfront::BridgeError{std::string{configured.error().notAnFpga ? error_code::notAnFpga : error_code::invalidDesign}, configured.error().message};
+            ++designRevision;      // Another design, even one of the same name: the page gives it the choice kept for it
             followDesign(device);  // The signals watched that the new design still has
             if (circuit)
                 circuit->restart();
@@ -3113,7 +3114,8 @@ private:
                     const auto& counts = design->statistics();
                     state["design"]    = {{"top", design->name()},        {"cells", counts.cells},           {"registers", counts.registers},
                                           {"latches", counts.latches},   {"memoryBits", counts.memoryBits}, {"ports", design->ports().size()},
-                                          {"settled", chip->settled()},  {"watched", watched.size()}};
+                                          {"settled", chip->settled()},  {"watched", watched.size()},
+                                          {"revision", designRevision}};  // Counts the designs installed since the start
                 }
             }
             state["stop"] = reason ? nlohmann::json(toString(*reason)) : nlohmann::json(nullptr);
@@ -3231,6 +3233,7 @@ private:
     std::unique_ptr<webfront::mcp::Service>                 applicationMcpService;  // Served with `agentServer`.
     std::function<void(const mcp::Activity&)>               agentObserver;          // Protected by clientsMutex.
     unsigned                 chipRevision{0};
+    unsigned                 designRevision{0};  // The designs installed: read and written under the simulation lock
     std::uint64_t            serialEpoch{0};  // Protected by clientsMutex.
     std::uint64_t            frameCounter{0};  // Only touched by the pushing thread.
     std::mutex               clientsMutex;

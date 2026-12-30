@@ -449,7 +449,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   // when the design stops, to hold what was recorded since.
   let wasRunning = false;
   let ticks = 0;
-  let seenTop = null;     // The design last seen, whether the device is shown or not
+  let seenDesign = null;  // The design last seen, whether the device is shown or not: its revision and its top
   let attempted = false;  // The kept choice was looked at for this appearance of the design: once each time it appears
   let restoring = false;
   let retryAt = 0;        // Not before this instant, after an attempt the application did not answer
@@ -458,9 +458,11 @@ window.SiliconForgeDesignSignals = (root, host) => {
   setInterval(() => {
     const state = host.state;
     const top = state?.design?.top ?? null;
-    // Another design, or none: the next look is at a design that appears. Followed while the device is hidden too, or
-    // a design that went and came back meanwhile would be taken for one that never left.
-    if (top !== seenTop) { seenTop = top; attempted = false; }
+    // Another design, or none: the next look is at a design that appears. Followed while the device is hidden too, and
+    // by the number the application gives each design it installs: a design that went and came back between two looks
+    // is not taken for one that never left.
+    const design = top === null ? null : `${state.design.revision ?? 0}:${top}`;
+    if (design !== seenDesign) { seenDesign = design; attempted = false; }
     if (root.hidden || !root.isConnected) return;
     // A chip that is no FPGA has no design: the device gives its place back.
     if (state && state.environment !== "fpga") { host.leave?.(); return; }
