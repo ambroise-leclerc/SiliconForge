@@ -2300,6 +2300,7 @@ const Scenario theAgentWorksOnAnFpgaWithItsOwnTools{"The agent is told how a des
         check(!refusalOf(tool(bridge, "load_design", {{"design", "tang-nano-4k.cst"}, {"constraints", "tang-nano-4k.cst"}})).empty());
         check(!refusalOf(tool(bridge, "load_design", {{"design", "prebuilt/blink.json"}})).empty());
         checkEqual(data(tool(bridge, "status")).at("firmware"), "blink.json");
+        checkEqual(data(tool(bridge, "status")).at("running"), true);  // What ran goes on running: a refusal changes nothing
     });
     then("build runs nothing the person has not agreed to in the window, and says which commands they are", [&] {
         web.select("gw1nsr-4c");
