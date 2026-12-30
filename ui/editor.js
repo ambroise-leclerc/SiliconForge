@@ -6,6 +6,8 @@
 // holds unsaved edits, nothing is replaced: the save is refused by the application, and both versions are shown side by
 // side. Choosing the disk version keeps the local text, which Restore brings back, and which is also kept in the
 // browser storage of the page until it is restored or discarded.
+import {prism} from "./vendor.js";
+
 export const createEditor = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const pollInterval = 1500;
@@ -177,6 +179,7 @@ export const createEditor = (root, host) => {
     syncScroll();
   }
 
+  let colouring = null;  // Prism was asked for, by highlight()
   /** Redraws the colored copy when the text or the language changed. */
   function highlight() {
     drawGutter();
@@ -184,6 +187,8 @@ export const createEditor = (root, host) => {
     const area = $("[data-view=text]");
     const text = area.value;
     const wanted = current ? languageOf(current.path) : null;
+    // Before Prism is there (a file shown by another way than openFile), the text is plain, and coloured once it is.
+    if (wanted && !window.Prism && !colouring) colouring = prism().then(() => highlight(), () => {});
     const language = wanted && window.Prism?.languages?.[wanted] && text.length <= maxHighlighted ? wanted : null;
     if (drawn && drawn[0] === text && drawn[1] === language) return;
     drawn = [text, language];
@@ -524,6 +529,9 @@ export const createEditor = (root, host) => {
       buffer = await load(path);
       buffers.set(path, buffer);
     }
+    // Prism is loaded for the first file it has a grammar for (ui/vendor.js): the file is shown coloured at once.
+    // Without it the text is shown plain.
+    if (!window.Prism && languageOf(path)) await prism().catch(() => {});
     current = buffer;
     conflict = null;
     if (buffer.deleted || buffer.error) mode = "diff";
