@@ -280,9 +280,12 @@ window.SiliconForgeBuild = (root, host) => {
       result = null;
       failure = error.message ?? String(error);
     } finally {
-      building = false;
+      // The build is not over until what it leaves is read: another one started meanwhile would mix its outcome with
+      // this one's.
       await tools();    // What the build found may have been installed, or removed, since the section was drawn
       await refresh();  // The manifest as it is now: changed while the commands ran, the result says it is of the one before
+      building = false;
+      render();
     }
     return result;
   }
