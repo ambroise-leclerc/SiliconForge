@@ -77,6 +77,8 @@ describe("The window of an environment", () => {
     expect($("firmware-file").parentElement.textContent).toContain("Load firmware…");
     expect($("step").disabled).toBe(false);
     expect($("cpu-title").textContent).toBe("CPU");
+    expect($("project-menu").querySelector("summary").title).toBe("The circuit, the firmware and the chip");
+    expect($("drop-veil").textContent).toContain("A firmware (.hex, .ihx, .elf), a circuit or the description of a chip (.json)");
     expect($("chip").textContent).toMatch(/^ATmega328P · 16 MHz$/);
     expect(shown(document.querySelector(".panel.serial"))).toBe(true);
     expect(shown(document.querySelector(".leds"))).toBe(true);
@@ -98,6 +100,9 @@ describe("The window of an environment", () => {
     expect($("step").disabled).toBe(true);
     expect($("cpu-title").textContent).toBe("Design");
     expect($("bench-tab").title).toBe("The bench and the design");
+    expect($("project-menu").querySelector("summary").title).toBe("The circuit, the design and the chip");
+    expect($("drop-veil").textContent).toContain("A design (.json, .cst), a circuit or the description of a chip (.json)");
+    expect(sf().environments.current.program.start).toBe("load a design");
     expect($("chip").textContent).toBe(sf().state.mcu);
     expect(shown(document.querySelector(".panel.serial"))).toBe(false);
     expect(shown(document.querySelector(".leds"))).toBe(false);

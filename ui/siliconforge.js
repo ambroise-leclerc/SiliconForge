@@ -678,6 +678,7 @@
       Promise.all([api.chip(), api.circuit()]).then(([chip, plugged]) => {
         if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
         circuit = plugged;
+        showBoardLed(chip);
         // What the circuit is goes beside the tabs, on demand: a line above the plate went under the tools of the editor.
         const about = !chip ? "" : plugged ? `${plugged.description || plugged.name} Click a chip pin to drive it.`
           : "A bare board: no circuit is plugged for this microcontroller. Click a chip pin to drive it.";
@@ -813,8 +814,26 @@
         ? (pwm ? `OUT ${Math.round(pin.duty * 100)}%` : "OUT")
         : pin.pullUp ? "IN pull-up" : "IN";
     }
-    const led = pins.find((pin) => pin.label === "D13");
+    // The LED of the boards of the chip, when its description names one (showBoardLed).
+    const led = boardLed && pins.find((pin) => pin.name === boardLed.port);
     if (led) $("led-l").querySelector(".lamp").style.setProperty("--level", led.output ? led.duty : 0);
+  }
+
+  /**
+   * The lamp of the LED the boards of the chip carry (#315): the description of the chip says the port it is on and its
+   * name (`led` of sf.chip), and the lamp says the pin as the board labels it. A chip that names none has no lamp.
+   */
+  let boardLed = null;  // {port, name} of the chip shown
+  function showBoardLed(chip) {
+    const led = chip?.led && typeof chip.led.port === "string" ? chip.led : null;
+    boardLed = led;
+    const lamp = $("led-l");
+    lamp.toggleAttribute("data-absent", !led);
+    lamp.querySelector(".lamp").style.setProperty("--level", 0);
+    if (!led) return;
+    const pin = (chip.pins ?? []).find((candidate) => candidate.port === led.port);
+    lamp.querySelector("[data-led=name]").textContent = led.name;
+    lamp.querySelector("small").textContent = pin?.label || led.port;
   }
 
   function hex(value, digits) {
@@ -867,6 +886,8 @@
     label.firstChild.textContent = `${program.load}\n            `;
     label.title = program.hint;
     label.closest(".project-group").querySelector("h3").textContent = program.noun;
+    $("project-menu").querySelector("summary").title = `The circuit, the ${program.noun.toLowerCase()} and the chip`;
+    $("drop-veil").querySelector("span").textContent = `${program.a[0].toUpperCase()}${program.a.slice(1)} (${program.accept.join(", ")}), a circuit or the description of a chip (.json)`;
     for (const [name, selector] of Object.entries(environments.commands))
       for (const control of document.querySelectorAll(selector)) control.disabled = !environment.commands.includes(name);
     for (const [name, selector] of Object.entries(environments.parts))
@@ -880,15 +901,23 @@
   function renderCpu(s) {
     $("arch").textContent = s.arch.toUpperCase();
     if (s.processor === false) { renderDesign(s); return; }
-    const special = s.registers.filter(([name]) => !/^R\d+$/.test(name));
+    // Which registers are the general ones, and what the flags are, the architecture says (ui/architectures.js): one
+    // the page has no provider for shows its registers as the frame gives them.
+    const known = window.SiliconForgeArchitectures.get(s.arch)?.registers ?? null;
+    const general = (name) => Boolean(known?.general(name));
+    const special = s.registers.filter(([name]) => !general(name));
     $("special").innerHTML = special
       .map(([name, value, bits]) => `<span><b>${name}</b>${hex(value, bits / 4)}${name === "PC" && s.symbol ? ` <span class="muted">${s.symbol}</span>` : ""}</span>`)
       .join("");
-    const sreg = special.find(([name]) => name === "SREG")?.[1] ?? 0;
-    sections.get("cpu")?.summarize(special.filter(([name]) => name === "PC" || name === "SREG").map(([name, value, bits]) => `${name} ${hex(value, bits / 4)}`).join(" · "));
-    $("flags").innerHTML = [..."ITHSVNZC"].map((flag, i) => `<span class="${sreg & (0x80 >> i) ? "on" : ""}">${flag}</span>`).join("");
+    const summed = known?.summary.length ? known.summary : ["PC"];
+    sections.get("cpu")?.summarize(special.filter(([name]) => summed.includes(name)).map(([name, value, bits]) => `${name} ${hex(value, bits / 4)}`).join(" · "));
+    const flags = known?.flags ?? null;
+    const flagBits = flags ? special.find(([name]) => name === flags.register)?.[1] ?? 0 : 0;
+    $("flags").innerHTML = flags ? flags.names.map((flag, i) => `<span class="${flagBits & (1 << (flags.names.length - 1 - i)) ? "on" : ""}">${flag}</span>`).join("") : "";
+    const generalTitle = known?.generalTitle ?? "";
+    if ($("general-title").textContent !== generalTitle) $("general-title").textContent = generalTitle;
     debug?.update(s);
-    const registers = s.registers.filter(([name]) => /^R\d+$/.test(name));
+    const registers = s.registers.filter(([name]) => general(name));
     $("registers").innerHTML = registers
       .map(([name, value]) => `<div class="${previousRegisters.get(name) !== value ? "changed" : ""}"><b>${name}</b>${hex(value, 2).slice(2)}</div>`)
       .join("");

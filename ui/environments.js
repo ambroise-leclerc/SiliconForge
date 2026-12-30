@@ -4,12 +4,13 @@
 // own.
 //
 // An environment: {id, title, detail, glyph, soon,
-//   program: {kind, noun, none, load, hint, accept, together, dialogs},
+//   program: {kind, noun, a, start, none, load, hint, accept, together, dialogs},
 //   holds: {title, hint}, chip(state), parts, commands, examples(example), json(parsed), starters}.
 //
 // - `id` is what the state frame calls it (`state.environment`); `title`, `detail` and `glyph` (the inside of a 32 by 32
 //   SVG) are its tile in New project. `soon` says when an environment that cannot be chosen yet will come.
 // - `program` is what the chip is given: `kind` names the loader of the page ("firmware", "design"), `noun` the thing,
+//   `a` the thing in a sentence ("a firmware") and `start` what gives the chip something to do ("run a firmware"),
 //   `none` what the status bar says without one, `load` and `hint` the entry of the Project menu, `accept` the
 //   extensions of its files, `together` whether they are chosen at once, `dialogs` the dialog of the system each file is
 //   asked in from the native window.
@@ -34,6 +35,7 @@ window.SiliconForgeEnvironments = (() => {
     serial: ".panel.serial",
     leds: ".leds",
     signals: '.device-bar [data-device="signals"]',
+    debug: "#flags, #debug",  // What a processor has: its flags, its program, its stack, its memory
   });
   /** The controls an environment may be without, by name. */
   const commands = Object.freeze({step: "#step"});
@@ -49,7 +51,7 @@ window.SiliconForgeEnvironments = (() => {
     text(entry.title, "a title", id);
     const program = entry.program ?? null;
     if (!entry.soon) {
-      for (const field of ["kind", "noun", "none", "load", "hint"]) text(program?.[field], `program.${field}`, id);
+      for (const field of ["kind", "noun", "a", "start", "none", "load", "hint"]) text(program?.[field], `program.${field}`, id);
       if (!Array.isArray(program.accept) || !program.accept.length) throw new Error(`The environment ${id} needs the extensions of its program`);
       text(entry.holds?.title, "holds.title", id);
     }
@@ -111,12 +113,12 @@ window.SiliconForgeEnvironments = (() => {
   register({
     id: "mcu", title: "Microcontroller", detail: "A chip, its firmware and the circuit around them.",
     glyph: `<rect x="9" y="5" width="14" height="22" rx="2"/><path d="M9 9H5M9 14H5M9 19H5M9 24H5M23 9h4M23 14h4M23 19h4M23 24h4"/>`,
-    program: {kind: "firmware", noun: "Firmware", none: "no firmware", load: "Load firmware…", hint: "Load an Intel HEX or ELF firmware",
+    program: {kind: "firmware", noun: "Firmware", a: "a firmware", start: "run a firmware", none: "no firmware", load: "Load firmware…", hint: "Load an Intel HEX or ELF firmware",
               accept: [".hex", ".ihx", ".elf"]},
     holds: {title: "CPU", hint: "The bench, the serial monitor and the CPU"},
     // The clock of a microcontroller is its own.
     chip: (state) => `${state.mcu} · ${state.clockHz / 1e6} MHz`,
-    parts: ["serial", "leds"], commands: ["step"],
+    parts: ["serial", "leds", "debug"], commands: ["step"],
     examples: (example) => (example.environment ?? "mcu") === "mcu",
     starters: ["circuit"],
   });
@@ -124,14 +126,14 @@ window.SiliconForgeEnvironments = (() => {
     id: "fpga", title: "FPGA",
     detail: "A Gowin chip of a Tang Nano 4K or 9K, the design Yosys made of your Verilog, and the circuit around them.",
     glyph: `<rect x="5" y="5" width="22" height="22" rx="2"/><path d="M12.3 5v22M19.7 5v22M5 12.3h22M5 19.7h22"/>`,
-    program: {kind: "design", noun: "Design", none: "no design", load: "Load design…",
+    program: {kind: "design", noun: "Design", a: "a design", start: "load a design", none: "no design", load: "Load design…",
               hint: "Load a design: the netlist Yosys wrote (.json) and its constraints (.cst), chosen together",
               accept: [".json", ".cst"], together: true, dialogs: ["netlist", "constraints"]},
     holds: {title: "Design", hint: "The bench and the design"},
     // An FPGA has the clock its board gives it, which the frame does not say: its clockHz is the time base of the
     // simulation, not a frequency to show.
     chip: (state) => state.mcu,
-    parts: ["signals"],  // Nothing to execute one instruction of: no Step
+    parts: ["signals"],  // No processor: nothing to execute one instruction of (no Step), nothing to debug
     examples: (example) => example.environment === "fpga",
     // A netlist Yosys wrote has modules, where a circuit has a board.
     json: (parsed) => (parsed && typeof parsed === "object" && "modules" in parsed ? "design" : null),

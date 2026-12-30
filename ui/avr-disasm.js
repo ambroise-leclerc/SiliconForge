@@ -111,7 +111,7 @@ window.SiliconForgeAvr = (() => {
 
   /**
    * The instructions in `bytes` (program memory, little-endian words), the first at the byte address `start`:
-   * [{address, words: [..], text, target}], until `bytes` ends. An instruction of two words cut by the end is left out.
+   * [{address, size, words: [..], text, target}], until `bytes` ends. An instruction of two words cut by the end is left out.
    */
   const disassemble = (bytes, start) => {
     const lines = [];
@@ -120,11 +120,47 @@ window.SiliconForgeAvr = (() => {
       const word = wordAt(offset), next = wordAt(offset + 2);
       const instruction = decode(word, next ?? 0, start + offset);
       if (instruction.size === 4 && next === null) break;
-      lines.push({address: start + offset, words: instruction.size === 4 ? [word, next] : [word], text: instruction.text, target: instruction.target});
+      lines.push({address: start + offset, size: instruction.size, words: instruction.size === 4 ? [word, next] : [word], text: instruction.text, target: instruction.target});
       offset += instruction.size;
     }
     return lines;
   };
+
+  // What the CPU section and the Debug view know of an AVR (ui/architectures.js).
+  window.SiliconForgeArchitectures?.register({
+    id: "avr",
+    registers: {
+      general: (name) => /^R\d+$/.test(name), generalTitle: "r0 to r31",
+      flags: {register: "SREG", names: [..."ITHSVNZC"]}, summary: ["PC", "SREG"],
+    },
+    unit: 2,
+    disassemble,
+    isCall: (line) => /^(call|rcall|icall|eicall)\b/.test(line?.text ?? ""),
+    stack: {
+      // The registers the description names, else where every classic AVR has it.
+      async pointer(registers, read) {
+        const value = (name) => registers.find(([other]) => other === name)?.[2];
+        let low = value("SPL"), high = value("SPH") ?? 0;
+        if (low === undefined) [low, high] = await read(0x5D, 2);
+        return (high << 8) | low;
+      },
+      // Three bytes beyond 128 KiB of program.
+      returnBytes: (registers) => (registers.some(([name]) => name === "EIND") ? 3 : 2),
+      // A return address is pushed low byte first on a stack that grows down: its high byte is the first met. It
+      // counts words.
+      address: (bytes) => bytes.reduce((sum, byte) => sum * 256 + byte, 0) * 2,
+      // What may have pushed it: a call of two words, a relative call, or a call through Z, whose target is not in
+      // the instruction.
+      async callBefore(back, wordAt) {
+        const first = await wordAt(back - 4), second = await wordAt(back - 2);
+        if (second === null) return null;
+        if (first !== null && (first & 0xFE0E) === 0x940E) return {from: back - 4, target: ((((first >> 3) & 0x3E) | (first & 1)) * 0x10000 + second) * 2};
+        if ((second & 0xF000) === 0xD000) return {from: back - 2, target: back + ((second & 0xFFF) - (second & 0x800 ? 0x1000 : 0)) * 2};
+        if (second === 0x9509 || second === 0x9519) return {from: back - 2, target: null};
+        return null;
+      },
+    },
+  });
 
   return {decode, disassemble, hex};
 })();

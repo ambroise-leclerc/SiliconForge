@@ -3146,6 +3146,26 @@
           "minItems": 2,
           "maxItems": 256
         },
+        "led": {
+          "description": "The LED the boards of this chip carry, which the window shows as a lamp: the port it is on and the name it has on the board.",
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "string",
+              "pattern": "^P[A-Z][0-7]$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            }
+          },
+          "required": [
+            "port",
+            "name"
+          ],
+          "additionalProperties": false
+        },
         "slotKinds": {
           "type": "array",
           "items": {
