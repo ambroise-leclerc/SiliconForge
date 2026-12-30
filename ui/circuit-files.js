@@ -4,9 +4,10 @@
 //
 // The C++ does the work (apps/siliconforge/WebBridge.hpp): it creates the circuit (circuit::empty), writes it as
 // circuit::format writes it, keeps the drafts and builds the starters. This page shows, asks and forwards.
-"use strict";
+import {Environments} from "./environments.js";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
+export const createCircuitFiles = ({call, api, mode, showError}) => {
   const $ = (id) => document.getElementById(id);
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const select = $("circuit-select");
@@ -271,7 +272,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
 
   // The environments a project is made for (#312, ADR 0015) are those of the page (ui/environments.js): one that has
   // no chip in the catalogue is shown as what is coming, and cannot be chosen.
-  const environments = window.SiliconForgeEnvironments.all;
+  const environments = Environments.all;
   /** The drawing of a package, from its name: pins on two sides, or on four for a flat pack. */
   const packageGlyph = (name) => (/QF[PN]|LCC/i.test(name ?? "")
     ? `<rect x="8" y="8" width="16" height="16" rx="1.5"/><path d="M11 8V4M16 8V4M21 8V4M11 28v-4M16 28v-4M21 28v-4M8 11H4M8 16H4M8 21H4M28 11h-4M28 16h-4M28 21h-4"/>`
@@ -325,7 +326,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const rootOfProject = () => (projectRoot ??= call("sf.project").then((text) => JSON.parse(text).root || location.pathname, () => location.pathname));
   const recents = () => {
     try {
-      const kept = JSON.parse(window.SiliconForgePrefs.get(recentKey) ?? "[]");
+      const kept = JSON.parse(Prefs.get(recentKey) ?? "[]");
       return Array.isArray(kept) ? kept.filter((entry) => ["example", "file", "circuit"].includes(entry?.kind) && typeof entry.id === "string" && entry.id) : [];
     } catch { return []; }
   };
@@ -335,7 +336,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     const root = kind === "file" ? await rootOfProject() : "";
     const kept = recents().filter((entry) => !same(entry, kind, id, root));
     kept.unshift(kind === "file" ? {kind, id, root} : {kind, id});
-    window.SiliconForgePrefs.set(recentKey, JSON.stringify(kept.slice(0, recentMost)));
+    Prefs.set(recentKey, JSON.stringify(kept.slice(0, recentMost)));
   };
   const openRecent = async ({kind, id}) => {
     if (kind === "example") await api.loadExample(id);

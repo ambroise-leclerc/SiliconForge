@@ -5,8 +5,6 @@
 // with SiliconForge.components.define(type, {create(ctx, component)}); create() draws into ctx.layer and returns
 // {update(state)}, called on every frame with the state of the component computed by the electrical model in C++
 // (brightness, pressed, position...). User interactions go back through ctx.set(name, value), i.e. sf.component.set.
-"use strict";
-
 window.SiliconForge = window.SiliconForge || {};
 
 /**
@@ -275,9 +273,8 @@ window.SiliconForge.components = window.SiliconForge.components || (() => {
   };
 })();
 
-window.SiliconForgeViews = window.SiliconForgeViews || {};
 
-window.SiliconForgeViews.breadboard = (container, chip, ctx, circuit) => {
+export const createBreadboardView = (container, chip, ctx, circuit) => {
   const {pitch, left, el, columnX, hole: holeOf, probe, instrumentTag} = window.SiliconForge.breadboardDrawing;
   const rows = ["T-", "T+", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a", "B+", "B-"];
   const rails = rows.filter((name) => name.length === 2);

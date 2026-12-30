@@ -5,9 +5,7 @@
 // while it starts are its defaults, not choices: they are not sent and do not replace what was kept. A choice the person
 // makes in that instant (the page then has a gesture of theirs) is theirs, and is kept. A page the application does not
 // keep preferences for (a browser, the service) has its own storage only.
-"use strict";
-
-window.SiliconForgePrefs = (() => {
+export const Prefs = (() => {
   const service = "webfront.services.preferences.";
   const restorers = new Map();  // key -> what applies a value that arrived from the application
   let remote = null;            // (name, ...values) => the service's answer, once the application keeps preferences

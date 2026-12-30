@@ -1,9 +1,10 @@
 // The gallery of the examples: each ready-made firmware with its circuit, as a card that shows the circuit as the
 // breadboard draws it (its parts alone where the board cannot be drawn), its name and what it demonstrates. A dialog over the window, with a search: it takes nothing from the board, whose
 // drops and gestures stay its own, and it scrolls in a small window. Choosing a card loads the example.
-"use strict";
+import {createBreadboardView} from "./breadboard.js";
+import {Environments} from "./environments.js";
 
-window.SiliconForgeExamples = ({api, showError}) => {
+export const createExamples = ({api, showError}) => {
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -54,10 +55,10 @@ window.SiliconForgeExamples = ({api, showError}) => {
   const drawBoard = async (example, root, row) => {
     try {
       const {chip, circuit} = await api.exampleView(example.id);
-      if (!chip || !circuit || !window.SiliconForgeViews?.breadboard) return false;
+      if (!chip || !circuit || !createBreadboardView) return false;
       const frame = make("div", "board");
       root.append(frame);
-      window.SiliconForgeViews.breadboard(frame, chip, still, circuit);
+      createBreadboardView(frame, chip, still, circuit);
       const svg = frame.querySelector("svg");
       if (!svg) { frame.remove(); return false; }
       svg.removeAttribute("width");
@@ -115,7 +116,7 @@ window.SiliconForgeExamples = ({api, showError}) => {
     };
     // The gallery follows the environment of the window (#313): its examples first, then those of each other
     // environment, under its name when there is more than one kind to tell apart.
-    const environments = window.SiliconForgeEnvironments;
+    const environments = Environments;
     const first = environments.get(leading) ?? environments.current;
     const kinds = [first, ...environments.all.filter((kind) => kind !== first)]
       .map((kind) => ({kind, own: kept.filter((example) => kind.examples(example))})).filter(({own}) => own.length);

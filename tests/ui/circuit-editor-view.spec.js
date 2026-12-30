@@ -49,7 +49,7 @@ describe("Circuit editor, view", () => {
   afterEach(() => { camera().set({x: 0, y: 0, scale: 1}); });
 
   it("computes the camera without the DOM: a zoom keeps its point, the limits hold, the board stays in sight", () => {
-    const {math} = window.SiliconForgeCamera;
+    const {math} = window.siliconForge.modules.Camera;
     const view = {width: 1000, height: 400}, rect = {x: 0, y: 0, width: 1000, height: 340};
     const zoomed = math.zoomAbout({x: 0, y: 0, scale: 1}, {x: 300, y: 100}, 3);
     expect(zoomed.scale).toBe(3);

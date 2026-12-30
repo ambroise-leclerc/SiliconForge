@@ -1,8 +1,6 @@
 // The help of the shortcuts (#135): `?` opens a panel that lists the shortcuts of the charter of the editor, by use, with a
 // search. `?` is read as `event.key === "?"`, so that it is Shift+, on an AZERTY keyboard as it is Shift+/ on a QWERTY one.
-"use strict";
-
-window.SiliconForgeShortcuts = ({typing, board}) => {
+export const createShortcuts = ({typing, board}) => {
   const groups = [
     ["Parts", [["A", "Open the catalog (also Ctrl+K)"], ["1–9", "Arm one of the common parts of the dock"], ["Enter", "Place the armed part, with the keyboard"],
                ["Esc", "Disarm, deselect, leave a tool"], ["Del Backspace", "Delete the selection"], ["Tab Shift+Tab", "Go to the next or the previous part, in reading order"], ["Ctrl+D", "Duplicate the selection"], ["Shift+R", "Turn the selection a quarter turn"],

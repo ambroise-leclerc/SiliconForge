@@ -7,12 +7,12 @@
 // satellite window (WebFront's window service); in a browser, as another tab or window of the browser.
 //
 // The views detached are kept with the preferences: the next window opens them again.
-"use strict";
+import {Registry} from "./registry.js";
 
-window.SiliconForgeWindows = ({prefs, service, onChange, before, leaving, shownTab}) => {
+export const createWindows = ({prefs, service, onChange, before, leaving, shownTab}) => {
   const storage = "siliconforge.detached";
   // The views and what each holds are those the registry of the page declares (ui/registry.js).
-  const declared = window.SiliconForgeRegistry.panels.all.filter((panel) => panel.window);
+  const declared = Registry.panels.all.filter((panel) => panel.window);
   const known = Object.fromEntries(declared.map((panel) => [panel.id, {title: panel.title, ...panel.window, tab: panel.tab, button: panel.button}]));
   // What a view holds of another: the two are not in a window of their own at once.
   const holds = Object.fromEntries(declared.filter((panel) => panel.holds.length).map((panel) => [panel.id, panel.holds]));

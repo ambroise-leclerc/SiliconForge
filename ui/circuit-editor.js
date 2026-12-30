@@ -4,9 +4,9 @@
 // .edit), which validates it, rebuilds the electrical model without stopping the chip and serves the new circuit. The
 // breadboard view (ui/breadboard.js) then draws again only what changed. The editor predicts the validity of a gesture
 // to guide the hand (holes lit in green or red); the verdict of the C++ prevails, and a refusal puts the part back.
-"use strict";
+import {Camera} from "./camera.js";
 
-window.SiliconForgeCircuitEditor = (api) => {
+export const createCircuitEditor = (api) => {
   const chipId = ":chip";  // The chip in a selection, which no part id can be: it is selected, moved, never deleted.
   let board = null;       // The board drawn now (ui/breadboard.js), replaced when the view is built again
   let selection = [];     // Ids of the selected parts
@@ -141,7 +141,7 @@ window.SiliconForgeCircuitEditor = (api) => {
   zoomControls.append(zoomButton("−", "Zoom out (−)", () => camera.stepOut()), zoomPercent,
                       zoomButton("+", "Zoom in (+)", () => camera.stepIn()), zoomButton("Fit", "Fit to the circuit (F)", () => camera.fit({animate: true}), "ce-zoom-button ce-zoom-fit"));
   let viewMoved = () => {};  // What follows the selection on the screen, once defined
-  const camera = window.SiliconForgeCamera.create({
+  const camera = Camera.create({
     tool: () => tool,
     dragging: () => Boolean(gesture?.dragging) || Boolean(drawing?.drag),
     selectionBox,

@@ -6,9 +6,7 @@
 // holds unsaved edits, nothing is replaced: the save is refused by the application, and both versions are shown side by
 // side. Choosing the disk version keeps the local text, which Restore brings back, and which is also kept in the
 // browser storage of the page until it is restored or discarded.
-"use strict";
-
-window.SiliconForgeEditor = (root, host) => {
+export const createEditor = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const pollInterval = 1500;
   // Per project directory, by its full path: two projects served from one origin (one port) may both have a main.cpp,

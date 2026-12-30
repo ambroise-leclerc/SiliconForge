@@ -23,9 +23,7 @@
 //   `kind` of its program. A circuit and the description of a chip are recognised before it, for every environment.
 // - `starters` is where a new project starts from: "circuit" (the starter circuits of an empty board), "design" (the
 //   designs the Build section starts).
-"use strict";
-
-window.SiliconForgeEnvironments = (() => {
+export const Environments = (() => {
   const entries = new Map();
   const listeners = new Set();
   let shown = null;  // The id of the environment shown; the first one registered until a frame says

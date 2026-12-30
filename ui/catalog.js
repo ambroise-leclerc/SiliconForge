@@ -2,15 +2,16 @@
 // per type marked `common` in the catalog (siliconForge.catalog(), ADR 0013 decision 9), the types placed lately, and
 // the button of the catalog (its palette comes with #125). A tile arms its part as a ghost under the pointer, through the
 // ghost of the circuit editor (ui/circuit-editor.js): one mechanism for whatever is armed, pasted or placed.
-"use strict";
+import {createPalette} from "./palette.js";
+import {Prefs} from "./prefs.js";
 
-window.SiliconForgeCatalog = (api, editor) => {
+export const createCatalog = (api, editor) => {
   const storage = {
     get(key, fallback) {
-      try { return JSON.parse(window.SiliconForgePrefs.get(`siliconforge.dock.${key}`) ?? "null") ?? fallback; } catch { return fallback; }
+      try { return JSON.parse(Prefs.get(`siliconforge.dock.${key}`) ?? "null") ?? fallback; } catch { return fallback; }
     },
     set(key, value) {
-      window.SiliconForgePrefs.set(`siliconforge.dock.${key}`, JSON.stringify(value));
+      Prefs.set(`siliconforge.dock.${key}`, JSON.stringify(value));
     },
   };
   let catalog = null;                        // siliconForge.catalog(), once loaded
@@ -284,7 +285,7 @@ window.SiliconForgeCatalog = (api, editor) => {
 
   // The palette of the catalog (#125, ui/palette.js): the button of the dock, A and Ctrl+K open it. What it chooses is armed
   // as a tile arms it, and goes to the recents.
-  const palette = window.SiliconForgePalette({
+  const palette = createPalette({
     api, typing, board: () => board,
     arm: (type, properties, {several = false, dragged = false} = {}) =>
       // No properties chosen: the variant last used for this type applies, as when its tile is clicked.
@@ -295,7 +296,7 @@ window.SiliconForgeCatalog = (api, editor) => {
   });
   palette.setRecents(recents);
   // The recents the application kept from the last window arrive after the dock is drawn.
-  window.SiliconForgePrefs.onRestore("siliconforge.dock.recents", () => {
+  Prefs.onRestore("siliconforge.dock.recents", () => {
     recents = storage.get("recents", []);
     if (catalog) renderRecents();
     palette.setRecents(recents);

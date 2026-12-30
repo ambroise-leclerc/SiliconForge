@@ -32,8 +32,8 @@ describe("The signals of a design in the window", () => {
     await webFront.ready;
     await sf().waitFor((state) => state.mcu === "ATmega328P", 20000);
     // No choice of signals kept by an earlier run: the designs of these tests start with nothing chosen.
-    await window.SiliconForgePrefs.ready;
-    window.SiliconForgePrefs.remove("siliconforge.design.watched");
+    await window.siliconForge.modules.Prefs.ready;
+    window.siliconForge.modules.Prefs.remove("siliconforge.design.watched");
   }, 40000);
   afterAll(() => {
     window.removeEventListener("error", onError);
@@ -440,7 +440,7 @@ describe("The signals of a design in the window", () => {
     expect((await signals().signals()).watched).toEqual(["counter", "led"]);
     // A signal the design no longer has is left out; the others are watched.
     await call("sf.design.watch", "[]");
-    window.SiliconForgePrefs.set("siliconforge.design.watched", JSON.stringify({blink: ["gone", "led"]}));
+    window.siliconForge.modules.Prefs.set("siliconforge.design.watched", JSON.stringify({blink: ["gone", "led"]}));
     expect(await signals().restore()).toEqual(["led"]);
     // It is now what was kept: there is nothing to change.
     expect(await signals().restore()).toBeNull();

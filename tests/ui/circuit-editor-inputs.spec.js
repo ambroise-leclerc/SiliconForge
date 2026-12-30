@@ -63,7 +63,7 @@ describe("Circuit editor, inputs and sensors", () => {
 
   it("finds the eight types in the catalog by their words, the three DIP types as variants of one entry", async () => {
     const catalog = await sf().catalog();
-    const {search} = window.SiliconForgePaletteSearch;
+    const {search} = window.siliconForge.modules.PaletteSearch;
     expect(search(catalog, "dip").map((result) => result.type).filter((type) => type.startsWith("dip-switch")).sort()).toEqual(["dip-switch-2", "dip-switch-4", "dip-switch-8"]);
     expect(search(catalog, "dip").slice(0, 3).map((result) => result.type).sort()).toEqual(["dip-switch-2", "dip-switch-4", "dip-switch-8"]);  // And they come first
     expect(search(catalog, "ldr")[0].type).toBe("photoresistor");

@@ -1,9 +1,7 @@
 // The agent in the window (ADR 0011, #76): the client opened in the Terminal tab acts on the emulation through the MCP
 // tools of the application, and each call shows here, newest first. The person can take the controls back: "Let the
 // agent drive" off, the tools that change the emulation are refused and the agent is told why; reading still works.
-"use strict";
-
-window.SiliconForgeAgent = (root, host) => {
+export const createAgent = (root, host) => {
   const $ = (selector) => root.querySelector(selector);
   const maxEntries = 200;
   const entries = [];  // {at, tool, arguments, ok, summary, run?}, oldest first

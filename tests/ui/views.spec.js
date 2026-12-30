@@ -32,7 +32,7 @@ describe("Views in a window of their own", () => {
     await sf().waitFor((state) => state.cycles > 0, 20000);
     await sf().waitFor(() => sf().menu, 20000);
     await views().ready;
-    await window.SiliconForgePrefs.ready;
+    await window.siliconForge.modules.Prefs.ready;
     views().opener = opener;
     views().patience = 50;  // No other window answers here
   });
