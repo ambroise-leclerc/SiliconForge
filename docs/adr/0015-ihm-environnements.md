@@ -133,6 +133,9 @@ Réalisé par #310, en plusieurs pas :
   (`ui/side-tabs.js`). La racine passe de 1 889 à 1 513 lignes. Y restent la composition, l’API d’automatisation, les
   commandes et le protocole entre fenêtres : ce dernier touche une quinzaine de variables de la page, et le sortir
   demanderait d’abord de leur donner un modèle commun.
+- **Fait : l’aide des specs** (`tests/ui/support.js`, #308). `until` était recopié dans 58 specs ; 46 prennent
+  celui de `specSupport`, chargé avant chaque spec. Les douze autres gardent une attente qui fait autre chose (sans
+  limite de temps, ou avec un message qui dit où étaient le focus et la sélection).
 - **Fait, dans la mesure que les chiffres justifient : le chargement à la demande.** `UI-Startup` mesure le démarrage
   (`docs/benchmarks/ui-startup.json`) : la page est pilotable en 0,2 s et dessine sa première trame à 0,25 s, avec des
   scripts classiques comme avec des modules ; l’écart entre les deux est plus petit que celui d’un démarrage au

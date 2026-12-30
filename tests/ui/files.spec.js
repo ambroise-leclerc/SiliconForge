@@ -26,13 +26,7 @@ describe("Files and errors in the window", () => {
   };
 
   /** Resolves when `predicate()` holds, polling the page for at most `timeoutMs`. */
-  const until = async (predicate, what, timeoutMs = 5000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!predicate()) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const until = specSupport.untilWithin(5000);
 
   const description = (changes) => JSON.stringify({...fixtures.mcu, ...changes});
   const rejection = async (promise) => {

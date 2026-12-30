@@ -8,13 +8,7 @@ describe("Circuit editor, several parts", () => {
   const editor = () => sf().circuitEditor;
   const board = () => document.querySelector("#breadboard svg.breadboard");
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${typeof what === "function" ? what() : what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const centre = (element) => {
     const box = element.getBoundingClientRect();
     return {clientX: box.x + box.width / 2, clientY: box.y + box.height / 2};

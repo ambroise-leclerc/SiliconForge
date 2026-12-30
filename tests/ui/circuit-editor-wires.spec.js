@@ -9,13 +9,7 @@ describe("Circuit editor wiring", () => {
   const editor = () => sf().circuitEditor;
   const board = () => document.querySelector("#breadboard svg.breadboard");
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   /** The point of a hole on the screen, from the geometry of ui/breadboard.js. */
   const at = (spec) => {

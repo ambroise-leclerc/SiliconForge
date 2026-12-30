@@ -12,13 +12,7 @@ describe("Circuit editor, 200 parts and 300 wires", () => {
   const world = () => board().querySelector(".bb-world");
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const drawnParts = () => board()?.querySelectorAll('[data-id^="r-load-"]').length ?? 0;
-  const until = async (predicate, what, timeoutMs = 40000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-  };
+  const until = specSupport.untilWithin(40000, 5);
   const circuitText = () => {
     const components = [], wires = [];
     for (const row of ["a", "c", "h", "j"])

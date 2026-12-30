@@ -11,13 +11,7 @@ describe("Circuit editor, diagnostics", () => {
   const board = () => document.querySelector("#breadboard svg.breadboard");
   const world = () => board().querySelector(".bb-world");
   const layer = (id) => document.querySelector(`#breadboard [data-id="${CSS.escape(id)}"]`);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${typeof what === "function" ? what() : what}`);
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  };
+  const until = specSupport.untilWithin(10000, 25);
   const badge = (rule) => document.querySelector(`#breadboard .ce-diag[data-rule="${rule}"]`);
   const key = (name, options = {}) => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
   const pointer = (target, type, at) => target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, pointerId: 21, ...at}));

@@ -9,13 +9,7 @@ describe("Debug view", () => {
   const debug = () => sf().debug;
   const root = () => document.getElementById("debug");
   const panel = () => document.querySelector('.side-pane [data-fold="cpu"]');
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const row = (address) => root().querySelector(`.debug-line[data-address="${address}"]`);
 
   beforeAll(async () => {

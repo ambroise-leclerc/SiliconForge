@@ -6,13 +6,7 @@ jasmine.getEnv().configure({random: false});
 describe("Signal generator", () => {
   const sf = () => window.siliconForge;
   const devices = () => sf().devices;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!predicate()) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const plate = () => devices().faceplate("gbf");
   const change = (input, value) => {
     input.value = String(value);
