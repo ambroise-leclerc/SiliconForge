@@ -21,6 +21,7 @@
   let catalog = null;  // The promise of the component catalog (sf.catalog()), fetched once
   let instruments = null;
   let projectBuild = null;   // Building the project from its manifest (ui/build.js, #346)
+  let shownChip;             // The chip the Build section was last drawn for
   let designSignals = null;  // The signals of the design of an FPGA, as a device of the bench (ui/design-signals.js, #347)
   let devices = null;
   let bench = null;
@@ -492,12 +493,16 @@
     // its clockHz is the time base of the simulation, not a frequency to show.
     $("chip").textContent = s.processor === false ? s.mcu : `${s.mcu} · ${s.clockHz / 1e6} MHz`;
     syncMcuSelection(s);
+    // What the Build section offers depends on the chip of the window: whether it is an FPGA, and which one.
+    if (shownChip !== s.mcuId) {
+      shownChip = s.mcuId;
+      queueMicrotask(() => projectBuild?.update());
+    }
     // A chip that a design configures has no firmware: the same place says its design, and loads one.
     const fpga = s.processor === false;
     $("firmware").textContent = s.firmware || (fpga ? "no design" : "no firmware");
     if (document.body.dataset.environment !== (s.environment ?? "mcu")) {
       document.body.dataset.environment = s.environment ?? "mcu";
-      queueMicrotask(() => projectBuild?.update());  // What the Build section offers depends on the environment
       $("firmware").title = fpga ? "Design" : "Firmware";
       const input = $("firmware-file"), label = input.parentElement;
       input.accept = fpga ? ".json,.cst" : ".hex,.ihx,.elf";

@@ -1326,6 +1326,11 @@ public:
         for (const auto& file : starter::files(*known)) {
             if (const auto written = sources.create(file.path, file.content); written)
                 created.push_back(file.path);
+            else if (written.error().code == project::code::fileChanged && file.path == siliconforge::project::manifestName)
+                // A manifest came while the other files were written: the project is another's, and is not this design.
+                throw webfront::BridgeError{std::string{error_code::projectExists},
+                                            std::format("A manifest appeared while the design was started ({}): it was kept; written before it: {}",
+                                                        siliconforge::project::manifestName, created.dump())};
             else if (written.error().code == project::code::fileChanged)  // A file is there already: it is the person's
                 kept.push_back(file.path);
             else
