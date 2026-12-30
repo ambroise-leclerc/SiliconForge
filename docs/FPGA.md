@@ -249,8 +249,9 @@ du banc propose « Design signals » :
 - Le bouton × d’une ligne arrête le suivi de ce signal.
 - **Le choix est gardé pour chaque design**, par le nom de son module sommet, avec les préférences de la fenêtre.
   L’application oublie ce qui était suivi quand elle redémarre ou quand la puce n’est plus un FPGA ; le design qui
-  revient retrouve ses signaux dès que l’appareil est montré, ceux qu’il a encore. Ne plus rien suivre d’un design est
-  un choix gardé aussi.
+  revient retrouve ses signaux dès que l’appareil est montré, ceux qu’il a encore, à la place de ce que l’application
+  avait reporté du design précédent (les signaux que les deux ont). Ne plus rien suivre d’un design est un choix gardé
+  aussi ; un design pour lequel aucun choix n’a été fait garde ce qui a été reporté.
 
 Ce que cela n’est pas encore : les signaux du design ne sont pas tracés dans l’analyseur logique avec les broches (un
 port du design, lui, est un signal du design : `led`, `clk`), il n’y a ni déclenchement ni curseurs de mesure, et le
