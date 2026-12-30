@@ -1373,6 +1373,10 @@ public:
         // A report is read after a build that succeeded. After one that failed it is read too when this build wrote it:
         // place and route fails when a clock does not reach the frequency asked of it, and its report says which. A
         // report an earlier build left there, however recent, says nothing of this one: it is as it was.
+        //
+        // Known limit: a report this build wrote again with the very time and size it had (a copy that keeps the time
+        // of its source, or two builds within the resolution of a file system that keeps coarse times) is taken for
+        // the old one and not read. What failed is still said: the message of the tool is among the diagnostics.
         const auto written = [&](const std::string& file, const auto& before) {
             if (built)
                 return true;

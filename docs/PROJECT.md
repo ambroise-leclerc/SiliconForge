@@ -254,7 +254,9 @@ gowin_pack -d GW1N-9C -o build/top.fs build/pnr.json
 - **Une horloge qui ne tient pas sa fréquence fait échouer la construction** : nextpnr sort en erreur (son message,
   `ERROR: Max frequency for clock … (FAIL at …)`, est relevé), après avoir écrit son rapport. Ce rapport est lu quand
   même, parce que cette construction l’a écrit : la section dit quelle horloge ne tient pas, et de combien. Un rapport
-  laissé par une construction précédente, resté tel qu’il était, n’est pas lu après un échec. Pour obtenir le bitstream malgré tout,
+  laissé par une construction précédente, resté tel qu’il était, n’est pas lu après un échec. « Tel qu’il était » se
+  juge à sa date et à sa taille : un rapport réécrit avec exactement les mêmes (une copie qui garde la date de sa
+  source) n’est pas lu non plus ; le message de l’outil, lui, est toujours relevé. Pour obtenir le bitstream malgré tout,
   `--timing-allow-fail` fait de l’erreur un avertissement.
 - **Le rapport de nextpnr nomme les sources par leur chemin sur la machine** (dans ses chemins critiques, que
   SiliconForge ne lit pas) : comme le reste de `build/`, il ne se commite pas.
