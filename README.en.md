@@ -315,10 +315,11 @@ SiliconForge is a demonstrator. The next developments include:
   circuit, and runs the design Yosys synthesised from your Verilog, loaded as a firmware is; an example blinks a LED.
   From the window, a design is started for a Tang Nano board, built with the open toolchain (OSS CAD Suite) down to
   the bitstream, its errors are read in the editor, as are what it takes of the chip and the frequency it reaches,
-  and its internal signals are watched ([the journey, French](docs/FPGA.md#le-parcours-dans-la-fenêtre)). The engine
-  is checked against Icarus Verilog and is still slower than real time at 27 MHz. Still to come: VHDL, the clock
-  primitives of Gowin (internal oscillator, PLL) and programming a real board
-  ([ADR 0015, French](docs/adr/0015-ihm-environnements.md)).
+  and its internal signals are watched ([the journey, French](docs/FPGA.md#le-parcours-dans-la-fenêtre)). The
+  bitstream is programmed into the board from the window (openFPGALoader), and the project is exported for Gowin EDA,
+  the tools of the maker of the chip: neither step was tried on a real board or in Gowin EDA. The engine is checked
+  against Icarus Verilog and is still slower than real time at 27 MHz. Still to come: VHDL and the clock primitives
+  of Gowin (internal oscillator, PLL) ([ADR 0015, French](docs/adr/0015-ihm-environnements.md)).
 - **A first physical target** ([#65](https://github.com/ambroise-leclerc/SiliconForge/issues/65)): extending the
   bench to a real board.
 

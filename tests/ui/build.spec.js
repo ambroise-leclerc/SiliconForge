@@ -120,6 +120,68 @@ describe("Building the project from the window", () => {
     expect(JSON.parse(await webFront.cppFunction("sf.files.read")("blink.gprj")).content).toContain("gw1nsr4c-000");
   });
 
+  it("programs the board with the commands the manifest names, once agreed to", async () => {
+    const button = panel().querySelector("[data-action=program]");
+    const board = panel().querySelector("[data-section=program]");
+    expect(button.hidden).toBe(true);  // The manifest names no such command
+    // What a loader says when no board answers, then fails: commands the two command interpreters read alike.
+    await manifest((project) => ({...project, program: ["echo unable to open ftdi device", "exit 2", "echo never"]}));
+    document.getElementById("bench-tab").click();
+    await until(() => !button.hidden && !button.disabled, "the Program button");
+    expect(button.textContent).toBe("Program");
+    // Shown first, and nothing runs without a yes: writing in a chip is agreed to by itself.
+    const declined = build().program();
+    await until(() => approval().open, "the commands shown");
+    expect(shown()).toEqual(["echo unable to open ftdi device", "exit 2", "echo never"]);
+    await answer("cancel");
+    expect((await declined).status).toBe("approval");
+    expect(board.hidden).toBe(true);
+    button.click();
+    await answer("run");
+    await until(() => !board.hidden, "what the programming said");
+    expect(build().programmed.status).toBe("failed");
+    expect(readout("program-verdict").textContent).toBe("failed");
+    expect(readout("program-verdict").dataset.status).toBe("failed");
+    const steps = () => [...board.querySelectorAll("[data-list=program-steps] details")];
+    expect(steps().map((step) => step.open)).toEqual([false, true]);  // The third did not run
+    expect(steps()[0].querySelector("pre").textContent).toContain("unable to open ftdi device");
+    expect(steps()[1].querySelector("summary").textContent).toContain("exit 2");
+    expect(build().result?.status ?? null).toBeNull();  // Nothing was built, and nothing of the emulation changed
+    // Other commands are asked for again; these end well.
+    await manifest((project) => ({...project, program: ["echo write to SRAM"]}));
+    document.getElementById("bench-tab").click();
+    await until(() => board.hidden, "what was said of the commands before gone");
+    const programming = build().program();
+    await until(() => approval().open, "the commands shown");
+    expect(shown()).toEqual(["echo write to SRAM"]);
+    await answer("run");
+    expect((await programming).status).toBe("programmed");
+    expect(readout("program-verdict").dataset.status).toBe("programmed");
+    expect(readout("program-said").textContent).toBe("The commands that program the board ended well.");
+    panel().scrollIntoView({block: "start"});
+    if (window.webFrontCapture) await webFrontCapture.screenshot("build-program");
+    // The same commands are not asked for again.
+    const again = await build().program();
+    expect(again.status).toBe("programmed");
+    expect(approval().open).toBe(false);
+    // The manifest changes while its commands run: what they did is said as that of the commands before.
+    const slow = document.documentElement.dataset.platform === "windows" ? "ping -n 3 127.0.0.1 >nul" : "sleep 2";
+    await manifest((project) => ({...project, program: [slow]}));
+    document.getElementById("bench-tab").click();
+    await until(() => !button.hidden && !button.disabled && build().project.manifest.program[0] === slow, "the slow command read");
+    const late = build().program();
+    await answer("run");
+    await until(() => build().running, "the command running");
+    await outside({...build().project.manifest, declared: undefined, chip: undefined, program: ["echo another"]});
+    expect((await late).stale).toBe(true);
+    expect(readout("program-verdict").dataset.status).toBe("stale");
+    expect(readout("program-said").textContent).toContain("has changed since");
+    // Without such a command there is nothing to program, and nothing left to say.
+    await manifest((project) => { const {program, ...rest} = project; return rest; });
+    document.getElementById("bench-tab").click();
+    await until(() => button.hidden && board.hidden, "the Program button gone");
+  });
+
   it("shows the commands before they run, and runs nothing without a yes", async () => {
     panel().querySelector("[data-action=build]").click();
     await answer("cancel");

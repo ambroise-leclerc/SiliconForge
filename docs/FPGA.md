@@ -25,7 +25,9 @@ De rien à une LED qui clignote, puis au fichier qu’on programme dans la puce 
    ([Signaux internes](#signaux-internes-dun-design)).
 7. **Avec un agent.** Dans le terminal, un agent charge un design (`load_design`) et construit le projet (`build`)
    avec les commandes que vous avez approuvées ([Agent](AGENT-MCP.md#avec-un-fpga)).
-8. **Avec les outils du fabricant.** **Export for Gowin EDA…** écrit le projet pour Gowin EDA : mêmes sources, mêmes
+8. **Programmer la carte.** **Program** lance la commande du manifeste qui met le bitstream dans la puce de la carte
+   (`openFPGALoader`), avec votre accord ([Programmer la carte](PROJECT.md#programmer-la-carte)).
+9. **Avec les outils du fabricant.** **Export for Gowin EDA…** écrit le projet pour Gowin EDA : mêmes sources, mêmes
    broches, l’horloge de la carte en contrainte de temps ([Vers Gowin EDA](PROJECT.md#vers-gowin-eda-les-outils-du-fabricant)).
 
 ![La section Build après la construction réelle d’un design démarré pour une Tang Nano 4K](images/build-real.png)
@@ -37,9 +39,11 @@ vient de la spec `UI-StartDesign`, lancée sur un tel poste : c’est le bouton 
 Ce qui n’est pas vérifié : le projet écrit pour Gowin EDA n’a été ouvert dans aucun Gowin EDA (il est comparé aux
 projets publiés par Sipeed).
 
-Ce qui n’est pas fait : programmer la carte depuis la fenêtre (le bitstream `build/blink.fs` se charge avec
-`openFPGALoader`, ce qui n’a pas été vérifié faute de carte branchée), le VHDL (GHDL n’est pas dans la distribution
-Windows de l’OSS CAD Suite), et les primitives d’horloge de Gowin (oscillateur interne, PLL).
+Ce qui n’est pas vérifié non plus : la programmation d’une vraie carte. Le bouton Program lance `openFPGALoader` et
+montre ce qu’il répond, mais aucune carte n’était branchée : le bitstream produit n’a été chargé dans aucune puce.
+
+Ce qui n’est pas fait : le VHDL (GHDL n’est pas dans la distribution Windows de l’OSS CAD Suite), et les primitives
+d’horloge de Gowin (oscillateur interne, PLL).
 
 ## Du source au design
 
