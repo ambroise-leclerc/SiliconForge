@@ -13,17 +13,8 @@ describe("Starting a design from the window", () => {
   const dialog = () => build().starting;
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
   const files = async () => JSON.parse(await call("sf.files.list")).files.map((file) => file.path).sort();
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
-  const refusal = async (promise) => {
-    try { await promise; } catch (error) { return error; }
-    return null;
-  };
+  const {until} = specSupport;
+  const {refusal} = specSupport;
 
   beforeAll(async () => {
     await until(() => sf().mode !== null && build() !== null && sf().state !== null, "the session");
@@ -118,6 +109,7 @@ describe("Starting a design from the window", () => {
     expect(manifest.build.length).toBe(4);
     expect(manifest.build[2]).toContain("--device GW1NSR-LV4CQN48PC6/I5 --vopt family=GW1NS-4 --vopt cst=tang-nano-4k.cst --freq 27");
     expect(manifest.build[3]).toBe("gowin_pack -d GW1NS-4 -o build/blink.fs build/pnr.json");
+    expect(manifest.program).toEqual(["openFPGALoader -b tangnano4k build/blink.fs"]);  // What puts the bitstream in the board
     expect([manifest.design, manifest.constraints, manifest.usage, manifest.timing]).toEqual(["build/blink.json", "tang-nano-4k.cst", "build/usage.json", "build/timing.json"]);
     expect(build().project.problem).toBeNull();
     // The section is now the one of a project that says how it is built.

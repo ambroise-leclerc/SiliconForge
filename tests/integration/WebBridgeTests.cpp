@@ -587,6 +587,8 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
         check(manifest->build[1].contains("synth_gowin -top blink -json build/synth.json"));
         check(manifest->build[2].contains("--device GW1NR-LV9QN88PC6/I5 --vopt family=GW1N-9C --vopt cst=tang-nano-9k.cst"));
         checkEqual(manifest->build[3], std::string{"gowin_pack -d GW1N-9C -o build/blink.fs build/pnr.json"});
+        // What puts the bitstream in the board: its name for openFPGALoader.
+        check(manifest->program == std::vector<std::string>{"openFPGALoader -b tangnano9k build/blink.fs"});
         checkEqual(manifest->design, std::string{"build/blink.json"});
         checkEqual(manifest->timing, std::string{"build/timing.json"});
         // sf.project gives it to the page, and sf.build asks for its commands to be approved.
@@ -855,6 +857,61 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         std::ofstream{directory / "siliconforge.json"} << "{";
         checkEqual(rejection([&] { web.call("sf.project.gowin"); }).code(), app::error_code::invalidProject);
         manifest(commands);
+    });
+
+    then("the board is programmed by the commands the person agreed to, and a build never runs with them", [&] {
+        check(std::ranges::find(web.registered, std::string{"sf.program"}) != web.registered.end());
+        const auto program = [&](const Json& request) { return Json::parse(bridge.program(request.dump())); };
+        const auto project = [&](const Json& loaders) {
+            std::ofstream{directory / "siliconforge.json"} << Json{{"formatVersion", 1},        {"environment", "fpga"},        {"board", "tang-nano-4k"},
+                                                                   {"build", {"echo built"}}, {"program", loaders}, {"design", "build/top.json"},
+                                                                   {"constraints", "tang-nano-4k.cst"}}
+                                                                  .dump();
+        };
+#if defined(_WIN32)
+        const std::vector<std::string> loads{"echo write to SRAM", "echo done"}, fails{"echo unable to open ftdi device", "exit 1", "echo never"},
+            lasts{"ping -n 30 127.0.0.1 >nul"};
+#else
+        const std::vector<std::string> loads{"echo 'write to SRAM'", "echo done"}, fails{"echo 'unable to open ftdi device'", "exit 1", "echo never"},
+            lasts{"sleep 30"};
+#endif
+        project(loads);
+        // Shown first: nothing runs without the very commands of the manifest.
+        check(program(Json::object()) == Json({{"status", "approval"}, {"commands", loads}}));
+        check(program({{"approve", {"echo other"}}}) == Json({{"status", "approval"}, {"commands", loads}}));
+        const auto done = program({{"approve", loads}});
+        checkEqual(done.at("status"), "programmed");
+        require(done.at("steps").size() == 2);
+        check(done.at("steps")[0].at("output").get<std::string>().contains("write to SRAM"));
+        check(done.at("manifest").at("program") == Json(loads));
+        check(done.at("toolchain").contains("ready"));
+        // What the loader says when no board answers is kept, and the commands after it do not run.
+        project(fails);
+        const auto failed = program({{"approve", fails}});
+        checkEqual(failed.at("status"), "failed");
+        require(failed.at("steps").size() == 2);
+        check(failed.at("steps")[0].at("output").get<std::string>().contains("unable to open ftdi device"));
+        checkEqual(failed.at("steps")[1].at("exitCode"), 1);
+        // The agreement to build is not one to program: each is asked for with its own commands.
+        check(program({{"approve", {"echo built"}}}).at("status") == "approval");
+        // Stopped as a build is, from the window.
+        project(lasts);
+        const auto began = std::chrono::steady_clock::now();
+        Json       stopped;
+        {
+            std::jthread programming{[&] { stopped = program({{"approve", lasts}}); }};
+            bool         asked = false;
+            for (int tries = 0; tries < 400 && !asked; ++tries) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{25});
+                asked = std::chrono::steady_clock::now() - began > std::chrono::milliseconds{500} && Json::parse(web.call("sf.build.stop")).at("stopping").get<bool>();
+            }
+            check(asked);
+        }
+        check(std::chrono::steady_clock::now() - began < std::chrono::seconds{15});
+        checkEqual(stopped.at("status"), "stopped");
+        // A project that names no such command has nothing to program.
+        manifest(commands);
+        checkEqual(rejection([&] { (void)bridge.program("{}"); }).code(), app::error_code::nothingToBuild);
     });
 
     then("a build that runs is stopped when it is asked to: its command is ended, and nothing is loaded", [&] {

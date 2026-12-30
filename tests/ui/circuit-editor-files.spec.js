@@ -9,13 +9,7 @@ describe("Circuit editor, new circuit and files", () => {
   const files = () => editor().files;
   const $ = (id) => document.getElementById(id);
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const ctrlS = () => document.body.dispatchEvent(new KeyboardEvent("keydown", {bubbles: true, cancelable: true, key: "s", code: "KeyS", ctrlKey: true}));
   const read = async (path) => JSON.parse(await call("sf.files.read", path));
   const parts = (circuit) => ({name: circuit.name, components: circuit.components.map(({pin, ...part}) => part), wires: circuit.wires});

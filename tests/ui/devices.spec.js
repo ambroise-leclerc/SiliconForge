@@ -6,13 +6,7 @@ jasmine.getEnv().configure({random: false});
 describe("Bench devices", () => {
   const sf = () => window.siliconForge;
   const devices = () => sf().devices;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!predicate()) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const plate = (id) => devices().faceplate(id);
   const read = (id, name) => plate(id).querySelector(`[data-read=${name}]`).textContent;
   const change = (input, value) => {

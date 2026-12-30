@@ -4,13 +4,7 @@ jasmine.getEnv().configure({random: false});
 
 describe("Registry of panels and commands", () => {
   const sf = () => window.siliconForge;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const registry = () => sf().registry;
   const entries = (items) => items.flatMap((item) => (item.items ? entries(item.items) : item.id ? [item] : []));
 

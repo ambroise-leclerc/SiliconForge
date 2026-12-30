@@ -9,13 +9,7 @@ describe("Circuit editor, support of the circuit", () => {
   const inspector = () => editor().inspector;
   const $ = (id) => document.getElementById(id);
   const call = (name, ...args) => webFront.cppFunction(name)(...args);
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   // The view is built again a moment after the circuit changes: the board to wait for is another one than the one drawn before.
   const drawnAnew = (before) => until(() => {
     const now = document.querySelector("#breadboard svg.breadboard");

@@ -13,13 +13,7 @@ describe("Circuits", () => {
     try { await promise; } catch (error) { return error; }
     throw new Error("the call did not reject");
   };
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!predicate()) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${typeof what === "function" ? what() : what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   /** Two frames after a pause: the second one covers no simulated time, so it carries present values, not averages. */
   const freeze = async () => {
     await sf().pause();

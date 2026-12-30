@@ -5,13 +5,7 @@ jasmine.getEnv().configure({random: false});
 
 describe("New card by environment", () => {
   const sf = () => window.siliconForge;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const card = () => document.querySelector(".sf-card");
   const radios = (name) => [...card().querySelectorAll(`input[name=${name}]`)];
   const tileOf = (radio) => radio.closest("label");

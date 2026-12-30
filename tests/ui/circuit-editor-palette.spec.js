@@ -11,13 +11,7 @@ describe("Circuit editor, palette", () => {
   const world = () => board().querySelector(".bb-world");
   const dialog = () => document.querySelector('#breadboard [role="dialog"].pal-panel');
   const field = () => dialog().querySelector(".pal-search");
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const key = (name, options = {}, target = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
   const type = (text) => { field().value = text; field().dispatchEvent(new Event("input", {bubbles: true})); };
   const screenOf = (spec) => {

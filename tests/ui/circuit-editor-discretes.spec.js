@@ -6,13 +6,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
 describe("Circuit editor, discrete parts", () => {
   const sf = () => window.siliconForge;
   const editor = () => sf().circuitEditor;
-  const until = async (predicate, what, timeoutMs = 10000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const {until} = specSupport;
   const part = async (id) => (await sf().circuit()).components.find((component) => component.id === id);
 
   beforeAll(async () => {

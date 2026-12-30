@@ -6,13 +6,7 @@ jasmine.DEFAULT_TIMEOUT_INTERVAL = 90000;
 describe("Accessibility of the window", () => {
   const sf = () => window.siliconForge;
   const editor = () => sf().circuitEditor;
-  const until = async (predicate, what, timeoutMs = 20000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const until = specSupport.untilWithin(20000);
   const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const click = (selector) => document.querySelector(selector)?.click();
 

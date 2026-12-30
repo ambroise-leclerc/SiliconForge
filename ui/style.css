@@ -972,7 +972,7 @@ small { font-size: var(--text-xs); }
 
 /* Building the project (ui/build.js, #346): the verdict, the messages of the tools, what each command printed. */
 .build-title { display: flex; gap: var(--space-4); align-items: baseline; flex-wrap: wrap; margin: var(--space-4) 0 var(--space-2); font-size: var(--text-s); overflow-wrap: anywhere; }
-.verdict[data-status="built"] { color: var(--ok); border-color: var(--ok); }
+.verdict[data-status="built"], .verdict[data-status="programmed"] { color: var(--ok); border-color: var(--ok); }
 .verdict[data-status="failed"] { color: var(--error); border-color: var(--error); }
 .verdict[data-status="notLoaded"], .verdict[data-status="stopped"] { color: var(--warn); border-color: var(--warn); }
 .verdict[data-status="stale"] { color: var(--muted); }
@@ -986,6 +986,7 @@ small { font-size: var(--text-xs); }
 .build-start .hint { margin: var(--space-3) 0; }
 .build-tools { margin: var(--space-3) 0; overflow-wrap: anywhere; }
 .build-export { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-3) 0; }
+.build-export button { flex: none; white-space: nowrap; }
 .build-export output { overflow-wrap: anywhere; }
 .build-problems { margin: var(--space-3) 0 0; padding-left: 20px; font-size: var(--text-s); }
 .build-tools[data-state="missing"] { color: var(--warn); }

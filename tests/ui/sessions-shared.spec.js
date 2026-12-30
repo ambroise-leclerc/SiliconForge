@@ -11,13 +11,7 @@ describe("Two pages of the service", () => {
   const framed = window.parent !== window;
   const second = framed && location.pathname === window.parent.location.pathname;
 
-  const until = async (condition, what) => {
-    const deadline = performance.now() + 15000;
-    while (!condition()) {
-      if (performance.now() > deadline) throw new Error("timeout waiting for " + what);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const until = specSupport.untilWithin(15000);
   const ready = (page) => until(() => page.siliconForge?.mode && page.siliconForge.state && page.siliconForge.session,
     "the page of " + page.location.pathname);
 

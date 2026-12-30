@@ -13,13 +13,7 @@ describe("Circuit editor, layout of the window", () => {
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  const until = async (predicate, what, timeoutMs = 20000) => {
-    const deadline = performance.now() + timeoutMs;
-    while (!(await predicate())) {
-      if (performance.now() > deadline) throw new Error(`timeout waiting for ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-  };
+  const until = specSupport.untilWithin(20000);
   const circuitText = (count) => {
     const components = [], wires = [];
     for (const row of ["a", "c", "h", "j"])
