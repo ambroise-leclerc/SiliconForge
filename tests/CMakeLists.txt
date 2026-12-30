@@ -314,6 +314,10 @@ if(SILICONFORGE_BUILD_APP)
         # environment, the examples and the dropped files that follow it.
         webfront_add_jasmine_test(NAME UI-EnvironmentWindow TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/environment-window.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
+        # What the window shows of a processor (#315): the registers, the flags and the Debug view from the provider of
+        # its architecture, the lamp of the LED of the board from the description of the chip.
+        webfront_add_jasmine_test(NAME UI-ProcessorViews TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/processor-views.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 180)
         # A chip without a processor in the window (#305): an FPGA selected, its frames, what only a processor does.
         webfront_add_jasmine_test(NAME UI-Fpga TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/fpga.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)

@@ -6,9 +6,11 @@
 "use strict";
 
 window.SiliconForgeDebug = (root, {call, panel}) => {
-  const avr = window.SiliconForgeAvr;
+  // What is known of the processor comes from the provider of its architecture (ui/architectures.js): without one,
+  // no listing, no step over a call, no call stack.
+  const provider = () => window.SiliconForgeArchitectures.get(state?.arch);
   const $ = (selector) => root.querySelector(selector);
-  const hex = avr.hex;
+  const hex = (value, digits = 2) => `0x${value.toString(16).toUpperCase().padStart(digits, "0")}`;
   const code = $("[data-debug=code]"), where = $("[data-debug=where]");
   const io = $("[data-debug=io]"), ioList = $("[data-debug=io-list]"), ioFilter = $("[data-debug=io-filter]");
   const memory = $("[data-debug=memory]"), memoryDump = $("[data-debug=memory-dump]");
@@ -79,11 +81,12 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     const offset = /\+0x([0-9a-f]+)$/i.exec(state.symbol ?? "");
     if (state.symbol) { const start = pc - (offset ? Number.parseInt(offset[1], 16) : 0); if (start >= from && start <= pc) known.push(start); }
     certainFrom = Math.min(pc, ...known);
+    const {disassemble, unit} = provider();
     let listed = [];
-    for (let start = from; start <= certainFrom; start += 2) {
-      listed = avr.disassemble(bytes.slice(start - from), start).filter((line) => line.address < certainFrom);
+    for (let start = from; start <= certainFrom; start += unit) {
+      listed = disassemble(bytes.slice(start - from), start).filter((line) => line.address < certainFrom);
       const last = listed.at(-1);
-      if (!last ? start === certainFrom : last.address + 2 * last.words.length === certainFrom) break;
+      if (!last ? start === certainFrom : last.address + last.size === certainFrom) break;
       listed = [];
     }
     // From a known start to the next one, and from the program counter on: what is read from one known start may not
@@ -91,8 +94,8 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     const starts = [...new Set([...known, pc])].sort((a, b) => a - b);
     starts.forEach((start, index) => {
       const end = starts[index + 1] ?? Infinity;
-      for (const line of avr.disassemble(bytes.slice(start - from), start)) {
-        if (line.address + 2 * line.words.length > end) break;
+      for (const line of disassemble(bytes.slice(start - from), start)) {
+        if (line.address + line.size > end) break;
         listed.push(line);
       }
     });
@@ -142,7 +145,6 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     memoryDump.textContent = rows.join("\n");
   };
 
-  const isCall = (line) => /^(call|rcall|icall|eicall)\b/.test(line?.text ?? "");
   /** One instruction; a call runs to the instruction after it, through a breakpoint of its own that is removed there. */
   let preparing = false;  // A step over is reading what it needs: a second one asked meanwhile does nothing
   const stepOver = async () => {
@@ -152,12 +154,13 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   };
   const beginStep = async () => {
     // While the emulation runs, the program counter shown is already behind: one step, as Step does, which stops it.
-    if (state.arch !== "avr" || state.running) { await call("sf.step"); return true; }
+    const known = provider();
+    if (!known?.disassemble || state.running) { await call("sf.step"); return true; }
     const pc = pcOf(state);
     // The instruction at the program counter, read now: the listing may be of another instant.
-    const line = window.SiliconForgeAvr.disassemble([...await call("sf.debug.read", "program", pc, 4)], pc)[0];
-    if (!isCall(line)) { await call("sf.step"); return true; }
-    const next = pc + 2 * line.words.length;
+    const line = known.disassemble([...await call("sf.debug.read", "program", pc, 4)], pc)[0];
+    if (!line || !known.isCall(line)) { await call("sf.step"); return true; }
+    const next = pc + line.size;
     // A breakpoint the person has there stays theirs: the set is read now, not taken from the listing.
     breakpoints = new Set([...await call("sf.breakpoints")]);
     const added = !breakpoints.has(next);
@@ -203,27 +206,19 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   /** The stack pointer, read now (it moves at each call), and the registers it was read from. */
   const readSp = async () => {
     const list = JSON.parse(await call("sf.debug.registers"));
-    const value = (name) => list.find(([other]) => other === name)?.[2];
-    // The registers the description names, else where every classic AVR has it.
-    let low = value("SPL"), high = value("SPH") ?? 0;
-    if (low === undefined) [low, high] = [...await call("sf.debug.read", "data", 0x5D, 2)];
-    return {sp: (high << 8) | low, list};
+    const sp = await provider().stack.pointer(list, async (address, count) => [...await call("sf.debug.read", "data", address, count)]);
+    return {sp, list};
   };
   const readStack = async () => {
     const {sp, list} = await readSp();
-    const size = list.some(([name]) => name === "EIND") ? 3 : 2;  // Bytes of a return address: three beyond 128 KiB of program
+    const walk = provider().stack;
+    const size = walk.returnBytes(list);  // Bytes of a return address
     const bytes = [...await call("sf.debug.read", "data", sp + 1, 256)];
     const found = [];
     for (let index = 0; index + size <= bytes.length && found.length < 16; ++index) {
-      // A return address is pushed low byte first on a stack that grows down: its high byte is the first met.
-      const back = bytes.slice(index, index + size).reduce((sum, byte) => sum * 256 + byte, 0) * 2;
+      const back = walk.address(bytes.slice(index, index + size));
       if (back < 4) continue;
-      const first = await wordAt(back - 4), second = await wordAt(back - 2);
-      if (second === null) continue;
-      let frame = null;
-      if (first !== null && (first & 0xFE0E) === 0x940E) frame = {from: back - 4, target: ((((first >> 3) & 0x3E) | (first & 1)) * 0x10000 + second) * 2};
-      else if ((second & 0xF000) === 0xD000) frame = {from: back - 2, target: back + ((second & 0xFFF) - (second & 0x800 ? 0x1000 : 0)) * 2};
-      else if (second === 0x9509 || second === 0x9519) frame = {from: back - 2, target: null};
+      const frame = await walk.callBefore(back, wordAt);
       if (!frame) continue;
       found.push({...frame, back});
       index += size - 1;
@@ -256,7 +251,7 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
   const renderWhere = () => {
     if (!state || !supported) return;
     const stoppedOn = state.stop === "watchpoint" && !state.running ? `stopped: ${hex(watched.hit, 4)}${nameOf(watched.hit) ? ` ${nameOf(watched.hit)}` : ""} was accessed` : "";
-    where.textContent = state.arch !== "avr" ? `no listing for ${state.arch}` : [state.symbol ? `in ${state.symbol}` : "", stoppedOn].filter(Boolean).join(" · ");
+    where.textContent = !provider()?.disassemble ? `no listing for ${state.arch}` : [state.symbol ? `in ${state.symbol}` : "", stoppedOn].filter(Boolean).join(" · ");
     // The row of the watchpoint that stopped it says so with the same frame as the message.
     for (const row of watchList.children) row.classList.toggle("current", Boolean(stoppedOn) && Number(row.dataset.address) === watched.hit);
   };
@@ -317,14 +312,14 @@ window.SiliconForgeDebug = (root, {call, panel}) => {
     const key = `${pc}:${state.firmware ?? ""}:${state.chipRevision ?? ""}:${state.serialRevision ?? ""}`;
     // The function of the firmware the program counter is in, when the firmware came with its symbols.
     renderWhere();
-    if (state.arch !== "avr") { if (lines.length) { lines = []; code.replaceChildren(); } shownAt = null; }
+    if (!provider()?.disassemble) { if (lines.length) { lines = []; code.replaceChildren(); } shownAt = null; }
     busy = true;
     try {
-      if (state.arch === "avr" && (force || key !== shownAt)) { await readCode(pc); shownAt = key; }
+      if (provider()?.disassemble && (force || key !== shownAt)) { await readCode(pc); shownAt = key; }
       if (io.open && (force || !state.running || now - lastRead >= 250)) await readRegisters();
       if (memory.open && (force || !state.running || now - lastRead >= 250)) await readMemory();
       // The stack of a running program changes at every call: read when it stops, or when asked.
-      if (stack.open && state.arch === "avr" && (force || !state.running)) await readStack();
+      if (stack.open && provider()?.stack && (force || !state.running)) await readStack();
       if (watch.open || state.stop === "watchpoint") await readWatch();
       lastRead = now;
     } catch (error) {

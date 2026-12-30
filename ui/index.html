@@ -43,6 +43,7 @@
   <script src="vendor/prism/prism-rust.min.js" defer></script>
   <script src="vendor/prism/prism-verilog.min.js" defer></script>
   <script src="vendor/prism/prism-vhdl.min.js" defer></script>
+  <script src="architectures.js" defer></script>
   <script src="avr-disasm.js" defer></script>
   <script src="debug.js" defer></script>
   <script src="bench.js" defer></script>
@@ -206,7 +207,7 @@
         <button type="button" class="small toggle" id="drawer-side" aria-pressed="false" hidden
           title="Show the side column over the board, as a drawer">Side column</button>
         <span class="leds">
-          <span class="led" id="led-l"><span class="lamp"></span>L <small>D13</small></span>
+          <span class="led" id="led-l" data-absent><span class="lamp"></span><span data-led="name"></span> <small></small></span>
           <span class="led tx" id="led-tx"><span class="lamp"></span>TX</span>
           <span class="led rx" id="led-rx"><span class="lamp"></span>RX</span>
         </span>
@@ -482,7 +483,7 @@
             <pre class="debug-dump" data-debug="memory-dump" tabindex="0" aria-label="Bytes of the memory"></pre>
           </details>
           <details class="debug-fold" data-debug="general">
-            <summary>General registers <span class="muted">r0 to r31</span></summary>
+            <summary>General registers <span class="muted" id="general-title"></span></summary>
             <div class="registers" id="registers"></div>
           </details>
         </div>

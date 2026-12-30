@@ -176,6 +176,9 @@ le registre. Les adresses et valeurs de reset viennent du JSON.
 `port` (ou `null` pour l'alimentation), les `functions`, l'étiquette de carte `label` et
 les `labels` de présentation avec leurs `slotKinds`. Une étiquette `TXD:serial` choisit
 la couleur « serial ». `sf.chip()` sert ces données aux vues Pinout et Breadboard.
+`led`, facultatif, nomme la LED que portent les cartes de la puce : `{"port": "PB5", "name": "L"}` pour
+l'ATmega328P. La fenêtre en fait un témoin, qui porte ce nom et l'étiquette de carte de la broche ; une puce qui
+n'en nomme pas n'a pas de témoin.
 Le champ `breadboard` des premières descriptions est encore accepté par le schéma mais n'est plus lu : le
 circuit autour de la puce a son propre format ([guide](CIRCUITS.md)). Une puce sans circuit affiche son
 brochage et une plaque nue aux broches interactives.

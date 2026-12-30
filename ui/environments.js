@@ -34,6 +34,7 @@ window.SiliconForgeEnvironments = (() => {
     serial: ".panel.serial",
     leds: ".leds",
     signals: '.device-bar [data-device="signals"]',
+    debug: "#flags, #debug",  // What a processor has: its flags, its program, its stack, its memory
   });
   /** The controls an environment may be without, by name. */
   const commands = Object.freeze({step: "#step"});
@@ -116,7 +117,7 @@ window.SiliconForgeEnvironments = (() => {
     holds: {title: "CPU", hint: "The bench, the serial monitor and the CPU"},
     // The clock of a microcontroller is its own.
     chip: (state) => `${state.mcu} · ${state.clockHz / 1e6} MHz`,
-    parts: ["serial", "leds"], commands: ["step"],
+    parts: ["serial", "leds", "debug"], commands: ["step"],
     examples: (example) => (example.environment ?? "mcu") === "mcu",
     starters: ["circuit"],
   });
@@ -131,7 +132,7 @@ window.SiliconForgeEnvironments = (() => {
     // An FPGA has the clock its board gives it, which the frame does not say: its clockHz is the time base of the
     // simulation, not a frequency to show.
     chip: (state) => state.mcu,
-    parts: ["signals"],  // Nothing to execute one instruction of: no Step
+    parts: ["signals"],  // No processor: nothing to execute one instruction of (no Step), nothing to debug
     examples: (example) => example.environment === "fpga",
     // A netlist Yosys wrote has modules, where a circuit has a board.
     json: (parsed) => (parsed && typeof parsed === "object" && "modules" in parsed ? "design" : null),

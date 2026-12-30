@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Les vues du processeur viennent de son architecture et de la description de sa puce : registres, drapeaux, listing et pile d’appels par un fournisseur (`ui/architectures.js`, l’AVR d’abord), et le témoin de la LED de carte par `package.led` de la description. Un FPGA n’a plus ni drapeaux ni vue Debug dans sa section Design (#315).
 - La fenêtre se compose d’après l’environnement de sa puce, et garde une disposition pour chacun : la vue de la plaque, les sections repliées, l’onglet de la colonne latérale et les appareils du banc d’un FPGA ne sont plus ceux d’un microcontrôleur. La galerie montre d’abord les exemples de l’environnement, et la netliste d’un design déposée sur la fenêtre avec ses contraintes est chargée (#313).
 - L’appareil Design signals garde, pour chaque design, les signaux que vous avez choisis : le design qui revient (après un redémarrage, ou un passage par un microcontrôleur) les retrouve (#347).
 - La section Build dit quels outils de la chaîne ouverte sont sur le poste avant qu’une construction ne soit tentée, et comment y remédier quand Yosys manque (#391).
