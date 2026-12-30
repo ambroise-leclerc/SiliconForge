@@ -42,7 +42,7 @@ jobs:
         # build: this job has been killed, or has run past its time limit, in the last and heaviest compilations.
         run: >
           mkdir -p build && cd build &&
-          cmake .. -G Ninja -DSILICONFORGE_WARNINGS_AS_ERRORS=ON -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE"
+          cmake .. -G Ninja -DSILICONFORGE_WARNINGS_AS_ERRORS=ON -DCPM_SOURCE_CACHE="$CPM_SOURCE_CACHE" -DSILICONFORGE_APPLICATION_COMPILE_JOBS=2
           "-DCMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/time;-f;peak-kB=%M,seconds=%e"
       - name: Build
         # The memory of the machine and its three largest processes, every 30 seconds: a build that stalls shows where.

@@ -82,6 +82,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- Construire depuis les sources demande moitié moins de mémoire : la plus grosse compilation passe de 8,8 à 4,4 Go avec GCC, le pont étant compilé une seule fois et chaque type d’application WebFront dans sa propre unité (#393).
 - La tension d’alimentation vient de la puce au lieu d’être fixée à 5 V : le rail du circuit, les sorties, les tirages et les seuils d’un FPGA sont à 3,3 V ; la trame d’état et la description de la puce disent `supplyVoltage`. Rien ne change pour les trois AVR, à 5 V (#304).
 - La trame d’état dit `processor` et `environment` ; pour une puce sans processeur, `pc` est `null` et ce qui demande un processeur (firmware, pas à pas, points d’arrêt) est refusé avec `siliconforge.noProcessor` (#305).
 - En mode focus, les instruments et la colonne latérale reviennent chacun par-dessus la plaque, en tiroir, depuis un bouton de l’en-tête de la carte ; `Échap` ou le même bouton les retire.
