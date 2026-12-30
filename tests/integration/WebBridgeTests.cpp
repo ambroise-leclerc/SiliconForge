@@ -2327,6 +2327,8 @@ const Scenario theAgentWorksOnAnFpgaWithItsOwnTools{"The agent is told how a des
         checkEqual(built.at("diagnostics")[0].at("path"), "rtl/blink.v");
         checkEqual(built.at("emulation").at("firmware"), "top.json");
         checkEqual(built.at("emulation").at("environment"), "fpga");
+        checkEqual(built.at("emulation").at("running"), true);  // What it loaded runs: the agent is about to read its pins
+        checkEqual(data(tool(bridge, "build", {{"run", false}})).at("emulation").at("running"), false);
         // Other commands are not those the person agreed to: refused again, until the person agrees to them.
         auto more = commands;
         more.push_back("echo one more");

@@ -1897,7 +1897,7 @@ private:
                                "circuit_edit to build the circuit around the chip (catalog_search, circuit_find_place; the diagnostics say what is "
                                "missing). 2) Write the design in Verilog in the project directory, with a constraints file (.cst) that places its "
                                "ports on the pins of the chip (IO_LOC \"led\" 10;). 3) Make its netlist: if the project has a manifest "
-                               "(siliconforge.json) that names build commands, call build, which runs them and loads the design; otherwise run the "
+                               "(siliconforge.json) that names build commands, call build, which runs them, loads the design and runs it; otherwise run the "
                                "generic synthesis yourself (yosys -q -p \"read_verilog top.v; hierarchy -check -top top; proc; opt; memory -nomap; "
                                "opt; write_json top.json\"), then load_design that netlist with its constraints (it runs). 4) read_pins or measure to "
                                "check the result, and tell the person what the window shows. Do not stop at source code.", mcu);
@@ -1946,6 +1946,10 @@ private:
                        const auto placed = sources.readBytes(constraints, 8u << 20);
                        if (!placed)
                            throw mcp::ToolError{placed.error().message};
+                       // The limits of the session, as for a design the page loads (sf.loadDesign).
+                       checkSize("netlist", netlist->size(), capabilities.firmwareLimit);
+                       checkSize("constraints", placed->size(), capabilities.jsonLimit);
+                       checkSize("design", design::pack(*netlist, *placed).size(), capabilities.firmwareLimit);
                        installDesign(std::filesystem::path{design}.filename().string(), *netlist, *placed);
                        if (run)
                            simulation.run();
@@ -1958,10 +1962,11 @@ private:
                        "agreed to in the window are run: otherwise the tool is refused with the commands, and the person presses Build in the Build "
                        "section of the window, where they are shown, before you call it again. Returns the status (built, failed, or notLoaded "
                        "with the reason), the diagnostics of the tools (file, line, severity, message), the end of what each command printed, what "
-                       "the design uses of the chip and its timing when the manifest names those reports, and the status of the emulation. A build "
-                       "may last minutes.",
-                       schema(), true,
-                       {}, [this](const Json&, const std::function<bool()>&) {
+                       "the design uses of the chip and its timing when the manifest names those reports, and the status of the emulation. What "
+                       "was loaded runs, unless run is false. A build may last minutes.",
+                       schema({{"run", {{"type", "boolean"}, {"default", true}}}}), true,
+                       {}, [this](const Json& arguments, const std::function<bool()>&) {
+                           const auto run = mcp::flag(arguments, "run", true);
                            std::vector<std::string> agreed;
                            {
                                std::scoped_lock lock{approvedMutex};
@@ -1982,6 +1987,10 @@ private:
                                }
                            }
                            answer.erase("manifest");
+                           // What was loaded is left at its reset, as after Build in the window: it is run for the agent,
+                           // which is about to read its pins.
+                           if (run && answer.at("status") == "built" && !answer.at("loaded").is_null())
+                               simulation.run();
                            answer["emulation"] = agentStatus();
                            return answer;
                        }});
