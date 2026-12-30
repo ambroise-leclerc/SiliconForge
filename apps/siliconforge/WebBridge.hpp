@@ -2722,21 +2722,32 @@ private:
         app.cppFunction("sf.design.signals", [this] {
             return simulation.access([&](core::Device& mcu) {
                 followDesign(mcu);
-                nlohmann::json signals = nlohmann::json::array();
-                if (const auto* chip = dynamic_cast<const fpga::Device*>(&mcu); chip && chip->design())
+                nlohmann::json signals = nlohmann::json::array(), top = nullptr;
+                if (const auto* chip = dynamic_cast<const fpga::Device*>(&mcu); chip && chip->design()) {
+                    top = chip->design()->name();
                     for (const auto& signal : chip->design()->signals())
                         signals.push_back({{"name", signal.name}, {"width", signal.width}, {"hidden", signal.hidden}});
-                return nlohmann::json{{"signals", std::move(signals)}, {"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+                }
+                // The design these signals are those of, by its top and the number it was installed with: what a caller
+                // decides from this list is of that design, and of no other installed meanwhile.
+                return nlohmann::json{{"signals", std::move(signals)}, {"watched", watched}, {"top", std::move(top)}, {"revision", designRevision}}
+                    .dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });
         });
         // sf.design.watch(JSON array of names): watches these signals in place of those watched before, and returns
-        // what sf.design.signals does. Refused whole with unknownSignal, notAnFpga or overLimit.
+        // what sf.design.signals does. Refused whole with unknownSignal, notAnFpga or overLimit. In place of the array,
+        // {"names": [...], "revision": n} watches them only if the design is still the one sf.design.signals numbered
+        // n: a choice made for a design is not applied to another one installed meanwhile (refused with unknownSignal).
         app.cppFunction("sf.design.watch", [this](std::string text) {
             checkSize("signal names", text.size(), capabilities.jsonLimit);
-            const auto parsed = nlohmann::json::parse(text, nullptr, false);
+            const auto asked    = nlohmann::json::parse(text, nullptr, false);
+            const bool numbered = asked.is_object() && asked.contains("names") && asked.contains("revision") && asked.at("revision").is_number_unsigned();
+            const auto parsed   = numbered ? asked.at("names") : asked;
             if (!parsed.is_array() || !std::ranges::all_of(parsed, [](const nlohmann::json& name) { return name.is_string(); }))
                 throw webfront::BridgeError{std::string{error_code::unknownSignal}, "The signals to watch are a JSON array of names"};
             return simulation.access([&](core::Device& mcu) {
+                if (numbered && asked.at("revision").get<unsigned>() != designRevision)
+                    throw webfront::BridgeError{std::string{error_code::unknownSignal}, "Another design was installed since these signals were listed"};
                 watchDesign(mcu, parsed.get<std::vector<std::string>>());
                 return nlohmann::json{{"watched", watched}}.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
             });

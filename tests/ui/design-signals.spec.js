@@ -43,7 +43,7 @@ describe("The signals of a design in the window", () => {
   it("is a device of the FPGA environment only", async () => {
     // A microcontroller has no design: the device is not offered, and there is nothing to watch.
     expect(getComputedStyle(button()).display).toBe("none");
-    expect(await signals().signals()).toEqual({signals: [], watched: []});
+    expect(await signals().signals()).toEqual(jasmine.objectContaining({signals: [], watched: [], top: null}));
     expect((await refusal(signals().watch(["counter"]))).code).toBe("siliconforge.notAnFpga");
 
     await sf().loadExample("fpga_blink");
@@ -228,7 +228,7 @@ describe("The signals of a design in the window", () => {
     await sf().loadExample("blink");
     await sf().waitFor((state) => state.mcu === "ATmega328P" && state.processor === true, 20000);
     expect(getComputedStyle(button()).display).toBe("none");
-    expect(await signals().signals()).toEqual({signals: [], watched: []});
+    expect(await signals().signals()).toEqual(jasmine.objectContaining({signals: [], watched: [], top: null}));
     // The device it showed gives its place back to the logic analyser.
     await until(() => device().hidden && !document.querySelector('#instruments [data-device-group="analyser"]').hidden, "the analyser back");
     expect(sf().devices.visible).toEqual(["logic"]);
@@ -259,6 +259,13 @@ describe("The signals of a design in the window", () => {
     expect(await signals().restore()).toEqual(["led"]);
     // It is now what was kept: there is nothing to change.
     expect(await signals().restore()).toBeNull();
+    // A choice listed for a design is not applied to another one installed since: the application refuses it.
+    const listed = await signals().signals();
+    expect([listed.top, listed.revision]).toEqual(["blink", sf().state.design.revision]);
+    const stale = await refusal(call("sf.design.watch", JSON.stringify({names: ["counter"], revision: listed.revision - 1})));
+    expect(stale.code).toBe("siliconforge.unknownSignal");
+    expect((await signals().signals()).watched).toEqual(["led"]);
+    expect(JSON.parse(await call("sf.design.watch", JSON.stringify({names: ["led"], revision: listed.revision}))).watched).toEqual(["led"]);
     // The design goes and comes back while the device is hidden. The application carries over the signals both designs
     // have (the LED): shown again, the device gives the design the whole choice that was made for it.
     await signals().watch(["counter", "led"]);

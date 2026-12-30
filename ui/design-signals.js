@@ -337,22 +337,21 @@ window.SiliconForgeDesignSignals = (root, host) => {
    * made for keeps what was carried over. Resolves to the signals watched, null when nothing had to change.
    */
   async function restore() {
-    const top = host.state?.design?.top ?? null;
-    if (!top || !Array.isArray(allKept()[top])) return null;
-    const names = keptFor(top);
-    const revision = host.state.design.revision ?? 0, chosen = choices;
-    // What the design has and what is watched are asked of the application, where they are true now: the state the
-    // page is sent may be a frame late.
+    const chosen = choices;
+    // The design, what it has and what is watched are asked of the application, where they are true together: the
+    // state the page is sent may be a frame late, and name the design before.
     const now = JSON.parse(await host.call("sf.design.signals"));
-    // Meanwhile another design was installed (even one of the same name: the answer was of the one before), or the
-    // person chose signals: the choice kept is not applied over either.
-    const shown = host.state?.design;
-    if (shown?.top !== top || (shown?.revision ?? 0) !== revision || choices !== chosen) return null;
+    const top = now.top ?? null;
+    // The person chose signals meanwhile: the choice kept is not applied over theirs.
+    if (!top || choices !== chosen || !Array.isArray(allKept()[top])) return null;
+    const names = keptFor(top);
     const has = new Set(now.signals.map((signal) => signal.name));
     const still = names.filter((name) => has.has(name));
     // Already the choice that was kept: no new capture is started for nothing.
     if (still.length === now.watched.length && still.every((name, index) => name === now.watched[index])) return null;
-    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify(still)));
+    // Watched only if the design is still the one that was listed: another one installed meanwhile is refused, and the
+    // look is made again for it.
+    const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify({names: still, revision: now.revision})));
     listed = {...listed, watched: answer.watched};
     await poll(true);
     return answer.watched;
