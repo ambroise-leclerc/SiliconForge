@@ -298,11 +298,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
   const keptKey = "siliconforge.design.watched";  // {top: [names]}, the most recent designs last
   const maxKept = 24;
   const prefs = window.SiliconForgePrefs;
+  // An object without a prototype: the name of a module is any identifier, "__proto__" included.
   const allKept = () => {
+    const kept = Object.create(null);
     try {
       const all = JSON.parse(prefs.get(keptKey) ?? "{}");
-      return all && typeof all === "object" && !Array.isArray(all) ? all : {};
-    } catch { return {}; }
+      if (all && typeof all === "object" && !Array.isArray(all)) for (const [top, names] of Object.entries(all)) kept[top] = names;
+    } catch { /* Nothing kept that can be read */ }
+    return kept;
   };
   const keptFor = (top) => { const names = allKept()[top]; return Array.isArray(names) ? names.filter((name) => typeof name === "string") : []; };
   function keep(top, names) {
@@ -449,6 +452,7 @@ window.SiliconForgeDesignSignals = (root, host) => {
   let seenTop = null;     // The design last seen, whether the device is shown or not
   let attempted = false;  // The kept choice was looked at for this appearance of the design: once each time it appears
   let restoring = false;
+  let retryAt = 0;        // Not before this instant, after an attempt the application did not answer
   // What the application kept may arrive after the device was first shown: the choice is looked at again.
   prefs.onRestore(keptKey, () => { attempted = false; });
   setInterval(() => {
@@ -462,10 +466,11 @@ window.SiliconForgeDesignSignals = (root, host) => {
     if (state && state.environment !== "fpga") { host.leave?.(); return; }
     const watched = state?.design?.watched ?? 0;
     // A design that appears gets the choice the person made for it, whatever was carried over from the one before.
-    if (top && !attempted && !restoring) {
+    if (top && !attempted && !restoring && performance.now() >= retryAt) {
       attempted = true;
       restoring = true;
-      restore().catch(() => null).finally(() => { restoring = false; draw(); });
+      // An attempt that fails (the application did not answer) is made again, a little later, for the same design.
+      restore().catch(() => { attempted = false; retryAt = performance.now() + 2000; }).finally(() => { restoring = false; draw(); });
     }
     if (!watched && !capture.signals.length) { draw(); return; }
     if (view.live || (wasRunning && !state?.running) || watched !== capture.signals.length) poll(!view.live);
