@@ -168,6 +168,17 @@ const Scenario aFirmwareLoadedByTheToolRuns{"load_firmware shows the firmware it
     // The code of a refusal of the window goes with its message.
     const auto unknown = call(session, "set_component", {{"component", "nothing"}, {"state", "pressed"}, {"value", 1}});
     checkEqual(unknown.at("_meta").at("webfront/error").at("code"), "siliconforge.unknownComponent");
+    // The tools of a design (#386) answer through the MCP too. This window shows a microcontroller, which takes none,
+    // and its project has no manifest: both are refused, with what to correct.
+    for (const char* file : {"blink.json", "tang-nano-4k.cst"})
+        std::filesystem::copy_file(std::filesystem::path{SILICONFORGE_SOURCE_DIR} / "designs" / "blink" / file, directory.path / file);
+    checkEqual(data(call(session, "status")).at("environment"), "mcu");
+    const auto design = call(session, "load_design", {{"design", "blink.json"}, {"constraints", "tang-nano-4k.cst"}});
+    checkEqual(design.at("isError"), true);
+    checkEqual(design.at("_meta").at("webfront/error").at("code"), "siliconforge.notAnFpga");
+    const auto built = call(session, "build");
+    checkEqual(built.at("isError"), true);
+    check(built.at("content")[0].at("text").get<std::string>().contains("no manifest"));  // What to correct, in words
     checkEqual(data(call(session, "set_voltage", {{"pin", "A0"}, {"volts", 2.5}})).at("volts"), 2.5);
 }};
 
