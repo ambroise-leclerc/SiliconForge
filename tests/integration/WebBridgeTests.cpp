@@ -727,6 +727,8 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         project({{"sources", {"rtl/blink.v", "rtl/pkg.vhd", "gen/top.py"}}, {"top", "blink"}});
         const auto given = Json::parse(web.call("sf.project.gowin"));
         checkEqual(given.at("project").at("path"), "blink.gprj");
+        checkEqual(given.at("project").at("state"), "new");
+        checkEqual(given.at("timing").at("state"), "new");
         // As the projects of the maker of the board are written: the part, then the files with their kind.
         checkEqual(given.at("project").at("text").get<std::string>(),
                    "<?xml version=\"1\" encoding=\"UTF-8\"?>\n<!DOCTYPE gowin-fpga-project>\n<Project>\n    <Template>FPGA</Template>\n    <Version>5</Version>\n"
@@ -766,7 +768,12 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         const auto again = Json::parse(web.call("sf.project.gowin.write"));
         check(again.at("written").empty());
         check(again.at("unchanged") == Json::array({"blink.sdc", "blink.gprj"}));
+        checkEqual(Json::parse(web.call("sf.project.gowin")).at("project").at("state"), "same");
+        // A project file that says something else, one the person may have written: said to be replaced, then replaced.
         { std::ofstream{directory / "blink.gprj", std::ios::binary} << "<Project/>\n"; }
+        const auto warned = Json::parse(web.call("sf.project.gowin"));
+        checkEqual(warned.at("project").at("state"), "replaces");
+        checkEqual(warned.at("timing").at("state"), "same");
         const auto replaced = Json::parse(web.call("sf.project.gowin.write"));
         check(replaced.at("written") == Json::array({"blink.gprj"}));
         check(replaced.at("unchanged") == Json::array({"blink.sdc"}));

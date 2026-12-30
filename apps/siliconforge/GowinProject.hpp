@@ -91,7 +91,8 @@ struct Clock {
 };
 
 /// The constraints of time (.sdc): one clock per port a clock of the board reaches, with its period in nanoseconds to
-/// the picosecond and a waveform that is high for its first half.
+/// the picosecond and a waveform that is high for its first half. The comment starts with "//", as the ones Gowin EDA
+/// writes at the head of its own .sdc files do (hdmi.sdc of the examples of Sipeed), not with the "#" of Tcl.
 [[nodiscard]] inline std::string timingFile(const std::vector<Clock>& clocks) {
     std::string text = "// The clocks of the board, written by SiliconForge for Gowin EDA.\n";
     for (const auto& clock : clocks) {

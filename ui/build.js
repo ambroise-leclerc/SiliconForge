@@ -52,11 +52,11 @@ export const createBuild = (root, host) => {
     // build was refused.
     // A project without a manifest is offered a design to start, when the chip of the window is an FPGA.
     const offer = Boolean(project && !project.problem && manifest && !manifest.declared && templates.length && host.fpga?.());
-    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer);
+    root.hidden = !host.canBuild() || !project || !(project.problem || (manifest?.declared && commands.length) || result || failure || unread || offer || exportable());
     if (root.hidden) return;
     $("[data-section=start]").hidden = !offer;
-    // A design for a board whose chip Gowin makes is also written as a project for its tools (#301). Offered where
-    // the project is built: the section is not there for this alone.
+    // A design for a board whose chip Gowin makes is also written as a project for its tools (#301): the section is
+    // there for it even when the manifest names no command, for a project that is built with those tools only.
     $("[data-section=export]").hidden = !exportable();
     $("[data-readout=exported]").textContent = exported;
     // The synthesis programs of the machine, said before a build is tried: for a design, built or to be started.
@@ -367,7 +367,15 @@ export const createBuild = (root, host) => {
     exported = "";
     const given = JSON.parse(await host.call("sf.project.gowin"));
     const files = [given.project, given.timing].filter(Boolean);
-    exporting.querySelector("[data-list=files]").replaceChildren(...files.map((file) => h("li", {}, h("code", {}, file.path))));
+    // A file that is there with another text may be one the person wrote: said before it is replaced.
+    const said = {new: "", same: " (there already, unchanged)", replaces: " (replaces the file that is there)"};
+    exporting.querySelector("[data-list=files]").replaceChildren(
+      ...files.map((file) => h("li", {"data-state": file.state}, h("code", {}, file.path), said[file.state] ?? "")));
+    const replaced = files.filter((file) => file.state === "replaces");
+    const warning = exporting.querySelector("[data-readout=replaces]");
+    warning.hidden = replaced.length === 0;
+    warning.textContent = replaced.length ? `${replaced.map((file) => file.path).join(" and ")} ${replaced.length > 1 ? "are" : "is"} there with another text, and will be lost.` : "";
+    exporting.querySelector("button[value=write]").textContent = replaced.length ? "Replace" : "Write";
     exporting.querySelector("[data-readout=device]").textContent =
       `For the ${given.device.series} (${given.device.partNumber}). The project lists ${given.files.join(", ")}.`
       + (given.clocks.length ? ` Clock${given.clocks.length > 1 ? "s" : ""}: ${given.clocks.map((clock) => `${clock.port} at ${clock.hz / 1e6} MHz`).join(", ")}.` : "");
