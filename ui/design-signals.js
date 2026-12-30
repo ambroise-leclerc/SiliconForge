@@ -318,8 +318,11 @@ window.SiliconForgeDesignSignals = (root, host) => {
     prefs.set(keptKey, JSON.stringify(all));
   }
 
+  let choices = 0;  // The choices the person made: a restoration that is under way gives way to one
+
   /** Watches these signals in place of those watched: the application refuses a name the design does not have. */
   async function watch(names) {
+    ++choices;
     const top = host.state?.design?.top ?? null;
     const answer = JSON.parse(await host.call("sf.design.watch", JSON.stringify(names)));
     listed = {...listed, watched: answer.watched};
@@ -337,10 +340,14 @@ window.SiliconForgeDesignSignals = (root, host) => {
     const top = host.state?.design?.top ?? null;
     if (!top || !Array.isArray(allKept()[top])) return null;
     const names = keptFor(top);
+    const revision = host.state.design.revision ?? 0, chosen = choices;
     // What the design has and what is watched are asked of the application, where they are true now: the state the
     // page is sent may be a frame late.
     const now = JSON.parse(await host.call("sf.design.signals"));
-    if (host.state?.design?.top !== top) return null;
+    // Meanwhile another design was installed (even one of the same name: the answer was of the one before), or the
+    // person chose signals: the choice kept is not applied over either.
+    const shown = host.state?.design;
+    if (shown?.top !== top || (shown?.revision ?? 0) !== revision || choices !== chosen) return null;
     const has = new Set(now.signals.map((signal) => signal.name));
     const still = names.filter((name) => has.has(name));
     // Already the choice that was kept: no new capture is started for nothing.
