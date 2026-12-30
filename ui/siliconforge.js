@@ -886,6 +886,8 @@
     label.firstChild.textContent = `${program.load}\n            `;
     label.title = program.hint;
     label.closest(".project-group").querySelector("h3").textContent = program.noun;
+    $("project-menu").querySelector("summary").title = `The circuit, the ${program.noun.toLowerCase()} and the chip`;
+    $("drop-veil").querySelector("span").textContent = `${program.a[0].toUpperCase()}${program.a.slice(1)} (${program.accept.join(", ")}), a circuit or the description of a chip (.json)`;
     for (const [name, selector] of Object.entries(environments.commands))
       for (const control of document.querySelectorAll(selector)) control.disabled = !environment.commands.includes(name);
     for (const [name, selector] of Object.entries(environments.parts))
