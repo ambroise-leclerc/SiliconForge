@@ -100,6 +100,61 @@ describe("The signals of a design in the window", () => {
     expect(device().querySelector(".signals-empty").hidden).toBe(true);
   });
 
+  it("says which signals are ports of the design, with their pin, and ticks them all at once", async () => {
+    // The rows of the signals watched: the LED is an output of the design on the pin 10, the counter is inside it.
+    await until(() => rows()[1]?.dataset.port === "output", "the row of the LED said to be a port");
+    expect(rows()[1].title).toBe("led (out · pin 10)");
+    expect(rows()[0].dataset.port).toBeUndefined();
+    expect(rows()[0].title).toBe("counter");
+    device().querySelector(".signals-bar [data-action=signals-choose], [data-action=signals-choose]").click();
+    const chooser = signals().chooser;
+    await until(() => chooser.open, "the chooser");
+    const box = (name) => chooser.querySelector(`input[name=signal][value="${name}"]`);
+    const said = (name) => box(name).closest("label").querySelector(".signals-port")?.textContent ?? null;
+    expect(said("clk")).toBe("in · pin 45");
+    expect(said("key")).toBe("in · pin 15");
+    expect(said("led")).toBe("out · pin 10");
+    expect(said("counter")).toBeNull();
+    expect(box("led").closest("label").querySelector(".signals-port").dataset.direction).toBe("output");
+    // A bus says the pin of each bit, most significant first; a bit that is not placed keeps its place, and a long bus
+    // says its ends (the whole of it in the title).
+    expect(signals().portSaid({direction: "output", pins: [10, null, 12, 13]})).toBe("out · pins 13 12 – 10");
+    expect(signals().portSaid({direction: "inout", pins: [null, 7]})).toBe("inout · pin 7 –");
+    expect(signals().portSaid({direction: "input", pins: [null, null]})).toBe("in · not placed");
+    const bus = {direction: "output", pins: [1, 2, 3, 4, 5, 6, 7, 8]};
+    expect(signals().portSaid(bus)).toBe("out · pins 8 7 6 … 1");
+    expect(signals().portSaid(bus, true)).toBe("out · pins 8 7 6 5 4 3 2 1");
+    // The ports all at once, with what was ticked; nothing left to tick, the button is not offered.
+    const all = chooser.querySelector("[data-action=signals-ports]");
+    expect(all.disabled).toBe(false);
+    all.click();
+    expect(["clk", "key", "led", "counter"].map((name) => box(name).checked)).toEqual([true, true, true, true]);
+    expect(all.disabled).toBe(true);
+    box("key").click();
+    expect(all.disabled).toBe(false);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("design-signals-ports");
+    // No more than the application watches at once: a design with more ports has the first ones ticked, and says so.
+    const real = signals().choosing.listed;
+    const many = Array.from({length: 70}, (unused, index) => ({name: `p${index}`, width: 1, hidden: false, port: {direction: "output", pins: [index + 1]}}));
+    signals().choosing.listed = {...real, signals: [...real.signals.filter((signal) => !signal.port), ...many]};
+    expect(real.limit).toBe(64);
+    signals().choosing.ticking.clear();
+    signals().choosing.ticking.add("counter");
+    signals().choosing.fill();
+    all.click();
+    expect(signals().choosing.ticking.size).toBe(64);
+    expect(signals().choosing.ticking.has("p62")).toBe(true);
+    expect(signals().choosing.ticking.has("p63")).toBe(false);
+    expect(chooser.querySelector("[data-signals-error]").textContent).toBe("Not every port is ticked: at most 64 signals are watched at once.");
+    expect(all.disabled).toBe(true);
+    signals().choosing.listed = real;
+    // Not watched without a yes: the choice stays what it was.
+    chooser.querySelector("button[value=cancel]").click();
+    await until(() => !chooser.open, "the chooser closed");
+    expect(rows().map((row) => row.dataset.signal)).toEqual(["counter", "led"]);
+    expect(JSON.parse(await call("sf.design.signals")).watched).toEqual(["counter", "led"]);
+  });
+
   it("draws the signals as they change: a bus with its value in the base chosen", async () => {
     // From a reset: the counter starts at zero and counts the edges of the 27 MHz clock, at the cycles 1, 3, 5...
     // Paused first, so that the design does not run on after its reset; and the frames are waited for at each step:
