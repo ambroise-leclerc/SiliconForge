@@ -760,7 +760,10 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
             return text;
         };
         // What is written is what was shown: the two files as sf.project.gowin gave them.
-        const auto approve = [](const Json& shown) { return std::vector<std::string>{Json{{"project", shown.at("project")}, {"timing", shown.at("timing")}}.dump()}; };
+        const auto approve = [](const Json& shown) {
+            return std::vector<std::string>{
+                Json{{"project", shown.at("project")}, {"timing", shown.at("timing")}, {"left", shown.at("left")}, {"problems", shown.at("problems")}}.dump()};
+        };
         const auto first   = Json::parse(web.call("sf.project.gowin.write", approve(given)));
         check(first.at("written") == Json::array({"blink.sdc", "blink.gprj"}));
         check(first.at("unchanged").empty());
@@ -771,6 +774,12 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         // What was shown before the files were there is not what would be written now: refused, nothing changes.
         checkEqual(rejection([&] { web.call("sf.project.gowin.write", approve(given)); }).code(), siliconforge::app::project::code::fileChanged);
         checkEqual(rejection([&] { web.call("sf.project.gowin.write", {"{}"}); }).code(), siliconforge::app::project::code::fileChanged);
+        {
+            // What was said of the project is part of what was agreed to: the same files with another warning are not.
+            auto now = Json::parse(web.call("sf.project.gowin"));
+            now["problems"] = Json::array({{{"file", "tang-nano-4k.cst"}, {"line", 1}, {"message", "not what was shown"}}});
+            checkEqual(rejection([&] { web.call("sf.project.gowin.write", approve(now)); }).code(), siliconforge::app::project::code::fileChanged);
+        }
         const auto again = Json::parse(web.call("sf.project.gowin.write", approve(Json::parse(web.call("sf.project.gowin")))));
         check(again.at("written").empty());
         check(again.at("unchanged") == Json::array({"blink.sdc", "blink.gprj"}));

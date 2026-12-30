@@ -1514,7 +1514,7 @@ public:
 
     /// Writes the project for Gowin EDA that gowinProject() gave, in the project directory: its constraints of time
     /// when it has some to write, then the project file that lists them. `approved` is what the person was shown and
-    /// agreed to: JSON {"project", "timing"} as gowinProject() gave them. What would be written now must be that very
+    /// agreed to: JSON {"project", "timing", "left", "problems"} as gowinProject() gave them. What would be written now must be that very
     /// thing, the same files, the same texts over the same files that were there: a manifest, or a file, that changed
     /// since is refused with project::code::fileChanged, and nothing is written. Returns {"written": [paths],
     /// "unchanged": [paths], "project": path}, with what gowinProject() says of the rest ("left", "problems").
@@ -1522,8 +1522,10 @@ public:
         checkSize("the project approved", approved.size(), capabilities.jsonLimit);
         const nlohmann::json shown = nlohmann::json::parse(approved, nullptr, false);
         const nlohmann::json given = nlohmann::json::parse(gowinProject());
-        if (!shown.is_object() || !shown.contains("project") || !shown.contains("timing") || shown.at("project") != given.at("project") ||
-            shown.at("timing") != given.at("timing"))
+        // What the person agreed to is all of what they were shown: the files, and what was said of the project with
+        // them (the sources left out, the pins that are wrong).
+        const auto same = [&](const char* part) { return shown.contains(part) && shown.at(part) == given.at(part); };
+        if (!shown.is_object() || !same("project") || !same("timing") || !same("left") || !same("problems"))
             throw webfront::BridgeError{std::string{project::code::fileChanged},
                                         "What would be written for Gowin EDA is no longer what was shown: the project or its files changed since"};
         nlohmann::json written = nlohmann::json::array(), unchanged = nlohmann::json::array();
@@ -3213,7 +3215,7 @@ private:
             app.cppFunction("sf.project.start", [this](std::string board) { return startProject(board); });
         }
         // sf.project.gowin() gives the project as one for Gowin EDA, the tools of the maker of the chip (#301): see
-        // gowinProject(). It writes nothing: sf.project.gowin.write(JSON {"project", "timing"} as it gave them) writes
+        // gowinProject(). It writes nothing: sf.project.gowin.write(JSON {"project", "timing", "left", "problems"} as it gave) writes
         // those files in the project directory, see writeGowinProject(). With sf.build, since what is written is a project to build elsewhere: not in the service.
         if (capabilities.build) {
             app.cppFunction("sf.project.gowin", [this] { return gowinProject(); });
