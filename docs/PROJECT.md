@@ -301,6 +301,14 @@ gowin_pack -d GW1N-9C -o build/top.fs build/pnr.json
 Ces commandes ont été lancées avec l’OSS CAD Suite du 2026-12-28 (Yosys 0.72, nextpnr-himbaechel, Apicula) sur le
 clignotant de `designs/blink`, pour les deux cartes.
 
+Un test le refait sur un poste qui a la chaîne : il démarre un design pour chaque carte, le construit comme le fait
+le bouton Build, et vérifie la netliste chargée, les deux rapports et le bitstream. Il est sauté là où la chaîne
+manque (aucune machine de la CI ne l’a) :
+
+```sh
+SILICONFORGE_OSS_CAD_SUITE=/chemin/vers/oss-cad-suite build/tests/siliconforge_bridge_tests "[toolchain]"
+```
+
 ## Ce que le manifeste ne fait pas encore
 
 - L’existence des fichiers nommés n’est vérifiée qu’au chargement : un projet se décrit avant d’être construit.
