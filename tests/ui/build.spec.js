@@ -111,7 +111,7 @@ describe("Building the project from the window", () => {
     expect(readout("tools").hidden).toBe(false);
     expect(readout("tools").dataset.state).toBe(chain.ready ? "ready" : "missing");
     if (chain.ready) expect(readout("tools").textContent).toContain("Toolchain: yosys (Yosys ");
-    else expect(readout("tools").textContent).toContain("Yosys was not found on this machine: a design cannot be built.");
+    else expect(readout("tools").textContent).toContain("Yosys was not found on this machine: commands that use the open toolchain will fail.");
     // What the design uses of the chip, from the report the manifest names: 24 adders and 2 tables of the 4608 of a
     // GW1NSR-4C, 24 of its 3456 flip-flops.
     const usage = [...panel().querySelectorAll("[data-section=usage] > .build-usage tr")].map((row) => [...row.children].slice(0, 3).map((cell) => cell.textContent));
