@@ -775,6 +775,27 @@ const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built onc
         checkEqual(ofAgent.at("status"), "stopped");
         require(ofAgent.at("steps").size() == 2);
         checkEqual(ofAgent.at("steps")[1].at("stopped"), true);
+        // The other way round: a build of the agent that waits behind one of the window leaves the queue when its client
+        // gives up, and the one of the window goes on until it is stopped.
+        abandoned = false;
+        Json waiting, ofWindow;
+        {
+            std::jthread window{[&] { ofWindow = build({{"approve", slow}}); }};
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});  // The window has the turn
+            const auto left = std::chrono::steady_clock::now();
+            {
+                std::jthread agent{[&] { waiting = Json::parse(bridge.build("{}", app::WebBridge<TestApp>::Builder::Agent, false, [&] { return abandoned.load(); })); }};
+                std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                abandoned = true;
+            }
+            check(std::chrono::steady_clock::now() - left < std::chrono::seconds{10});
+            checkEqual(waiting.at("status"), "stopped");
+            check(waiting.at("steps").empty());
+            check(waiting.contains("emulation"));
+            check(ofWindow.is_null());  // Still running
+            check(Json::parse(web.call("sf.build.stop")) == Json({{"stopping", true}}));
+        }
+        checkEqual(ofWindow.at("status"), "stopped");
         manifest(commands);
         checkEqual(build({{"approve", commands}}).at("status"), "notLoaded");
     });
