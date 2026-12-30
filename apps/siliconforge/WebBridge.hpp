@@ -1339,7 +1339,19 @@ public:
         return nlohmann::json{{"board", board}, {"created", std::move(created)}, {"kept", std::move(kept)}}.dump();
     }
 
-    [[nodiscard]] std::string build(const std::string& request) {
+    /// Who asks for a build. The window gives back the commands the person agreed to, and that agreement is kept. The
+    /// agent gives nothing: it builds with what the person last agreed to in the window, and can agree to nothing itself.
+    enum class Builder { Window, Agent };
+
+    /// `runLoaded`, for the agent: what the build loaded is run, and the answer holds the state of the emulation
+    /// (`emulation`), both before another build takes its turn.
+    [[nodiscard]] std::string build(const std::string& request, Builder from = Builder::Window, bool runLoaded = false) {
+        // One build at a time in the directory, from the window or from the agent. The agent waits its turn before
+        // anything is read: the manifest and the agreement it is checked against are those of the moment it runs, not
+        // of the moment it queued behind a build of the window, which may have agreed to other commands meanwhile.
+        std::unique_lock one{buildMutex, std::defer_lock};
+        if (from == Builder::Agent)
+            one.lock();
         const auto manifest = projectManifest();
         if (!manifest)
             throw webfront::BridgeError{std::string{error_code::invalidProject}, manifest.error().path + ": " + manifest.error().message};
@@ -1348,9 +1360,23 @@ public:
                                         manifest->declared ? std::string{"The manifest names no command (\"build\")"}
                                                            : "The project has no manifest (" + std::string{siliconforge::project::manifestName} + ")"};
         const auto dump  = [](const nlohmann::json& answer) { return answer.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace); };
-        const auto asked = nlohmann::json::parse(request, nullptr, false);
-        if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
-            return dump({{"status", "approval"}, {"commands", manifest->build}});
+        if (from == Builder::Agent) {
+            // The commands of the manifest as it is now are those the person last agreed to in the window, or nothing
+            // runs: checked here, where they are run, and never changed by the agent.
+            std::scoped_lock lock{approvedMutex};
+            if (approvedBuild != manifest->build)
+                return dump({{"status", "approval"}, {"commands", manifest->build}});
+        } else {
+            const auto asked = nlohmann::json::parse(request, nullptr, false);
+            if (!asked.is_object() || !asked.contains("approve") || asked.at("approve") != nlohmann::json(manifest->build))
+                return dump({{"status", "approval"}, {"commands", manifest->build}});
+            // What the person agreed to in the window is kept as long as the application runs: the agent builds with
+            // it (the tool `build`), and with nothing else. Only the latest agreement holds, as in the window.
+            std::scoped_lock lock{approvedMutex};
+            approvedBuild = manifest->build;
+        }
+        if (!one.owns_lock())
+            one.lock();  // The window waits here: the person agreed to these very commands
 
         // The directories of what the manifest says the commands write (a design, a firmware, a report) are made first:
         // a tool does not make the directory of its output, and no command that would is read alike by the command
@@ -1447,18 +1473,28 @@ public:
                 said.update(timing->toJson());
             answer["timing"] = std::move(said);
         }
-        if (!built)
+        // The agent reads the pins next: what its build loaded is run, and the state of the emulation taken, while this
+        // build still has its turn (one of the window that waits would load its own before the agent looks).
+        const auto done = [&] {
+            if (from == Builder::Agent) {
+                if (runLoaded && answer.at("status") == "built" && !answer.at("loaded").is_null())
+                    simulation.run();
+                answer["emulation"] = agentStatus();
+            }
             return dump(answer);
+        };
+        if (!built)
+            return done();
         answer["status"] = "built";
         // What the manifest names is loaded in the chip of the window, when it is the chip the project targets.
         const auto refuse = [&](std::string why) {
             answer["status"]  = "notLoaded";
             answer["problem"] = std::move(why);
-            return dump(answer);
+            return done();
         };
         const auto shown = simulation.access([this](core::Device&) { return mcuId.value_or(std::string{}); });
         if (manifest->design.empty() && manifest->firmware.empty())
-            return dump(answer);  // Nothing to load: built is all there is to say
+            return done();  // Nothing to load: built is all there is to say
         // What is named is loaded in the chip the project says it is for: without one, where it goes is not known.
         if (manifest->chip.empty())
             return refuse(std::format("The manifest names what to load ({}) but no chip (\"chip\" or \"board\"): nothing was loaded",
@@ -1492,14 +1528,32 @@ public:
         } catch (const webfront::BridgeError& error) {
             return refuse(error.what());
         }
-        return dump(answer);
+        return done();
     }
 
 private:
     /// Configures the FPGA in use with a design: its netlist as Yosys writes it, and the constraints that place its ports
     /// on the pins (a Gowin .cst file). Refused with invalidDesign and where it is wrong, or with notAnFpga.
     void installDesign(std::string name, std::string_view netlist, std::string_view constraints, const std::function<void(core::Device&)>& before = {}) {
+        // A design that is refused changes nothing (the chip checks it whole before taking it): the emulation that ran
+        // goes on running what it ran.
+        const bool wasRunning = simulation.isRunning();
         simulation.pause();
+        const auto refused = [&](std::string_view code, std::string message) -> webfront::BridgeError {
+            if (wasRunning)
+                simulation.run();
+            return webfront::BridgeError{std::string{code}, std::move(message)};
+        };
+        try {
+            installDesignPaused(std::move(name), netlist, constraints, before);
+        } catch (const webfront::BridgeError& error) {
+            throw refused(error.code(), error.what());
+        }
+        changed();
+    }
+
+    /// The emulation is paused: takes the design, or throws what refuses it and leaves the chip as it was.
+    void installDesignPaused(std::string name, std::string_view netlist, std::string_view constraints, const std::function<void(core::Device&)>& before) {
         simulation.access([&](core::Device& device) {
             if (before)
                 before(device);  // What the caller needs true of the chip that takes the design: it throws otherwise
@@ -1515,7 +1569,6 @@ private:
             firmwareBytes = design::pack(netlist, constraints);  // Kept with the session, as a firmware is (DesignFile.hpp)
             resetSerialOffsetsLocked();
         });
-        changed();
     }
 
     /// Serves components/<type>/render.js from the component library (ADR 0005): a dynamic route, since the modules
@@ -1577,7 +1630,9 @@ private:
         "not by writing circuit files; (3) compile the firmware for that MCU with avr-gcc (-mmcu from status, F_CPU from the clock), "
         "or the project's own chain; (4) load_firmware, run, then check the result with read_pins or measure. The task is done when "
         "the window shows it working. The working directory is the project: build the firmware with its own chain, then load_firmware the HEX or "
-        "ELF it produced (a path relative to the project). Always load into this window: never start `siliconforge` to show "
+        "ELF it produced (a path relative to the project). When status says the chip is an FPGA (environment \"fpga\"), there is no "
+        "firmware: write the design in Verilog with its constraints, call build when the project has a manifest that names build commands (the "
+        "person agrees to them once in the window), or run the synthesis yourself and load_design the netlist. Always load into this window: never start `siliconforge` to show "
         "a firmware or a circuit, which would open a second window the person is not watching. run, pause and reset drive the emulation; set_component presses a "
         "button or turns a potentiometer of the circuit (see status for their ids and states) and sets a signal generator (set_waveform "
         "programs its arbitrary wave); set_voltage applies a voltage "
@@ -1691,6 +1746,7 @@ private:
             }
             std::scoped_lock lock{clientsMutex};
             return nlohmann::json{{"mcu", mcu.name()},
+                                  {"environment", mcu.processor() ? "mcu" : "fpga"},  // An FPGA runs a design, not a firmware
                                   {"clockHz", mcu.clockHz()},
                                   {"cycles", mcu.cycles()},
                                   {"seconds", static_cast<double>(mcu.cycles()) / static_cast<double>(mcu.clockHz())},
@@ -1864,6 +1920,18 @@ private:
                        Json status = agentStatus();
                        const std::string   mcu   = status["mcu"];
                        const std::uint64_t clock = status["clockHz"];
+                       if (status["environment"] == "fpga") {
+                           status["howTo"] = std::format(
+                               "Target: the FPGA {0}, as in this window; it runs a design, not a firmware, so do not write C. 1) circuit_get, then "
+                               "circuit_edit to build the circuit around the chip (catalog_search, circuit_find_place; the diagnostics say what is "
+                               "missing). 2) Write the design in Verilog in the project directory, with a constraints file (.cst) that places its "
+                               "ports on the pins of the chip (IO_LOC \"led\" 10;). 3) Make its netlist: if the project has a manifest "
+                               "(siliconforge.json) that names build commands, call build, which runs them, loads the design and runs it; otherwise run the "
+                               "generic synthesis yourself (yosys -q -p \"read_verilog top.v; hierarchy -check -top top; proc; opt; memory -nomap; "
+                               "opt; write_json top.json\"), then load_design that netlist with its constraints (it runs). 4) read_pins or measure to "
+                               "check the result, and tell the person what the window shows. Do not stop at source code.", mcu);
+                           return status;
+                       }
                        status["howTo"] = std::format(
                            "Target: {0} at {1} Hz, as in this window. 1) circuit_get, then circuit_edit to build the circuit (catalog_search for the "
                            "part, circuit_find_place for a free place; an LED needs a resistor, and the diagnostics say what is missing). 2) Write the "
@@ -1891,6 +1959,63 @@ private:
                            return agentStatus();
                        }();
                    }});
+        agent.push_back({"load_design", "Load a design", "For an FPGA: loads a netlist of the project (the JSON Yosys writes after its generic "
+                   "synthesis; paths relative to the project directory) with the constraints that place its ports on the pins (.cst), into the "
+                   "FPGA shown in the window, from reset; then runs it unless run is false. Refused when the chip of the window is a microcontroller.",
+                   schema({{"design", {{"type", "string"}}}, {"constraints", {{"type", "string"}}}, {"run", {{"type", "boolean"}, {"default", true}}}},
+                          {"design", "constraints"}), true,
+                   [this](const Json& arguments) {
+                       // Every argument is checked, and both files read, before the emulation changes.
+                       const auto design      = mcp::text(arguments, "design");
+                       const auto constraints = mcp::text(arguments, "constraints");
+                       const auto run         = mcp::flag(arguments, "run", true);
+                       const auto netlist     = sources.readBytes(design, 64u << 20);
+                       if (!netlist)
+                           throw mcp::ToolError{netlist.error().message};
+                       const auto placed = sources.readBytes(constraints, 8u << 20);
+                       if (!placed)
+                           throw mcp::ToolError{placed.error().message};
+                       // The limits of the session, as for a design the page loads (sf.loadDesign).
+                       checkSize("netlist", netlist->size(), capabilities.firmwareLimit);
+                       checkSize("constraints", placed->size(), capabilities.jsonLimit);
+                       checkSize("design", design::pack(*netlist, *placed).size(), capabilities.firmwareLimit);
+                       installDesign(std::filesystem::path{design}.filename().string(), *netlist, *placed);
+                       if (run)
+                           simulation.run();
+                       return agentStatus();
+                   }});
+        // Not in the service, which runs no command (Capabilities::build).
+        if (capabilities.build)
+            agent.push_back({"build", "Build the project", "Runs the build commands of the manifest of the project (siliconforge.json) in the project "
+                       "directory, then loads the design or the firmware the manifest names into the window. Only the commands the person has "
+                       "agreed to in the window are run: otherwise the tool is refused with the commands, and the person presses Build in the Build "
+                       "section of the window, where they are shown, before you call it again. Returns the status (built, failed, or notLoaded "
+                       "with the reason), the diagnostics of the tools (file, line, severity, message), the end of what each command printed, what "
+                       "the design uses of the chip and its timing when the manifest names those reports, and the status of the emulation. What "
+                       "was loaded runs, unless run is false. A build may last minutes.",
+                       schema({{"run", {{"type", "boolean"}, {"default", true}}}}), true,
+                       {}, [this](const Json& arguments, const std::function<bool()>&) {
+                           const auto run = mcp::flag(arguments, "run", true);
+                           // The commands to agree to, or what the build did: the agent gives no agreement of its own. What
+                           // was loaded runs, and the state of the emulation is taken, within the turn of this build.
+                           // (Named by its type: in this class template, a value whose type is deduced from a member makes
+                           // every template call on it need the `template` keyword, which Clang asks for.)
+                           Json answer = Json::parse(build("{}", Builder::Agent, run));
+                           if (answer.at("status") == "approval")
+                               throw mcp::ToolError{std::format("The person has not agreed to run these commands: ask them to press Build in the Build "
+                                                                "section of the window, where the commands are shown, then call build again. {}",
+                                                                answer.at("commands").dump())};
+                           // The whole output of a synthesis is long: its end is where a tool says what went wrong.
+                           for (Json& step : answer.at("steps")) {
+                               std::string output = step.at("output");
+                               if (constexpr std::size_t kept = 4000; output.size() > kept) {
+                                   step["output"]    = build::tail(std::move(output), kept);
+                                   step["outputCut"] = true;
+                               }
+                           }
+                           answer.erase("manifest");
+                           return answer;
+                       }});
         agent.push_back({"run", "Run", "Runs the emulation at the speed chosen in the window.", schema(), true,
                    [this](const Json&) { simulation.run(); return agentStatus(); }});
         agent.push_back({"pause", "Pause", "Pauses the emulation.", schema(), true, [this](const Json&) { simulation.pause(); return agentStatus(); }});
@@ -3109,6 +3234,9 @@ private:
     std::uint64_t            serialEpoch{0};  // Protected by clientsMutex.
     std::uint64_t            frameCounter{0};  // Only touched by the pushing thread.
     std::mutex               clientsMutex;
+    std::mutex               buildMutex;     // Held while the commands of a build run
+    std::mutex               approvedMutex;  // Protects approvedBuild
+    std::vector<std::string> approvedBuild;  // The commands the person last agreed to run, in the window
     std::map<webfront::WebLinkId, Client> clients;
     webfront::UISubscription closed;
     std::jthread             pusher;

@@ -22,8 +22,10 @@ l’[ADR 0011](adr/0011-agent-mcp.md).
 
 | Outil | Arguments | Effet |
 | --- | --- | --- |
-| `status` | | MCU, horloge, temps simulé, marche ou pause, firmware, composants et leurs états (`settable` : modifiable par `set_component`), la révision du circuit (`circuitRevision`), le nombre de diagnostics (`diagnostics`) et, pour `status` seul, `howTo` : les étapes pour la puce de la fenêtre (circuit, programme, compilation, chargement, vérification). Mistral Vibe ne transmet pas les instructions du serveur au modèle, et son modèle gratuit (Mistral Medium 3.5) n’en tire pas parti : sa description (« à appeler en premier ») et `howTo` portent le même guidage |
+| `status` | | MCU, ce que la puce est (`environment` : `mcu` ou `fpga`), horloge, temps simulé, marche ou pause, firmware, composants et leurs états (`settable` : modifiable par `set_component`), la révision du circuit (`circuitRevision`), le nombre de diagnostics (`diagnostics`) et, pour `status` seul, `howTo` : les étapes pour la puce de la fenêtre (circuit, programme, compilation, chargement, vérification). Mistral Vibe ne transmet pas les instructions du serveur au modèle, et son modèle gratuit (Mistral Medium 3.5) n’en tire pas parti : sa description (« à appeler en premier ») et `howTo` portent le même guidage |
 | `load_firmware` | `path`, `run` (vrai par défaut) | Charge un fichier Intel HEX ou ELF du projet (chemin relatif), depuis le reset, puis le lance |
+| `load_design` | `design`, `constraints`, `run` (vrai par défaut) | Pour un FPGA : charge une netliste du projet (le JSON que Yosys écrit après sa synthèse générique) et les contraintes qui placent ses ports (`.cst`), depuis le reset, puis la lance. Refusé quand la puce de la fenêtre est un microcontrôleur |
+| `build` | `run` (vrai par défaut) | Lance les commandes de construction du manifeste du projet ([`siliconforge.json`](PROJECT.md#construire-le-projet)), puis charge ce qu’il nomme et le lance. **Seulement les commandes que la personne a approuvées dans la fenêtre** : sinon l’outil est refusé avec ces commandes, et la personne appuie sur Build dans la section Build. Rend `status` (`built`, `failed`, `notLoaded` et sa raison), les diagnostics des outils, la fin de ce que chaque commande a écrit (4 000 caractères au plus, `outputCut` quand c’est coupé), `usage` et `timing` quand le manifeste nomme ces rapports, et l’état de l’émulation (`emulation`). Absent du service |
 | `run`, `pause`, `reset` | | Comme les boutons de la fenêtre ; `reset` relance la capture et la sortie série |
 | `set_component` | `component`, `state`, `value` | `{"component": "button-d2", "state": "pressed", "value": 1}` maintient le bouton, `0` le relâche ; un potentiomètre va de 0 à 1 ; un choix prend aussi son mot (`{"component": "pad", "state": "key", "value": "5"}`, `""` pour aucun) |
 | `set_waveform` | `component`, `samples`, `period` (s) | Programme l’onde arbitraire d’un générateur de signaux et la sélectionne : 2 à 4096 échantillons en volts (±20 V), chacun tenu `period / nombre`. Un sinus, un carré ou un triangle se règlent avec `set_component` (`waveform`, `frequency`, `amplitude`, `offset`, `duty`, `enabled`). Une demande que l’horloge du MCU ne peut pas suivre est refusée avec la raison, avant tout changement ([CIRCUITS.md](CIRCUITS.md#générateur-de-signaux)) |
@@ -45,6 +47,20 @@ l’[ADR 0011](adr/0011-agent-mcp.md).
 
 Une erreur de l’agent (argument manquant, composant inconnu, chemin hors du projet, fenêtre trop longue) lui revient
 comme résultat de l’appel (`isError`), avec un message qui dit quoi corriger.
+
+### Avec un FPGA
+
+Quand la puce de la fenêtre est un FPGA, `status` le dit (`environment`) et ses étapes (`howTo`) sont celles d’un
+design : écrire du Verilog et ses contraintes, obtenir la netliste, la charger. Deux chemins :
+
+- **Le projet a un manifeste qui nomme des commandes** : `build` les lance et charge le design. L’accord sur ces
+  commandes reste celui de la personne : elle l’a donné dans la fenêtre (section Build), pour ces commandes exactement,
+  depuis le lancement de l’application. Sans cet accord, ou si les commandes ont changé, `build` est refusé et rend les
+  commandes à approuver ; l’agent le dit à la personne, qui appuie sur Build. L’agent ne peut pas approuver à sa place.
+- **Sinon** : l’agent lance la synthèse générique dans son terminal, puis `load_design` charge la netliste.
+
+Une construction se fait une à la fois dans le dossier, qu’elle vienne de la fenêtre ou de l’agent. Elle va à son
+terme ou à sa limite de temps : l’outil ne l’interrompt pas.
 
 ## Construire un circuit
 
