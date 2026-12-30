@@ -206,8 +206,16 @@ describe("New card by environment", () => {
     await sf().selectCircuit("seven-segment");
     expect(sf().circuitEditor.files.recents[0]).toEqual({kind: "circuit", id: "seven-segment"});
     for (const id of ["demo", "counter", "buttons", "demo", "counter", "buttons"]) sf().circuitEditor.files.noteOpened("example", id);
-    for (let index = 0; index < 8; ++index) sf().circuitEditor.files.noteOpened("file", `circuits/c${index}.json`);
+    for (let index = 0; index < 8; ++index) await sf().circuitEditor.files.noteOpened("file", `circuits/c${index}.json`);
     expect(sf().circuitEditor.files.recents.length).toBe(6);
+    // A circuit of a project is kept with the folder of its project: the same path in another project is another
+    // circuit, and is not offered here.
+    const root = JSON.parse(await webFront.cppFunction("sf.project")()).root;
+    expect(sf().circuitEditor.files.recents[0]).toEqual({kind: "file", id: "circuits/c7.json", root});
+    window.SiliconForgePrefs.set("siliconforge.recent", JSON.stringify([{kind: "file", id: "circuits/arduino-demo.json", root: "/another/project"}, {kind: "example", id: "demo"}]));
+    await open();
+    expect([...card().querySelectorAll(".sf-recent button[data-recent]")].map((entry) => entry.dataset.recent)).toEqual(["example:demo"]);
+    await close();
     window.SiliconForgePrefs.remove("siliconforge.recent");
   });
 });

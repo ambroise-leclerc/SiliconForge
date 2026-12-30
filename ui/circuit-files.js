@@ -318,23 +318,28 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   };
 
   // What was opened lately (#312): the circuits of the project, the circuits of the application and the examples, the
-  // latest first, kept with the preferences of the window. The New card offers them again.
+  // latest first, kept with the preferences of the window. The New card offers them again. A circuit of a project is a
+  // path in that project: it is kept with the folder of its project, and offered in that project only.
   const recentKey = "siliconforge.recent", recentMost = 6;
+  let projectRoot = null;  // A promise of what tells this project from another: its folder, or the path of the session of the service
+  const rootOfProject = () => (projectRoot ??= call("sf.project").then((text) => JSON.parse(text).root || location.pathname, () => location.pathname));
   const recents = () => {
     try {
       const kept = JSON.parse(window.SiliconForgePrefs.get(recentKey) ?? "[]");
       return Array.isArray(kept) ? kept.filter((entry) => ["example", "file", "circuit"].includes(entry?.kind) && typeof entry.id === "string" && entry.id) : [];
     } catch { return []; }
   };
+  const same = (entry, kind, id, root) => entry.kind === kind && entry.id === id && (entry.root ?? "") === root;
   /** Notes that something was opened: `kind` is "example", "file" (a circuit of the project, by its path) or "circuit" (one of the application). */
-  const noteOpened = (kind, id) => {
-    const kept = recents().filter((entry) => !(entry.kind === kind && entry.id === id));
-    kept.unshift({kind, id});
+  const noteOpened = async (kind, id) => {
+    const root = kind === "file" ? await rootOfProject() : "";
+    const kept = recents().filter((entry) => !same(entry, kind, id, root));
+    kept.unshift(kind === "file" ? {kind, id, root} : {kind, id});
     window.SiliconForgePrefs.set(recentKey, JSON.stringify(kept.slice(0, recentMost)));
   };
   const openRecent = async ({kind, id}) => {
     if (kind === "example") await api.loadExample(id);
-    else if (kind === "file") { await call("sf.circuit.open", id); noteOpened(kind, id); }
+    else if (kind === "file") { await call("sf.circuit.open", id); await noteOpened(kind, id); }
     else await api.selectCircuit(id);
     showError(null);
     refreshList();
@@ -343,7 +348,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
   const openNew = async () => {
     // The circuits are listed again first: one that was removed since is not offered among the recent ones, and one
     // that was added is.
-    const [mcus, targets, examples] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => []), api.examples?.().catch(() => []) ?? [], refreshList()]);
+    const [mcus, targets, examples, root] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => []), api.examples?.().catch(() => []) ?? [], rootOfProject(), refreshList()]);
     const circuits = list;
     openCard($("circuit-new"), "New circuit", (form) => {
       const name = document.createElement("input");
@@ -497,8 +502,9 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       start.addEventListener("change", showStart);
       // What was opened lately, to open again in one click.
       // By the name it has now; what is no longer there (an example of another version, a file removed) is left out.
-      const titleOf = ({kind, id}) => (kind === "example" ? examples.find((example) => example.id === id)?.title
-        : kind === "file" ? circuits.project.find((entry) => entry.path === id)?.name
+      // A circuit of another project, which may have a file of the same path, is not one of this one.
+      const titleOf = ({kind, id, root: from = ""}) => (kind === "example" ? examples.find((example) => example.id === id)?.title
+        : kind === "file" ? (from === root ? circuits.project.find((entry) => entry.path === id)?.name : null)
         : circuits.builtin.includes(id) ? id : null) ?? null;
       const known = recents().map((entry) => ({...entry, title: titleOf(entry)})).filter((entry) => entry.title);
       const recent = document.createElement("fieldset");
@@ -509,7 +515,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
       recent.append(recentLegend, ...known.map((entry) => {
         const again = button(entry.title, {onClick: () => { closeCard(); openRecent(entry).catch((failure) => showError(failure)); }});
         again.className = "small sf-recent-entry";
-        again.dataset.recent = `${entry.kind}:${entry.id}`;
+        again.dataset.recent = `${entry.kind}:${entry.id}`;  // Of this project, for a file
         again.title = entry.kind === "example" ? "An example" : entry.kind === "file" ? `A circuit of the project: ${entry.id}` : "A circuit of the application";
         return again;
       }));
@@ -833,7 +839,7 @@ window.SiliconForgeCircuitFiles = ({call, api, mode, showError}) => {
     useDisk,
     get list() { return structuredClone(list); },
     get starters() { return strip.hidden ? [] : starters.map((starter) => starter.id); },
-    /** What was opened lately, the latest first: [{kind: "example" | "file" | "circuit", id}]. */
+    /** What was opened lately, the latest first: [{kind: "example" | "file" | "circuit", id}], a file with the `root` of its project. */
     get recents() { return recents(); },
     noteOpened,
     get startersElement() { return strip; },
