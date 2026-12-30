@@ -653,23 +653,26 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
 /// A design started for `board` is built with the open toolchain of the machine, as the Build button does: the
 /// commands of its manifest run, the netlist is loaded in `chip`, both reports are read and the bitstream is there.
 /// Skipped where the toolchain is not installed (it is on no machine of the CI): run it with the OSS CAD Suite in the
-/// PATH, or named by SILICONFORGE_OSS_CAD_SUITE.
-void buildsWithTheToolchainOfTheMachine(const char* board, const char* chip, std::uint64_t registers, std::uint64_t pins) {
+/// PATH, or named by SILICONFORGE_OSS_CAD_SUITE. In VHDL it also needs GHDL, which the suite for Windows does not have.
+void buildsWithTheToolchainOfTheMachine(const char* board, const char* chip, std::uint64_t registers, std::uint64_t pins, const std::string& hdl = "verilog") {
     using Json = nlohmann::json;
     const auto chain = app::toolchain::discover();
-    for (const char* needed : {"yosys", "nextpnr-himbaechel", "gowin_pack"})
+    for (const char* needed : {"yosys", "nextpnr-himbaechel", "gowin_pack", "ghdl"}) {
+        if (std::string_view{needed} == "ghdl" && hdl != "vhdl")
+            continue;
         if (const auto tool = std::ranges::find(chain.tools, std::string{needed}, &app::toolchain::Tool::name); tool == chain.tools.end() || !tool->path) {
             skip(needed, " is not on this machine: put the OSS CAD Suite in the PATH, or name it with SILICONFORGE_OSS_CAD_SUITE");
             return;
         }
-    const auto directory = std::filesystem::temp_directory_path() / (std::string{"siliconforge-bridge-real-"} + board);
+    }
+    const auto directory = std::filesystem::temp_directory_path() / (std::string{"siliconforge-bridge-real-"} + board + "-" + hdl);
     std::filesystem::remove_all(directory);
     std::filesystem::create_directories(directory);
     app::Simulation simulation{mcu::create("atmega328p")};
     TestApp         web;
     app::WebBridge  bridge{web, simulation, "", std::nullopt, nullptr, {}, directory};
     web.select(chip);
-    check(Json::parse(bridge.startProject(board)).at("kept").empty());
+    check(Json::parse(bridge.startProject(Json{{"board", board}, {"language", hdl}}.dump())).at("kept").empty());
     const auto commands = Json::parse(web.call("sf.project")).at("manifest").at("build");
     requireEqual(commands.size(), std::size_t{4});
     const auto built = Json::parse(bridge.build(Json{{"approve", commands}}.dump()));
@@ -716,6 +719,18 @@ const Scenario aDesignStartedForATangNano4KIsBuiltByTheToolchainOfTheMachine{
 const Scenario aDesignStartedForATangNano9KIsBuiltByTheToolchainOfTheMachine{
     "A design started for a Tang Nano 9K is built by the open toolchain of the machine, down to the bitstream", {"app", "bridge", "project", "build", "toolchain"},
     [] { buildsWithTheToolchainOfTheMachine("tang-nano-9k", "gw1nr-9", 6480, 71); }};
+
+// The same in VHDL, through GHDL: run by hand with the OSS CAD Suite for Linux of 2026-12-28, to the bitstream for both
+// boards; skipped where GHDL is not (the suite for Windows).
+const Scenario aDesignStartedInVhdlForATangNano4KIsBuiltByTheToolchainOfTheMachine{
+    "A design started in VHDL for a Tang Nano 4K is built by the open toolchain of the machine, down to the bitstream",
+    {"app", "bridge", "project", "build", "toolchain", "vhdl"},
+    [] { buildsWithTheToolchainOfTheMachine("tang-nano-4k", "gw1nsr-4c", 3456, 39, "vhdl"); }};
+
+const Scenario aDesignStartedInVhdlForATangNano9KIsBuiltByTheToolchainOfTheMachine{
+    "A design started in VHDL for a Tang Nano 9K is built by the open toolchain of the machine, down to the bitstream",
+    {"app", "bridge", "project", "build", "toolchain", "vhdl"},
+    [] { buildsWithTheToolchainOfTheMachine("tang-nano-9k", "gw1nr-9", 6480, 71, "vhdl"); }};
 
 const Scenario aProjectIsBuiltOnceItsCommandsAreApproved{"A project is built once its commands are approved: they run, their messages are read, and the design is loaded", {"app", "bridge", "project", "build"}, [] {
     const auto directory = std::filesystem::temp_directory_path() / "siliconforge-bridge-build";
