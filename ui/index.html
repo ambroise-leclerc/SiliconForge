@@ -140,6 +140,19 @@
       <div class="actions"><button type="submit" value="cancel" class="small">Cancel</button><button type="submit" value="create" class="small primary" autofocus>Create</button></div>
     </form>
   </dialog>
+  <dialog class="build-approval" id="build-gowin" aria-labelledby="build-gowin-title">
+    <form method="dialog">
+      <h3 id="build-gowin-title">Write a project for Gowin EDA?</h3>
+      <p>These files are written in the project directory. They name the sources and the constraints where they are: the open toolchain and Gowin EDA build from the same files.</p>
+      <ul class="build-commands" data-list="files"></ul>
+      <p class="warning" role="alert" data-readout="replaces" hidden></p>
+      <p class="hint" data-readout="device"></p>
+      <p class="hint" data-readout="top" hidden></p>
+      <p class="hint" data-readout="left" hidden></p>
+      <ul class="build-problems" data-list="problems" hidden></ul>
+      <div class="actions"><button type="submit" value="cancel" class="small">Cancel</button><button type="submit" value="write" class="small primary" autofocus>Write</button></div>
+    </form>
+  </dialog>
   <main class="workspace">
     <section class="panel board" aria-label="Board">
       <h2 class="panel-header">
@@ -360,6 +373,10 @@
             <select data-select="board" aria-label="Board" title="The board the design is for"></select>
             <button data-action="start" title="Show the files that will be created, then create them">Start a design…</button>
           </div>
+        </div>
+        <div class="build-export" data-section="export" hidden>
+          <button class="small" data-action="export-gowin" title="Write a project for Gowin EDA, the tools of the maker of the chip, with the sources and the pins of this one">Export for Gowin EDA…</button>
+          <output class="hint" data-readout="exported"></output>
         </div>
         <div class="build-result" data-section="details" hidden>
           <p class="build-title"><output class="verdict" data-readout="verdict"></output> <output data-readout="loaded"></output></p>
