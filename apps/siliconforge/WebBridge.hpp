@@ -1519,6 +1519,10 @@ public:
             if (there.at("lineEndings") == "mixed")
                 throw webfront::BridgeError{std::string{project::code::notEditable}, "Mixed line endings: " + path};
         }
+        // The constraints of time first, the project that lists them last. Two files are not written as one: should the
+        // second be refused after all (it changed in this instant, the disk failed), the first stays written. In this
+        // order what stays is constraints of time the person agreed to, beside a project file that is as it was; the
+        // other way round, it would be a project that lists a file that is not there.
         for (const char* which : {"timing", "project"}) {
             if (given.at(which).is_null())
                 continue;
