@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -175,6 +176,34 @@ const Scenario aDesignWrittenInVhdlRunsAsItsVerilogTwin{"A design written in VHD
     checkEqual(differences, std::size_t{0});
     checkEqual(sides[1].design.signalValue(sides[1].counter), u64{5000 - 3010});
     // That the LED is the top bit of the counter is seen on the board: the example blinks in UI-FpgaProject.
+}};
+
+const Scenario aVhdlDesignAgreesWithTheReferenceOfItsTwin{"A design written in VHDL, through GHDL, behaves as the reference simulator says of its Verilog twin",
+                                                          {"fpga", "design", "vhdl"},
+                                                          [] {
+    // vhdl_twin.vhd and vhdl_twin.v say the same thing: a memory written and read at the clock, a table, an entity
+    // instantiated twice with a generic, a state machine reset without a clock, a signed comparison. Icarus Verilog
+    // gave the trace from the Verilog; the netlist Yosys made of it and the one GHDL made of the VHDL both replay it.
+    check(replay("vhdl_twin.json", "vhdl_twin.trace") > 30000);
+    check(replay("vhdl_twin.ghdl.json", "vhdl_twin.trace") > 30000);
+    const auto viaGhdl = designOf("vhdl_twin.ghdl.json"), viaYosys = designOf("vhdl_twin.json");
+    checkEqual(viaGhdl.name(), std::string_view{"vhdl_twin"});
+    // The same memories, whatever wrote the netlist: the one that is written, of 16 words of 8 bits, and the table.
+    for (const auto* design : {&viaGhdl, &viaYosys}) {
+        const auto note = info(std::format("{} memories, {} memory bits, {} register bits", design->memories().size(), design->statistics().memoryBits,
+                                           design->statistics().registers));
+        checkEqual(design->memories().size(), std::size_t{2});
+        check(std::ranges::any_of(design->memories(), [](const Design::Memory& memory) { return memory.size == 16 && memory.width == 8; }));
+        // The table has eight words; the synthesis keeps six of their bits, the two others being the same in all.
+        check(std::ranges::any_of(design->memories(), [](const Design::Memory& memory) { return memory.size == 8 && memory.width == 6; }));
+    }
+    checkEqual(viaGhdl.statistics().memoryBits, viaYosys.statistics().memoryBits);
+    checkEqual(viaGhdl.statistics().registers, viaYosys.statistics().registers);
+    // The instances of an entity keep their names, and their signals their path: what Design signals lists.
+    check(viaGhdl.findSignal("first.count").has_value() && viaGhdl.findSignal("second.count").has_value());
+    // In the netlist of Yosys the two instances are of modules it derived from one that has a parameter, and named
+    // with a '$' as its own cells are ("$paramod\\stage\\STEP=..."): they are instantiated all the same.
+    check(viaYosys.findSignal("first.count").has_value() && viaYosys.findSignal("second.count").has_value());
 }};
 
 const Scenario theOperatorsAgreeWithTheReference{"The operators of Verilog compute what the reference simulator computes", {"fpga", "design"}, [] {

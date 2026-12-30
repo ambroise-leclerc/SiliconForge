@@ -148,7 +148,9 @@ private:
             const auto pointer = child(child(at, "cells"), cell.name);
             if (isAnnotation(cell.type))
                 continue;
-            if (cell.type.starts_with('$')) {
+            // A cell of Yosys has a name that starts with '$'. So has a module Yosys derived from one that has
+            // parameters ("$paramod\\stage\\STEP=..."): that one is a module of the netlist, and is instantiated as one.
+            if (cell.type.starts_with('$') && !netlist.module(cell.type)) {
                 Flat flat{&cell, prefix + cell.name, pointer, {}, {}};
                 for (const auto& connection : cell.connections) {
                     Nets nets;
