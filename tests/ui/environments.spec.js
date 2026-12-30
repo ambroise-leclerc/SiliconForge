@@ -202,6 +202,9 @@ describe("New card by environment", () => {
     await open();
     expect([...card().querySelectorAll(".sf-recent button[data-recent]")].map((entry) => entry.dataset.recent)).toEqual(["example:counter"]);
     await close();
+    // A circuit chosen from elsewhere than the list (the catalog does, through the same function) is noted too.
+    await sf().selectCircuit("seven-segment");
+    expect(sf().circuitEditor.files.recents[0]).toEqual({kind: "circuit", id: "seven-segment"});
     for (const id of ["demo", "counter", "buttons", "demo", "counter", "buttons"]) sf().circuitEditor.files.noteOpened("example", id);
     for (let index = 0; index < 8; ++index) sf().circuitEditor.files.noteOpened("file", `circuits/c${index}.json`);
     expect(sf().circuitEditor.files.recents.length).toBe(6);
