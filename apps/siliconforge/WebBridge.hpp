@@ -1998,16 +1998,18 @@ private:
                            const auto run = mcp::flag(arguments, "run", true);
                            // The commands to agree to, or what the build did: the agent gives no agreement of its own. What
                            // was loaded runs, and the state of the emulation is taken, within the turn of this build.
-                           auto answer = Json::parse(build("{}", Builder::Agent, run));
+                           // (Named by its type: in this class template, a value whose type is deduced from a member makes
+                           // every template call on it need the `template` keyword, which Clang asks for.)
+                           Json answer = Json::parse(build("{}", Builder::Agent, run));
                            if (answer.at("status") == "approval")
                                throw mcp::ToolError{std::format("The person has not agreed to run these commands: ask them to press Build in the Build "
                                                                 "section of the window, where the commands are shown, then call build again. {}",
                                                                 answer.at("commands").dump())};
                            // The whole output of a synthesis is long: its end is where a tool says what went wrong.
-                           for (auto& step : answer.at("steps")) {
-                               auto& output = step.at("output").get_ref<std::string&>();
+                           for (Json& step : answer.at("steps")) {
+                               std::string output = step.at("output");
                                if (constexpr std::size_t kept = 4000; output.size() > kept) {
-                                   output            = build::tail(std::move(output), kept);
+                                   step["output"]    = build::tail(std::move(output), kept);
                                    step["outputCut"] = true;
                                }
                            }
