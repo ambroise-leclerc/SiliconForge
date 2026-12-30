@@ -19,6 +19,7 @@ import {Camera} from "./camera.js";
 import {createCatalog} from "./catalog.js";
 import {createCircuitEditor} from "./circuit-editor.js";
 import {createCircuitFiles} from "./circuit-files.js";
+import {createCpuView, hex} from "./cpu-view.js";
 import {createDebug} from "./debug.js";
 import {createDesignSignals} from "./design-signals.js";
 import {createDevices} from "./devices.js";
@@ -32,9 +33,13 @@ import {createLayout} from "./layout.js";
 import {createMenu} from "./menu.js";
 import {PaletteSearch} from "./palette-search.js";
 import {createPinoutView} from "./pinout.js";
+import {createBoardLed, createPinsView} from "./pins-view.js";
 import {Prefs} from "./prefs.js";
 import {Registry} from "./registry.js";
+import {bindSections} from "./sections.js";
+import {createSessionSettings} from "./session-settings.js";
 import {createShortcuts} from "./shortcuts.js";
+import {createSideTabs} from "./side-tabs.js";
 import "./supports.js";  // window.SiliconForge.supports, for the drawings of boards
 import {createTerminal} from "./terminal.js";
 import {createWindows} from "./views.js";
@@ -58,7 +63,6 @@ import {createWindows} from "./views.js";
 
   let state = null;
   let serial = "";
-  let previousRegisters = new Map();
   let lastRate = null;  // Cycles and wall time of the last speed measurement
   let circuit = null;  // The circuit the chip is plugged in (sf.circuit()), null for a bare board
   let catalog = null;  // The promise of the component catalog (sf.catalog()), fetched once
@@ -79,7 +83,7 @@ import {createWindows} from "./views.js";
   let toldSettings = "";
   /** The settings of the instruments of this page, as a session keeps them, without the levels forced on the pins. */
   // The cursors go with the panel from a window to the other, and are not kept by the session.
-  const instrumentSettings = () => { const {instruments: view, devices: shown} = pageSettings(); return {instruments: view, devices: shown, cursors: [...instruments.view.cursors]}; };
+  const instrumentSettings = () => { const {instruments: view, devices: shown} = sessionSettings.page(); return {instruments: view, devices: shown, cursors: [...instruments.view.cursors]}; };
   let selectedPins = [];  // The pins on the nets of the selection of the board, which the instruments mark
   const markSelection = (pins) => {
     selectedPins = pins;
@@ -122,7 +126,6 @@ import {createWindows} from "./views.js";
   let layout = null;  // The separators of the work area (ui/layout.js)
   let mode = null;  // What the session may do (sf.mode()): {mode, terminal, agent, maxSpeed, ...}
   const forced = new Map();  // Pin name -> level forced from this page (0, 1)
-  let session = null;  // What the session of the service gave back (sf.session.restore): {origin, warnings, page}
   const waiters = new Set();
 
   let latestRevision = 0;  // The newest circuit revision an edit, an undo or a redo returned
@@ -345,11 +348,11 @@ import {createWindows} from "./views.js";
      * "disk" for a session started again from what it saved, "memory" for one whose emulation kept running), and
      * `warnings`, what could not be read back. The settings of the page are saved with the session within a second.
      */
-    get session() { return session; },
+    get session() { return sessionSettings.session; },
     /** The settings of the page that the session keeps: instruments, devices shown, pins driven from the page. */
-    settings: () => pageSettings(),
+    settings: () => sessionSettings.page(),
     /** Hands the settings of the page to the session now, rather than within a second; resolves once it has them. */
-    saveSettings: () => saveSettings(),
+    saveSettings: () => sessionSettings.save(),
     /** The calls of the agent's MCP tools: `entries`, `drives`, `setDrives(bool)`; see ui/agent.js. */
     get agent() { return agent; },
     /** The environments of the page and the one shown: `all`, `current`, `get(id)`, `key(preference)`; see ui/environments.js. */
@@ -450,7 +453,7 @@ import {createWindows} from "./views.js";
         // The pins on the nets of what is selected on the board of the main window.
         else if (topic === "selection") instruments?.mark(value);
         // The settings of the analyser the main window had (channels, time base, trigger): this window goes on from them.
-        else if (topic === "settings" && value && typeof value === "object") { applySettings(value); settingsTaken = true; }
+        else if (topic === "settings" && value && typeof value === "object") { sessionSettings.apply(value); settingsTaken = true; }
       } else if (!windowViews?.only) {
         if (topic === "settings.ask") { if (windowViews?.isDetached("instruments")) { tell("settings", instrumentSettings()); tell("selection", selectedPins); } return; }
         // What the window of the instruments has now: taken back with the panel when that window closes.
@@ -574,36 +577,18 @@ import {createWindows} from "./views.js";
     }
   }
 
-  function pinElement(pin, analog) {
-    const element = document.createElement("div");
-    element.className = "pin";
-    element.dataset.pin = pin.name;
-    for (const [kind, text] of [["label", pin.label || pin.name], ["port", pin.name], ["mode", ""], ["level", ""]]) {
-      const span = document.createElement("span"); span.className = kind; span.textContent = text; element.append(span);
-    }
-    element.title = "Click to drive this input";
-    element.addEventListener("click", (event) => {
-      if (event.target.tagName === "INPUT") return;
-      cycleInput(pin.name);
-    });
-    if (analog) {
-      const slider = document.createElement("input");
-      slider.type = "range";
-      slider.min = 0;
-      slider.max = 5;
-      slider.step = 0.01;
-      slider.value = 0;
-      slider.title = "Analog voltage";
-      slider.addEventListener("input", () => {
-        delete pinRows.get(pin.name)?.shown.volts;  // The hand moved it: the next frame says where the pin is
-        forced.delete(pin.name);
-        api.setVoltage(pin.name, Number(slider.value));
-        slider.title = `${Number(slider.value).toFixed(2)} V`;
-      });
-      element.append(slider);
-    }
-    return element;
-  }
+  // The settings of the page that the session of the service keeps (ui/session-settings.js).
+  const sessionSettings = createSessionSettings({
+    call, forced, state: () => state, board: () => boardRevision, instruments: () => instruments, devices: () => devices,
+    setPin: (name, level) => api.setPin(name, level),
+    main: () => !windowViews?.only,
+    detached: () => (windowViews?.isDetached("instruments") ? told.settings : null),
+  });
+
+  // What draws a frame and lives in a file of its own (#310): the Pins view, the lamp of the board, the CPU section.
+  const pinsView = createPinsView({forced, cycle: (name) => cycleInput(name), setVoltage: (name, volts) => api.setVoltage(name, volts)});
+  const boardLed = createBoardLed();
+  const cpuView = createCpuView({summarize: (text) => sections.get("cpu")?.summarize(text), after: (s) => debug?.update(s)});
 
   /** Drives an input pin in turn high, low, then releases it; outputs are left alone. */
   function cycleInput(name) {
@@ -712,8 +697,7 @@ import {createWindows} from "./views.js";
       if (chipChanged || boardEpoch !== s.circuitEpoch) forced.clear();
       boardEpoch = s.circuitEpoch;
       if (chipChanged) {
-        $("digital").replaceChildren();
-        $("analog").replaceChildren();
+        pinsView.reset();
       }
       for (const name of ["breadboard", "pinout"]) {
         const container = $(name);
@@ -724,7 +708,7 @@ import {createWindows} from "./views.js";
       Promise.all([api.chip(), api.circuit()]).then(([chip, plugged]) => {
         if (request !== chipRequest || `${state?.chipRevision}:${state?.circuitRevision}` !== revision) return;
         circuit = plugged;
-        showBoardLed(chip);
+        boardLed.show(chip);
         // What the circuit is goes beside the tabs, on demand: a line above the plate went under the tools of the editor.
         const about = !chip ? "" : plugged ? `${plugged.description || plugged.name} Click a chip pin to drive it.`
           : "A bare board: no circuit is plugged for this microcontroller. Click a chip pin to drive it.";
@@ -902,94 +886,6 @@ import {createWindows} from "./views.js";
     for (const entry of views || []) if (entry.behind && entry.root.dataset.view === name) { entry.view.update(state); entry.behind = false; }
   }
 
-  function renderPins(pins) {
-    const digital = $("digital");
-    const analog = $("analog");
-    if (!digital.childElementCount) {
-      const analogLabel = (pin) => /^A\d+$/.test(pin.label);
-      const labels = new Intl.Collator(undefined, {numeric: true});
-      const order = (a, b) => labels.compare(a.label || a.name, b.label || b.name);
-      pinRows.clear();
-      const add = (list, analogPin) => (p) => {
-        const element = pinElement(p, analogPin);
-        list.append(element);
-        pinRows.set(p.name, {element, mode: element.querySelector(".mode"), slider: element.querySelector("input[type=range]"), shown: {}});
-      };
-      pins.filter((p) => !analogLabel(p)).sort(order).forEach(add(digital, false));
-      pins.filter(analogLabel).sort(order).forEach(add(analog, true));
-    }
-    // A frame is read for every pin, and written in the page only where it differs from what the row shows (#309): a
-    // frame in which a pin did not move costs it a few comparisons, shown or not.
-    for (const pin of pins) {
-      const row = pinRows.get(pin.name);
-      if (!row) continue;
-      const {element, shown} = row;
-      const pwm = pin.output && pin.edges >= 2;  // Several edges in one frame: show the average level
-      const set = (name, value, write) => { if (shown[name] !== value) { shown[name] = value; write(value); } };
-      set("state", pin.state, (value) => { element.dataset.state = value; });
-      set("output", pin.output, (value) => { element.dataset.output = value; });
-      set("pwm", pwm, (value) => { element.dataset.pwm = value; });
-      set("duty", `${(pin.duty * 100).toFixed(1)}%`, (value) => element.style.setProperty("--duty", value));
-      set("forced", forced.has(pin.name) ? (forced.get(pin.name) ? "high" : "low") : "", (value) => { element.dataset.forced = value; });
-      // The slider follows the pin, except under the hand that moves it: what it then misses is given once it is let go.
-      if (row.slider && document.activeElement !== row.slider && !pin.output)
-        set("volts", pin.volts, (value) => { row.slider.value = value; row.slider.title = `${value.toFixed(2)} V`; });
-      set("mode", pin.output ? (pwm ? `OUT ${Math.round(pin.duty * 100)}%` : "OUT") : pin.pullUp ? "IN pull-up" : "IN", (value) => { row.mode.textContent = value; });
-    }
-  }
-  const pinRows = new Map();  // Name of a pin -> its row of the Pins view, and what it shows
-
-  /** The lamp of the LED of the boards of the chip, when its description names one (showBoardLed). */
-  function renderLamp(pins) {
-    const led = boardLed && pins.find((pin) => pin.name === boardLed.port);
-    if (led) $("led-l").querySelector(".lamp").style.setProperty("--level", led.output ? led.duty : 0);
-  }
-
-  /**
-   * The lamp of the LED the boards of the chip carry (#315): the description of the chip says the port it is on and its
-   * name (`led` of sf.chip), and the lamp says the pin as the board labels it. A chip that names none has no lamp.
-   */
-  let boardLed = null;  // {port, name} of the chip shown
-  function showBoardLed(chip) {
-    const led = chip?.led && typeof chip.led.port === "string" ? chip.led : null;
-    boardLed = led;
-    const lamp = $("led-l");
-    lamp.toggleAttribute("data-absent", !led);
-    lamp.querySelector(".lamp").style.setProperty("--level", 0);
-    if (!led) return;
-    const pin = (chip.pins ?? []).find((candidate) => candidate.port === led.port);
-    lamp.querySelector("[data-led=name]").textContent = led.name;
-    lamp.querySelector("small").textContent = pin?.label || led.port;
-  }
-
-  function hex(value, digits) {
-    return "0x" + value.toString(16).toUpperCase().padStart(digits, "0");
-  }
-
-  /** For a chip a design configures: what the design is made of, where the registers of a processor are. */
-  function renderDesign(s) {
-    const design = s.design;
-    const facts = !design ? [["Design", "none loaded"]] : [
-      ["Design", design.top], ["Cells", design.cells], ["Registers", `${design.registers} bits`],
-      ...(design.latches ? [["Latches", `${design.latches} bits`]] : []),
-      ...(design.memoryBits ? [["Memories", `${design.memoryBits} bits`]] : []),
-      ["Ports", design.ports], ...(design.settled ? [] : [["State", "does not settle"]]),
-    ];
-    // The name of the design comes from a file: it is text, never markup.
-    $("special").replaceChildren(...facts.map(([name, value]) => {
-      const fact = document.createElement("span"), label = document.createElement("b");
-      label.textContent = name;
-      fact.append(label, String(value));
-      return fact;
-    }));
-    sections.get("cpu")?.summarize(design ? `${design.top} · ${design.cells} cells · ${design.registers} register bits` : "no design");
-    $("flags").replaceChildren();
-    $("registers").replaceChildren();
-    previousRegisters = new Map();
-    cpuShown = {layout: null};  // The registers of a processor are made again when one comes back
-    debug?.update(s);
-  }
-
   /** The section is the CPU of a microcontroller, or the design of a chip that has no processor (#352): its environment names it. */
   function nameCpuSection({title, hint}) {
     $("cpu-title").textContent = title;
@@ -1025,60 +921,6 @@ import {createWindows} from "./views.js";
   /** What gives each part of the layout back as it was kept for the environment shown: the view, the sections, the tab, the devices. */
   const layoutRestorers = [];
 
-  function renderCpu(s) {
-    $("arch").textContent = s.arch.toUpperCase();
-    if (s.processor === false) { renderDesign(s); return; }
-    // Which registers are the general ones, and what the flags are, the architecture says (ui/architectures.js): one
-    // the page has no provider for shows its registers as the frame gives them.
-    const known = Architectures.get(s.arch)?.registers ?? null;
-    const general = (name) => Boolean(known?.general(name));
-    const special = s.registers.filter(([name]) => !general(name));
-    const registers = s.registers.filter(([name]) => general(name));
-    const flags = known?.flags ?? null;
-    // The elements are made once for the registers the chip has, then written only where a value differs from what is
-    // shown (#309): the registers of a firmware that loops cost a frame a few comparisons.
-    const layout = `${s.arch}|${s.registers.map(([name]) => name).join(",")}`;
-    if (cpuShown.layout !== layout) {
-      cpuShown = {layout, values: new Map(), changed: new Set(), symbol: null, flagBits: null};
-      $("special").innerHTML = special.map(([name]) => `<span data-register="${name}"><b>${name}</b><span class="value"></span>${name === "PC" ? ' <span class="muted"></span>' : ""}</span>`).join("");
-      $("flags").innerHTML = flags ? flags.names.map((flag) => `<span>${flag}</span>`).join("") : "";
-      $("registers").innerHTML = registers.map(([name]) => `<div data-register="${name}"><b>${name}</b><span class="value"></span></div>`).join("");
-      $("general-title").textContent = known?.generalTitle ?? "";
-      cpuShown.elements = new Map([...$("special").children, ...$("registers").children].map((element) => [element.dataset.register, element]));
-    }
-    for (const [name, value, bits] of special) {
-      if (cpuShown.values.get(name) === value) continue;
-      cpuShown.values.set(name, value);
-      cpuShown.elements.get(name).querySelector(".value").textContent = hex(value, bits / 4);
-    }
-    if (cpuShown.symbol !== (s.symbol ?? "")) {
-      cpuShown.symbol = s.symbol ?? "";
-      const where = cpuShown.elements.get("PC")?.querySelector(".muted");
-      if (where) where.textContent = cpuShown.symbol;
-    }
-    const summed = known?.summary.length ? known.summary : ["PC"];
-    sections.get("cpu")?.summarize(special.filter(([name]) => summed.includes(name)).map(([name, value, bits]) => `${name} ${hex(value, bits / 4)}`).join(" · "));
-    const flagBits = flags ? special.find(([name]) => name === flags.register)?.[1] ?? 0 : 0;
-    if (flags && cpuShown.flagBits !== flagBits) {
-      cpuShown.flagBits = flagBits;
-      [...$("flags").children].forEach((flag, i) => flag.classList.toggle("on", Boolean(flagBits & (1 << (flags.names.length - 1 - i)))));
-    }
-    debug?.update(s);
-    // A general register that changed since the frame before is marked, for that frame.
-    for (const [name, value] of registers) {
-      if (cpuShown.values.get(name) !== value) {
-        cpuShown.values.set(name, value);
-        cpuShown.elements.get(name).querySelector(".value").textContent = hex(value, 2).slice(2);
-      }
-      const marked = previousRegisters.get(name) !== value;
-      if (cpuShown.changed.has(name) !== marked) {
-        cpuShown.elements.get(name).classList.toggle("changed", marked);
-        if (marked) cpuShown.changed.add(name); else cpuShown.changed.delete(name);
-      }
-    }
-    previousRegisters = new Map(registers.map(([name, value]) => [name, value]));
-  }
-  let cpuShown = {layout: null};  // What the CPU section shows: the elements of its registers and the values written in them
 
   function flash(id, active) {
     $(id).querySelector(".lamp").style.setProperty("--level", active ? 1 : 0);
@@ -1097,9 +939,9 @@ import {createWindows} from "./views.js";
   // What a frame is given to, in this order. Each has a name: the cost of a frame is measured by consumer (#308).
   const consumers = [
     ["status", (s) => renderStatus(s)],
-    ["pins", (s) => { renderPins(s.pins); renderLamp(s.pins); }],
+    ["pins", (s) => { pinsView.render(s.pins); boardLed.render(s.pins); }],
     ["views", (s) => renderViews(s)],
-    ["cpu", (s) => renderCpu(s)],
+    ["cpu", (s) => cpuView.render(s)],
     ["serial", (s) => renderSerial(s.serial)],
     ["diagnostics", (s) => diagnostics?.update(s)],
     ["agent", (s) => agent?.revision(s.circuitRevision)],
@@ -1121,67 +963,13 @@ import {createWindows} from "./views.js";
   }
 
   // Controls ------------------------------------------------------------------------------------------------------
-  // The sections of the Bench tab (Agent, Bench, Serial monitor, CPU): each folds to its header. What the person chose is
-  // kept; until then a section that has nothing to show folds by itself, and its header says why.
+  // The sections of the Bench tab, by name (ui/sections.js): each folds to its header.
   const sections = new Map();
-  function bindSections() {
-    let chosen = {};
-    const readChosen = () => { try { chosen = JSON.parse(prefs.get(layoutKey("sections")) ?? "{}") ?? {}; } catch { chosen = {}; } };
-    readChosen();
-    const appliers = new Map();
-    // A section the kept choices do not name is as at the start: folded by itself when it has nothing to show, the CPU folded.
-    const unchosen = (name) => {
-      const hint = document.querySelector(`.side-pane [data-fold=${name}] > [data-readout=empty]`);
-      return hint ? !hint.hidden : name === "cpu";
-    };
-    const restoreSections = () => { readChosen(); for (const [name, apply] of appliers) apply(name in chosen ? chosen[name] : unchosen(name)); };
-    onLayoutRestore("sections", restoreSections);
-    layoutRestorers.push(restoreSections);
-    for (const panel of document.querySelectorAll(".side-pane [data-fold]")) {
-      const name = panel.dataset.fold, header = panel.querySelector(".panel-header");
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "ce-icon section-toggle";
-      toggle.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
-      toggle.setAttribute("aria-label", `${panel.getAttribute("aria-label")}: show or fold`);
-      const summary = document.createElement("span");
-      summary.className = "section-summary muted";
-      header.prepend(toggle);
-      const subtitle = header.querySelector(":scope > .muted");
-      if (subtitle) subtitle.after(summary); else header.append(summary);
-      const apply = (collapsed) => {
-        panel.classList.toggle("collapsed", collapsed);
-        toggle.setAttribute("aria-expanded", String(!collapsed));
-      };
-      toggle.addEventListener("click", () => {
-        chosen[name] = !panel.classList.contains("collapsed");
-        prefs.set(layoutKey("sections"), JSON.stringify(chosen));
-        apply(chosen[name]);
-      });
-      sections.set(name, {
-        get collapsed() { return panel.classList.contains("collapsed"); },
-        toggle,
-        /** What the header says while the section is folded. */
-        summarize(text) { if (summary.textContent !== text) summary.textContent = text; },
-        /** Folds or shows the section, unless the person chose. */
-        suggest(collapsed) { if (!(name in chosen)) apply(collapsed); },
-      });
-      appliers.set(name, apply);
-      apply(chosen[name] ?? name === "cpu");
-    }
-    // Nothing to show yet: the hint of an empty journal or of an empty bench is what tells it.
-    const follow = (name, text) => {
-      const hint = document.querySelector(`.side-pane [data-fold=${name}] > [data-readout=empty]`);
-      const sync = () => { sections.get(name).summarize(hint.hidden ? "" : text); sections.get(name).suggest(!hint.hidden); };
-      new MutationObserver(sync).observe(hint, {attributes: true, attributeFilter: ["hidden"]});
-      sync();
-    };
-    follow("agent", "no call yet");
-    follow("bench", "no scenario, no run");
-  }
 
   function bindControls() {
-    bindSections();
+    const restoreSections = bindSections(sections, {key: () => layoutKey("sections")});
+    onLayoutRestore("sections", restoreSections);
+    layoutRestorers.push(restoreSections);
     layout = createLayout(document.querySelector(".workspace"));
     // On a large screen the devices of the bench are side by side under the board.
     // Not in the window of a detached view, which has no arrangement: its devices are those the main window hands it.
@@ -1391,72 +1179,6 @@ import {createWindows} from "./views.js";
   }
 
   /**
-   * The side column holds three tabs: the bench (bench, serial monitor and CPU), the agent terminal and the sources.
-   * The terminal and the sources widen the column, and the board and the instruments narrow. The tab chosen last is
-   * remembered by this browser.
-   */
-  function sideTabs() {
-    const tabs = [...document.querySelectorAll("#side [role=tab]")];
-    const panes = {bench: $("side-bench"), terminal: $("terminal"), editor: $("editor")};
-    let selected = "bench";
-    const controller = {
-      get selected() { return selected; },
-      select(name) {
-        if (!(name in panes)) throw new Error(`No side tab ${name}`);
-        // The window of one tab shows that tab.
-        const alone = document.documentElement.dataset.tab;  // Said before the first layout (ui/platform.js)
-        if (alone && alone in panes) name = alone;
-        // Not in this session (sf.mode()), or in a window of its own: the first tab this window has.
-        const here = (tab) => !tab.hidden && !tab.hasAttribute("data-away");
-        const asked = name;
-        if (!here(tabs.find((tab) => tab.dataset.side === name))) {
-          const first = tabs.find(here);
-          if (!first) return;  // Every tab is away: the column is not shown
-          name = first.dataset.side;
-        }
-        selected = name;
-        for (const tab of tabs) {
-          const on = tab.dataset.side === name;
-          tab.setAttribute("aria-selected", String(on));
-          tab.tabIndex = on ? 0 : -1;
-        }
-        panes.bench.hidden = name !== "bench";
-        if (name === "bench") agent?.seen();
-        if (name === "bench") projectBuild?.refresh();  // The manifest may have been written in another tab meanwhile
-        // The panels of the terminal and the editor do their own work when they are shown or hidden.
-        terminal?.display(name === "terminal");
-        editor?.display(name === "editor");
-        document.querySelector(".workspace").classList.toggle("wide", name !== "bench");
-        if (alone) return;  // The window of one tab chooses nothing
-        // The tab shown for want of the one asked is not the choice of the person: the tab kept stays.
-        if (name === asked && prefs.get(layoutKey("side")) !== name) prefs.set(layoutKey("side"), name);
-        // The window of the detached column says the tab it shows: the column comes back on it.
-        if (windowViews?.only === "side") tell("side.selected", name);
-      },
-      restore() {
-        const name = prefs.get(layoutKey("side")) || "bench";
-        controller.select(name in panes ? name : "bench");
-      },
-    };
-    for (const tab of tabs) {
-      tab.addEventListener("click", () => controller.select(tab.dataset.side));
-      // The arrows, Home and End move between the tabs (ARIA tabs pattern, automatic activation); a hidden tab (the
-      // terminal of a session without one) is skipped.
-      tab.addEventListener("keydown", (event) => {
-        const shown = tabs.filter((candidate) => !candidate.hidden && !candidate.hasAttribute("data-away"));
-        const index = shown.indexOf(tab);
-        const next = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: shown.length - 1}[event.key];
-        if (next === undefined) return;
-        event.preventDefault();
-        const target = shown[(next + shown.length) % shown.length];
-        controller.select(target.dataset.side);
-        target.focus();
-      });
-    }
-    return controller;
-  }
-
-  /**
    * Hides what the session cannot do instead of leaving controls that fail (ADR 0012): the Terminal tab without a
    * terminal, and the speeds beyond the limit of the session.
    */
@@ -1478,7 +1200,7 @@ import {createWindows} from "./views.js";
     }
     if (next.mode === "saas") {
       shareSession();
-      keepSettings().catch((error) => console.warn(error.message ?? error));
+      sessionSettings.keep().catch((error) => console.warn(error.message ?? error));
     }
     if (!next.terminal) {
       $("terminal-toggle").hidden = true;
@@ -1526,117 +1248,6 @@ import {createWindows} from "./views.js";
         said.dataset.copied = "selected";
       }
     };
-  }
-
-  // The settings of the page kept with the session of the service (ADR 0012, decision 6) ----------------------------
-
-  /** What the page hands to the session: pins are named, since their indexes belong to the chip. */
-  function pageSettings() {
-    const pins = state?.pins ?? [];
-    const name = (index) => pins[index]?.name ?? null;
-    const view = instruments.view;
-    return {
-      instruments: {
-        mode: view.mode, span: view.span, auto: view.auto, channels: view.channels.map(name).filter(Boolean),
-        trigger: {source: name(view.trigger.source), rising: view.trigger.rising, single: view.trigger.single},
-        uart: {source: name(view.uart.source), baud: view.uart.baud},
-      },
-      // The analyser shown is the mode of the instrument, which the bar follows only on the next frame.
-      devices: devices.visible.map((device) => (device === "logic" || device === "scope" ? view.mode : device)),
-      probes: Object.fromEntries(forced),
-    };
-  }
-
-  /** Gives back settings saved by a page of the session; what no longer fits the chip or the circuit is left out. */
-  function applySettings(saved) {
-    const pins = state?.pins ?? [];
-    const index = (name) => pins.findIndex((pin) => pin.name === name);
-    // The devices first: showing the analyser or the oscilloscope sets the mode of the instrument.
-    if (Array.isArray(saved.devices)) {
-      try { devices.show(saved.devices); } catch (error) { console.warn(error.message); }
-    }
-    const kept = saved.instruments;
-    if (kept && typeof kept === "object") {
-      const channels = (Array.isArray(kept.channels) ? kept.channels : []).map(index).filter((i) => i >= 0).sort((a, b) => a - b);
-      instruments.set({
-        mode: kept.mode === "scope" ? "scope" : "logic",
-        span: Number.isFinite(kept.span) && kept.span > 0 ? kept.span : instruments.view.span,
-        auto: kept.auto !== false, channels, live: true, triggered: null,
-        trigger: {source: kept.trigger?.source ? index(kept.trigger.source) : -1, rising: kept.trigger?.rising !== false, single: Boolean(kept.trigger?.single)},
-        uart: {source: kept.uart?.source ? index(kept.uart.source) : -1, baud: Number(kept.uart?.baud) || 0},
-      });
-    }
-    // The cursors a window hands with its panel: instants of the capture, or none.
-    if (Array.isArray(saved.cursors) && saved.cursors.length === 2 && saved.cursors.every((time) => time === null || Number.isFinite(time))) {
-      instruments.set({cursors: [...saved.cursors]});
-    }
-    for (const [name, level] of Object.entries(saved.probes ?? {})) {
-      if ((level !== 0 && level !== 1) || index(name) < 0) continue;
-      forced.set(name, level);
-      api.setPin(name, level).catch(() => forced.delete(name));
-    }
-  }
-
-  /**
-   * The session of the service keeps the settings of its pages: they come back to the page that opens it, from the
-   * emulation still running or from its directory, and every change is handed to the session within a second.
-   */
-  async function keepSettings() {
-    const restored = JSON.parse(await call("sf.session.restore"));
-    // The board must be built for the settings to find their pins (a new board also forgets the probes).
-    for (let wait = 0; wait < 200 && !(state && boardRevision === `${state.chipRevision}:${state.circuitRevision}`); ++wait)
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    if (restored.page && typeof restored.page === "object") applySettings(restored.page);
-    // The speed of the session, which may be one it saved, and none of the usual ones.
-    if (state?.speed !== undefined) {
-      const select = $("speed");
-      let option = [...select.options].find((entry) => Number(entry.value) === state.speed);
-      if (!option) {
-        option = new Option(state.speed === 0 ? "max" : `×${state.speed}`, String(state.speed));
-        select.add(option, [...select.options].find((entry) => Number(entry.value) > state.speed || Number(entry.value) === 0) ?? null);
-      }
-      option.selected = true;
-    }
-    showRestored(restored);
-    sentSettings = JSON.stringify(restored.page ?? null);
-    session = {origin: restored.origin, warnings: restored.warnings ?? []};
-    setInterval(() => saveSettings().catch((error) => console.warn(error.message ?? error)), 1000);
-  }
-
-  let sentSettings = null;  // The settings the session has, as JSON text; null until they came back.
-  async function saveSettings() {
-    if (sentSettings === null) return;
-    // The main window alone hands the settings to the session: the window of a view would hand its own, which are not
-    // those of the board. What the detached instruments have is what the main window hands for them.
-    if (windowViews?.only) return;
-    const mine = pageSettings();
-    const theirs = windowViews?.isDetached("instruments") ? told.settings : null;
-    const text = JSON.stringify(theirs ? {...mine, instruments: theirs.instruments, devices: theirs.devices} : mine);
-    if (text === sentSettings) return;
-    const previous = sentSettings;
-    sentSettings = text;
-    try {
-      await call("sf.session.save", text);
-    } catch (error) {
-      if (sentSettings === text) sentSettings = previous;  // Tried again with the next change, or the next second.
-      throw error;
-    }
-  }
-
-  /** Says that the session was started again from what it saved, and what could not be read back. */
-  function showRestored(restored) {
-    const warnings = restored.warnings ?? [];
-    if (restored.origin !== "disk" && !warnings.length) return;
-    $("session-restored-message").textContent = restored.origin === "disk"
-      ? "This session was opened again from what it saved: the microcontroller started again from a reset." : "";
-    $("session-restored-warnings").replaceChildren(...warnings.map((warning) => {
-      const item = document.createElement("li");
-      item.textContent = warning;
-      return item;
-    }));
-    $("session-restored").dataset.warnings = String(warnings.length);
-    $("session-restored").hidden = false;
-    $("session-restored-close").onclick = () => { $("session-restored").hidden = true; };
   }
 
   let theme = window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
@@ -1695,7 +1306,19 @@ import {createWindows} from "./views.js";
     window.addEventListener("focus", () => projectBuild.refresh());
     document.addEventListener("visibilitychange", () => { if (!document.hidden) projectBuild.refresh(); });
   });
-  side = sideTabs();
+  // The tabs of the side column (ui/side-tabs.js): the panel of the tab shown does its own work.
+  side = createSideTabs({
+    key: () => layoutKey("side"),
+    shown: (name) => {
+      if (name === "bench") agent?.seen();
+      if (name === "bench") projectBuild?.refresh();  // The manifest may have been written in another tab meanwhile
+      // The panels of the terminal and the editor do their own work when they are shown or hidden.
+      terminal?.display(name === "terminal");
+      editor?.display(name === "editor");
+    },
+    // The window of the detached column says the tab it shows: the column comes back on it.
+    chosen: (name) => { if (windowViews?.only === "side") tell("side.selected", name); },
+  });
   agent = createAgent($("agent"), {
     call, ready: sessionReady,
     visible: () => side.selected === "bench",
@@ -1794,7 +1417,7 @@ import {createWindows} from "./views.js";
       else {
         instruments?.mark(selectedPins);
         // The panel is back: it goes on from what its window had.
-        if (told.settings) { try { applySettings(told.settings); } catch (error) { console.warn(error.message ?? error); } }
+        if (told.settings) { try { sessionSettings.apply(told.settings); } catch (error) { console.warn(error.message ?? error); } }
         told.channels = []; told.channelName = ""; told.settings = null;
       }
     },
