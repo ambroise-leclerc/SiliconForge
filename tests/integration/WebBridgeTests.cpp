@@ -1287,6 +1287,13 @@ const Scenario theSignalsOfADesignAreWatched{"The page watches signals of the de
             checkEqual(Json::parse(web.call("sf.design.trigger", {std::string{R"({"signal": "counter", "edge": "equals", "value": )"} + same + "}"})).at("trigger").at("value"),
                        "0x00002A");
         checkEqual(Json::parse(web.call("sf.design.trigger", {R"({"signal": "led", "edge": "equals", "value": 1})"})).at("trigger").at("value"), "0x1");
+        // A decimal is read at any width: the largest value of the counter, and one more, which does not fit it.
+        checkEqual(Json::parse(web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "16777215"})"})).at("trigger").at("value"), "0xFFFFFF");
+        checkEqual(Json::parse(web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "0"})"})).at("trigger").at("value"), "0x000000");
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "16777216"})"}); }).code(), app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": "340282366920938463463374607431768211456"})"}); }).code(),
+                   app::error_code::unknownSignal);
+        checkEqual(rejection([&] { web.call("sf.design.trigger", {R"({"signal": "counter", "edge": "equals", "value": ""})"}); }).code(), app::error_code::unknownSignal);
         for (const char* wrong : {R"({"signal": "counter", "edge": "equals"})", R"({"signal": "counter", "edge": "equals", "value": "0x1000000"})",
                                   R"({"signal": "counter", "edge": "equals", "value": "forty"})", R"({"signal": "counter", "edge": "equals", "value": -1})",
                                   R"({"signal": "led", "edge": "equals", "value": 2})", R"({"signal": "counter", "edge": "equals", "value": "0xZZ"})"})

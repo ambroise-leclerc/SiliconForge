@@ -602,11 +602,20 @@ private:
                 if (bits.find_first_not_of("01") != std::string::npos)
                     return std::nullopt;
             } else {
-                std::uint64_t number = 0;
-                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
-                if (text.empty() || error != std::errc{} || end != text.data() + text.size())
+                // In decimal, of any width: halved digit by digit, each remainder is the next bit from the least
+                // significant one. A number of more than 1300 digits fits no signal a trigger waits on.
+                if (text.empty() || text.size() > 1300 || text.find_first_not_of("0123456789") != std::string::npos)
                     return std::nullopt;
-                fromNumber(number);
+                std::string digits = text;
+                while (digits.find_first_not_of('0') != std::string::npos) {
+                    int carry = 0;
+                    for (char& digit : digits) {
+                        const int now = carry * 10 + (digit - '0');
+                        digit         = static_cast<char>('0' + now / 2);
+                        carry         = now % 2;
+                    }
+                    bits.insert(bits.begin(), carry != 0 ? '1' : '0');
+                }
             }
         } else {
             return std::nullopt;

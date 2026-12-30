@@ -388,6 +388,8 @@ describe("The signals of a design in the window", () => {
     await until(() => refused() !== "", "the refusal");
     expect(refused()).toContain("24 bits");
     expect(signals().view.trigger.signal).toBe("counter");  // The signal stays chosen: the value is typed again
+    // ...and no trigger is left armed behind what the bar shows.
+    expect(JSON.parse(await call("sf.design.changes", JSON.stringify({epoch: -1, cursor: 0}))).trigger).toBeNull();
     // The counter takes 5 at the fifth rising edge of the 27 MHz clock: the cycle 9 of the 54 MHz time base.
     value.value = "5";
     value.dispatchEvent(new Event("change", {bubbles: true}));
