@@ -111,7 +111,7 @@
     onState(json) {
       const started = probe ? performance.now() : 0;
       const next = JSON.parse(json);
-      if (probe) probe.cost.parse += performance.now() - started;
+      if (probe) { probe.cost.parse += performance.now() - started; probe.characters += json.length; }
       // The stream started again (reset, new firmware, new chip): what a frame sent before left here goes.
       if (state && (state.chipRevision !== next.chipRevision || state.serialRevision !== next.serialRevision)) clearSerial();
       state = next;
@@ -240,20 +240,22 @@
     /** Building the project (#346): `refresh()`, `build()`, `project`, `result`, `building`, `approval` (its dialog), `forget()`. */
     get build() { return projectBuild; },
     /**
-     * The cost of the frames (#308): `start()` begins a measure, `frames` counts the frames rendered since, `stop()` ends it and returns `{frames, cost, perFrame}`,
+     * The cost of the frames (#308): `start()` begins a measure, `frames` counts the frames rendered since, `stop()` ends it and returns `{frames, cost, perFrame, size}`,
      * `cost` being the milliseconds spent since `start()` in the reading of the frames (`parse`) and in each consumer
-     * (`consumers`), and `perFrame` their sum for one frame. Nothing is measured outside a measure.
+     * (`consumers`), `perFrame` their sum for one frame, and `size` the characters of a frame as the application
+     * sent it, on average. Nothing is measured outside a measure.
      */
     renderCost: {
       get consumers() { return consumers.map(([name]) => name); },
       /** The frames rendered since `start()`; 0 outside a measure. */
       get frames() { return probe?.frames ?? 0; },
-      start() { probe = {frames: 0, cost: Object.fromEntries([["parse", 0], ...consumers.map(([name]) => [name, 0])])}; },
+      start() { probe = {frames: 0, characters: 0, cost: Object.fromEntries([["parse", 0], ...consumers.map(([name]) => [name, 0])])}; },
       stop() {
-        const measured = probe ?? {frames: 0, cost: {}};
+        const measured = probe ?? {frames: 0, characters: 0, cost: {}};
         probe = null;
         const total = Object.values(measured.cost).reduce((sum, value) => sum + value, 0);
-        return {frames: measured.frames, cost: measured.cost, perFrame: measured.frames ? total / measured.frames : 0};
+        return {frames: measured.frames, cost: measured.cost, perFrame: measured.frames ? total / measured.frames : 0,
+                size: measured.frames ? Math.round(measured.characters / measured.frames) : 0};
       },
     },
     /** The registry of the page (ui/registry.js, #307): `panels` and `commands`, each with `all`, `ids`, `get(id)`, `has(id)` and `register(entry)`. */
@@ -550,6 +552,7 @@
       slider.value = 0;
       slider.title = "Analog voltage";
       slider.addEventListener("input", () => {
+        delete pinRows.get(pin.name)?.shown.volts;  // The hand moved it: the next frame says where the pin is
         forced.delete(pin.name);
         api.setVoltage(pin.name, Number(slider.value));
         slider.title = `${Number(slider.value).toFixed(2)} V`;
@@ -631,7 +634,7 @@
     // not drawn again under it, and what it then asks is checked by the C++ like any placement.
     if (boardRevision !== revision && circuitEditor?.busy) {
       deferred ||= setTimeout(() => { deferred = 0; renderViews(state); }, 50);
-      for (const view of views || []) view.update(s);
+      updateViews(s);
       circuitEditor.update(s);
       return;
     }
@@ -693,7 +696,7 @@
         breadboardView = null;
         if (chip) {
           breadboardView = window.SiliconForgeViews.breadboard($("breadboard"), chip, viewContext, plugged);
-          views.push(breadboardView);
+          views.push({root: $("breadboard"), view: breadboardView, behind: true});
           if (!circuitEditor) {
             circuitEditor = window.SiliconForgeCircuitEditor(api);
             circuitEditor.onSelection = markSelection;
@@ -707,13 +710,13 @@
           dock.attach(breadboardView.board);
           diagnostics.attach(breadboardView.board);
           circuitFiles.attach(breadboardView.board, plugged);
-          views.push(window.SiliconForgeViews.pinout($("pinout"), chip, viewContext));
+          views.push({root: $("pinout"), view: window.SiliconForgeViews.pinout($("pinout"), chip, viewContext), behind: true});
         }
         syncCircuitSelection(plugged);
         boardRevision = revision;
         chipRetryAt = 0;
         showMcuError(null);
-        for (const view of views) view.update(state);
+        updateViews(state);
       }).catch((error) => {
         if (request !== chipRequest) return;
         chipRetryAt = performance.now() + 1000;
@@ -722,8 +725,19 @@
         if (request === chipRequest) pendingRevision = null;
       });
     }
-    for (const view of views || []) view.update(s);
+    updateViews(s);
     circuitEditor?.update(s);
+  }
+
+  /**
+   * Gives a frame to the views of the board (#309): the one shown is drawn; one that is not is left behind, and drawn
+   * with the frame of the moment when it is shown again (selectView).
+   */
+  function updateViews(s) {
+    for (const entry of views || []) {
+      entry.behind = !entry.root.classList.contains("selected");
+      if (!entry.behind) entry.view.update(s);
+    }
   }
 
   function syncCircuitSelection(plugged) {
@@ -784,6 +798,9 @@
       if (element.getAttribute("role") === "tab") element.setAttribute("aria-selected", selected);
     }
     if (prefs.get(layoutKey("view")) !== name) prefs.set(layoutKey("view"), name);
+    // What was not drawn while it was not shown is drawn now, with the frame of the moment.
+    if (!state) return;
+    for (const entry of views || []) if (entry.behind && entry.root.dataset.view === name) { entry.view.update(state); entry.behind = false; }
   }
 
   function renderPins(pins) {
@@ -793,28 +810,38 @@
       const analogLabel = (pin) => /^A\d+$/.test(pin.label);
       const labels = new Intl.Collator(undefined, {numeric: true});
       const order = (a, b) => labels.compare(a.label || a.name, b.label || b.name);
-      pins.filter((p) => !analogLabel(p)).sort(order).forEach((p) => digital.append(pinElement(p, false)));
-      pins.filter(analogLabel).sort(order).forEach((p) => analog.append(pinElement(p, true)));
+      pinRows.clear();
+      const add = (list, analogPin) => (p) => {
+        const element = pinElement(p, analogPin);
+        list.append(element);
+        pinRows.set(p.name, {element, mode: element.querySelector(".mode"), slider: element.querySelector("input[type=range]"), shown: {}});
+      };
+      pins.filter((p) => !analogLabel(p)).sort(order).forEach(add(digital, false));
+      pins.filter(analogLabel).sort(order).forEach(add(analog, true));
     }
+    // A frame is read for every pin, and written in the page only where it differs from what the row shows (#309): a
+    // frame in which a pin did not move costs it a few comparisons, shown or not.
     for (const pin of pins) {
-      const element = document.querySelector(`.pin[data-pin="${CSS.escape(pin.name)}"]`);
-      if (!element) continue;
+      const row = pinRows.get(pin.name);
+      if (!row) continue;
+      const {element, shown} = row;
       const pwm = pin.output && pin.edges >= 2;  // Several edges in one frame: show the average level
-      element.dataset.state = pin.state;
-      element.dataset.output = pin.output;
-      element.dataset.pwm = pwm;
-      element.style.setProperty("--duty", `${(pin.duty * 100).toFixed(1)}%`);
-      element.dataset.forced = forced.has(pin.name) ? (forced.get(pin.name) ? "high" : "low") : "";
-      const slider = element.querySelector("input[type=range]");
-      if (slider && document.activeElement !== slider && !pin.output) {
-        slider.value = pin.volts;
-        slider.title = `${pin.volts.toFixed(2)} V`;
-      }
-      element.querySelector(".mode").textContent = pin.output
-        ? (pwm ? `OUT ${Math.round(pin.duty * 100)}%` : "OUT")
-        : pin.pullUp ? "IN pull-up" : "IN";
+      const set = (name, value, write) => { if (shown[name] !== value) { shown[name] = value; write(value); } };
+      set("state", pin.state, (value) => { element.dataset.state = value; });
+      set("output", pin.output, (value) => { element.dataset.output = value; });
+      set("pwm", pwm, (value) => { element.dataset.pwm = value; });
+      set("duty", `${(pin.duty * 100).toFixed(1)}%`, (value) => element.style.setProperty("--duty", value));
+      set("forced", forced.has(pin.name) ? (forced.get(pin.name) ? "high" : "low") : "", (value) => { element.dataset.forced = value; });
+      // The slider follows the pin, except under the hand that moves it: what it then misses is given once it is let go.
+      if (row.slider && document.activeElement !== row.slider && !pin.output)
+        set("volts", pin.volts, (value) => { row.slider.value = value; row.slider.title = `${value.toFixed(2)} V`; });
+      set("mode", pin.output ? (pwm ? `OUT ${Math.round(pin.duty * 100)}%` : "OUT") : pin.pullUp ? "IN pull-up" : "IN", (value) => { row.mode.textContent = value; });
     }
-    // The LED of the boards of the chip, when its description names one (showBoardLed).
+  }
+  const pinRows = new Map();  // Name of a pin -> its row of the Pins view, and what it shows
+
+  /** The lamp of the LED of the boards of the chip, when its description names one (showBoardLed). */
+  function renderLamp(pins) {
     const led = boardLed && pins.find((pin) => pin.name === boardLed.port);
     if (led) $("led-l").querySelector(".lamp").style.setProperty("--level", led.output ? led.duty : 0);
   }
@@ -860,6 +887,7 @@
     $("flags").replaceChildren();
     $("registers").replaceChildren();
     previousRegisters = new Map();
+    cpuShown = {layout: null};  // The registers of a processor are made again when one comes back
     debug?.update(s);
   }
 
@@ -906,23 +934,52 @@
     const known = window.SiliconForgeArchitectures.get(s.arch)?.registers ?? null;
     const general = (name) => Boolean(known?.general(name));
     const special = s.registers.filter(([name]) => !general(name));
-    $("special").innerHTML = special
-      .map(([name, value, bits]) => `<span><b>${name}</b>${hex(value, bits / 4)}${name === "PC" && s.symbol ? ` <span class="muted">${s.symbol}</span>` : ""}</span>`)
-      .join("");
+    const registers = s.registers.filter(([name]) => general(name));
+    const flags = known?.flags ?? null;
+    // The elements are made once for the registers the chip has, then written only where a value differs from what is
+    // shown (#309): the registers of a firmware that loops cost a frame a few comparisons.
+    const layout = `${s.arch}|${s.registers.map(([name]) => name).join(",")}`;
+    if (cpuShown.layout !== layout) {
+      cpuShown = {layout, values: new Map(), changed: new Set(), symbol: null, flagBits: null};
+      $("special").innerHTML = special.map(([name]) => `<span data-register="${name}"><b>${name}</b><span class="value"></span>${name === "PC" ? ' <span class="muted"></span>' : ""}</span>`).join("");
+      $("flags").innerHTML = flags ? flags.names.map((flag) => `<span>${flag}</span>`).join("") : "";
+      $("registers").innerHTML = registers.map(([name]) => `<div data-register="${name}"><b>${name}</b><span class="value"></span></div>`).join("");
+      $("general-title").textContent = known?.generalTitle ?? "";
+      cpuShown.elements = new Map([...$("special").children, ...$("registers").children].map((element) => [element.dataset.register, element]));
+    }
+    for (const [name, value, bits] of special) {
+      if (cpuShown.values.get(name) === value) continue;
+      cpuShown.values.set(name, value);
+      cpuShown.elements.get(name).querySelector(".value").textContent = hex(value, bits / 4);
+    }
+    if (cpuShown.symbol !== (s.symbol ?? "")) {
+      cpuShown.symbol = s.symbol ?? "";
+      const where = cpuShown.elements.get("PC")?.querySelector(".muted");
+      if (where) where.textContent = cpuShown.symbol;
+    }
     const summed = known?.summary.length ? known.summary : ["PC"];
     sections.get("cpu")?.summarize(special.filter(([name]) => summed.includes(name)).map(([name, value, bits]) => `${name} ${hex(value, bits / 4)}`).join(" · "));
-    const flags = known?.flags ?? null;
     const flagBits = flags ? special.find(([name]) => name === flags.register)?.[1] ?? 0 : 0;
-    $("flags").innerHTML = flags ? flags.names.map((flag, i) => `<span class="${flagBits & (1 << (flags.names.length - 1 - i)) ? "on" : ""}">${flag}</span>`).join("") : "";
-    const generalTitle = known?.generalTitle ?? "";
-    if ($("general-title").textContent !== generalTitle) $("general-title").textContent = generalTitle;
+    if (flags && cpuShown.flagBits !== flagBits) {
+      cpuShown.flagBits = flagBits;
+      [...$("flags").children].forEach((flag, i) => flag.classList.toggle("on", Boolean(flagBits & (1 << (flags.names.length - 1 - i)))));
+    }
     debug?.update(s);
-    const registers = s.registers.filter(([name]) => general(name));
-    $("registers").innerHTML = registers
-      .map(([name, value]) => `<div class="${previousRegisters.get(name) !== value ? "changed" : ""}"><b>${name}</b>${hex(value, 2).slice(2)}</div>`)
-      .join("");
+    // A general register that changed since the frame before is marked, for that frame.
+    for (const [name, value] of registers) {
+      if (cpuShown.values.get(name) !== value) {
+        cpuShown.values.set(name, value);
+        cpuShown.elements.get(name).querySelector(".value").textContent = hex(value, 2).slice(2);
+      }
+      const marked = previousRegisters.get(name) !== value;
+      if (cpuShown.changed.has(name) !== marked) {
+        cpuShown.elements.get(name).classList.toggle("changed", marked);
+        if (marked) cpuShown.changed.add(name); else cpuShown.changed.delete(name);
+      }
+    }
     previousRegisters = new Map(registers.map(([name, value]) => [name, value]));
   }
+  let cpuShown = {layout: null};  // What the CPU section shows: the elements of its registers and the values written in them
 
   function flash(id, active) {
     $(id).querySelector(".lamp").style.setProperty("--level", active ? 1 : 0);
@@ -941,7 +998,7 @@
   // What a frame is given to, in this order. Each has a name: the cost of a frame is measured by consumer (#308).
   const consumers = [
     ["status", (s) => renderStatus(s)],
-    ["pins", (s) => renderPins(s.pins)],
+    ["pins", (s) => { renderPins(s.pins); renderLamp(s.pins); }],
     ["views", (s) => renderViews(s)],
     ["cpu", (s) => renderCpu(s)],
     ["serial", (s) => renderSerial(s.serial)],
@@ -993,7 +1050,10 @@
       header.prepend(toggle);
       const subtitle = header.querySelector(":scope > .muted");
       if (subtitle) subtitle.after(summary); else header.append(summary);
-      const apply = (collapsed) => { panel.classList.toggle("collapsed", collapsed); toggle.setAttribute("aria-expanded", String(!collapsed)); };
+      const apply = (collapsed) => {
+        panel.classList.toggle("collapsed", collapsed);
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+      };
       toggle.addEventListener("click", () => {
         chosen[name] = !panel.classList.contains("collapsed");
         prefs.set(layoutKey("sections"), JSON.stringify(chosen));
