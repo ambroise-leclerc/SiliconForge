@@ -135,7 +135,7 @@ ou `design` ; la session enregistre l’un ou l’autre.
 | Langage | Chemin | Statut |
 | --- | --- | --- |
 | Verilog, SystemVerilog | Lu par Yosys | Chemin nominal, sans dépendance de plus |
-| VHDL | GHDL et `ghdl-yosys-plugin` | Pris en charge ; le greffon est dit expérimental par ses auteurs : à qualifier, sur les trois systèmes |
+| VHDL | GHDL et `ghdl-yosys-plugin` | Pris en charge ; le greffon est dit expérimental par ses auteurs. Qualifié le 2026-12-30 sous Linux (GHDL 7.0.0-dev de l’OSS CAD Suite) : un design à mémoire, table, entités à générique et automate rejoue la trace de référence d’Icarus Verilog, et la chaîne va jusqu’au bitstream (`docs/FPGA.md`, « En VHDL »). Pas sous Windows, dont la distribution n’a pas GHDL ; pas essayé sous macOS |
 | Amaranth, SpinalHDL, Chisel… | Génèrent du Verilog | Une commande du manifeste, sans prise en charge dédiée |
 
 Le moteur ne lit que la netlist : un langage de plus ne le touche pas.
