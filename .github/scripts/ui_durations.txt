@@ -33,3 +33,4 @@ UI-CircuitEditorDiagnostics 4
 UI-CircuitEditorDock 4
 UI-Instruments 4
 UI-Led 4
+UI-Welcome 10

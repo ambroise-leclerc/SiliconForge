@@ -169,10 +169,15 @@ Réalisé par #312, dans la carte New du menu Project :
 - « Recent » propose de nouveau, d’un clic, les six derniers circuits et exemples ouverts ; ce qui n’existe plus
   n’est pas proposé. Ils sont gardés avec les préférences de la fenêtre (`siliconforge.recent`), un circuit de
   projet avec le dossier de son projet : le même chemin dans un autre projet est un autre circuit.
-- **Écart** : il n’y a pas d’écran d’accueil au lancement. L’application s’ouvre sur le circuit de démonstration, ou
-  sur ce que la ligne de commande nomme ; sans circuit ni firmware, la plaque vide propose ses circuits de départ, le
-  catalogue et la galerie. Un écran d’accueil changerait ce que la fenêtre montre à son ouverture : décision laissée
-  ouverte. La tension d’une puce n’est pas sur sa tuile.
+- **L’écran d’accueil** (`ui/welcome.js`) s’ouvre au lancement quand la ligne de commande ne nomme ni circuit, ni
+  firmware, ni puce. Il propose les environnements (chacun mène à la carte New sur ses puces), deux exemples de chaque
+  environnement dessinés sur leur plaque, et ce qui a été ouvert récemment. Le circuit de démonstration est déjà dessous :
+  « Continue to the board » ou Échap suffisent. Une case le supprime des lancements suivants, `--no-welcome` d’un seul ;
+  le menu Project le rouvre. L’application ne le demande qu’à sa première page (`sf.welcome`) : une page rechargée
+  retrouve le travail en cours. Il se retire de lui-même quand autre chose est chargé, par l’agent par exemple.
+
+  ![L’écran d’accueil : les environnements, quatre exemples dessinés](../images/welcome.png)
+- **Écart** : la tension d’une puce n’est pas sur sa tuile.
 
 ### 6. Ce qui dépend de la puce vient de la puce
 

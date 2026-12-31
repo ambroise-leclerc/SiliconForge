@@ -23,6 +23,8 @@ struct Capabilities {
     /// The synthesis toolchain of the machine and the commands of a project (`sf.toolchain`, `sf.build`, ADR 0014
     /// decision 7): the service runs no command.
     bool build{true};
+    /// Whether the first page is to greet the person (`sf.welcome`, #312): the application was started with nothing named.
+    bool welcome{false};
     /// Largest JSON description the page may send (`sf.loadMcu`, `sf.loadCircuit`), in bytes, and largest circuit its edits
     /// may make, written compactly (a session saves it and reads it back under the same limit); 0 for no limit.
     std::size_t jsonLimit{0};
