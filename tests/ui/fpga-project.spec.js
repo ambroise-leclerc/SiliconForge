@@ -384,7 +384,9 @@ describe("An FPGA project in the window", () => {
     await sf().setComponent("board:s2", "pressed", 1);
     await dutyOver(0.1);  // The frames in progress end
     const held = await dutyOver(0.4);
-    expect(held.high - held.low).toBeLessThan(0.05);
+    // The share is that of a frame, which holds some 27 pulses (33 ms at 824 Hz): one that is cut at either end moves it
+    // by up to 1/27 each way, whatever the width. Beyond that the width moves; it does by more than 0.3 once released.
+    expect(held.high - held.low).toBeLessThan(0.1);
     await sf().setComponent("board:s2", "pressed", 0);
     const again = await dutyOver(0.4);
     expect(again.high - again.low).toBeGreaterThan(0.3);
