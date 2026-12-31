@@ -131,8 +131,8 @@ Design shipped(const std::string& file) {
 }
 
 const Scenario aDesignWrittenInVhdlRunsAsItsVerilogTwin{"A design written in VHDL and synthesized by GHDL runs as its Verilog twin", {"fpga", "design", "vhdl"}, [] {
-    // designs/blink-vhdl/blink.vhd says what designs/blink/blink.v says; its netlist was made by GHDL and Yosys
-    // (ghdl-yosys-plugin, OSS CAD Suite of 2026-12-28 for Linux), the other by Yosys alone.
+    // designs/blink-vhdl/blink.vhd says what designs/blink/blink.v says; its netlist was made by GHDL, which wrote it as
+    // Verilog, then Yosys (GHDL 6.1.0 for Windows), the other by Yosys alone.
     auto verilog = shipped("blink/blink.json"), vhdl = shipped("blink-vhdl/blink.json");
     checkEqual(vhdl.name(), std::string_view{"blink"});
     require(vhdl.ports().size() == verilog.ports().size());
@@ -183,13 +183,15 @@ const Scenario aVhdlDesignAgreesWithTheReferenceOfItsTwin{"A design written in V
                                                           [] {
     // vhdl_twin.vhd and vhdl_twin.v say the same thing: a memory written and read at the clock, a table, an entity
     // instantiated twice with a generic, a state machine reset without a clock, a signed comparison. Icarus Verilog
-    // gave the trace from the Verilog; the netlist Yosys made of it and the one GHDL made of the VHDL both replay it.
+    // gave the trace from the Verilog; the netlist Yosys made of it replays it, and so do the two made of the VHDL: by
+    // way of the Verilog GHDL writes (what a started design does), and by its Yosys plugin.
     check(replay("vhdl_twin.json", "vhdl_twin.trace") > 30000);
     check(replay("vhdl_twin.ghdl.json", "vhdl_twin.trace") > 30000);
-    const auto viaGhdl = designOf("vhdl_twin.ghdl.json"), viaYosys = designOf("vhdl_twin.json");
+    check(replay("vhdl_twin.plugin.json", "vhdl_twin.trace") > 30000);
+    const auto viaGhdl = designOf("vhdl_twin.ghdl.json"), viaPlugin = designOf("vhdl_twin.plugin.json"), viaYosys = designOf("vhdl_twin.json");
     checkEqual(viaGhdl.name(), std::string_view{"vhdl_twin"});
     // The same memories, whatever wrote the netlist: the one that is written, of 16 words of 8 bits, and the table.
-    for (const auto* design : {&viaGhdl, &viaYosys}) {
+    for (const auto* design : {&viaGhdl, &viaPlugin, &viaYosys}) {
         const auto note = info(std::format("{} memories, {} memory bits, {} register bits", design->memories().size(), design->statistics().memoryBits,
                                            design->statistics().registers));
         checkEqual(design->memories().size(), std::size_t{2});

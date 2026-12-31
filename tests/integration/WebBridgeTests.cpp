@@ -582,13 +582,14 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
         if (!manifest)
             fail(manifest.error().path, ": ", manifest.error().message);
         check(manifest->sources == std::vector<std::string>{"rtl/blink.vhd"});
-        require(manifest->build.size() == 4);
-        // As they were run to the bitstream with the OSS CAD Suite for Linux: GHDL reads the source, Yosys does the rest.
-        checkEqual(manifest->build[0], std::string{"yosys -m ghdl -q -p \"ghdl --std=08 rtl/blink.vhd -e blink; hierarchy -check -top blink; proc; opt; memory -nomap; opt; "
+        require(manifest->build.size() == 5);
+        // GHDL writes the source as Verilog, Yosys and the others do with it what they do with a source in Verilog.
+        checkEqual(manifest->build[0], std::string{"ghdl synth --std=08 --out=verilog rtl/blink.vhd -e blink > build/blink.v"});
+        checkEqual(manifest->build[1], std::string{"yosys -q -p \"read_verilog build/blink.v; rename -hide */w:n[0123456789]*; hierarchy -check -top blink; proc; opt; memory -nomap; opt; "
                                                    "write_json build/blink.json\""});
-        checkEqual(manifest->build[1], std::string{"yosys -m ghdl -q -p \"ghdl --std=08 rtl/blink.vhd -e blink; synth_gowin -top blink -json build/synth.json; "
-                                                   "tee -q -o build/usage.json stat -json\""});
-        check(manifest->build[2].contains("--device GW1NSR-LV4CQN48PC6/I5 --vopt family=GW1NS-4 --vopt cst=tang-nano-4k.cst"));
+        checkEqual(manifest->build[2],
+                   std::string{"yosys -q -p \"read_verilog build/blink.v; synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\""});
+        check(manifest->build[3].contains("--device GW1NSR-LV4CQN48PC6/I5 --vopt family=GW1NS-4 --vopt cst=tang-nano-4k.cst"));
         check(manifest->program == std::vector<std::string>{"openFPGALoader -b tangnano4k build/blink.fs"});
     });
     then("a language no design is started in is refused, and nothing is written; a board by its name is in Verilog", [&] {
@@ -653,7 +654,8 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
 /// A design started for `board` is built with the open toolchain of the machine, as the Build button does: the
 /// commands of its manifest run, the netlist is loaded in `chip`, both reports are read and the bitstream is there.
 /// Skipped where the toolchain is not installed (it is on no machine of the CI): run it with the OSS CAD Suite in the
-/// PATH, or named by SILICONFORGE_OSS_CAD_SUITE. In VHDL it also needs GHDL, which the suite for Windows does not have.
+/// PATH, or named by SILICONFORGE_OSS_CAD_SUITE. In VHDL it also needs GHDL, which the suite for Windows does not have:
+/// SILICONFORGE_GHDL names a release of it.
 void buildsWithTheToolchainOfTheMachine(const char* board, const char* chip, std::uint64_t registers, std::uint64_t pins, const std::string& hdl = "verilog") {
     using Json = nlohmann::json;
     const auto chain = app::toolchain::discover();
@@ -661,7 +663,7 @@ void buildsWithTheToolchainOfTheMachine(const char* board, const char* chip, std
         if (std::string_view{needed} == "ghdl" && hdl != "vhdl")
             continue;
         if (const auto tool = std::ranges::find(chain.tools, std::string{needed}, &app::toolchain::Tool::name); tool == chain.tools.end() || !tool->path) {
-            skip(needed, " is not on this machine: put the OSS CAD Suite in the PATH, or name it with SILICONFORGE_OSS_CAD_SUITE");
+            skip(needed, " is not on this machine: put the OSS CAD Suite in the PATH, or name it with SILICONFORGE_OSS_CAD_SUITE (and GHDL with SILICONFORGE_GHDL)");
             return;
         }
     }
@@ -674,7 +676,7 @@ void buildsWithTheToolchainOfTheMachine(const char* board, const char* chip, std
     web.select(chip);
     check(Json::parse(bridge.startProject(Json{{"board", board}, {"language", hdl}}.dump())).at("kept").empty());
     const auto commands = Json::parse(web.call("sf.project")).at("manifest").at("build");
-    requireEqual(commands.size(), std::size_t{4});
+    requireEqual(commands.size(), std::size_t{hdl == "vhdl" ? 5U : 4U});
     const auto built = Json::parse(bridge.build(Json{{"approve", commands}}.dump()));
     if (built.at("status") != "built")  // What the tools said, to read in the report of the test
         fail(built.dump(1));
@@ -720,8 +722,8 @@ const Scenario aDesignStartedForATangNano9KIsBuiltByTheToolchainOfTheMachine{
     "A design started for a Tang Nano 9K is built by the open toolchain of the machine, down to the bitstream", {"app", "bridge", "project", "build", "toolchain"},
     [] { buildsWithTheToolchainOfTheMachine("tang-nano-9k", "gw1nr-9", 6480, 71); }};
 
-// The same in VHDL, through GHDL: run by hand with the OSS CAD Suite for Linux of 2026-12-28, to the bitstream for both
-// boards; skipped where GHDL is not (the suite for Windows).
+// The same in VHDL, through GHDL: run by hand on Linux with the GHDL of the OSS CAD Suite, and on Windows with a release
+// of GHDL beside the suite.
 const Scenario aDesignStartedInVhdlForATangNano4KIsBuiltByTheToolchainOfTheMachine{
     "A design started in VHDL for a Tang Nano 4K is built by the open toolchain of the machine, down to the bitstream",
     {"app", "bridge", "project", "build", "toolchain", "vhdl"},
