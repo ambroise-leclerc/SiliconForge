@@ -27,6 +27,7 @@ import {createDiagnostics} from "./diagnostics.js";
 import {createEditor} from "./editor.js";
 import {Environments} from "./environments.js";
 import {createExamples} from "./examples.js";
+import {createWelcome} from "./welcome.js";
 import {createInspector} from "./inspector.js";
 import {createInstruments} from "./instruments.js";
 import {createLayout} from "./layout.js";
@@ -114,6 +115,7 @@ import {createWindows} from "./views.js";
     }).catch((error) => { console.warn(error.message ?? error); return false; });
   };
   let adopting = Promise.resolve(false);  // Whether the last return of the sources brought unsaved text
+  let welcome = null;  // What the window opens on when nothing was named (ui/welcome.js)
   let exampleGallery = null;  // The examples as cards, in a dialog (ui/examples.js)
   let askedEdits = null;  // In the window of the sources: hands its edits now, as the answer to the question `id`
   let asking = null;      // In the main window: {id, resolve}, the answer awaited before the window of the sources is closed
@@ -324,6 +326,7 @@ import {createWindows} from "./views.js";
     get views() { return windowViews; },
     /** The gallery of the examples (ui/examples.js): `open()`, `close()`, `isOpen`, `shown`. */
     get exampleGallery() { return exampleGallery; },
+    get welcome() { return welcome; },
     /** The question the window of the sources is being asked before it is closed (its id), or null. */
     get sourcesAsked() { return asking?.id ?? null; },
     /** The sections of the Bench tab, by name (agent, bench, build, serial, cpu): `collapsed`, `toggle` (its button), `summarize(text)`, `suggest(collapsed)`. */
@@ -949,7 +952,7 @@ import {createWindows} from "./views.js";
     ["shorts", (s) => showShorts(s.diagnostics ? s.diagnostics.filter((item) => item.rule === "short-circuit").map((item) => item.message) : s.shorts)],
     ["instruments", () => instruments?.update()],
     ["devices", () => devices?.update()],
-    ["files", (s) => circuitFiles.update(s)],
+    ["files", (s) => { circuitFiles.update(s); welcome.update(s); }],
   ];
 
   function render(s) {
@@ -1022,6 +1025,7 @@ import {createWindows} from "./views.js";
       event.target.value = "";
     });
     // The menu of the project closes on the choice: the focus goes back to its summary.
+    $("welcome-open").addEventListener("click", () => welcome.open($("project-menu").querySelector("summary")));
     $("example-open").addEventListener("click", () => exampleGallery.open($("project-menu").querySelector("summary")));
     $("example-select").addEventListener("change", async (event) => {
       const id = event.target.value;
@@ -1343,6 +1347,13 @@ import {createWindows} from "./views.js";
   });
   exampleGallery = createExamples({api, showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); }});
   circuitFiles = createCircuitFiles({call, api, mode: modeReady, showError: showCircuitError});
+  welcome = createWelcome({
+    api, gallery: () => exampleGallery, files: () => circuitFiles, openCircuit: () => api.openFile("circuit"),
+    showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); },
+  });
+  // The application says once, to the first page, whether it was started with nothing named. The window of a detached
+  // view does not ask: the greeting is for the main one.
+  if (!windowViews.only) sessionReady.then(() => call("sf.welcome")).then((due) => (due ? welcome.greet() : null)).catch((error) => console.warn(error.message ?? error));
   editor = createEditor($("editor"), {
     call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench"),
     saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },
