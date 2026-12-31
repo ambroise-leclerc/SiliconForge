@@ -95,11 +95,10 @@ puis les crée :
 | `.gitignore` | `build/`, où la construction écrit |
 | `siliconforge.json` | Le manifeste, avec les quatre commandes de la chaîne ouverte jusqu’au bitstream (voir « Jusqu’au bitstream »), la commande qui programme la carte, la netliste à charger et les deux rapports |
 
-- **En Verilog ou en VHDL.** Le langage se choisit à côté de la carte. En VHDL le source est `rtl/blink.vhd`, et les
-  deux premières commandes passent par GHDL (`yosys -m ghdl -p "ghdl --std=08 rtl/blink.vhd -e blink; …"`). Elles ont
-  été lancées jusqu’au bitstream, pour les deux cartes, avec l’OSS CAD Suite pour Linux du 2026-12-28. Le dialogue
-  prévient quand GHDL n’est pas sur le poste : la distribution Windows ne l’a pas, et la construction y échoue à la
-  première commande tant qu’il n’est pas installé à part.
+- **En Verilog ou en VHDL.** Le langage se choisit à côté de la carte. En VHDL le source est `rtl/blink.vhd`, et une
+  commande de plus vient d’abord : `ghdl synth --std=08 --out=verilog rtl/blink.vhd -e blink > build/blink.v`, que
+  Yosys lit ensuite. Le dialogue prévient quand GHDL n’est pas sur le poste et dit où le trouver : la distribution
+  Windows de l’OSS CAD Suite ne l’a pas ([En VHDL](FPGA.md#en-vhdl)).
 - **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la section dit lesquels ont
   été créés et lesquels ont été gardés (le design n’est alors pas tout à fait celui qui était montré). Un projet
   qui a déjà un manifeste ne se démarre pas.

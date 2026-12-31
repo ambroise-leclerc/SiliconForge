@@ -47,9 +47,9 @@ struct File {
     std::string content;
 };
 
-/// The language a started design is written in. VHDL goes through GHDL and its Yosys plugin (`yosys -m ghdl`), which
-/// the OSS CAD Suite has for Linux and not for Windows: the commands were run to the bitstream with the one for
-/// Linux of 2026-12-28 (GHDL 7.0.0-dev).
+/// The language a started design is written in. VHDL goes through GHDL, which writes it as Verilog (`ghdl synth`), and
+/// Yosys reads that: the same commands on every system. The Yosys plugin of GHDL would spare the file between them, but
+/// no distribution has it for Windows.
 enum class Language { Verilog, Vhdl };
 inline constexpr std::array<std::string_view, 2> languages{"verilog", "vhdl"};
 [[nodiscard]] inline std::optional<Language> languageOf(std::string_view name) {
@@ -60,26 +60,27 @@ inline constexpr std::array<std::string_view, 2> languages{"verilog", "vhdl"};
 [[nodiscard]] inline std::vector<File> files(const Board& board, Language language = Language::Verilog) {
     const auto constraints = std::format("{}.cst", board.id);
     const bool vhdl        = language == Language::Vhdl;
-    // How Yosys is given the source: its own reader for Verilog, GHDL for VHDL.
     const std::string_view source = vhdl ? "rtl/blink.vhd" : "rtl/blink.v";
-    const std::string_view yosys  = vhdl ? "yosys -m ghdl -q -p \"ghdl --std=08 rtl/blink.vhd -e blink; " : "yosys -q -p \"read_verilog rtl/blink.v; ";
+    // What Yosys reads: the source, or what GHDL makes of it.
+    const std::string_view verilog = vhdl ? "build/blink.v" : source;
+    auto                   build   = nlohmann::json::array();
+    if (vhdl)
+        build.push_back(std::format("ghdl synth --std=08 --out=verilog {} -e blink > {}", source, verilog));
+    // What SiliconForge runs: the generic synthesis, memories kept as they are written.
+    build.push_back(std::format("yosys -q -p \"read_verilog {}; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"", verilog));
+    // What the chip takes: the synthesis for it, and its report.
+    build.push_back(std::format("yosys -q -p \"read_verilog {}; synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\"", verilog));
+    // Place and route at the 27 MHz of the crystal of the board, then the bitstream.
+    build.push_back(std::format("nextpnr-himbaechel -q --json build/synth.json --write build/pnr.json --device {} --vopt family={} --vopt cst={} --freq 27 --report build/timing.json",
+                                board.device, board.family, constraints));
+    build.push_back(std::format("gowin_pack -d {} -o build/blink.fs build/pnr.json", board.family));
     const nlohmann::json manifest{
         {"formatVersion", siliconforge::project::formatVersion},
         {"environment", "fpga"},
         {"board", board.id},
         {"sources", {source}},
         {"top", "blink"},
-        {"build",
-         {
-             // What SiliconForge runs: the generic synthesis, memories kept as they are written.
-             std::format("{}hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"", yosys),
-             // What the chip takes: the synthesis for it, and its report.
-             std::format("{}synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\"", yosys),
-             // Place and route at the 27 MHz of the crystal of the board, then the bitstream.
-             std::format("nextpnr-himbaechel -q --json build/synth.json --write build/pnr.json --device {} --vopt family={} --vopt cst={} --freq 27 --report build/timing.json",
-                         board.device, board.family, constraints),
-             std::format("gowin_pack -d {} -o build/blink.fs build/pnr.json", board.family),
-         }},
+        {"build", std::move(build)},
         // Into the chip of the board, until its power is cut (its SRAM); `-f` writes its flash, which it starts from.
         {"program", {std::format("openFPGALoader -b {} build/blink.fs", board.loader)}},
         {"design", "build/blink.json"},
