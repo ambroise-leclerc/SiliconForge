@@ -417,16 +417,16 @@ export const createBuild = (root, host) => {
     const files = template.languages?.[language];
     if (!files) throw new Error(`No design is started in ${language}`);
     starting.querySelector("[data-list=files]").replaceChildren(...files.map((file) => h("li", {}, h("code", {}, file))));
-    // VHDL is built through GHDL and its Yosys plugin, which the OSS CAD Suite does not have on every system: said
-    // before the design is started, when the machine was looked at and has none.
+    // VHDL is built through GHDL, which the OSS CAD Suite does not have on every system: said before the design is
+    // started, with where to get it, when the machine was looked at and has none.
     const vhdl = language === "vhdl";
     starting.querySelector("[data-readout=needs]").textContent = vhdl
-      ? "The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula) and GHDL with its Yosys plugin."
+      ? "The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula) and GHDL."
       : "The design blinks the LED of the board. Building it needs the OSS CAD Suite (Yosys, nextpnr, Apicula).";
     const missing = starting.querySelector("[data-readout=missing]");
     const absent = vhdl && chain?.tools.some((tool) => tool.name === "ghdl" && !tool.found);
     missing.hidden = !absent;
-    missing.textContent = absent ? "GHDL was not found on this machine: the design is created, and its build fails until GHDL is there (the OSS CAD Suite for Windows does not have it)." : "";
+    missing.textContent = absent ? `GHDL was not found on this machine: the design is created, and its build fails until GHDL is there. The OSS CAD Suite for Windows does not have it: unpack a release of github.com/ghdl/ghdl and put it in the PATH, or name its folder with ${chain.ghdlVariable}.` : "";
     if (await answerOf(starting) !== "create") return null;
     failure = "";
     started = null;
