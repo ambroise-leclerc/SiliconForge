@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Un design écrit en VHDL s’exécute : l’exemple « FPGA blink in VHDL » charge la netliste que GHDL et Yosys font de `designs/blink-vhdl/blink.vhd`, jumeau du clignotant Verilog. Vérifié sous Linux (OSS CAD Suite, GHDL 7.0.0-dev), jusqu’au bitstream ; la distribution Windows n’a pas GHDL (#299).
 - Dans Design signals, un déclenchement attend aussi une valeur : « = value » fige l’affichage à l’instant où un bus prend la valeur tapée, en hexadécimal, en binaire ou en décimal (#300).
 - La carte se programme depuis la fenêtre : le manifeste nomme les commandes (`program`, `openFPGALoader -b tangnano4k build/blink.fs` pour un design démarré), le bouton Program les lance avec un accord à part de celui de la construction et montre ce qu’elles répondent. Non essayé sur une vraie carte (#301).
 - Un projet FPGA pour une Tang Nano 4K ou 9K s’écrit comme un projet pour Gowin EDA, les outils du fabricant : « Export for Gowin EDA… », dans la section Build, écrit le fichier de projet (mêmes sources, mêmes broches) et l’horloge de la carte en contrainte de temps. Non ouvert dans Gowin EDA : comparé aux projets que Sipeed publie (#301).
