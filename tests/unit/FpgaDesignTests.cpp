@@ -416,7 +416,7 @@ const Scenario anEdgeNothingFollows{"An input found once knows the edges nothing
     });
 }};
 
-const Scenario onlyWhatChangedIsTakenAtAnEdge{"With one clock, a register whose inputs did not change is left alone, and none that has something to take is", {"fpga", "design"}, [] {
+const Scenario onlyWhatChangedIsTakenAtAnEdge{"A register whose inputs did not change is left alone, and none that has something to take is", {"fpga", "design"}, [] {
     const auto built = [](const std::string& ports, const std::string& cells) {
         auto       design = Design::parse(netlist(ports, cells));
         const auto note   = info(design ? std::string{} : design.error().path + ": " + design.error().message);
@@ -496,6 +496,38 @@ const Scenario onlyWhatChangedIsTakenAtAnEdge{"With one clock, a register whose 
         design.set(a, 1);
         edge(design, clock);
         check(!design.level(q, 0));
+    });
+    then("with two clocks, each takes what is new for its own registers, and a port writes again over what the other clock wrote", [&] {
+        // q1 follows d at each edge of c1, q2 follows q1 at each edge of c2; the word 0 is written with a by c1, with b by c2.
+        auto design = built(R"("c1": {"direction": "input", "bits": [2]}, "c2": {"direction": "input", "bits": [3]}, "d": {"direction": "input", "bits": [4]},
+                               "a": {"direction": "input", "bits": [5]}, "b": {"direction": "input", "bits": [6]},
+                               "q1": {"direction": "output", "bits": [7]}, "q2": {"direction": "output", "bits": [8]}, "m": {"direction": "output", "bits": [9]})",
+                            R"("r1": {"type": "$dff", "parameters": {"CLK_POLARITY": 1, "WIDTH": 1}, "connections": {"CLK": [2], "D": [4], "Q": [7]}},
+                               "r2": {"type": "$dff", "parameters": {"CLK_POLARITY": 1, "WIDTH": 1}, "connections": {"CLK": [3], "D": [7], "Q": [8]}},
+                               "m": {"type": "$mem_v2", "parameters": {"MEMID": "\\m", "SIZE": 2, "OFFSET": 0, "ABITS": 1, "WIDTH": 1, "INIT": "xx", "RD_PORTS": 1, "WR_PORTS": 2,
+                               "RD_CLK_ENABLE": "0", "RD_CLK_POLARITY": "0", "RD_TRANSPARENCY_MASK": "00", "RD_COLLISION_X_MASK": "00", "RD_WIDE_CONTINUATION": "0",
+                               "RD_CE_OVER_SRST": "0", "RD_ARST_VALUE": "0", "RD_SRST_VALUE": "0", "RD_INIT_VALUE": "x",
+                               "WR_CLK_ENABLE": "11", "WR_CLK_POLARITY": "11", "WR_PRIORITY_MASK": "0010", "WR_WIDE_CONTINUATION": "00"},
+                               "connections": {"RD_CLK": ["0"], "RD_EN": ["1"], "RD_ARST": ["0"], "RD_SRST": ["0"], "RD_ADDR": ["0"], "RD_DATA": [9],
+                               "WR_CLK": [2, 3], "WR_EN": ["1", "1"], "WR_ADDR": ["0", "0"], "WR_DATA": [5, 6]}})");
+        require(design.settle());
+        const auto c1 = design.input(*design.findPort("c1"), 0), c2 = design.input(*design.findPort("c2"), 0);
+        const auto q1 = *design.findPort("q1"), q2 = *design.findPort("q2"), m = *design.findPort("m");
+        design.set(*design.findPort("d"), 1);
+        edge(design, c2);
+        check(!design.level(q1, 0) && !design.level(q2, 0));
+        edge(design, c1);
+        check(design.level(q1, 0) && !design.level(q2, 0));
+        edge(design, c2);
+        check(design.level(q2, 0));
+        // Neither a nor b moves: each clock puts its own back, over what the other one wrote.
+        design.set(*design.findPort("a"), 1);
+        for (int round = 0; round < 3; ++round) {
+            edge(design, c1);
+            check(design.level(m, 0));
+            edge(design, c2);
+            check(!design.level(m, 0));
+        }
     });
 }};
 
