@@ -47,13 +47,14 @@ void program(const fs::path& directory, const std::string& name, const std::stri
 #endif
 }
 
-/// The environment of the tests with `directory` alone as its PATH, and no suite named: what the machine has installed
+/// The environment of the tests with `directory` alone as its PATH, and neither a suite nor a GHDL named: what the machine has installed
 /// is not found. The programs of the tests are scripts made of what the shell has built in.
 std::map<std::string, std::string> environmentWith(const fs::path& directory) {
     auto environment = app::terminal::currentEnvironment();
-    for (auto it = environment.begin(); it != environment.end();)
-        it = app::terminal::variableName(it->first) == "PATH" || app::terminal::variableName(it->first) == app::terminal::variableName(app::toolchain::suiteVariable)
-                 ? environment.erase(it) : std::next(it);
+    std::erase_if(environment, [](const auto& variable) {
+        const auto name = app::terminal::variableName(variable.first);
+        return name == "PATH" || name == app::terminal::variableName(app::toolchain::suiteVariable) || name == app::terminal::variableName(app::toolchain::ghdlVariable);
+    });
     environment["PATH"] = directory.string();
     return environment;
 }
@@ -191,6 +192,34 @@ const Scenario theToolchainOfTheMachineIsFound{"The synthesis programs are found
             const auto ran = app::process::shell("yosys -V", folder.path, found.environment, 20s, 4096);
             checkEqual(ran.exitCode, 0);
             check(ran.output.contains("Yosys 1.0 (suite)"));
+        });
+    });
+    given("an unpacked GHDL beside the suite, named by its own variable", [&] {
+        program(folder.path / "suite" / "bin", "yosys", "Yosys 1.0 (suite)");
+        program(folder.path / "ghdl" / "bin", "ghdl", "GHDL 1.0 (release)");
+        auto environment = environmentWith(folder.path / "empty");
+        environment[std::string{app::toolchain::suiteVariable}] = (folder.path / "suite").string();
+        environment[std::string{app::toolchain::ghdlVariable}]  = (folder.path / "ghdl").string();
+        then("both are found, the programs of the suite ahead of those of GHDL, and the commands of a project run it", [&] {
+            const auto found = app::toolchain::discover(environment);
+            check(found.problem.empty());
+            check(found.tools.front().path.has_value());
+            check(found.tools.back().name == "ghdl" && found.tools.back().path.has_value());
+            const auto path = *app::terminal::findVariable(found.environment, "PATH");
+            check(path.find((folder.path / "suite" / "bin").string()) < path.find((folder.path / "ghdl" / "bin").string()));
+            check(app::process::shell("ghdl --version", folder.path, found.environment, 20s, 4096).output.contains("GHDL 1.0 (release)"));
+        });
+        then("a suite that has a GHDL runs its own", [&] {
+            program(folder.path / "suite" / "bin", "ghdl", "GHDL 2.0 (suite)");
+            const auto found = app::toolchain::discover(environment);
+            check(app::process::shell("ghdl --version", folder.path, found.environment, 20s, 4096).output.contains("GHDL 2.0 (suite)"));
+        });
+        then("a variable that names no GHDL is said, beside one that names no suite", [&] {
+            environment[std::string{app::toolchain::ghdlVariable}]  = (folder.path / "nothing").string();
+            environment[std::string{app::toolchain::suiteVariable}] = (folder.path / "nothing").string();
+            const auto found = app::toolchain::discover(environment);
+            check(found.problem.contains("SILICONFORGE_GHDL names"));
+            check(found.problem.contains("SILICONFORGE_OSS_CAD_SUITE names"));
         });
     });
     given("a variable that names no suite", [&] {
