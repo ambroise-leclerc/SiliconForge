@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -17,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace webfront::bdd;
@@ -988,6 +990,35 @@ const Scenario aDesignMakesItsClocks{"A design makes its clocks with the oscilla
         require(chip.setOscillator("45", 27'000'000));
         chip.run(1000);
         check(top.clock("pll.CLKOUT").running);
+    });
+    then("the oscillator of the chip goes on meanwhile, and a clock given to another pin changes nothing", [&] {
+        chip.run(1000);  // Locked
+        auto       inner = top.value("inner");
+        const auto fast  = top.value("fast");
+        require(chip.setOscillator("16", 27'000'000));
+        chip.run(5400);
+        check(top.clock("pll.CLKOUT").running);
+        checkEqual(top.value("inner") - inner, u64{2500});
+        checkEqual(top.value("fast") - fast, u64{7425});
+        inner = top.value("inner");
+        for (const u64 hz : {u64{0}, u64{13'500'000}, u64{27'000'000}}) {
+            require(chip.setOscillator("45", hz));
+            chip.run(1800);
+        }
+        // 100 us of a 25 MHz clock: an edge may move by a tick each time, never by a period.
+        checkEqual(top.value("inner") - inner, u64{2500});
+    });
+    then("a stop that is asked for is heard between two edges of a clock made inside", [&] {
+        // Without a clock on the board, nothing else than the oscillator of the chip happens in a thousand seconds.
+        require(chip.setOscillator("45", 0));
+        std::thread asker{[&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            chip.requestStop();
+        }};
+        const auto result = chip.run(54'000'000'000);
+        asker.join();
+        check(result.reason == StopReason::Requested);
+        check(result.elapsed < 54'000'000'000);
     });
 }};
 

@@ -302,6 +302,36 @@ void Clocks::build(const Design& design, const Clocking& chip, u64 timeBase, con
     resolve(design, false);
 }
 
+u64 Clocks::change(Design& design, const Clocking& chip, u64 timeBase, const PinClocks& pins, std::size_t port, u32 bit, u64 now) {
+    const auto fed = [&](const Maker& maker) { return maker.origin && maker.origin->fromPort && maker.origin->port == port && maker.origin->bit == bit; };
+    if (std::ranges::none_of(makers, fed))
+        return now;
+    const auto before = std::move(*this);
+    *this             = Clocks{};
+    build(design, chip, timeBase, pins);  // The same makers and the same waves, in the same order: those of the design
+    // The tick may be finer or coarser: an instant is then moved by less than one, once.
+    const auto scaled = [&](u64 at) { return at == never ? never : at / before.ticks * ticks + at % before.ticks * ticks / before.ticks; };
+    std::vector<char> changed(makers.size());
+    for (std::size_t index = 0; index < makers.size(); ++index) {
+        auto&       maker = makers[index];
+        const auto& was   = before.makers[index];
+        changed[index]    = fed(maker) || (maker.origin && !maker.origin->fromPort && changed[waves[maker.origin->wave].maker]) || !maker.problem.empty();
+        if (!changed[index] && was.since)
+            maker.since = scaled(*was.since);
+        for (std::size_t at = 0; at < waves.size(); ++at) {
+            if (waves[at].maker != index)
+                continue;
+            if (maker.since) {
+                waves[at].level = before.waves[at].level;
+                waves[at].at    = scaled(before.waves[at].at);
+                nextAt          = std::min(nextAt, waves[at].at);
+            } else
+                (void)design.drive(waves[at].input, false);
+        }
+    }
+    return scaled(now);
+}
+
 void Clocks::resolve(const Design& design, bool every) {
     for (auto& wave : waves) {
         wave.input = design.generators()[makers[wave.maker].generator].outputs[wave.output].input;
