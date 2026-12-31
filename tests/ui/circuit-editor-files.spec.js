@@ -174,6 +174,8 @@ describe("Circuit editor, new circuit and files", () => {
     expect(saved.content).toContain('\n    {"id": "r-d13", "type": "resistor", ');
     await sf().loadCircuit("night-light.json", saved.content);
     await until(async () => (await sf().circuit())?.id === "night-light.json", "the file loaded");
+    // Told by a frame too: the one before names the file already, and would pass for the file opened below.
+    await until(() => sf().state.circuitOrigin === "loaded" && sf().state.circuitFile === null, "the frame of the file loaded");
     expect(parts(await sf().circuit())).toEqual(before);
     await files().refreshList();  // The list of the circuits names the file of the project
     expect(files().list.project).toContain(jasmine.objectContaining({path: "circuits/night-light.json", name: "Night light"}));
