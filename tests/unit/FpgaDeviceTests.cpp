@@ -977,6 +977,9 @@ const Scenario aDesignMakesItsClocks{"A design makes its clocks with the oscilla
         check(first[0] > 0);
     });
     then("the clock of the board taken away stops the PLL, which locks on the next one, at its frequency", [&] {
+        chip.pin("IOB4A")->setExternal(false);
+        chip.run(1000);
+        checkEqual(top.value("locked"), u64{1});
         require(chip.setOscillator("45", 0));
         chip.run(1000);
         check(!top.clock("pll.CLKOUT").running);
@@ -986,6 +989,7 @@ const Scenario aDesignMakesItsClocks{"A design makes its clocks with the oscilla
         chip.run(1000);
         // Half the clock: 37.125 MHz, whose VCO x 16 is under what the chip works at.
         check(!top.clock("pll.CLKOUT").running);
+        checkEqual(top.value("locked"), u64{0});
         check(top.clock("pll.CLKOUT").problem.contains("The VCO (CLKOUT x ODIV) would be at 594 MHz, and works from 600 MHz to 1200 MHz"));
         require(chip.setOscillator("45", 27'000'000));
         chip.run(1000);

@@ -321,17 +321,19 @@ u64 Clocks::change(Design& design, const Clocking& chip, u64 timeBase, const Pin
         changed[index]    = fed(maker) || (maker.origin && !maker.origin->fromPort && changed[waves[maker.origin->wave].maker]) || !maker.problem.empty();
         if (!changed[index] && was.since)
             maker.since = scaled(*was.since);
+        else  // All its outputs, LOCK included: a PLL that can no longer run has no wave for it
+            for (const auto& output : design.generators()[maker.generator].outputs)
+                (void)design.drive(output.input, false);
         for (std::size_t at = 0; at < waves.size(); ++at) {
-            if (waves[at].maker != index)
+            if (waves[at].maker != index || !maker.since)
                 continue;
             // A PLL that cannot run has not the waves of one that can: a wave is found by its output, not by its place.
             const auto old = std::ranges::find_if(before.waves, [&](const Wave& one) { return one.maker == index && one.output == waves[at].output; });
-            if (maker.since && old != before.waves.end()) {
+            if (old != before.waves.end()) {
                 waves[at].level = old->level;
                 waves[at].at    = scaled(old->at);
                 nextAt          = std::min(nextAt, waves[at].at);
-            } else
-                (void)design.drive(waves[at].input, false);
+            }
         }
     }
     return scaled(now);
