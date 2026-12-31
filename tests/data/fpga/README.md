@@ -25,6 +25,10 @@ netlist and its trace as for the others, and the netlist of GHDL replays that tr
 and a Gowin chip runs its own model of each (`fpgas/primitives/gowin.v`, #344). The command is at the head of the
 source.
 
+`gowin_clocks.v` and `gowin_cascade.v` make their clocks inside the chip, with its oscillator and its PLL (#344). The
+command is at the head of each; the paths of the Yosys of the machine are shortened to `+/gowin/...` in the netlists.
+
+
 `usage/blink.json` and `usage/ram.json` are not netlists: they are what Yosys reports with `stat -json` once
 `designs/blink/blink.v` and `usage/ram.v` are synthesized for a Gowin chip (`synth_gowin`; the command is at the head
 of `usage/ram.v`). They are read as what a design uses of a chip (`tests/integration/BuildTests.cpp`, #346).

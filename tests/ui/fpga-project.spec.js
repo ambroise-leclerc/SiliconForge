@@ -394,6 +394,26 @@ describe("An FPGA project in the window", () => {
     expect(errors).toEqual([]);
   }, 90000);
 
+  it("opens the clocks example: a LED on the PLL, one on the oscillator of the chip, and the section names each clock", async () => {
+    await sf().loadExample("fpga_clocks");
+    await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "clocks" && state.running, 20000);
+    await sf().waitFor((state) => state.design.clocks.every((clock) => clock.running), 10000);
+    const clocks = sf().state.design.clocks.map(({name, primitive, hz, problem}) => [name, primitive, hz, problem]).sort();
+    expect(clocks).toEqual([["osc.OSCOUT", "OSCZ", 1953125, ""], ["pll.CLKOUTD", "PLLVR", 187500, ""]]);
+    await until(() => document.getElementById("special").textContent.includes("pll.CLKOUTD 187.5 kHz"), "the clocks in the section");
+    expect(document.getElementById("special").textContent).toContain("osc.OSCOUT 1.95312 MHz");
+    // Each LED changes every half second of the board.
+    const pin = (state, name) => state.pins.find((entry) => entry.name === name).state;
+    for (const name of ["IOT7A", "IOT26A"]) {
+      const at = pin(sf().state, name);
+      await until(() => pin(sf().state, name) !== at, `${name} changes`, 10000);
+    }
+    await until(() => (sf().component("led")?.brightness ?? 0) > 0.5 && (sf().component("board:led")?.brightness ?? 0) > 0.5, "both LEDs lit", 10000);
+    if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-clocks");
+    await call("sf.pause");
+    expect(errors).toEqual([]);
+  });
+
   it("opens the 7-segment example: a display wired to a Tang Nano 4K shows the digits", async () => {
     await sf().loadExample("fpga_segments");
     await sf().waitFor((state) => state.mcu === "GW1NSR-4C" && state.design?.top === "segments" && state.running, 20000);

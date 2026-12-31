@@ -114,7 +114,11 @@ const Netlist* primitives(std::string_view family) {
 }
 
 std::expected<Design, DescriptionError> Device::build(std::string_view netlist) const {
-    return Design::parse(netlist, {}, primitives(familyName));
+    std::vector<std::string> clockPrimitives;
+    for (const auto& name : {clockingOfChip.oscillator, clockingOfChip.pll})
+        if (!name.empty())
+            clockPrimitives.push_back(name);
+    return Design::parse(netlist, {}, primitives(familyName), clockPrimitives);
 }
 
 Device::Device(Json d)
@@ -126,6 +130,21 @@ Device::Device(Json d)
         view["electrical"] = d.at("electrical");
     view["supplyVoltage"] = supply;
     chip = view.dump();
+    if (d.contains("clocking")) {
+        const auto& clocking = d.at("clocking");
+        const auto  range    = [](const Json& bounds) { return std::pair{bounds.at(0).get<u64>(), bounds.at(1).get<u64>()}; };
+        if (clocking.contains("oscillator")) {
+            clockingOfChip.oscillator   = clocking.at("oscillator").at("primitive");
+            clockingOfChip.oscillatorHz = clocking.at("oscillator").at("hz");
+        }
+        if (clocking.contains("pll")) {
+            const auto& pll           = clocking.at("pll");
+            clockingOfChip.pll        = pll.at("primitive");
+            clockingOfChip.detectorHz = range(pll.at("detectorHz"));
+            clockingOfChip.vcoHz      = range(pll.at("vcoHz"));
+            clockingOfChip.outputHz   = range(pll.at("outputHz"));
+        }
+    }
     const auto& pins = d.at("package").at("pins");
     pinList.reserve(pins.size());  // The circuit and the observers below keep their addresses
     for (const auto& described : pins)
@@ -174,6 +193,7 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
     if (hz != 0)
         oscillators.push_back({*index, *half, clock + *half, false, {}});
     resolve();
+    makeClocks();  // A PLL this clock feeds has another one, or none
     // The design sees the level the oscillator starts with; without one, the level of the pin again.
     if (const auto& bound = bindings[*index]; loaded && bound && (!bound->output || bound->bidirectional)) {
         loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
@@ -208,6 +228,7 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
         const bool drives = declared.direction == Direction::Output || (declared.direction == Direction::Inout && design.releasable(*port, *bit));
         next[*pin]        = Binding{*port, *bit, drives, constraint.pull == Constraint::Pull::Up, false, {}, drives && declared.direction == Direction::Inout, true};
     }
+    internal.clear();  // Those of the design that is gone
     loaded   = std::move(design);
     bindings = std::move(next);
     trace    = nullptr;  // It followed the signals of the design that is gone
@@ -218,8 +239,35 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
             outputPins.push_back(pin);
         }
     resolve();
+    makeClocks();
     reset();
     return {};
+}
+
+/// The clock of the pin a bit of a port is placed on, when an oscillator feeds it.
+std::optional<Clocks::PinClock> Device::pinClock(std::size_t port, u32 bit) const {
+    for (const auto& oscillator : oscillators)
+        if (const auto& bound = bindings[oscillator.pin]; bound && bound->port == port && bound->bit == bit)
+            return Clocks::PinClock{oscillator.half, oscillator.level ? oscillator.next + oscillator.half : oscillator.next};
+    return std::nullopt;
+}
+
+/// Finds the clocks the design makes, stopped: they start once the design has settled, by what it gives them.
+void Device::makeClocks() {
+    if (!loaded || loaded->generators().empty())
+        return internal.clear();
+    for (const auto& generator : loaded->generators())
+        for (const auto& output : generator.outputs)
+            pending = loaded->drive(output.input, false) || pending;
+    internal.build(*loaded, clockingOfChip, timeBase, [this](std::size_t port, u32 bit) { return pinClock(port, bit); });
+    internal.resolve(*loaded, trace != nullptr);
+    tick    = clock * internal.unit();
+    pending = true;
+}
+
+/// What the trace follows, at this instant.
+void Device::sample() {
+    trace->sample(*loaded, clock, internal.empty() ? 0.0 : static_cast<double>(tick - clock * internal.unit()) / static_cast<double>(internal.unit()));
 }
 
 /// Finds once what is driven at each edge: the bit of the design behind each input pin and each oscillator.
@@ -235,6 +283,8 @@ void Device::resolve() {
         const auto& bound = bindings[oscillator.pin];
         oscillator.input  = bound ? bound->input : Design::Input{};
     }
+    if (loaded && !internal.empty())
+        internal.resolve(*loaded, trace != nullptr);
 }
 
 void Device::clearOscillators() {
@@ -262,7 +312,7 @@ void Device::record(Trace* next) {
     trace = loaded ? next : nullptr;
     resolve();
     if (trace)
-        trace->sample(*loaded, clock);  // The values it starts from
+        sample();  // The values it starts from
 }
 
 std::vector<Device::Placed> Device::placed() const {
@@ -277,6 +327,7 @@ std::vector<Device::Placed> Device::placed() const {
 
 void Device::unconfigure() {
     loaded.reset();
+    internal.clear();
     outputPins.clear();
     trace = nullptr;
     std::ranges::fill(bindings, std::nullopt);
@@ -289,6 +340,8 @@ void Device::unconfigure() {
 void Device::reset() {
     scheduler.clear();
     clock   = 0;
+    tick    = 0;
+    internal.stop();
     stable  = true;
     pending = false;
     for (auto& oscillator : oscillators) {
@@ -326,9 +379,10 @@ void Device::start() {
     if (!stable)
         return release();
     if (trace)
-        trace->sample(*loaded, clock);
+        sample();
     for (const auto index : outputPins)
         show(index, true);
+    pending = pending || !internal.empty();  // The clocks the design makes start by what it gives them
     settle();  // What the outputs just driven bring back to the inputs
 }
 
@@ -374,7 +428,9 @@ void Device::settle() {
             return release();
         }
         if (trace)
-            trace->sample(*loaded, clock);
+            sample();
+        if (!internal.empty())
+            pending = internal.follow(*loaded, tick, [this](std::size_t port, u32 bit) { return pinClock(port, bit); });
         if (!loaded->takeChange())
             continue;
         for (const auto index : outputPins)
@@ -393,6 +449,21 @@ RunResult Device::run(Cycles budget) {
         auto next = std::min(end, scheduler.nextEventAt());
         for (const auto& oscillator : oscillators)
             next = std::min(next, oscillator.next);
+        if (!internal.empty()) {
+            // An edge of a clock the design makes, inside a cycle: nothing else happens then.
+            if (const auto edge = internal.next(); edge < next * internal.unit()) {
+                tick    = edge;
+                clock   = std::max(clock, edge / internal.unit());
+                pending = internal.advance(*loaded, tick) || pending;
+                if (pending)
+                    settle();
+                continue;
+            }
+            // At the start of a cycle, together with what the board does then.
+            tick = std::max(tick, next * internal.unit());
+            if (internal.next() <= tick)
+                pending = internal.advance(*loaded, tick) || pending;
+        }
         clock = std::max(clock, next);
         if (scheduler.nextEventAt() <= clock)
             scheduler.runDueWithClock(clock);

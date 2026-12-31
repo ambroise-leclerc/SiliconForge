@@ -193,6 +193,7 @@ configure_file("${PROJECT_SOURCE_DIR}/cmake/EmbeddedFpga.hpp.in"
 add_library(SiliconForge_fpga STATIC
     arch/fpga/Netlist.cpp
     arch/fpga/Design.cpp
+    arch/fpga/Clocks.cpp
     arch/fpga/Constraints.cpp
     arch/fpga/Trace.cpp
     arch/fpga/Device.cpp)

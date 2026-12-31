@@ -19,11 +19,11 @@ std::string code(std::size_t index) {
 }
 
 /// An instant in picoseconds: whole seconds exactly, the rest rounded. 64 bits hold half a year of them.
-u64 picoseconds(Cycles cycles, u64 clockHz) {
+u64 picoseconds(Cycles cycles, double within, u64 clockHz) {
     constexpr u64 perSecond = 1'000'000'000'000;
     if (clockHz == 0)
         return cycles;
-    return cycles / clockHz * perSecond + static_cast<u64>(std::llround(static_cast<double>(cycles % clockHz) * 1e12 / static_cast<double>(clockHz)));
+    return cycles / clockHz * perSecond + static_cast<u64>(std::llround((static_cast<double>(cycles % clockHz) + within) * 1e12 / static_cast<double>(clockHz)));
 }
 
 /// A name a VCD accepts: no blank.
@@ -85,7 +85,7 @@ bool Trace::arm(std::optional<std::size_t> index, Edge edge, std::string_view va
     return true;
 }
 
-void Trace::sample(const Design& design, Cycles at) {
+void Trace::sample(const Design& design, Cycles at, double within) {
     std::string value;
     for (std::size_t index = 0; index < followed.size(); ++index) {
         auto& one = followed[index];
@@ -105,11 +105,11 @@ void Trace::sample(const Design& design, Cycles at) {
         if (stopped() || (value == one.value && !fired))
             continue;
         one.value = value;
-        recorded.push_back({at, static_cast<u32>(index), value});
+        recorded.push_back({at, static_cast<u32>(index), value, within});
         one.changed = dropped + recorded.size();
         if (fired) {
             // As much is kept after the change as before it: half of what the capture holds. One without a limit goes on.
-            caught = Hit{at, next() - 1};
+            caught = Hit{at, next() - 1, within};
             stopAt = most != 0 ? next() + most / 2 : std::numeric_limits<u64>::max();
         }
     }
@@ -205,22 +205,22 @@ std::string Trace::vcd(u64 clockHz) const {
     };
     write(write, top, "top");
     out += "$enddefinitions $end\n";
-    std::optional<Cycles> now;
-    const auto            write1 = [&](std::string_view value, std::size_t index) {
+    std::optional<u64> now;
+    const auto         write1 = [&](std::string_view value, std::size_t index) {
         out += value.size() == 1 ? std::format("{}{}\n", value, code(index)) : std::format("b{} {}\n", value, code(index));
     };
     // The limit let older changes go: the signals start from the values they had then, at the instant of the oldest held.
     if (dropped != 0 && !recorded.empty()) {
-        now = recorded.front().at;
-        out += std::format("#{}\n", picoseconds(*now, clockHz));
+        now = picoseconds(recorded.front().at, recorded.front().within, clockHz);
+        out += std::format("#{}\n", *now);
         for (std::size_t index = 0; index < followed.size(); ++index)
             if (!followed[index].before.empty())
                 write1(followed[index].before, index);
     }
     for (const auto& change : recorded) {
-        if (now != change.at) {
-            now = change.at;
-            out += std::format("#{}\n", picoseconds(change.at, clockHz));
+        if (const auto at = picoseconds(change.at, change.within, clockHz); now != at) {
+            now = at;
+            out += std::format("#{}\n", at);
         }
         write1(change.value, change.followed);
     }

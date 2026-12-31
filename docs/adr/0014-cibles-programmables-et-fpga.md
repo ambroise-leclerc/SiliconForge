@@ -75,9 +75,14 @@ Le moteur `arch/fpga` :
 Conséquences recherchées : mêmes entrées, mêmes résultats ; un design se téléverse en mode SaaS comme un firmware,
 sans rien exécuter nativement ; un banc de test reste reproductible.
 
-**Base de temps.** `clockHz()` d’un FPGA est une base de temps entière choisie au chargement, telle que chaque horloge
-du design (quartz de la carte, oscillateur interne, sorties de PLL) y ait une période entière ou arrondie avec une
-erreur annoncée. Le circuit et les instruments continuent de dater en cycles de cette base.
+**Base de temps.** `clockHz()` d’un FPGA est une base de temps entière, celle de la description de la puce (54 MHz).
+Le circuit et les instruments datent en cycles de cette base. Les horloges que le design fabrique, avec l’oscillateur
+interne et les PLL, n’y ont en général pas de période entière : elles ont leur propre temps, un sous-multiple exact du
+cycle calculé au chargement à partir de leurs rapports (#344). Trois autres voies ont été écartées : arrondir les
+périodes (deux horloges de rapport simple se décaleraient peu à peu), élever la base de temps de toute la puce (le
+circuit, les scénarios et les instruments en changeraient à chaque design) et refuser ces primitives. C’est la pratique
+des simulateurs du domaine, dont le pas de temps est plus fin que toute horloge ; ce qui franchit une broche est vu au
+cycle près.
 
 ### 3. Descriptions par famille
 
@@ -98,8 +103,8 @@ de courant (port ou banque). La tension d’alimentation vient de la puce, et de
 ### 4. Les cibles Gowin
 
 - `fpgas/gw1nsr-4c.json` (Tang Nano 4K, QFN48) et `fpgas/gw1nr-9.json` (Tang Nano 9K, QFN88).
-- Primitives modélisées : `OSC`, `rPLL` (rapport de fréquences, sans gigue ni temps de verrouillage), mémoires par
-  blocs, `IOBUF` et `TBUF`.
+- Primitives modélisées : `OSC`/`OSCZ` et `rPLL`/`PLLVR` (rapports et phases exacts, verrouillage, plages de
+  fonctionnement ; sans gigue), `IBUF`, `OBUF`, `IOBUF` et `TBUF`. Les BSRAM instanciées à la main restent à faire.
 - Cartes `boards/tang-nano-4k` et `boards/tang-nano-9k` au format de l’[ADR 0013](0013-editeur-de-circuit.md) :
   LED, boutons et quartz 27 MHz sont des composants soudés sur la carte.
 - **Limite annoncée** : le Cortex-M3 en dur du GW1NSR-4C (`EMCU`) n’est pas émulé tant qu’il n’existe pas de famille

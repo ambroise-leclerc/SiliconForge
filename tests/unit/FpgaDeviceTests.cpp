@@ -8,9 +8,14 @@
 #include <webfront/testing/Bdd.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -837,14 +842,249 @@ IO_LOC "io_seen" 19;
         check(alone.error().path.starts_with("/modules/gowin_io/cells/"));
         check(alone.error().message.starts_with("Not a module of the netlist, and not a primitive that is modelled: "));
     });
-    then("a primitive the vendor does not model yet is refused by its name", [&] {
+    then("a primitive that is not modelled, or that another chip of the vendor has, is refused by its name", [&] {
         const auto pll = chip->build(R"({"modules": {"top": {"attributes": {"top": "00000000000000000000000000000001"},
             "ports": {"clk": {"direction": "input", "bits": [2]}, "fast": {"direction": "output", "bits": [3]}},
             "cells": {"pll": {"type": "rPLL", "connections": {"CLKIN": [2], "CLKOUT": [3]}}}, "netnames": {}}}})");
         require(!pll);
         checkEqual(pll.error().path, std::string{"/modules/top/cells/pll"});
-        check(pll.error().message.ends_with("rPLL"));
+        check(pll.error().message.ends_with("rPLL (this chip makes its clocks with OSCZ and PLLVR)"));
     });
+}};
+
+void checkNear(double value, double expected, double within) {
+    const auto note = info(std::format("{} for {}", value, expected));
+    check(std::abs(value - expected) <= within);
+}
+
+/// A design that makes its clocks inside, on a chip, its 27 MHz given to the port clk.
+struct Clocked {
+    std::unique_ptr<fpga::Device> chip;
+
+    explicit Clocked(std::string netlist, std::string_view name = "gw1nsr-4c", std::string_view pin = "45") : chip{fpga::create(name)} {
+        auto design = chip->build(netlist);
+        if (!design)
+            fail(design.error().path, ": ", design.error().message);
+        require(chip->configure(std::move(*design), constraints("IO_LOC \"clk\" " + std::string{pin} + ";\nIO_LOC \"rst\" 13;\n")));
+        require(chip->setOscillator(pin, 27'000'000));
+    }
+    [[nodiscard]] u64 value(std::string_view signal) const { return chip->design()->signalValue(*chip->design()->findSignal(signal)); }
+    [[nodiscard]] fpga::Clocks::Made clock(std::string_view name) const {
+        for (auto& one : chip->clocks())
+            if (one.name == name)
+                return one;
+        fail("No clock ", name);
+    }
+};
+/// The netlist of a design with the parameters of its PLL changed: each `"NAME": "bits or text"`.
+std::string withParameters(std::string netlist, std::initializer_list<std::pair<std::string_view, std::string_view>> changes) {
+    for (const auto& [name, value] : changes) {
+        const auto key  = "\"" + std::string{name} + "\": \"";
+        const auto from = netlist.find(key, netlist.find("\"type\": \"PLLVR\""));  // Of the cell, not the defaults of its module
+        require(from != std::string::npos);
+        const auto start = from + key.size();
+        netlist.replace(start, netlist.find('"', start) - start, value);
+    }
+    return netlist;
+}
+
+const Scenario aDesignMakesItsClocks{"A design makes its clocks with the oscillator and the PLL of its chip, at their exact ratio and phase", {"fpga", "device", "primitives", "clocks"}, [] {
+    // tests/data/fpga/gowin_clocks.v: OSCZ / 10, and a PLLVR that makes 27 MHz x 11 / 4 = 74.25 MHz, its quarter of a
+    // period late twin, its eighth and its third; a counter on each.
+    Clocked top{sourceFile("tests/data/fpga/gowin_clocks.json")};
+    auto&   chip = *top.chip;
+    then("each clock is listed at its frequency, and none runs before the design is started", [&] {
+        checkEqual(chip.clocks().size(), std::size_t{5});
+        checkNear(top.clock("osc.OSCOUT").hz, 25e6, 1e-3);
+        checkNear(top.clock("pll.CLKOUT").hz, 74.25e6, 1e-3);
+        checkNear(top.clock("pll.CLKOUTP").hz, 74.25e6, 1e-3);
+        checkNear(top.clock("pll.CLKOUTD").hz, 74.25e6 / 8, 1e-3);
+        checkNear(top.clock("pll.CLKOUTD3").hz, 24.75e6, 1e-3);
+        for (const auto& clock : chip.clocks())
+            check(clock.problem.empty());
+        checkEqual(top.clock("pll.CLKOUT").primitive, std::string{"PLLVR"});
+    });
+    then("over a hundredth of a second, each counter holds the very number of periods of its clock", [&] {
+        chip.pin("IOB4A")->setExternal(false);
+        // The PLL gives nothing until it has locked: 64 periods of the clock it is given.
+        chip.run(100);
+        checkEqual(top.value("fast"), u64{0});
+        checkEqual(top.value("locked"), u64{0});
+        chip.run(2 * 27 + 100);
+        checkEqual(top.value("locked"), u64{1});
+        check(top.clock("pll.CLKOUT").running);
+        const auto before = std::array{top.value("fast"), top.value("late"), top.value("eighth"), top.value("third"), top.value("inner")};
+        chip.run(540'000);  // 10 ms, a whole number of periods of each
+        checkEqual(top.value("fast") - before[0], u64{742'500});
+        checkEqual(top.value("late") - before[1], u64{742'500});
+        checkEqual(top.value("eighth") - before[2], u64{92'812});  // 92,812.5: the half comes with the next hundredth
+        checkEqual(top.value("third") - before[3], u64{247'500});
+        checkEqual(top.value("inner") - before[4], u64{250'000});
+        chip.run(540'000);
+        checkEqual(top.value("eighth") - before[2], u64{185'625});
+        // However long: no edge is rounded, so nothing adds up.
+        chip.run(1'080'000);
+        checkEqual(top.value("fast") - before[0], u64{4 * 742'500});
+        checkEqual(top.value("inner") - before[4], u64{4 * 250'000});
+    });
+    then("a trace dates their edges inside a cycle of the chip: a period of 13.468 ns, a quarter of it between the two", [&] {
+        fpga::Trace trace;
+        for (const char* name : {"clk_fast", "clk_late", "clk_third"})
+            require(trace.add(*chip.design(), name));
+        chip.record(&trace);
+        chip.run(400);
+        chip.record(nullptr);
+        std::vector<double> rises[3], falls[3];
+        (void)trace.read(3, 100'000, [&](const fpga::Trace::Recorded& change) {
+            (change.value == "1" ? rises : falls)[change.signal].push_back((static_cast<double>(change.at) + change.within) / 54e6 * 1e9);
+        });
+        require(rises[0].size() > 100 && rises[1].size() > 100 && rises[2].size() > 30);
+        const auto period = 1e3 / 74.25;
+        for (std::size_t index = 1; index < 100; ++index)
+            checkNear(rises[0][index] - rises[0][index - 1], period, 1e-6);
+        const auto first = *std::ranges::find_if(rises[1], [&](double at) { return at > rises[0][0]; });
+        checkNear(first - rises[0][0], period / 4, 1e-6);
+        // By three: high from a falling edge of its source to the second rising one after it, half of the time.
+        const auto up = rises[2][0], down = *std::ranges::find_if(falls[2], [&](double at) { return at > up; });
+        checkNear(down - up, 1.5 * period, 1e-6);
+        // In a VCD too, in picoseconds.
+        check(trace.vcd(chip.clockHz()).contains("clk_late"));
+    });
+    then("the reset of the PLL stops its clocks at once, and it locks again after it", [&] {
+        chip.pin("IOB4A")->setExternal(true);
+        chip.run(1);
+        checkEqual(top.value("locked"), u64{0});
+        check(!top.clock("pll.CLKOUT").running);
+        const auto fast = top.value("fast"), inner = top.value("inner");
+        chip.run(5400);
+        checkEqual(top.value("fast"), fast);
+        checkEqual(top.value("inner") - inner, u64{2500});  // The oscillator is not reset by it
+        chip.pin("IOB4A")->setExternal(false);
+        chip.run(2 * 66);
+        checkEqual(top.value("locked"), u64{1});
+        check(top.value("fast") > fast);
+    });
+    then("a chip that is reset starts again from its very first state", [&] {
+        const auto run = [&] {
+            chip.reset();
+            chip.run(12'345);
+            return std::array{top.value("fast"), top.value("late"), top.value("third"), top.value("inner")};
+        };
+        const auto first = run();
+        check(first == run());
+        check(first[0] > 0);
+    });
+    then("the clock of the board taken away stops the PLL, which locks on the next one, at its frequency", [&] {
+        require(chip.setOscillator("45", 0));
+        chip.run(1000);
+        check(!top.clock("pll.CLKOUT").running);
+        checkEqual(top.value("locked"), u64{0});
+        check(top.clock("pll.CLKOUT").problem.contains("no oscillator feeds"));
+        require(chip.setOscillator("45", 13'500'000));
+        chip.run(1000);
+        // Half the clock: 37.125 MHz, whose VCO x 16 is under what the chip works at.
+        check(!top.clock("pll.CLKOUT").running);
+        check(top.clock("pll.CLKOUT").problem.contains("The VCO (CLKOUT x ODIV) would be at 594 MHz, and works from 600 MHz to 1200 MHz"));
+        require(chip.setOscillator("45", 27'000'000));
+        chip.run(1000);
+        check(top.clock("pll.CLKOUT").running);
+    });
+}};
+
+const Scenario theClocksExampleBlinksOnceASecond{"The clocks example blinks its two LEDs once a second, and its key holds the one of the PLL", {"fpga", "device", "clocks"}, [] {
+    auto chip   = fpga::create("gw1nsr-4c");
+    auto design = chip->build(sourceFile("designs/clocks/clocks.json"));
+    if (!design)
+        fail(design.error().path, ": ", design.error().message);
+    require(chip->configure(std::move(*design), constraints(sourceFile("designs/clocks/tang-nano-4k.cst"))));
+    require(chip->setOscillator("45", 27'000'000));
+    auto* key = chip->pin("IOB5A");
+    require(key);
+    key->setExternal(true);
+    std::size_t changes[2]{};
+    bool        levels[2]{};
+    const auto  tenths = [&](int count) {
+        changes[0] = changes[1] = 0;
+        for (int step = 0; step < count; ++step) {
+            chip->run(5'400'000);
+            const bool now[2]{chip->pin("IOT7A")->level(), chip->pin("IOT26A")->level()};
+            for (int led = 0; led < 2; ++led) {
+                changes[led] += now[led] != levels[led] ? 1 : 0;
+                levels[led] = now[led];
+            }
+        }
+    };
+    tenths(30);
+    // Of the PLL, the 93,750th rising edge ends a half second: the first comes as it locks, after 2.4 us, so the edge
+    // comes 3 us before the half second. Of the oscillator, whose half second is half a period too long, just after it.
+    checkEqual(changes[0], std::size_t{6});
+    checkEqual(changes[1], std::size_t{5});
+    key->setExternal(false);  // Held: the PLL is in reset, the oscillator is not
+    tenths(10);
+    checkEqual(changes[0], std::size_t{0});
+    checkEqual(changes[1], std::size_t{2});
+    key->setExternal(true);
+    tenths(10);
+    checkEqual(changes[0], std::size_t{2});
+}};
+
+const Scenario clocksAtOneInstantAreGivenTogether{"Two clocks that rise together do so for the registers too: each takes what the other had before", {"fpga", "device", "clocks"}, [] {
+    // PLL at 54 MHz, twice the clock it is given, without a phase: every edge of clk is one of the PLL. `crossed`
+    // takes, at the PLL, the counter of clk.
+    Clocked top{withParameters(sourceFile("tests/data/fpga/gowin_clocks.json"), {{"IDIV_SEL", "00000000000000000000000000000000"}, {"FBDIV_SEL", "00000000000000000000000000000001"}})};
+    auto&   chip = *top.chip;
+    chip.pin("IOB4A")->setExternal(false);
+    chip.run(1000);
+    require(top.clock("pll.CLKOUT").running);
+    checkNear(top.clock("pll.CLKOUT").hz, 54e6, 1e-3);
+    fpga::Trace trace;
+    require(trace.add(*chip.design(), "slow"));
+    require(trace.add(*chip.design(), "crossed"));
+    chip.record(&trace);
+    chip.run(200);
+    chip.record(nullptr);
+    std::map<std::string, double, std::less<>> slow, crossed;
+    (void)trace.read(2, 10'000, [&](const fpga::Trace::Recorded& change) {
+        (change.signal == 0 ? slow : crossed)[std::string{change.value}] = static_cast<double>(change.at) + change.within;
+    });
+    std::size_t compared = 0;
+    for (const auto& [value, at] : slow)
+        if (const auto taken = crossed.find(value); taken != crossed.end()) {
+            checkNear(taken->second - at, 1.0, 1e-9);  // One period of the PLL later, a cycle here: not at once
+            ++compared;
+        }
+    check(compared > 50);
+}};
+
+const Scenario aPllThatCannotRunSaysWhy{"A PLL set as its chip cannot run it does not lock, and says why", {"fpga", "device", "clocks"}, [] {
+    const auto netlist = sourceFile("tests/data/fpga/gowin_clocks.json");
+    const auto reason  = [&](std::initializer_list<std::pair<std::string_view, std::string_view>> changes) {
+        Clocked top{withParameters(netlist, changes)};
+        top.chip->pin("IOB4A")->setExternal(false);
+        top.chip->run(2000);
+        checkEqual(top.value("locked"), u64{0});
+        checkEqual(top.value("fast"), u64{0});
+        check(top.value("inner") > 0);  // The rest of the design runs
+        return top.clock("pll.CLKOUT").problem;
+    };
+    check(reason({{"ODIV_SEL", "00000000000000000000000000000010"}}).contains("The VCO (CLKOUT x ODIV) would be at 148.5 MHz"));
+    check(reason({{"ODIV_SEL", "00000000000000000000000000000101"}}).contains("ODIV_SEL is one of"));
+    check(reason({{"IDIV_SEL", "00000000000000000000000000111111"}}).contains("The phase detector (CLKIN / IDIV) would be at 0.421875 MHz"));
+    check(reason({{"CLKFB_SEL", "external"}}).contains("external feedback"));
+    check(reason({{"DYN_FBDIV_SEL", "true"}}).contains("DYN_FBDIV_SEL"));
+}};
+
+const Scenario thePrimitivesOfTheOtherChip{"The GW1NR-9 makes its clocks with OSC and rPLL, and a PLL takes the clock of another primitive", {"fpga", "device", "clocks"}, [] {
+    // tests/data/fpga/gowin_cascade.v: OSC / 10 = 25 MHz into an rPLL x 4, whose CLKOUTD / 100 is 1 MHz.
+    Clocked top{sourceFile("tests/data/fpga/gowin_cascade.json"), "gw1nr-9", "52"};
+    auto&   chip = *top.chip;
+    chip.run(20'000);
+    checkNear(top.clock("pll.CLKOUT").hz, 100e6, 1e-3);
+    checkNear(top.clock("pll.CLKOUTD").hz, 1e6, 1e-6);
+    const auto fast = top.value("fast"), divided = top.value("divided");
+    chip.run(540'000);
+    checkEqual(top.value("fast") - fast, u64{1'000'000});
+    checkEqual(top.value("divided") - divided, u64{10'000});
 }};
 
 const Scenario aTraceIsReadAsItRecords{"A trace is read as it records: by the number of its changes, within a limit, a capture at a time", {"fpga", "device", "trace"}, [] {

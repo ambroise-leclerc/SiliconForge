@@ -40,7 +40,8 @@ bool isAnnotation(std::string_view type) {
 /// each cell into nodes and registers, then orders the nodes.
 class Builder {
 public:
-    Builder(const Netlist& netlist, Design& design, const Netlist* primitives) : netlist(netlist), primitives(primitives), design(design) {}
+    Builder(const Netlist& netlist, Design& design, const Netlist* primitives, std::span<const std::string> clockPrimitives)
+        : netlist(netlist), primitives(primitives), clockPrimitives(clockPrimitives), design(design) {}
 
     void build(std::string_view topName) {
         const auto* top = topName.empty() ? netlist.top() : netlist.module(topName);
@@ -57,6 +58,8 @@ public:
         std::unordered_map<u32, u32> bound;
         instantiate(*top, "", bound, 0);
         inputs(*top, bound);
+        for (auto& one : generated)
+            generatorOutputs(one);
         findSplits();
         for (auto& cell : cells)
             outputs(cell);
@@ -69,6 +72,7 @@ public:
         initialValues();
         design.watched.assign(design.slots.size(), 0);
         design.inputSlot.resize(design.slots.size(), 0);
+        generators();
     }
 
 private:
@@ -89,6 +93,13 @@ private:
         std::string name;
         bool        hidden;
         Nets        nets;
+    };
+    /// A clock primitive in its instance: see Design::Generator.
+    struct Generated {
+        const Cell*                                    cell;
+        std::string                                    path;
+        std::string                                    pointer;
+        std::vector<std::pair<std::string_view, Nets>> connections;
     };
 
     // Nets ----------------------------------------------------------------------------------------------------------
@@ -166,8 +177,23 @@ private:
             // the primitive of that name, when the vendor of the chip models it (#344).
             if (!inner || inner->isBlackbox())
                 inner = primitives ? primitives->module(cell.type) : nullptr;
-            if (!inner || inner->isBlackbox())
-                fail(pointer, "Not a module of the netlist, and not a primitive that is modelled: " + cell.type);
+            if ((!inner || inner->isBlackbox()) && std::ranges::find(clockPrimitives, cell.type) != clockPrimitives.end()) {
+                Generated one{&cell, prefix + cell.name, pointer, {}};
+                for (const auto& connection : cell.connections) {
+                    Nets nets;
+                    for (const auto& bit : connection.bits)
+                        nets.push_back(net(bit, bound));
+                    one.connections.emplace_back(connection.port, std::move(nets));
+                }
+                generated.push_back(std::move(one));
+                continue;
+            }
+            if (!inner || inner->isBlackbox()) {
+                std::string has;
+                for (const auto& name : clockPrimitives)
+                    has += (has.empty() ? " (this chip makes its clocks with " : " and ") + name;
+                fail(pointer, "Not a module of the netlist, and not a primitive that is modelled: " + cell.type + has + (has.empty() ? "" : ")"));
+            }
             std::unordered_map<u32, u32> innerBound;
             for (const auto& connection : cell.connections) {
                 const auto* port = inner->port(connection.port);
@@ -431,6 +457,46 @@ private:
                 design.inputSlot[slot] = 1;
             }
         }
+    }
+
+    // Clock primitives ----------------------------------------------------------------------------------------------
+    static bool isGeneratorOutput(std::string_view port) {
+        static constexpr std::string_view outputs[]{"OSCOUT", "CLKOUT", "CLKOUTP", "CLKOUTD", "CLKOUTD3", "LOCK"};
+        return std::ranges::find(outputs, port) != std::end(outputs);
+    }
+    /// The outputs of a clock primitive are written by the owner of the design, as its input ports are.
+    void generatorOutputs(const Generated& one) {
+        Design::Generator made{one.cell->type, one.path, one.cell->parameters};
+        for (const auto& [name, nets] : one.connections) {
+            // Left unconnected, or tied to a constant that means the same.
+            if (!isGeneratorOutput(name) || nets.empty() || root(nets.front()) <= undefinedNet)
+                continue;
+            const auto at = child(child(one.pointer, "connections"), name);
+            if (nets.size() != 1)
+                fail(at, "This output is one bit wide");
+            const auto slot = allocate(nets, at).front();
+            design.inputSlot.resize(design.slots.size(), 0);
+            design.inputSlot[slot] = 1;
+            made.outputs.push_back({std::string{name}, Design::Input{slot, 1}});
+        }
+        design.generatorList.push_back(std::move(made));
+    }
+    /// What the clock primitives are given, once every net has its word. The owner looks at it after each settle(): an
+    /// edge of a reset is followed though no cell reads it.
+    void generators() {
+        for (std::size_t index = 0; index < generated.size(); ++index)
+            for (const auto& [name, nets] : generated[index].connections) {
+                if (isGeneratorOutput(name) || nets.empty())
+                    continue;
+                Design::Generator::Given given{std::string{name}, {}};
+                for (const auto net : nets) {
+                    const auto from = source(net);
+                    given.bits.push_back({from.slot, from.bit});
+                    if (from.slot != 0 && name != "CLKIN")
+                        design.watched[from.slot] = 1;
+                }
+                design.generatorList[index].inputs.push_back(std::move(given));
+            }
     }
 
     Design::Node& node(Op op, u32 out, u64 mask) {
@@ -1160,6 +1226,8 @@ private:
 
     const Netlist&                   netlist;
     const Netlist*                   primitives;     ///< The primitives of the vendor of the chip, when it has some
+    std::span<const std::string> clockPrimitives;  ///< The cells that make clocks: see Design::Generator
+    std::vector<Generated>       generated;
     Design&                          design;
     std::vector<u32>                 parent;         ///< Union of the nets that are one
     std::vector<u32>                 slotNode;       ///< The node that writes each word, or none
@@ -1183,10 +1251,11 @@ private:
     std::vector<std::vector<u32>>    nodeReads;
 };
 
-std::expected<Design, DescriptionError> Design::build(const Netlist& netlist, std::string_view top, const Netlist* primitives) {
+std::expected<Design, DescriptionError> Design::build(const Netlist& netlist, std::string_view top, const Netlist* primitives,
+                                                      std::span<const std::string> clockPrimitives) {
     try {
         Design design;
-        Builder{netlist, design, primitives}.build(top);
+        Builder{netlist, design, primitives, clockPrimitives}.build(top);
         design.followRegisters();
         design.reset();
         return design;
@@ -1195,8 +1264,27 @@ std::expected<Design, DescriptionError> Design::build(const Netlist& netlist, st
     }
 }
 
-std::expected<Design, DescriptionError> Design::parse(std::string_view json, std::string_view top, const Netlist* primitives) {
-    return Netlist::parse(json).and_then([&](const Netlist& netlist) { return build(netlist, top, primitives); });
+std::expected<Design, DescriptionError> Design::parse(std::string_view json, std::string_view top, const Netlist* primitives, std::span<const std::string> clockPrimitives) {
+    return Netlist::parse(json).and_then([&](const Netlist& netlist) { return build(netlist, top, primitives, clockPrimitives); });
+}
+
+std::optional<Design::PortBit> Design::portOf(Net net) const noexcept {
+    if (constant(net) || !inputSlot[net.slot])
+        return std::nullopt;
+    for (std::size_t port = 0; port < portList.size(); ++port)
+        if (portList[port].direction != Direction::Output)
+            for (std::size_t index = 0; index < portBits[port].bits.size(); ++index)
+                if (portBits[port].bits[index] == Source{net.slot, net.bit})
+                    return PortBit{port, static_cast<u32>(index)};
+    return std::nullopt;
+}
+
+std::optional<Design::GeneratorOutput> Design::generatorOf(Net net) const noexcept {
+    for (std::size_t index = 0; index < generatorList.size(); ++index)
+        for (std::size_t output = 0; output < generatorList[index].outputs.size(); ++output)
+            if (generatorList[index].outputs[output].input.slot == net.slot)
+                return GeneratorOutput{index, output};
+    return std::nullopt;
 }
 
 std::optional<std::size_t> Design::findPort(std::string_view name) const noexcept {
@@ -1339,6 +1427,12 @@ Design::Input Design::input(std::size_t port, u32 index) const noexcept {
         return result;
     result.slot = source.slot;
     result.mask = u64{1} << source.bit;
+    findQuiet(result);
+    return result;
+}
+
+void Design::findQuiet(Input& result) const noexcept {
+    const Source source{result.slot, static_cast<u8>(std::countr_zero(result.mask))};
     // An edge is followed when a cell reads the word of this bit, when a port that is watched is this bit, when it
     // resets registers without a clock, or when it clocks something on that edge. A register that only takes this bit
     // as its data reads it when its own clock says so: nothing to do when the bit changes.
@@ -1355,7 +1449,6 @@ Design::Input Design::input(std::size_t port, u32 index) const noexcept {
     }
     result.quietRise = !rise;
     result.quietFall = !fall;
-    return result;
 }
 
 bool Design::takeChange() noexcept {
