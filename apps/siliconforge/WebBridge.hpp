@@ -155,6 +155,10 @@ inline constexpr Example examples[] = {
      "A Tang Nano 4K counts from 0 to 9 on a 7-segment display wired to seven pins of its upper header, a digit every half second, read from a table of its design; the key S2 holds the digit shown",
      R"({"pins": ["IOT26A", "IOT26B", "IOT20A", "IOT20B", "IOT17A", "IOT11B", "IOT11A"], "trigger": "IOT26A", "rising": false, "span": 5})",
      "segments/tang-nano-4k.cst"},
+    {"fpga_clocks", "FPGA clocks", "fpga-clocks", "clocks/clocks.json",
+     "A Tang Nano 4K blinks two LEDs once a second by clocks made inside the chip: the LED of the board by a PLL fed by the crystal, the green one by the "
+     "oscillator of the chip; the key S2 resets the PLL",
+     R"({"pins": ["IOT7A", "IOT26A"], "trigger": "IOT7A", "rising": true, "span": 4})", "clocks/tang-nano-4k.cst"},
     {"fpga_hello", "FPGA serial hello", "fpga-hello", "hello/hello.json",
      "A Tang Nano 4K prints Hello, FPGA! at 115200 baud on its pin 18, four times a second, from a ROM of its design; the LED of the board changes at each "
      "message, and the key S2 holds the next one",
@@ -3251,11 +3255,13 @@ private:
                 for (std::size_t index = 0; index < designTrace.signals(); ++index)
                     signals.push_back({{"name", designTrace.signal(index).name}, {"width", designTrace.signal(index).width}});
                 nlohmann::json       given   = nlohmann::json::array();
+                const auto instant = [](Cycles at, double within) { return within > 0 ? nlohmann::json(static_cast<double>(at) + within) : nlohmann::json(at); };
                 auto       from    = std::max(current ? static_cast<u64>(asked.at("cursor").get<double>()) : u64{0}, designTrace.first());
                 if (asked.is_object() && asked.value("tail", false) && designTrace.next() > from + maxChangesPerCall)
                     from = designTrace.next() - maxChangesPerCall;
                 const auto next = designTrace.read(from, maxChangesPerCall, [&](const fpga::Trace::Recorded& change) {
-                    given.push_back(nlohmann::json::array({change.at, change.signal, change.value}));
+                    // A clock the design makes inside has edges between two cycles: the instant is then not a whole number.
+                    given.push_back(nlohmann::json::array({instant(change.at, change.within), change.signal, change.value}));
                 });
                 // "top" and "revision" name the design these signals are those of, as sf.design.signals does: what a
                 // reader does with the signals it drew (stop watching one) is done to that design.
@@ -3265,7 +3271,7 @@ private:
                 if (const auto armed = designTrace.trigger())
                     trigger = triggerJson(designTrace.signal(armed->signal).name, *armed);
                 if (const auto hit = designTrace.hit())
-                    triggered = {{"cycle", hit->at}, {"change", hit->number}};
+                    triggered = {{"cycle", instant(hit->at, hit->within)}, {"change", hit->number}};
                 return nlohmann::json{{"epoch", epoch},          {"first", designTrace.first()},  {"from", from}, {"next", next},
                             {"trigger", std::move(trigger)}, {"triggered", std::move(triggered)}, {"stopped", designTrace.stopped()},
                             {"values", designTrace.valuesBefore(from)},
@@ -3635,6 +3641,12 @@ private:
                                           {"latches", counts.latches},   {"memoryBits", counts.memoryBits}, {"ports", design->ports().size()},
                                           {"settled", chip->settled()},  {"watched", watched.size()},
                                           {"revision", designRevision}};  // Counts the designs installed since the start
+                    // The clocks the design makes inside, with the oscillator and the PLLs of the chip (#344): their
+                    // name, their frequency (null when it is not known), whether they run and why they cannot.
+                    auto& clocks = state["design"]["clocks"] = nlohmann::json::array();
+                    for (const auto& clock : chip->clocks())
+                        clocks.push_back({{"name", clock.name}, {"primitive", clock.primitive}, {"hz", clock.hz > 0 ? nlohmann::json(clock.hz) : nlohmann::json(nullptr)},
+                                          {"running", clock.running}, {"problem", clock.problem}});
                 }
             }
             state["stop"] = reason ? nlohmann::json(toString(*reason)) : nlohmann::json(nullptr);

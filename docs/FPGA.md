@@ -42,7 +42,7 @@ projets publiés par Sipeed).
 Ce qui n’est pas vérifié non plus : la programmation d’une vraie carte. Le bouton Program lance `openFPGALoader` et
 montre ce qu’il répond, mais aucune carte n’était branchée : le bitstream produit n’a été chargé dans aucune puce.
 
-Ce qui n’est pas fait : les primitives d’horloge de Gowin (oscillateur interne, PLL). Le VHDL passe par GHDL, vérifié
+Le VHDL passe par GHDL, vérifié
 sous Linux seulement ([En VHDL](#en-vhdl)).
 
 ## Du source au design
@@ -119,8 +119,9 @@ Limites actuelles, refusées à la compilation avec le nom de la cellule et sa p
   d’un port, ou un seul tampon à cheval sur un port bidirectionnel et un port de sortie ;
 - les mémoires dont les mots dépassent 64 bits, celles qu’on écrit sans horloge, les ports plus larges qu’un mot, et
   les accès non rassemblés (`$memrd`, `$memwr` : lancer `memory -nomap` dans Yosys) ;
-- les primitives d’un fabricant qui ne sont pas encore modélisées : PLL, oscillateur interne, BSRAM (les tampons
-  d’E/S de Gowin le sont, voir « Primitives d’un fabricant ») ;
+- les primitives d’un fabricant qui ne sont pas encore modélisées, dont les BSRAM instanciées à la main (les
+  tampons d’E/S, l’oscillateur interne et les PLL de Gowin le sont, voir « Primitives d’un fabricant » et « Horloges
+  internes ») ;
 - l’arithmétique, les comparaisons d’ordre et les décalages de plus de 64 bits (la logique bit à bit, les
   multiplexeurs, les égalités, les réductions et les registres n’ont pas de limite) ;
 - les registres à mise à un et à zéro séparées (`$dffsr`), à chargement asynchrone (`$aldff`) ;
@@ -149,7 +150,42 @@ fait la netliste embarquée `fpgas/primitives/<fabricant>.json`. Le fabricant es
   fenêtre et le banc passent par là. `Design::parse` seul n’en connaît aucune.
 - Une primitive que le fabricant n’a pas dans son registre est refusée par son nom, à sa cellule.
 - Ajouter une primitive : écrire son module dans le `.v`, relancer la commande Yosys en tête du fichier. Une primitive
-  qui a besoin du temps (oscillateur, PLL) ne s’écrit pas ainsi : elle demande que la puce lui donne une horloge.
+  qui a besoin du temps (oscillateur, PLL) ne s’écrit pas ainsi : la puce lui donne son horloge (section suivante).
+
+### Horloges internes
+
+Un design fabrique ses horloges comme sur la vraie puce, avec l’oscillateur interne et les PLL (#344).
+
+| Puce | Oscillateur | PLL |
+| --- | --- | --- |
+| GW1NSR-4C (Tang Nano 4K) | `OSCZ`, 250 MHz / `FREQ_DIV` | `PLLVR` |
+| GW1NR-9 (Tang Nano 9K) | `OSC`, 250 MHz / `FREQ_DIV` | `rPLL` |
+
+- **Les fréquences sont exactes.** Une PLL donne `CLKOUT` = `CLKIN` × (`FBDIV_SEL` + 1) / (`IDIV_SEL` + 1), et ses
+  sorties `CLKOUTP` (déphasée, rapport cyclique réglable), `CLKOUTD` (divisée) et `CLKOUTD3` (par trois). Aucune
+  période n’est arrondie : 27 MHz × 11 / 4 donne 742 500 fronts en 10 ms, et deux horloges qui montent ensemble sur le
+  papier montent ensemble dans le design. Les chronogrammes et le fichier VCD datent ces fronts à la picoseconde.
+- **Le verrouillage prend du temps.** `LOCK` monte 64 périodes de `CLKIN` après la fin du reset ; les sorties ne
+  battent pas avant. La durée réelle dépend de la puce : un design ne doit pas compter sur cette valeur.
+- **Un réglage hors des limites est signalé.** Le comparateur de phase, le VCO et la sortie ont chacun leur plage dans
+  la description de la puce (`clocking`). Hors de l’une d’elles, la PLL ne se verrouille pas, et la section Design
+  donne la fréquence fautive et la plage permise.
+- **L’oscillateur interne est à sa fréquence nominale.** Le fabricant ne la garantit qu’à 5 % près : pour une liaison
+  série ou une mesure de temps, partez du quartz de la carte.
+- **Le reste du circuit garde sa base de temps.** Ce qu’un design fait sur une broche entre deux cycles de cette base
+  (54 MHz) est vu au cycle où cela tombe, soit à 18,5 ns près.
+
+Une horloge connectée coûte en vitesse à proportion de sa fréquence : ne connectez que les sorties utiles.
+
+Ne sont pas modélisés, et sont signalés : les diviseurs, la phase et le rapport cyclique changés en marche (`DYN_…`),
+la contre-réaction externe (`CLKFB_SEL`) et une PLL nourrie par de la logique. La gigue et les retards fins (`FDLY`)
+sont ignorés.
+
+Déclarez ces primitives depuis les deux bibliothèques de Yosys :
+
+```bash
+yosys -p "read_verilog -lib +/gowin/cells_sim.v +/gowin/cells_xtra_gw1n.v; read_verilog top.v; hierarchy -check -top top -purge_lib; proc; opt; memory -nomap; opt; write_json top.json"
+```
 
 ### Trois états
 
@@ -402,6 +438,12 @@ Le pont les sert par cinq fonctions :
 - **Exemple sur la Tang Nano 9K.** « FPGA blink 9K » (circuit `fpga-9k-blink`) : la même netliste, placée par
   `designs/blink/tang-nano-9k.cst`. La LED 1 de la carte clignote ; elle s’allume quand sa broche est basse, si bien
   que la touche S2, qui tient le compteur à zéro, la laisse allumée.
+- **Exemple des horloges internes.** « FPGA clocks » (`designs/clocks`, circuit `fpga-clocks`) : deux LED clignotent
+  une fois par seconde, celle de la carte par une PLL nourrie par le quartz, celle de la plaque par l’oscillateur de la
+  puce. La touche S2 arrête la PLL. Sur une vraie carte, les deux LED se décalent peu à peu.
+
+  ![L’exemple FPGA clocks : les deux LED et les horloges nommées dans la section Design](images/fpga-clocks.png)
+
 - **Exemple série.** « FPGA serial hello » (`designs/hello`, circuit `fpga-hello`) : le design lit « Hello, FPGA! »
   dans une ROM et l’émet à 115 200 bauds sur la broche 18, quatre fois par seconde ; l’analyseur logique le décode.
 - **Exemple.** « FPGA blink » (`designs/blink`, circuit `fpga-blink`) : une Tang Nano 4K à côté d’une plaque. La LED
