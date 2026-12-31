@@ -65,8 +65,11 @@ Verilog ; Yosys fait du reste ce qu’il fait d’un source Verilog. Les command
 
 ```sh
 ghdl synth --std=08 --out=verilog blink.vhd -e blink > blink.v
-yosys -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
+yosys -p "read_verilog blink.v; rename -hide */w:n[0123456789]*; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
 ```
+
+`rename -hide` cache les fils que GHDL ajoute et numérote (`n12`) : sans lui ils se mêlent aux signaux du source dans
+Design signals.
 
 | Système | D’où vient GHDL |
 | --- | --- |

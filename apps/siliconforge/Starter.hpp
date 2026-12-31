@@ -66,8 +66,10 @@ inline constexpr std::array<std::string_view, 2> languages{"verilog", "vhdl"};
     auto                   build   = nlohmann::json::array();
     if (vhdl)
         build.push_back(std::format("ghdl synth --std=08 --out=verilog {} -e blink > {}", source, verilog));
-    // What SiliconForge runs: the generic synthesis, memories kept as they are written.
-    build.push_back(std::format("yosys -q -p \"read_verilog {}; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"", verilog));
+    // What SiliconForge runs: the generic synthesis, memories kept as they are written. GHDL numbers the wires it adds
+    // (n12): hidden, as those Yosys adds are, or the window would list them among the signals of the source.
+    build.push_back(std::format("yosys -q -p \"read_verilog {}; {}hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json build/blink.json\"", verilog,
+                                vhdl ? "rename -hide */w:n[0123456789]*; " : ""));
     // What the chip takes: the synthesis for it, and its report.
     build.push_back(std::format("yosys -q -p \"read_verilog {}; synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\"", verilog));
     // Place and route at the 27 MHz of the crystal of the board, then the bitstream.

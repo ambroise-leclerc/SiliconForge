@@ -97,7 +97,7 @@ puis les crée :
 
 - **En Verilog ou en VHDL.** Le langage se choisit à côté de la carte. En VHDL le source est `rtl/blink.vhd`, et une
   commande de plus vient d’abord : `ghdl synth --std=08 --out=verilog rtl/blink.vhd -e blink > build/blink.v`, que
-  Yosys lit ensuite. Le dialogue prévient quand GHDL n’est pas sur le poste et dit où le trouver : la distribution
+  Yosys lit ensuite en cachant les fils que GHDL numérote. Le dialogue prévient quand GHDL n’est pas sur le poste et dit où le trouver : la distribution
   Windows de l’OSS CAD Suite ne l’a pas ([En VHDL](FPGA.md#en-vhdl)).
 - **Aucun fichier existant n’est remplacé** : un fichier déjà là est gardé tel quel, et la section dit lesquels ont
   été créés et lesquels ont été gardés (le design n’est alors pas tout à fait celui qui était montré). Un projet
