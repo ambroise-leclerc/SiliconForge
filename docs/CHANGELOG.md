@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Le VHDL est qualifié au-delà du clignotant : la netliste que GHDL fait d’un design à mémoire, table, entités à générique et automate rejoue à l’identique la trace de référence d’Icarus Verilog (#299).
 - Un design se démarre depuis la fenêtre en Verilog ou en VHDL : en VHDL, son source est `rtl/blink.vhd` et ses commandes passent par GHDL. Le dialogue prévient quand GHDL manque sur le poste (#299).
 - Un design écrit en VHDL s’exécute : l’exemple « FPGA blink in VHDL » charge la netliste que GHDL et Yosys font de `designs/blink-vhdl/blink.vhd`, jumeau du clignotant Verilog. Vérifié sous Linux (OSS CAD Suite, GHDL 7.0.0-dev), jusqu’au bitstream ; la distribution Windows n’a pas GHDL (#299).
 - Dans Design signals, un déclenchement attend aussi une valeur : « = value » fige l’affichage à l’instant où un bus prend la valeur tapée, en hexadécimal, en binaire ou en décimal (#300).
@@ -83,6 +84,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Poser des transistors NPN, PNP et un MOSFET canal N du catalogue, voir les états des diodes, condensateurs et transistors (région, puissance, surchauffe, claquage) sur le dessin et dans l’inspecteur (#131, `docs/CIRCUITS.md`).
 
 ### Fixed
+- Un design Verilog qui instancie un module à paramètres s’exécute : le moteur refusait le module que Yosys en dérive (`$paramod\…`), pris pour une cellule inconnue. Trouvé en qualifiant le VHDL (#299).
 
 - La compilation ne lance plus ensemble les fichiers qui incluent le pont de l’application : avec Ninja, les deux `main.cpp` (8 Go chacun avec GCC) ne sont jamais compilés en même temps, et les fichiers des tests du pont passent un par un. Ensemble, ils épuisaient la mémoire d’une machine de 16 Go, et la CI Linux était tuée ou dépassait sa limite de temps.
 - Sous un thème à contraste élevé de Windows, la légende du brochage se lit aussi avec le thème clair ; un petit bouton garde 28 px de large dans une fenêtre étroite.

@@ -75,7 +75,14 @@ yosys -m ghdl -p "ghdl --std=08 blink.vhd -e blink; hierarchy -check -top blink;
   après front, touche comprise (`FpgaDesignTests`), et la spec `UI-FpgaProject` voit l’exemple clignoter ;
 - la chaîne ouverte va du VHDL au bitstream : `ghdl` puis `synth_gowin`, `nextpnr-himbaechel` et `gowin_pack`
   donnent un bitstream de 1,1 Mo pour la Tang Nano 4K, à 198 MHz pour 27 demandés ;
-- un message de GHDL est relevé à son fichier, sa ligne et sa colonne (`bad.vhd:1:1:error: …`), comme ceux de Yosys.
+- un message de GHDL est relevé à son fichier, sa ligne et sa colonne (`bad.vhd:1:1:error: …`), comme ceux de Yosys ;
+- au-delà du clignotant : `tests/data/fpga/vhdl_twin.vhd` tient ce qu’un design VHDL contient d’ordinaire (une mémoire
+  écrite et lue à l’horloge, une table, une entité instanciée deux fois avec un générique, un automate remis à zéro
+  sans horloge, une comparaison signée). Son jumeau Verilog donne la trace de référence d’Icarus Verilog, et la
+  netliste de GHDL la rejoue à l’identique : 400 pas, 7 000 comparaisons (`FpgaDesignTests`).
+
+Cette qualification a trouvé un défaut du moteur, côté Verilog : il refusait l’instance d’un module à paramètres, que
+Yosys nomme `$paramod\stage\STEP=…` et qu’il prenait pour une de ses cellules. Corrigé (#299).
 
 Ce qui n’est pas vérifié : sous macOS ; et sous Windows, où la distribution de l’OSS CAD Suite n’a ni GHDL ni son
 greffon (voir [La chaîne retenue](#la-chaîne-retenue)) : le VHDL s’y construit avec un GHDL installé à part, ou sous
@@ -101,7 +108,8 @@ WSL. Un design se démarre depuis la fenêtre en Verilog ou en VHDL
 - Les mémoires que Yosys a rassemblées en une cellule (`$mem_v2`) : contenu initial, ports de lecture cadencés (avec
   validation, remises à zéro, transparence à une écriture au même front) ou immédiats, un ou plusieurs ports
   d’écriture cadencés avec validation bit à bit, adresses qui ne commencent pas à zéro.
-- Une hiérarchie de modules ; les valeurs initiales des registres (`init`) ; les horloges dérivées.
+- Une hiérarchie de modules, y compris ceux que Yosys dérive d’un module à paramètres (`$paramod\…`) ; les valeurs
+  initiales des registres (`init`) ; les horloges dérivées.
 - Les broches pilotées ou relâchées (#345) : un tampon à trois états (`$tribuf`, ou la porte `$_TBUF_`) dont la sortie
   est un bit d’un port du sommet, et les ports bidirectionnels (`inout`). Voir « Trois états » plus bas.
 
