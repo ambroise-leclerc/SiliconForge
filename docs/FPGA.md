@@ -79,7 +79,8 @@ yosys -m ghdl -p "ghdl --std=08 blink.vhd -e blink; hierarchy -check -top blink;
 
 Ce qui n’est pas vérifié : sous macOS ; et sous Windows, où la distribution de l’OSS CAD Suite n’a ni GHDL ni son
 greffon (voir [La chaîne retenue](#la-chaîne-retenue)) : le VHDL s’y construit avec un GHDL installé à part, ou sous
-WSL. Un design ne se démarre depuis la fenêtre qu’en Verilog.
+WSL. Un design se démarre depuis la fenêtre en Verilog ou en VHDL
+([Démarrer un design](PROJECT.md#démarrer-un-design-depuis-la-fenêtre)).
 
 | Étape | Classe | Rôle |
 |---|---|---|
