@@ -401,7 +401,7 @@ describe("An FPGA project in the window", () => {
     const clocks = sf().state.design.clocks.map(({name, primitive, hz, problem}) => [name, primitive, hz, problem]).sort();
     expect(clocks).toEqual([["osc.OSCOUT", "OSCZ", 1953125, ""], ["pll.CLKOUTD", "PLLVR", 187500, ""]]);
     await until(() => document.getElementById("special").textContent.includes("pll.CLKOUTD 187.5 kHz"), "the clocks in the section");
-    expect(document.getElementById("special").textContent).toContain("osc.OSCOUT 1.95312 MHz");
+    expect(document.getElementById("special").textContent).toMatch(/osc\.OSCOUT 1\.9531[23] MHz/);  // Of 1.953125
     // Each LED changes every half second of the board.
     const pin = (state, name) => state.pins.find((entry) => entry.name === name).state;
     for (const name of ["IOT7A", "IOT26A"]) {
@@ -409,7 +409,11 @@ describe("An FPGA project in the window", () => {
       await until(() => pin(sf().state, name) !== at, `${name} changes`, 10000);
     }
     await until(() => (sf().component("led")?.brightness ?? 0) > 0.5 && (sf().component("board:led")?.brightness ?? 0) > 0.5, "both LEDs lit", 10000);
+    // The section opened, for the picture of the guide: it names the clocks.
+    const toggle = document.querySelector('.side-pane [data-fold="cpu"] .section-toggle');
+    if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
     if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-clocks");
+    toggle.click();
     await call("sf.pause");
     expect(errors).toEqual([]);
   });
