@@ -8,12 +8,14 @@ cd blink
 yosys -q -p "read_verilog blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
 ```
 
-A design written in VHDL goes through GHDL and its Yosys plugin, which give the same generic netlist (checked with the
-OSS CAD Suite for Linux of 2026-12-28; the one for Windows has no GHDL):
+A design written in VHDL goes through GHDL, which writes it as Verilog, then through the same command, which also hides
+the wires GHDL numbers (checked with GHDL
+6.1.0 on Windows, and on Linux with the GHDL of the OSS CAD Suite; the suite for Windows has none):
 
 ```sh
 cd blink-vhdl
-yosys -m ghdl -q -p "ghdl --std=08 blink.vhd -e blink; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
+ghdl synth --std=08 --out=verilog blink.vhd -e blink > blink.v   # Not kept: only the netlist is
+yosys -q -p "read_verilog blink.v; rename -hide */w:n[0123456789]*; hierarchy -check -top blink; proc; opt; memory -nomap; opt; write_json blink.json"
 ```
 
 A design that releases a pin (`assign sda = oe ? 1'b0 : 1'bz;`, a bidirectional port) needs the `tribuf` pass, which
