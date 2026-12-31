@@ -295,7 +295,7 @@ const Scenario theMigratedDemoStillRuns{"The ATmega2560 demonstration is on the 
     given("the circuits of the other targets", [&] {
         // The FPGA examples are on their Tang Nano board, beside a breadboard too (#343); every other chip is plugged in
         // its breadboard.
-        const std::map<std::string, std::string> onABoard{{"fpga-blink", "tang-nano-4k"}, {"fpga-pwm", "tang-nano-4k"}, {"fpga-segments", "tang-nano-4k"}, {"fpga-hello", "tang-nano-4k"}, {"fpga-9k-blink", "tang-nano-9k"},
+        const std::map<std::string, std::string> onABoard{{"fpga-blink", "tang-nano-4k"}, {"fpga-pwm", "tang-nano-4k"}, {"fpga-segments", "tang-nano-4k"}, {"fpga-clocks", "tang-nano-4k"}, {"fpga-hello", "tang-nano-4k"}, {"fpga-9k-blink", "tang-nano-9k"},
                                                           {"fpga-9k-counter", "tang-nano-9k"}};
         for (const auto& name : circuit::builtinNames()) {
             if (name == "atmega2560-demo")

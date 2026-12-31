@@ -1,6 +1,7 @@
 #pragma once
 
 #include <nlohmann/json_fwd.hpp>
+#include <siliconforge/arch/fpga/Clocks.hpp>
 #include <siliconforge/arch/fpga/Constraints.hpp>
 #include <siliconforge/arch/fpga/Design.hpp>
 #include <siliconforge/arch/fpga/Trace.hpp>
@@ -21,7 +22,9 @@ namespace siliconforge::fpga {
 ///
 /// Time is counted in cycles of the time base of the description (`clockHz`). The design itself knows no time: an
 /// oscillator of the board, on a pin, is what makes it advance. An input changes when the circuit changes its pin; an
-/// output is driven on its pin when the design changes it.
+/// output is driven on its pin when the design changes it. The clocks a design makes inside, with the oscillator of the
+/// chip or a PLL, keep a time finer than that cycle (Clocks): between them everything is exact, and the circuit sees
+/// what they do at the cycle it falls in.
 class Device final : public core::Device {
 public:
     /// Builds the chip of a description that validate() accepted.
@@ -83,6 +86,11 @@ public:
     /// Removes the oscillators of the pins that are not among `pins` (numbers or names), and leaves the others running.
     void keepOscillators(std::span<const std::string> pins);
 
+    /// How this chip makes clocks inside.
+    [[nodiscard]] const Clocking& clocking() const noexcept { return clockingOfChip; }
+    /// The clocks the design makes with the oscillator and the PLLs of the chip, those that cannot run included.
+    [[nodiscard]] std::vector<Clocks::Made> clocks() const { return internal.made(); }
+
     /// Records the signals a trace follows each time the design settles, from now on; null stops. The trace is not
     /// owned: it outlives the device, or is taken away first. Configuring another design takes it away, and a reset
     /// empties it: time starts again from zero.
@@ -119,6 +127,9 @@ private:
     void                                     settle();
     void                                     onPin(std::size_t index);
     void                                     show(std::size_t index, bool always);
+    void                                     makeClocks();
+    [[nodiscard]] std::optional<Clocks::PinClock> pinClock(std::size_t port, u32 bit) const;
+    void                                     sample();
 
     std::string                         deviceName;
     std::string                         familyName;
@@ -132,6 +143,10 @@ private:
     std::optional<Design>               loaded;
     std::vector<std::optional<Binding>> bindings;    ///< Per pin
     std::vector<Oscillator>             oscillators;
+    Clocking                            clockingOfChip;
+    Clocks                              internal;    ///< Those the design makes
+    u64                                 tick{0};     ///< The instant, in ticks of `internal` since `origin`: `clock`, and how far in that cycle
+    Cycles                              origin{0};   ///< Brought near `clock` now and then, so that the ticks fit in 64 bits
     std::vector<std::size_t>            outputPins;  ///< The pins the design drives
     std::atomic<bool>                   stop{false};
     bool                                pending{false};  ///< An input changed since the design last settled
