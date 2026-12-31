@@ -74,7 +74,6 @@ describe("Circuit editor, new circuit and files", () => {
   });
 
   it("builds Blink before the eyes, and the LED blinks with no other action; one undo takes it all back", async () => {
-    const clicked = performance.now();
     // The examples are a link away, in the line under the starters.
     const examples = await sf().examples();
     const more = document.querySelector(".ce-starter-more"), strip = files().startersElement;
@@ -139,6 +138,7 @@ describe("Circuit editor, new circuit and files", () => {
     // A card is opaque: the holes and the chip under it do not show through its text.
     const surface = getComputedStyle(document.querySelector(".ce-starter[data-starter]")).backgroundColor.match(/[\d.]+/g).map(Number);
     expect(surface.length === 3 || surface[3] === 1).withContext(`background ${surface}`).toBe(true);
+    const clicked = performance.now();  // From the choice of the circuit: what comes before is the checks of the gallery
     document.querySelector('.ce-starter[data-starter="blink"]').click();
     await until(async () => (await sf().circuit())?.components.length === 2, "the Blink circuit");
     await until(() => (sf().component("led-d13")?.brightness ?? 0) > 0.5, "the LED on", 3000);
