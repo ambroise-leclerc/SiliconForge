@@ -453,7 +453,14 @@ puce, en simule 21,6 millions : 46 ns par période. Le temps est donc dans la st
 puce. Stabiliser en une passe le front d’une horloge qui est une entrée (quand aucun registre n’en cadence un autre
 et qu’aucune remise à zéro n’agit sans horloge) porte le design seul à 27,6 et le clignotant avec sa LED à 19,4.
 
-Le moteur est donc encore plus lent que le temps réel à 27 MHz : une seconde du clignotant demande 1,4 s. Une sonde
+Quand les horloges d’un design sont des entrées, un front ne relit que les registres et les ports d’écriture dont une
+entrée a changé depuis leur dernier front (#297) ; une remise à zéro sans horloge est admise tant qu’elle est inactive.
+Mesuré le 2026-12-31 : `alu` passe de 18,8 à 34,1 millions de périodes par seconde, `alu` en portes de 10,4 à 34,2,
+`memories` de 4,5 à 36,5. Ces designs ont ici des entrées immobiles : c’est le gain de registres au repos, comme ceux
+d’un port série entre deux bits. Le clignotant n’y gagne rien (son seul registre change à chaque front). `registers`,
+dont un compteur en cascade fait d’un registre une horloge, reste sur l’ancienne voie et perd 5 %.
+
+Le moteur reste plus lent que le temps réel à 27 MHz pour un design dont tout bouge : une seconde du clignotant demande 1,4 s. Une sonde
 temporaire a mesuré 8 ns pour une stabilisation qui n’a rien à faire et 24 ns pour un front dont le registre garde sa
 valeur : ce sont des coûts fixes par front, que seul un profil d’exécution permettra de réduire encore. Ce qui a
 été gagné : les entrées sont trouvées une fois (`Design::input`), le front qu’aucune cellule ne suit n’est pas

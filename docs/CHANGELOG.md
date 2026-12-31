@@ -96,6 +96,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - Une session du service refuse la modification qui porterait son circuit au-delà de 256 Kio, au lieu de le perdre à la reprise (#232).
 
 ### Changed
+- Le moteur FPGA ne relit à un front que les registres dont une entrée a changé, quand les horloges sont des entrées du design : deux à huit fois plus vite quand des registres sont au repos, sans effet sur un simple compteur (#297).
 - Les fichiers de l’interface sont des modules ES : chacun exporte ce qu’il offre et importe ce dont il dépend, et les globales `window.SiliconForge*` de la page disparaissent. `window.siliconForge` (automatisation) et `window.SiliconForge` (dessins de composants et de cartes) restent (#310).
 - xterm et Prism ne sont chargés qu’à la première session du Terminal et au premier fichier des Sources : la fenêtre charge 20 scripts et 354 ko de moins à l’ouverture. Le démarrage est mesuré par `UI-Startup` (`docs/benchmarks/ui-startup.json`) (#310).
 - Le menu Project liste les puces par environnement, avec le boîtier et les broches de chacune, à la place d’un sélecteur natif d’identifiants ; le dock et la pastille de sélection suivent la largeur de la plaque, les registres celle de la section CPU, et non plus celle de la fenêtre (#311).
