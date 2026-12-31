@@ -69,6 +69,8 @@ public:
     bool follow(Design& design, u64 now, const PinClocks& pins);
     /// Everything stopped, as at power-on. The design is not told: its inputs read low after its own reset.
     void stop() noexcept;
+    /// Counts the ticks from `by` ticks later: they would not fit in 64 bits after some days.
+    void shift(u64 by) noexcept;
     /// Looks at the design again for the edges nothing follows; `every` when none is to be left out.
     void resolve(const Design& design, bool every);
 
@@ -102,7 +104,7 @@ private:
         u64                   inputPeriod{0};  ///< In ticks
         std::string           problem;
         std::vector<std::pair<Design::Net, bool>> stops;  ///< The bits that stop it, each at its level
-        std::optional<u64>    since;           ///< The tick its outputs start from, while it runs
+        bool                  running{false};  ///< Locked or not yet, for a PLL
     };
 
     [[nodiscard]] std::optional<u64> nextRise(const Origin& origin, u64 now, const PinClocks& pins) const;
