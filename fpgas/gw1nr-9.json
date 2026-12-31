@@ -11,6 +11,27 @@
     "blockRams": 26,
     "plls": 2
   },
+  "clocking": {
+    "oscillator": {
+      "primitive": "OSC",
+      "hz": 250000000
+    },
+    "pll": {
+      "primitive": "rPLL",
+      "detectorHz": [
+        3000000,
+        400000000
+      ],
+      "vcoHz": [
+        400000000,
+        1200000000
+      ],
+      "outputHz": [
+        3125000,
+        600000000
+      ]
+    }
+  },
   "package": {
     "name": "QFN88P",
     "pins": [

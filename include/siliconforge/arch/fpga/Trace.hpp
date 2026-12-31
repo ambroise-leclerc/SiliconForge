@@ -22,8 +22,9 @@ public:
     void addAll(const Design& design, bool hidden = false);
 
     /// Records the signals that changed since the last sample, at the instant `at` of the device. The first sample
-    /// records them all. Instants go forward.
-    void sample(const Design& design, Cycles at);
+    /// records them all. Instants go forward. `within` is how far in that cycle, from 0 to 1: the clocks a design makes
+    /// inside may have edges there.
+    void sample(const Design& design, Cycles at, double within = 0);
     /// Forgets what was recorded, not what is followed. What is read afterwards is another capture: epoch() changes.
     void clear() noexcept;
     /// Holds at most `held` changes from now on, the oldest going first (0: no limit, the default). A trace read as it
@@ -53,6 +54,7 @@ public:
     struct Hit {
         Cycles at{0};
         u64    number{0};
+        double within{0};  ///< How far in the cycle `at`
     };
     [[nodiscard]] std::optional<Hit> hit() const noexcept { return caught; }
     /// Whether the capture stopped after its trigger: nothing is recorded until it is armed again, or cleared.
@@ -75,6 +77,7 @@ public:
         Cycles           at{0};
         u32              signal{0};
         std::string_view value;
+        double           within{0};  ///< How far in the cycle `at`
     };
     /// The number of the capture: it changes each time what was recorded is forgotten, so that a reader knows that the
     /// numbers of the changes start again.
@@ -95,12 +98,12 @@ public:
         auto number = from < dropped ? dropped : from;
         for (std::size_t count = 0; number < next() && count < atMost; ++number, ++count) {
             const auto& change = recorded[static_cast<std::size_t>(number - dropped)];
-            visit(Recorded{change.at, change.followed, change.value});
+            visit(Recorded{change.at, change.followed, change.value, change.within});
         }
         return number;
     }
 
-    /// The VCD of what was recorded. The time of a change is its instant in cycles of `clockHz`, in picoseconds.
+    /// The VCD of what was recorded. The time of a change is its instant, in picoseconds: a cycle is one of `clockHz`.
     [[nodiscard]] std::string vcd(u64 clockHz) const;
 
 private:
@@ -117,6 +120,7 @@ private:
         Cycles      at{0};
         u32         followed{0};
         std::string value;
+        double      within{0};
     };
     std::vector<Followed> followed;
     std::deque<Change>    recorded;

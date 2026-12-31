@@ -1,0 +1,479 @@
+{
+  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
+  "modules": {
+    "OSC": {
+      "attributes": {
+        "src": "+/gowin/cells_sim.v:2094.1-2099.10",
+        "blackbox": "00000000000000000000000000000001"
+      },
+      "parameter_default_values": {
+        "DEVICE": "GW1N-4",
+        "FREQ_DIV": "00000000000000000000000001100100"
+      },
+      "ports": {
+        "OSCOUT": {
+          "direction": "output",
+          "bits": [ 2 ]
+        }
+      },
+      "cells": {
+      },
+      "netnames": {
+        "OSCOUT": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2095.8-2095.14"
+          }
+        }
+      }
+    },
+    "gowin_cascade": {
+      "attributes": {
+        "src": "gowin_cascade.v:3.1-12.10",
+        "top": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "clk": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "rst": {
+          "direction": "input",
+          "bits": [ 3 ]
+        }
+      },
+      "cells": {
+        "$gowin_cascade.v:10$add$157": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000100000",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000100000",
+            "Y_WIDTH": "00000000000000000000000000100000"
+          },
+          "attributes": {
+            "src": "gowin_cascade.v:10.40-10.48"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0" ],
+            "Y": [ 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67 ]
+          }
+        },
+        "$gowin_cascade.v:11$add$159": {
+          "hide_name": 1,
+          "type": "$add",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000100000",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000100000",
+            "Y_WIDTH": "00000000000000000000000000100000"
+          },
+          "attributes": {
+            "src": "gowin_cascade.v:11.46-11.57"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99 ],
+            "B": [ "1", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0" ],
+            "Y": [ 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ]
+          }
+        },
+        "$procdff$162": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000100000"
+          },
+          "attributes": {
+            "src": "gowin_cascade.v:9.37-9.44|gowin_cascade.v:11.5-11.58"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 132 ],
+            "D": [ 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+            "Q": [ 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99 ]
+          }
+        },
+        "$procdff$163": {
+          "hide_name": 1,
+          "type": "$dff",
+          "parameters": {
+            "CLK_POLARITY": "1",
+            "WIDTH": "00000000000000000000000000100000"
+          },
+          "attributes": {
+            "src": "gowin_cascade.v:9.27-9.31|gowin_cascade.v:10.5-10.49"
+          },
+          "port_directions": {
+            "CLK": "input",
+            "D": "input",
+            "Q": "output"
+          },
+          "connections": {
+            "CLK": [ 133 ],
+            "D": [ 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67 ],
+            "Q": [ 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 ]
+          }
+        },
+        "osc": {
+          "hide_name": 0,
+          "type": "OSC",
+          "parameters": {
+            "DEVICE": "GW1NR-9C",
+            "FREQ_DIV": "00000000000000000000000000001010"
+          },
+          "attributes": {
+            "src": "gowin_cascade.v:5.47-5.68",
+            "module_not_derived": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "OSCOUT": "output"
+          },
+          "connections": {
+            "OSCOUT": [ 134 ]
+          }
+        },
+        "pll": {
+          "hide_name": 0,
+          "type": "rPLL",
+          "parameters": {
+            "DEVICE": "GW1NR-9C",
+            "DYN_DA_EN": "true",
+            "DYN_SDIV_SEL": "00000000000000000000000001100100",
+            "FBDIV_SEL": "00000000000000000000000000000011",
+            "FCLKIN": "25",
+            "IDIV_SEL": "00000000000000000000000000000000",
+            "ODIV_SEL": "00000000000000000000000000001000"
+          },
+          "attributes": {
+            "src": "gowin_cascade.v:7.9-8.101",
+            "module_not_derived": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "CLKFB": "input",
+            "CLKIN": "input",
+            "CLKOUT": "output",
+            "CLKOUTD": "output",
+            "CLKOUTD3": "output",
+            "CLKOUTP": "output",
+            "DUTYDA": "input",
+            "FBDSEL": "input",
+            "FDLY": "input",
+            "IDSEL": "input",
+            "LOCK": "output",
+            "ODSEL": "input",
+            "PSDA": "input",
+            "RESET": "input",
+            "RESET_P": "input"
+          },
+          "connections": {
+            "CLKFB": [ "0" ],
+            "CLKIN": [ 134 ],
+            "CLKOUT": [ 133 ],
+            "CLKOUTD": [ 132 ],
+            "CLKOUTD3": [ ],
+            "CLKOUTP": [ ],
+            "DUTYDA": [ "0", "0", "0", "0" ],
+            "FBDSEL": [ "0", "0", "0", "0", "0", "0" ],
+            "FDLY": [ "0", "0", "0", "0" ],
+            "IDSEL": [ "0", "0", "0", "0", "0", "0" ],
+            "LOCK": [ ],
+            "ODSEL": [ "0", "0", "0", "0", "0", "0" ],
+            "PSDA": [ "0", "0", "0", "0" ],
+            "RESET": [ "0" ],
+            "RESET_P": [ "0" ]
+          }
+        }
+      },
+      "netnames": {
+        "$0\\divided[31:0]": {
+          "hide_name": 1,
+          "bits": [ 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131 ],
+          "attributes": {
+            "src": "gowin_cascade.v:11.5-11.58"
+          }
+        },
+        "$0\\fast[31:0]": {
+          "hide_name": 1,
+          "bits": [ 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67 ],
+          "attributes": {
+            "src": "gowin_cascade.v:10.5-10.49"
+          }
+        },
+        "clk": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "gowin_cascade.v:3.33-3.36"
+          }
+        },
+        "clk_divided": {
+          "hide_name": 0,
+          "bits": [ 132 ],
+          "attributes": {
+            "src": "gowin_cascade.v:4.29-4.40"
+          }
+        },
+        "clk_fast": {
+          "hide_name": 0,
+          "bits": [ 133 ],
+          "attributes": {
+            "src": "gowin_cascade.v:4.19-4.27"
+          }
+        },
+        "clk_osc": {
+          "hide_name": 0,
+          "bits": [ 134 ],
+          "attributes": {
+            "src": "gowin_cascade.v:4.10-4.17"
+          }
+        },
+        "divided": {
+          "hide_name": 0,
+          "bits": [ 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99 ],
+          "attributes": {
+            "src": "gowin_cascade.v:9.37-9.44",
+            "init": "00000000000000000000000000000000",
+            "keep": "00000000000000000000000000000001"
+          }
+        },
+        "fast": {
+          "hide_name": 0,
+          "bits": [ 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 ],
+          "attributes": {
+            "src": "gowin_cascade.v:9.27-9.31",
+            "init": "00000000000000000000000000000000",
+            "keep": "00000000000000000000000000000001"
+          }
+        },
+        "rst": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "gowin_cascade.v:3.49-3.52"
+          }
+        }
+      }
+    },
+    "rPLL": {
+      "attributes": {
+        "src": "+/gowin/cells_sim.v:2001.1-2044.10",
+        "blackbox": "00000000000000000000000000000001"
+      },
+      "parameter_default_values": {
+        "CLKFB_SEL": "internal",
+        "CLKOUTD3_SRC": "CLKOUT",
+        "CLKOUTD_BYPASS": "false",
+        "CLKOUTD_SRC": "CLKOUT",
+        "CLKOUTP_BYPASS": "false",
+        "CLKOUTP_DLY_STEP": "00000000000000000000000000000000",
+        "CLKOUTP_FT_DIR": "1",
+        "CLKOUT_BYPASS": "false",
+        "CLKOUT_DLY_STEP": "00000000000000000000000000000000",
+        "CLKOUT_FT_DIR": "1",
+        "DEVICE": "GW1N-1",
+        "DUTYDA_SEL": "1000 ",
+        "DYN_DA_EN": "false",
+        "DYN_FBDIV_SEL": "false",
+        "DYN_IDIV_SEL": "false",
+        "DYN_ODIV_SEL": "false",
+        "DYN_SDIV_SEL": "00000000000000000000000000000010",
+        "FBDIV_SEL": "00000000000000000000000000000000",
+        "FCLKIN": "100.0",
+        "IDIV_SEL": "00000000000000000000000000000000",
+        "ODIV_SEL": "00000000000000000000000000001000",
+        "PSDA_SEL": "0000 "
+      },
+      "ports": {
+        "CLKOUT": {
+          "direction": "output",
+          "bits": [ 2 ]
+        },
+        "CLKOUTP": {
+          "direction": "output",
+          "bits": [ 3 ]
+        },
+        "CLKOUTD": {
+          "direction": "output",
+          "bits": [ 4 ]
+        },
+        "CLKOUTD3": {
+          "direction": "output",
+          "bits": [ 5 ]
+        },
+        "LOCK": {
+          "direction": "output",
+          "bits": [ 6 ]
+        },
+        "CLKIN": {
+          "direction": "input",
+          "bits": [ 7 ]
+        },
+        "CLKFB": {
+          "direction": "input",
+          "bits": [ 8 ]
+        },
+        "FBDSEL": {
+          "direction": "input",
+          "bits": [ 9, 10, 11, 12, 13, 14 ]
+        },
+        "IDSEL": {
+          "direction": "input",
+          "bits": [ 15, 16, 17, 18, 19, 20 ]
+        },
+        "ODSEL": {
+          "direction": "input",
+          "bits": [ 21, 22, 23, 24, 25, 26 ]
+        },
+        "DUTYDA": {
+          "direction": "input",
+          "bits": [ 27, 28, 29, 30 ]
+        },
+        "PSDA": {
+          "direction": "input",
+          "bits": [ 31, 32, 33, 34 ]
+        },
+        "FDLY": {
+          "direction": "input",
+          "bits": [ 35, 36, 37, 38 ]
+        },
+        "RESET": {
+          "direction": "input",
+          "bits": [ 39 ]
+        },
+        "RESET_P": {
+          "direction": "input",
+          "bits": [ 40 ]
+        }
+      },
+      "cells": {
+      },
+      "netnames": {
+        "CLKFB": {
+          "hide_name": 0,
+          "bits": [ 8 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2003.7-2003.12"
+          }
+        },
+        "CLKIN": {
+          "hide_name": 0,
+          "bits": [ 7 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2002.7-2002.12"
+          }
+        },
+        "CLKOUT": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2012.8-2012.14"
+          }
+        },
+        "CLKOUTD": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2015.8-2015.15"
+          }
+        },
+        "CLKOUTD3": {
+          "hide_name": 0,
+          "bits": [ 5 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2016.8-2016.16"
+          }
+        },
+        "CLKOUTP": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2014.8-2014.15"
+          }
+        },
+        "DUTYDA": {
+          "hide_name": 0,
+          "bits": [ 27, 28, 29, 30 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2010.13-2010.19"
+          }
+        },
+        "FBDSEL": {
+          "hide_name": 0,
+          "bits": [ 9, 10, 11, 12, 13, 14 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2006.13-2006.19"
+          }
+        },
+        "FDLY": {
+          "hide_name": 0,
+          "bits": [ 35, 36, 37, 38 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2009.18-2009.22"
+          }
+        },
+        "IDSEL": {
+          "hide_name": 0,
+          "bits": [ 15, 16, 17, 18, 19, 20 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2007.13-2007.18"
+          }
+        },
+        "LOCK": {
+          "hide_name": 0,
+          "bits": [ 6 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2013.8-2013.12"
+          }
+        },
+        "ODSEL": {
+          "hide_name": 0,
+          "bits": [ 21, 22, 23, 24, 25, 26 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2008.13-2008.18"
+          }
+        },
+        "PSDA": {
+          "hide_name": 0,
+          "bits": [ 31, 32, 33, 34 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2009.13-2009.17"
+          }
+        },
+        "RESET": {
+          "hide_name": 0,
+          "bits": [ 39 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2004.7-2004.12"
+          }
+        },
+        "RESET_P": {
+          "hide_name": 0,
+          "bits": [ 40 ],
+          "attributes": {
+            "src": "+/gowin/cells_sim.v:2005.7-2005.14"
+          }
+        }
+      }
+    }
+  }
+}

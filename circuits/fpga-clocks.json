@@ -1,0 +1,18 @@
+{
+  "formatVersion": 1,
+  "name": "FPGA clocks",
+  "description": "A Sipeed Tang Nano 4K beside a breadboard: its LED (pin 10) blinks by the clock of a PLL, and a LED of the breadboard, wired from pin 39 and GND of the board, by the clock of the oscillator inside the chip. The key S2 (pin 15) resets the PLL.",
+  "board": {"type": "breadboard", "columns": 30, "layout": "half"},
+  "chip": {"mcu": "gw1nsr-4c", "board": "tang-nano-4k", "oscillators": [{"pin": 45, "hz": 27000000}]},
+  "components": [
+    {"id": "r-led", "type": "resistor", "at": {"a": "c6", "b": "c10"}, "properties": {"resistance": 150}},
+    {
+      "id": "led", "type": "led", "at": {"anode": "d10", "cathode": "d11"},
+      "properties": {"color": "green", "forwardVoltage": 2.1}, "view": {"offset": [-16, -24]}
+    }
+  ],
+  "wires": [
+    {"from": "@39", "to": "a6", "color": "yellow"},
+    {"from": "b11", "to": "@GND", "color": "black"}
+  ]
+}
