@@ -1514,11 +1514,6 @@ void Design::reset() {
     sampled.resize(registers.size());
     triggered.reserve(registers.size());
     std::ranges::fill(due, ~u64{0});  // Everything takes its data at its first edge
-    const auto isInput = [&](const Source& source) { return source.slot == 0 || inputSlot[source.slot] != 0; };
-    oneClock = clockDomains.size() == 1 && isInput(clockDomains.front().clock) &&
-               std::ranges::all_of(asyncDomains, [&](const AsyncDomain& domain) { return isInput(domain.signal); });
-    // One pass settles a design whose clocks are inputs and that no signal resets without a clock (settleInputClocks).
-    stats.inputClocks = asyncDomains.empty() && std::ranges::all_of(clockDomains, [&](const ClockDomain& domain) { return domain.clock.slot == 0 || inputSlot[domain.clock.slot] != 0; });
     std::ranges::fill(dirty, u8{1});
     dirtyFrom  = 0;
     dirtyTo    = static_cast<u32>(nodes.size());
@@ -1563,12 +1558,18 @@ void Design::commitWrites() noexcept {
     }
 }
 
-/// Finds, for a design with one clock, what each word is read by among what is clocked: see `due`.
+/// Finds what each word is read by among what is clocked: see `due`.
 void Design::followRegisters() {
     memoryDue.assign(memoryList.size(), {});
     dueMarks.clear();
     due.clear();
-    if (clockDomains.size() != 1)
+    // A design where a register makes a clock, or a reset, settles in rounds: nothing there asks what is due.
+    const auto isInput = [&](const Source& source) { return source.slot == 0 || inputSlot[source.slot] != 0; };
+    onePass = std::ranges::all_of(clockDomains, [&](const ClockDomain& domain) { return isInput(domain.clock); }) &&
+              std::ranges::all_of(asyncDomains, [&](const AsyncDomain& domain) { return isInput(domain.signal); });
+    // One pass settles a design whose clocks are inputs and that no signal resets without a clock (settleInputClocks).
+    stats.inputClocks = asyncDomains.empty() && std::ranges::all_of(clockDomains, [&](const ClockDomain& domain) { return domain.clock.slot == 0 || inputSlot[domain.clock.slot] != 0; });
+    if (!onePass)
         return;
     const auto bits = registers.size() + memoryWrites.size();
     due.assign((bits + 63) / 64, 0);
@@ -1620,7 +1621,6 @@ void Design::followRegisters() {
         readersOf[slot].dueCount = static_cast<u32>(readers[slot].size());
         dueMarks.insert(dueMarks.end(), readers[slot].begin(), readers[slot].end());
     }
-    auto&      domain = clockDomains.front();
     const auto maskOfIds = [&](std::vector<u64>& mask, const std::vector<u32>& clocked, const std::vector<u32>& writes) {
         mask.assign(due.size(), 0);
         for (const std::size_t id : clocked)
@@ -1628,39 +1628,49 @@ void Design::followRegisters() {
         for (const std::size_t port : writes)
             mask[(registers.size() + port) / 64] |= u64{1} << ((registers.size() + port) % 64);
     };
-    maskOfIds(domain.risingDue, domain.rising, domain.risingWrites);
-    maskOfIds(domain.fallingDue, domain.falling, domain.fallingWrites);
+    for (auto& domain : clockDomains) {
+        maskOfIds(domain.risingDue, domain.rising, domain.risingWrites);
+        maskOfIds(domain.fallingDue, domain.falling, domain.fallingWrites);
+    }
 }
 
-/// Settles a design that has one clock, as most have, once its inputs are propagated, while nothing resets it without
-/// that clock. Only what reads a word written since its last edge takes its data: the rest would take what it has (see
-/// `due`). What the registers show after the edge makes no other edge, the clock and the resets being inputs: one pass.
-void Design::settleOneClock(bool clocked) {
-    auto&      domain = clockDomains.front();
-    const auto now    = bit(domain.clock);
-    if (now == domain.last)
-        return;
-    domain.last = now;
-    if (!clocked)
-        return;
-    // Every register takes its data, and every write port its address, before any register shows its new value.
-    const auto& edge  = now ? domain.risingDue : domain.fallingDue;
-    triggered.clear();  // Shared with the general path, which leaves its own list there
-    sampledWrites.clear();
-    for (std::size_t word = 0; word < due.size(); ++word) {
-        auto pending = due[word] & edge[word];
-        due[word] &= ~pending;
-        for (; pending != 0; pending &= pending - 1) {
-            const auto id = word * 64 + static_cast<std::size_t>(std::countr_zero(pending));
-            if (id < registers.size()) {
-                sampled[triggered.size()] = sample(registers[id]);
-                triggered.push_back(static_cast<u32>(id));
-            } else {
-                const auto& port = memoryWrites[id - registers.size()];
-                sampledWrites.push_back({port.memory, read(port.address), read(port.data), read(port.enable)});
+/// Settles a design whose clocks are inputs, once its inputs are propagated, while nothing resets it without a clock.
+/// Only what reads a word written since its last edge takes its data: the rest would take what it has (see `due`). What
+/// the registers show after the edges makes no other edge, the clocks and the resets being inputs: one pass.
+void Design::settleInputClocks(bool clocked) {
+    // Every register takes its data, and every write port its address, before any register shows its new value,
+    // whatever its clock: several may have an edge at one instant.
+    bool any = false;
+    for (auto& domain : clockDomains) {
+        const auto now = bit(domain.clock);
+        if (now == domain.last)
+            continue;
+        domain.last = now;
+        if (!clocked)
+            continue;
+        if (!any) {
+            any = true;
+            triggered.clear();  // Shared with the general path, which leaves its own list there
+            sampledWrites.clear();
+        }
+        const auto& edge = now ? domain.risingDue : domain.fallingDue;
+        for (std::size_t word = 0; word < due.size(); ++word) {
+            auto pending = due[word] & edge[word];
+            due[word] &= ~pending;
+            for (; pending != 0; pending &= pending - 1) {
+                const auto id = word * 64 + static_cast<std::size_t>(std::countr_zero(pending));
+                if (id < registers.size()) {
+                    sampled[triggered.size()] = sample(registers[id]);
+                    triggered.push_back(static_cast<u32>(id));
+                } else {
+                    const auto& port = memoryWrites[id - registers.size()];
+                    sampledWrites.push_back({port.memory, read(port.address), read(port.data), read(port.enable)});
+                }
             }
         }
     }
+    if (!any)
+        return;
     for (std::size_t index = 0; index < triggered.size(); ++index)
         (void)write(registers[triggered[index]].q, sampled[index]);
     if (!sampledWrites.empty())
@@ -1669,68 +1679,18 @@ void Design::settleOneClock(bool clocked) {
         propagate();
 }
 
-/// The edges of clocks that are inputs, in a design no signal resets without a clock: what the registers show after
-/// an edge cannot make another edge, so one pass settles it. The same result as the rounds of settle(), without them.
-bool Design::settleInputClocks(bool clocked) {
-    if (dirtyFrom < dirtyTo)
-        propagate();
-    // Most often no clock moved, or one did: the list of the domains is made only when one has an edge.
-    bool any = false;
-    for (const auto& domain : clockDomains)
-        any = any || bit(domain.clock) != domain.last;
-    if (!any)
-        return true;
-    std::size_t count = 0;
-    edges.clear();
-    for (u32 index = 0; index < clockDomains.size(); ++index) {
-        auto&      domain = clockDomains[index];
-        const auto now    = bit(domain.clock);
-        if (now == domain.last)
-            continue;
-        domain.last = now;
-        if (clocked)
-            edges.push_back(index);
-    }
-    if (edges.empty())
-        return true;
-    // Every register clocked at this instant takes its data before any of them shows its new value.
-    sampledWrites.clear();
-    for (const auto index : edges) {
-        const auto& domain = clockDomains[index];
-        for (const auto id : domain.last ? domain.rising : domain.falling)
-            sampled[count++] = sample(registers[id]);
-        for (const auto id : domain.last ? domain.risingWrites : domain.fallingWrites) {
-            const auto& write = memoryWrites[id];
-            sampledWrites.push_back({write.memory, read(write.address), read(write.data), read(write.enable)});
-        }
-    }
-    count = 0;
-    for (const auto index : edges) {
-        const auto& domain = clockDomains[index];
-        for (const auto id : domain.last ? domain.rising : domain.falling)
-            (void)write(registers[id].q, sampled[count++]);
-    }
-    if (!sampledWrites.empty())
-        commitWrites();
-    if (dirtyFrom < dirtyTo)
-        propagate();
-    return true;
-}
-
 bool Design::settle(bool clocked) {
-    if (oneClock) {
+    if (onePass) {
         if (dirtyFrom < dirtyTo)
             propagate();
         if (std::ranges::none_of(asyncDomains, [&](const AsyncDomain& domain) { return bit(domain.signal) == domain.polarity; })) {
-            settleOneClock(clocked);
+            settleInputClocks(clocked);
             return true;
         }
         // A reset holds registers at a value that is not the one their inputs give: each takes its data again at the
         // first edge after it.
         std::ranges::fill(due, ~u64{0});
     }
-    if (stats.inputClocks)
-        return settleInputClocks(clocked);
     // A design that settles does so in a few rounds: one per register a clock crosses on its way to another, so a
     // ripple counter takes as many as it has stages. Beyond a few rounds per register, it goes round.
     const auto rounds = 64 + 4 * registers.size();

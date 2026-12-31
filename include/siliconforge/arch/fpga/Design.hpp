@@ -264,8 +264,7 @@ private:
     bool               write(u32 slot, u64 value) noexcept;
     void               propagate() noexcept;
     bool               settle(bool clocked);
-    bool               settleInputClocks(bool clocked);
-    void               settleOneClock(bool clocked);
+    void               settleInputClocks(bool clocked);
     void               followRegisters();
     /// What is clocked and reads this word has something new to take at its next edge.
     void markDue(u32 slot) noexcept {
@@ -314,16 +313,15 @@ private:
     u32                      dirtyFrom{0}, dirtyTo{0};
     bool                     changed{false};  ///< A word a watched port reads was written
     bool                     poweringOn{true};
-    bool                     oneClock{false};  ///< One clock, an input, and no reset without a clock that is not an input: see settle()
+    bool                     onePass{false};  ///< The clocks are inputs, and so are the signals that reset without one: see settle()
     std::vector<Source>      watchedBits;
     std::vector<u8>          watchedLevels;   ///< What takeChange() last saw of them
     std::vector<u32>         triggered;   ///< Scratch of settle()
-    /// In a design with one clock, the registers and the write ports that read a word written since their last edge: the
-    /// others would take what they have (#297). A bit each, the registers first; empty with several clocks.
+    /// The registers and the write ports that read a word written since their last edge: the
+    /// others would take what they have (#297). A bit each, the registers first.
     std::vector<u64>                  due;
     std::vector<DueMark>              dueMarks;
     std::vector<std::vector<DueMark>> memoryDue;  ///< Per memory: what a word of it that changes makes due
-    std::vector<u32>         edges;       ///< Scratch of settleInputClocks(): the domains whose clock has an edge
     std::vector<u64>         sampled;
 };
 
