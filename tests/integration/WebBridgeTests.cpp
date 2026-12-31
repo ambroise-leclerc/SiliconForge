@@ -585,7 +585,7 @@ const Scenario aDesignIsStartedInAProjectWithoutAManifest{"A design is started f
         require(manifest->build.size() == 5);
         // GHDL writes the source as Verilog, Yosys and the others do with it what they do with a source in Verilog.
         checkEqual(manifest->build[0], std::string{"ghdl synth --std=08 --out=verilog rtl/blink.vhd -e blink > build/blink.v"});
-        checkEqual(manifest->build[1], std::string{"yosys -q -p \"read_verilog build/blink.v; hierarchy -check -top blink; proc; opt; memory -nomap; opt; "
+        checkEqual(manifest->build[1], std::string{"yosys -q -p \"read_verilog build/blink.v; rename -hide */w:n[0123456789]*; hierarchy -check -top blink; proc; opt; memory -nomap; opt; "
                                                    "write_json build/blink.json\""});
         checkEqual(manifest->build[2],
                    std::string{"yosys -q -p \"read_verilog build/blink.v; synth_gowin -top blink -json build/synth.json; tee -q -o build/usage.json stat -json\""});
