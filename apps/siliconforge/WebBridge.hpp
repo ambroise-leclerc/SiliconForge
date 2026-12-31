@@ -3327,6 +3327,9 @@ private:
             app.cppFunction("sf.agent.drive", [this](bool drives) { letAgentDrive(drives); });
         // What this session may do, as JSON text (Capabilities::toJson): the page hides what is not there.
         app.cppFunction("sf.mode", [this] { return capabilities.toJson().dump(); });
+        // Whether to open on the welcome screen (#312), as JSON text: true once, for the first page of an application started with
+        // nothing named. A page that is reloaded, or a second one, finds the work where it is.
+        app.cppFunction("sf.welcome", [due = std::make_shared<std::atomic<bool>>(capabilities.welcome)] { return std::string{due->exchange(false) ? "true" : "false"}; });
         // The sources of the project directory for the editor (ADR 0009, #56), as JSON text, see Project.hpp. They reject
         // with a webfront::BridgeError whose code is one of project::code. sf.files.write refuses, with fileChanged, to
         // replace a file that is no longer the version the page read.

@@ -343,7 +343,24 @@ export const createCircuitFiles = ({call, api, mode, showError}) => {
     refreshList();
   };
 
-  const openNew = async () => {
+  /**
+   * What was opened lately and is still there, by the name it has now: an example of another version or a file removed is
+   * left out. So is a circuit of another project, which may have a file of the same path.
+   */
+  const knownRecents = (examples, circuits, root) => {
+    const titleOf = ({kind, id, root: from = ""}) => (kind === "example" ? examples.find((example) => example.id === id)?.title
+      : kind === "file" ? (from === root ? circuits.project.find((entry) => entry.path === id)?.name : null)
+      : circuits.builtin.includes(id) ? id : null) ?? null;
+    return recents().map((entry) => ({entry, title: titleOf(entry),
+                                      hint: entry.kind === "example" ? "An example" : entry.kind === "file" ? `A circuit of the project: ${entry.id}` : "A circuit of the application"}))
+      .filter(({title}) => title);
+  };
+  const recentChoices = async () => {
+    const [examples, root] = await Promise.all([api.examples().catch(() => []), rootOfProject(), refreshList()]);
+    return knownRecents(examples, list, root);
+  };
+  /** The New card; with `environment`, on the chips of that environment. */
+  const openNew = async ({environment: asked = null} = {}) => {
     // The circuits are listed again first: one that was removed since is not offered among the recent ones, and one
     // that was added is.
     const [mcus, targets, examples, root] = await Promise.all([api.mcus().catch(() => []), api.targets().catch(() => []), api.examples?.().catch(() => []) ?? [], rootOfProject(), refreshList()]);
@@ -431,6 +448,10 @@ export const createCircuitFiles = ({call, api, mode, showError}) => {
       const described = [...mcu.options].map((option) => ({option, target: targets.find((target) => target.id === option.value) ?? null}));
       const environmentOf = (id) => described.find(({option}) => option.value === id)?.target?.environment ?? "mcu";
       const offered = new Set(described.map(({option}) => environmentOf(option.value)));
+      if (asked && environmentOf(mcu.value) !== asked) {
+        const first = described.find(({option}) => environmentOf(option.value) === asked);
+        if (first) { mcu.value = first.option.value; filling = fillSupport(); }
+      }
       const current = environmentOf(mcu.value);
       const environment = choiceGroup("sf-choices-environment", "Environment", environments.map((entry) => choiceTile("environment", entry.id,
         {...entry, soon: offered.has(entry.id) ? null : entry.soon ?? "No chip in this application", checked: entry.id === current})));
@@ -499,22 +520,17 @@ export const createCircuitFiles = ({call, api, mode, showError}) => {
       };
       start.addEventListener("change", showStart);
       // What was opened lately, to open again in one click.
-      // By the name it has now; what is no longer there (an example of another version, a file removed) is left out.
-      // A circuit of another project, which may have a file of the same path, is not one of this one.
-      const titleOf = ({kind, id, root: from = ""}) => (kind === "example" ? examples.find((example) => example.id === id)?.title
-        : kind === "file" ? (from === root ? circuits.project.find((entry) => entry.path === id)?.name : null)
-        : circuits.builtin.includes(id) ? id : null) ?? null;
-      const known = recents().map((entry) => ({...entry, title: titleOf(entry)})).filter((entry) => entry.title);
+      const known = knownRecents(examples, circuits, root);
       const recent = document.createElement("fieldset");
       recent.className = "sf-card-lengths sf-recent";
       recent.hidden = !known.length;
       const recentLegend = document.createElement("legend");
       recentLegend.textContent = "Recent";
-      recent.append(recentLegend, ...known.map((entry) => {
-        const again = button(entry.title, {onClick: () => { closeCard(); openRecent(entry).catch((failure) => showError(failure)); }});
+      recent.append(recentLegend, ...known.map(({entry, title, hint}) => {
+        const again = button(title, {onClick: () => { closeCard(); openRecent(entry).catch((failure) => showError(failure)); }});
         again.className = "small sf-recent-entry";
         again.dataset.recent = `${entry.kind}:${entry.id}`;  // Of this project, for a file
-        again.title = entry.kind === "example" ? "An example" : entry.kind === "file" ? `A circuit of the project: ${entry.id}` : "A circuit of the application";
+        again.title = hint;
         return again;
       }));
       form.append(recent, nameField, environment, about, chips, list, start, support, lengths, error, actions(go));
@@ -839,6 +855,9 @@ export const createCircuitFiles = ({call, api, mode, showError}) => {
     get starters() { return strip.hidden ? [] : starters.map((starter) => starter.id); },
     /** What was opened lately, the latest first: [{kind: "example" | "file" | "circuit", id}], a file with the `root` of its project. */
     get recents() { return recents(); },
+    /** The same, those that are still there, with their names: [{entry, title, hint}]. */
+    recentChoices,
+    openRecent,
     noteOpened,
     get startersElement() { return strip; },
     start,

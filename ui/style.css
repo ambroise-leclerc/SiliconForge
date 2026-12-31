@@ -1595,6 +1595,37 @@ svg.jack-symbol path { fill: none; stroke: currentColor; stroke-width: 1.6; stro
 .ins-environment-field input[type="range"] { flex: 1; min-width: 0; }
 .ins-environment-field [aria-invalid="true"] { border-color: var(--error); }
 
+/* The welcome screen (ui/welcome.js). */
+.wl-panel { top: 6%; width: min(860px, calc(100% - 24px)); max-height: 88%; outline: none; }
+.wl-head { padding: var(--space-7) var(--space-7) var(--space-4); }
+.wl-title { margin: 0; font-size: 22px; font-weight: 650; }
+.wl-about { margin: var(--space-2) 0 0; color: var(--muted); }
+.wl-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-7) var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); }
+.wl-section[hidden] { display: none; }
+.wl-section > .ex-kind { margin: 0 0 var(--space-3); font: 600 var(--text-s) var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.wl-environments { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-4); }
+.wl-environment {
+  display: flex; align-items: flex-start; gap: var(--space-4); height: auto; padding: var(--space-5); text-align: left; white-space: normal;
+  border: 1px solid var(--panel-edge); border-radius: var(--radius-l); background: var(--panel-raised); color: var(--text); font: var(--text-s) var(--sans);
+}
+.wl-environment:not(:disabled):hover { border-color: var(--info); }
+.wl-environment:not(:disabled):hover .sf-choice-glyph { stroke: var(--info); }
+.wl-environment:disabled { border-style: dashed; background: transparent; cursor: default; opacity: 1; }
+.wl-environment:disabled :is(.sf-choice-title, .sf-choice-glyph) { opacity: .6; }
+.wl-environment .sf-choice-title { font-size: var(--text-m); }
+.wl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-4); }
+.wl-cards .ex-card {
+  display: flex; flex-direction: column; gap: var(--space-2); height: auto; padding: var(--space-4); text-align: left; white-space: normal;
+  border: 1px solid var(--panel-edge); border-radius: var(--radius-l); background: var(--panel-raised); color: var(--text); font: var(--text-s) var(--sans);
+}
+.wl-cards .ex-card:hover { border-color: var(--info); }
+.wl-cards .ex-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.wl-every { margin-top: var(--space-4); }
+.wl-recent .sf-recent-entry { margin: 0 var(--space-3) var(--space-2) 0; }
+.wl-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-5) var(--space-7); border-top: 1px solid var(--panel-edge); }
+.wl-again { display: flex; align-items: center; gap: var(--space-3); margin-right: auto; color: var(--muted); }
+.wl-environment:focus-visible { outline: 2px solid var(--edit-select); outline-offset: 2px; }
+
 /* Forced colours (high contrast): what is told by a background gets a border of the system. */
 @media (forced-colors: active) {
   [aria-pressed="true"], [aria-selected="true"], [aria-current="true"], .tabs button.selected, button.toggle.active, .ce-dock-tile.armed,

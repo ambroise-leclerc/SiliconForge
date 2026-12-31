@@ -184,6 +184,9 @@ if(SILICONFORGE_BUILD_APP)
     if(SILICONFORGE_UI_FROM_SOURCES)
         set(_ui_from_sources --ui "${PROJECT_SOURCE_DIR}/ui")
     endif()
+    # A window started with nothing named opens on the welcome screen (#312): its own specs see it, the others do not.
+    set(_ui_welcome_args ${_ui_from_sources})
+    list(APPEND _ui_from_sources --no-welcome)
 
     # The project directory of the bench (it works on the scenarios and runs of the working directory).
     macro(siliconforge_ui_bench_project directory)
@@ -310,6 +313,9 @@ if(SILICONFORGE_BUILD_APP)
         # The environments and the chips of the New card (#312): tiles, the list of the microcontrollers as their model.
         webfront_add_jasmine_test(NAME UI-Environments TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
             SPECS ui/support.js ui/environments.spec.js ARGS ${_ui_from_sources} --port 0 ${SILICONFORGE_FIRMWARE_DIR}/blink.hex TIMEOUT 120)
+        # The welcome screen of a window started with nothing named (#312).
+        webfront_add_jasmine_test(NAME UI-Welcome TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
+            SPECS ui/support.js ui/welcome.spec.js ARGS ${_ui_welcome_args} --port 0 TIMEOUT 120)
         # The window composed from the environment of its chip (#313): recomposed without reloading, a layout per
         # environment, the examples and the dropped files that follow it.
         webfront_add_jasmine_test(NAME UI-EnvironmentWindow TARGET siliconforge_ui_test FRONTEND ${_ui_frontend}
