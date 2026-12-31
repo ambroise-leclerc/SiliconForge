@@ -253,7 +253,7 @@ std::expected<void, DescriptionError> Device::configure(Design design, const Con
 std::optional<Clocks::PinClock> Device::pinClock(std::size_t port, u32 bit) const {
     for (const auto& oscillator : oscillators)
         if (const auto& bound = bindings[oscillator.pin]; bound && bound->port == port && bound->bit == bit)
-            return Clocks::PinClock{oscillator.half, oscillator.level ? oscillator.next + oscillator.half : oscillator.next};
+            return Clocks::PinClock{oscillator.half, (oscillator.level ? oscillator.next + oscillator.half : oscillator.next) - origin};
     return std::nullopt;
 }
 
@@ -266,13 +266,14 @@ void Device::makeClocks() {
             pending = loaded->drive(output.input, false) || pending;
     internal.build(*loaded, clockingOfChip, timeBase, [this](std::size_t port, u32 bit) { return pinClock(port, bit); });
     internal.resolve(*loaded, trace != nullptr);
-    tick    = clock * internal.unit();
+    origin  = clock;
+    tick    = 0;
     pending = true;
 }
 
 /// What the trace follows, at this instant.
 void Device::sample() {
-    trace->sample(*loaded, clock, internal.empty() ? 0.0 : static_cast<double>(tick - clock * internal.unit()) / static_cast<double>(internal.unit()));
+    trace->sample(*loaded, clock, internal.empty() ? 0.0 : static_cast<double>(tick - (clock - origin) * internal.unit()) / static_cast<double>(internal.unit()));
 }
 
 /// Finds once what is driven at each edge: the bit of the design behind each input pin and each oscillator.
@@ -346,6 +347,7 @@ void Device::reset() {
     scheduler.clear();
     clock   = 0;
     tick    = 0;
+    origin  = 0;
     internal.stop();
     stable  = true;
     pending = false;
@@ -455,10 +457,20 @@ RunResult Device::run(Cycles budget) {
         for (const auto& oscillator : oscillators)
             next = std::min(next, oscillator.next);
         if (!internal.empty()) {
+            // A cycle is cut in up to 2^20 ticks: counted from an origin that follows, no instant is over 2^45.
+            constexpr Cycles near = Cycles{1} << 24;
+            next                  = std::min(next, clock + near);
+            if (clock - origin >= near) {
+                const auto by = (clock - origin) * internal.unit();
+                internal.shift(by);
+                tick -= by;
+                origin = clock;
+            }
+            const auto due = (next - origin) * internal.unit();
             // An edge of a clock the design makes, inside a cycle: nothing else happens then.
-            if (const auto edge = internal.next(); edge < next * internal.unit()) {
+            if (const auto edge = internal.next(); edge < due) {
                 tick    = edge;
-                clock   = std::max(clock, edge / internal.unit());
+                clock   = std::max(clock, origin + edge / internal.unit());
                 pending = internal.advance(*loaded, tick) || pending;
                 if (pending)
                     settle();
@@ -470,7 +482,7 @@ RunResult Device::run(Cycles budget) {
                 continue;
             }
             // At the start of a cycle, together with what the board does then.
-            tick = std::max(tick, next * internal.unit());
+            tick = std::max(tick, due);
             if (internal.next() <= tick)
                 pending = internal.advance(*loaded, tick) || pending;
         }

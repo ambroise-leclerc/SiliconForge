@@ -145,7 +145,8 @@ private:
     std::vector<Oscillator>             oscillators;
     Clocking                            clockingOfChip;
     Clocks                              internal;    ///< Those the design makes
-    u64                                 tick{0};     ///< The instant, in ticks of `internal`: `clock`, and how far in that cycle
+    u64                                 tick{0};     ///< The instant, in ticks of `internal` since `origin`: `clock`, and how far in that cycle
+    Cycles                              origin{0};   ///< Brought near `clock` now and then, so that the ticks fit in 64 bits
     std::vector<std::size_t>            outputPins;  ///< The pins the design drives
     std::atomic<bool>                   stop{false};
     bool                                pending{false};  ///< An input changed since the design last settled

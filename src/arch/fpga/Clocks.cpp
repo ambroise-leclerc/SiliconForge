@@ -319,13 +319,12 @@ u64 Clocks::change(Design& design, const Clocking& chip, u64 timeBase, const Pin
         auto&       maker = makers[index];
         const auto& was   = before.makers[index];
         changed[index]    = fed(maker) || (maker.origin && !maker.origin->fromPort && changed[waves[maker.origin->wave].maker]) || !maker.problem.empty();
-        if (!changed[index] && was.since)
-            maker.since = scaled(*was.since);
-        else  // All its outputs, LOCK included: a PLL that can no longer run has no wave for it
+        maker.running     = !changed[index] && was.running;
+        if (!maker.running)  // All its outputs, LOCK included: a PLL that can no longer run has no wave for it
             for (const auto& output : design.generators()[maker.generator].outputs)
                 (void)design.drive(output.input, false);
         for (std::size_t at = 0; at < waves.size(); ++at) {
-            if (waves[at].maker != index || !maker.since)
+            if (waves[at].maker != index || !maker.running)
                 continue;
             // A PLL that cannot run has not the waves of one that can: a wave is found by its output, not by its place.
             const auto old = std::ranges::find_if(before.waves, [&](const Wave& one) { return one.maker == index && one.output == waves[at].output; });
@@ -348,9 +347,17 @@ void Clocks::resolve(const Design& design, bool every) {
     }
 }
 
+void Clocks::shift(u64 by) noexcept {
+    for (auto& wave : waves)
+        if (wave.at != never)
+            wave.at -= by;
+    if (nextAt != never)
+        nextAt -= by;
+}
+
 void Clocks::stop() noexcept {
     for (auto& maker : makers)
-        maker.since.reset();
+        maker.running = false;
     for (auto& wave : waves) {
         wave.level = false;
         wave.at    = never;
@@ -369,12 +376,10 @@ std::optional<u64> Clocks::nextRise(const Origin& origin, u64 now, const PinCloc
             rise += 2 * clock->half * ticks;
         return rise;
     }
-    const auto& wave  = waves[origin.wave];
-    const auto& since = makers[wave.maker].since;
-    if (!since)
+    const auto& wave = waves[origin.wave];
+    if (!makers[wave.maker].running)
         return std::nullopt;
-    const auto first = *since + wave.rise;
-    return first > now ? first : first + ((now - first) / wave.period + 1) * wave.period;
+    return wave.level ? wave.at + wave.period - (wave.fall - wave.rise) : wave.at;  // Its edges until `now` were given
 }
 
 bool Clocks::follow(Design& design, u64 now, const PinClocks& pins) {
@@ -385,8 +390,8 @@ bool Clocks::follow(Design& design, u64 now, const PinClocks& pins) {
             continue;
         // The makers are in the order their clocks go: the one that feeds this one has just been looked at.
         const bool runs = std::ranges::none_of(maker.stops, [&](const auto& stop) { return design.level(stop.first) == stop.second; }) &&
-                          (!maker.origin || maker.origin->fromPort || makers[waves[maker.origin->wave].maker].since.has_value());
-        if (runs == maker.since.has_value())
+                          (!maker.origin || maker.origin->fromPort || makers[waves[maker.origin->wave].maker].running);
+        if (runs == maker.running)
             continue;
         std::optional<u64> since;
         if (runs && !maker.pll)
@@ -398,7 +403,7 @@ bool Clocks::follow(Design& design, u64 now, const PinClocks& pins) {
             since = *rise + lockPeriods * maker.inputPeriod;
         }
         any = true;
-        maker.since = since;
+        maker.running = runs;
         for (auto& wave : waves) {
             if (wave.maker != index)
                 continue;
@@ -442,7 +447,7 @@ std::vector<Clocks::Made> Clocks::made() const {
         const auto& maker = makers[waves[at].maker];
         if (waves[at].period == 0 && maker.problem.empty())
             continue;  // LOCK is no clock
-        all.push_back({names[at], types[waves[at].maker], waves[at].hz, maker.since.has_value(), maker.problem});
+        all.push_back({names[at], types[waves[at].maker], waves[at].hz, maker.running, maker.problem});
     }
     return all;
 }
