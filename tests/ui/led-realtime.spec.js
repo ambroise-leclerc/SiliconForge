@@ -5,8 +5,9 @@
 //
 // Tolerance for loaded CI machines: the mean period must be within 10 % of 1 s, and each half-period within 0.5 s +-
 // 0.15 s, which still catches a lost frame that would merge two states (1 s between edges) or a missed one. The
-// measurement is attempted twice, whether the first fails by a wrong period or by a timeout waiting for frames; the spec
-// fails, with both attempts in the message, only if both fail.
+// measurement is attempted four times, whether one fails by a wrong period or by a timeout waiting for frames; the spec
+// fails, with every attempt in the message, only if all fail. A pacing that is wrong is wrong each time; a runner that
+// stalls for some hundred milliseconds spoils one attempt, and twice in a row was seen on the CI.
 // Wall-clock budget of each case: a loaded CI runner can take more than Jasmine's default 5 s to push the frames that
 // the waits below observe. Jasmine reads this value when each case starts.
 jasmine.DEFAULT_TIMEOUT_INTERVAL = 30000;
@@ -15,7 +16,7 @@ describe("Blink LED in real time", () => {
   const sf = () => window.siliconForge;
   const led = () => document.querySelector('.bb-led[data-pin="D13"]');
   const WINDOW_MS = 4500;  // Wall time observed after the first edge: 4 full periods plus a margin.
-  const ATTEMPTS = 2;
+  const ATTEMPTS = 4;
 
   /** Runs the firmware from reset at x1 and returns the wall-clock times (ms) of the LED's edges, first one included. */
   const measureEdges = async () => {
@@ -76,5 +77,5 @@ describe("Blink LED in real time", () => {
       failures.push(`attempt ${attempt}: ${issue}`);
     }
     fail(`The LED does not blink at 1 Hz in real time. ${failures.join("; ")}`);
-  }, 30000);
+  }, 50000);  // Four attempts of 8.5 s at most, and the waits before them
 });
