@@ -69,7 +69,8 @@ yosys -p "read_verilog blink.v; rename -hide */w:n[0123456789]*; hierarchy -chec
 ```
 
 `rename -hide` cache les fils que GHDL ajoute et numérote (`n12`) : sans lui ils se mêlent aux signaux du source dans
-Design signals.
+Design signals. Ne nommez pas vos signaux ainsi (`n` suivi d’un nombre) : la commande les cacherait aussi, et surtout
+GHDL 6.1 peut donner le même nom à l’un de ses fils, ce qui produit un Verilog faux.
 
 | Système | D’où vient GHDL |
 | --- | --- |
