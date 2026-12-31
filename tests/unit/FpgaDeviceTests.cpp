@@ -1087,6 +1087,38 @@ const Scenario clocksAtOneInstantAreGivenTogether{"Two clocks that rise together
     check(compared > 50);
 }};
 
+const Scenario aClockAfterAPllGoesOn{"A PLL that can no longer run leaves alone the clocks that come after it in the design", {"fpga", "device", "clocks"}, [] {
+    // The same netlist with the oscillator after the PLL: cells are taken in the order of the file.
+    auto       netlist = sourceFile("tests/data/fpga/gowin_clocks.json");
+    auto       json    = nlohmann::ordered_json::parse(netlist);
+    auto&      cells   = json["modules"]["gowin_clocks"]["cells"];
+    const auto osc     = cells["osc"];
+    cells.erase("osc");
+    cells["osc"] = osc;
+    Clocked top{json.dump()};
+    auto&   chip = *top.chip;
+    chip.pin("IOB4A")->setExternal(false);
+    chip.run(1000);
+    const auto inner = top.value("inner");
+    for (const u64 hz : {u64{0}, u64{27'000'000}, u64{13'500'000}, u64{27'000'000}}) {
+        require(chip.setOscillator("45", hz));
+        chip.run(1350);
+    }
+    checkEqual(top.value("inner") - inner, u64{2500});
+    check(top.clock("pll.CLKOUT").running);
+}};
+
+const Scenario thePllvrFollowsItsRegulator{"A PLLVR whose regulator is off gives no clock", {"fpga", "device", "clocks"}, [] {
+    auto json = nlohmann::ordered_json::parse(sourceFile("tests/data/fpga/gowin_clocks.json"));
+    json["modules"]["gowin_clocks"]["cells"]["pll"]["connections"]["VREN"] = nlohmann::ordered_json::array({"0"});
+    Clocked top{json.dump()};
+    top.chip->pin("IOB4A")->setExternal(false);
+    top.chip->run(1000);
+    checkEqual(top.value("locked"), u64{0});
+    checkEqual(top.value("fast"), u64{0});
+    check(!top.clock("pll.CLKOUT").running);
+}};
+
 const Scenario aPllThatCannotRunSaysWhy{"A PLL set as its chip cannot run it does not lock, and says why", {"fpga", "device", "clocks"}, [] {
     const auto netlist = sourceFile("tests/data/fpga/gowin_clocks.json");
     const auto reason  = [&](std::initializer_list<std::pair<std::string_view, std::string_view>> changes) {

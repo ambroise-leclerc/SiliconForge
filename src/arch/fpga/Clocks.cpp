@@ -244,6 +244,9 @@ void Clocks::build(const Design& design, const Clocking& chip, u64 timeBase, con
             for (const auto* port : {"RESET", "RESET_P"})
                 if (const auto reset = net(port); reset && (!Design::constant(*reset) || design.level(*reset)))
                     maker.stops.emplace_back(*reset, true);
+            // The regulator of a PLLVR, off while its enable is low.
+            if (const auto regulator = net("VREN"); regulator && (!Design::constant(*regulator) || !design.level(*regulator)))
+                maker.stops.emplace_back(*regulator, false);
         } else if (const auto enable = net("OSCEN"); enable && (!Design::constant(*enable) || !design.level(*enable)))
             maker.stops.emplace_back(*enable, false);
         // Outputs that do not run are listed all the same: a design that waits for a clock says which.
@@ -308,7 +311,7 @@ u64 Clocks::change(Design& design, const Clocking& chip, u64 timeBase, const Pin
         return now;
     const auto before = std::move(*this);
     *this             = Clocks{};
-    build(design, chip, timeBase, pins);  // The same makers and the same waves, in the same order: those of the design
+    build(design, chip, timeBase, pins);  // The same makers, in the same order: those of the design
     // The tick may be finer or coarser: an instant is then moved by less than one, once.
     const auto scaled = [&](u64 at) { return at == never ? never : at / before.ticks * ticks + at % before.ticks * ticks / before.ticks; };
     std::vector<char> changed(makers.size());
@@ -321,9 +324,11 @@ u64 Clocks::change(Design& design, const Clocking& chip, u64 timeBase, const Pin
         for (std::size_t at = 0; at < waves.size(); ++at) {
             if (waves[at].maker != index)
                 continue;
-            if (maker.since) {
-                waves[at].level = before.waves[at].level;
-                waves[at].at    = scaled(before.waves[at].at);
+            // A PLL that cannot run has not the waves of one that can: a wave is found by its output, not by its place.
+            const auto old = std::ranges::find_if(before.waves, [&](const Wave& one) { return one.maker == index && one.output == waves[at].output; });
+            if (maker.since && old != before.waves.end()) {
+                waves[at].level = old->level;
+                waves[at].at    = scaled(old->at);
                 nextAt          = std::min(nextAt, waves[at].at);
             } else
                 (void)design.drive(waves[at].input, false);
