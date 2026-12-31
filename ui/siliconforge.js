@@ -1353,7 +1353,7 @@ import {createWindows} from "./views.js";
   });
   // The application says once, to the first page, whether it was started with nothing named. The window of a detached
   // view does not ask: the greeting is for the main one.
-  if (!windowViews.only) sessionReady.then(() => call("sf.welcome")).then((due) => (due ? welcome.greet() : null)).catch((error) => console.warn(error.message ?? error));
+  if (!windowViews.only) sessionReady.then(() => call("sf.welcome")).then((due) => (JSON.parse(due) ? welcome.greet() : null)).catch((error) => console.warn(error.message ?? error));
   editor = createEditor($("editor"), {
     call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench"),
     saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },

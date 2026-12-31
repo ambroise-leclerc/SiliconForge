@@ -148,7 +148,8 @@ export const createWelcome = ({api, gallery, files, openCircuit, showError}) => 
     /** A frame of the emulation: once something else than what was under it is loaded (by the agent, say), it leaves. */
     update: (frame) => {
       if (!opened) return;
-      const now = `${frame.chipRevision}:${frame.circuitRevision}:${frame.firmware ?? ""}`;
+      // The serial output starts again with each program loaded, one of the same name included.
+      const now = `${frame.chipRevision}:${frame.circuitRevision}:${frame.serialRevision}:${frame.firmware ?? ""}`;
       under ??= now;
       if (now !== under) close();
     },

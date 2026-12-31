@@ -64,7 +64,7 @@ describe("The welcome screen", () => {
     press("Escape");
     expect(panel()).toBeNull();
     expect(welcome().isOpen).toBe(false);
-    expect(await webFront.cppFunction("sf.welcome")()).withContext("a page that is reloaded is not greeted").toBe(false);
+    expect(JSON.parse(await webFront.cppFunction("sf.welcome")())).withContext("a page that is reloaded is not greeted").toBe(false);
     await reopen();
     panel().querySelector(".wl-continue").click();
     expect(panel()).toBeNull();
@@ -99,6 +99,13 @@ describe("The welcome screen", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));  // It has seen what is under it
     await sf().selectCircuit("led-buttons");
     await until(() => !panel(), "the welcome screen gone", 10000);
+    // A firmware of the same name as the one there: the names say nothing, the program is new all the same.
+    await sf().loadExample("buttons");
+    await sf().waitFor((state) => state.firmware === "buttons.hex", 20000);
+    await reopen();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await sf().loadExample("buttons");
+    await until(() => !panel(), "the welcome screen gone again", 10000);
   });
 
   it("is not shown at startup any more once the person says so, and can be again", async () => {
