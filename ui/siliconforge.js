@@ -1351,9 +1351,6 @@ import {createWindows} from "./views.js";
     api, gallery: () => exampleGallery, files: () => circuitFiles, openCircuit: () => api.openFile("circuit"),
     showError: (error) => { showFirmwareError(error); if (!error) showCircuitError(null); },
   });
-  // The application says once, to the first page, whether it was started with nothing named. The window of a detached
-  // view does not ask: the greeting is for the main one.
-  if (!windowViews.only) sessionReady.then(() => call("sf.welcome")).then((due) => (JSON.parse(due) ? welcome.greet() : null)).catch((error) => console.warn(error.message ?? error));
   editor = createEditor($("editor"), {
     call, ready: sessionReady, select: (visible) => side.select(visible ? "editor" : "bench"),
     saved: (path) => { if (path === projectBuild.project?.file) projectBuild.refresh(); },
@@ -1488,6 +1485,9 @@ import {createWindows} from "./views.js";
     $("status").textContent = `disconnected: ${error.message ?? error}`;
     $("status").dataset.state = "stopped";
   });
+  // The application says once, to the first page, whether it was started with nothing named. The window of a detached
+  // view does not ask: the greeting is for the main one.
+  if (!windowViews.only) sessionReady.then(() => call("sf.welcome")).then((due) => (JSON.parse(due) ? welcome.greet() : null)).catch((error) => console.warn(error.message ?? error));
   sessionReady.then(() => {
     circuitFiles.refreshList();
     api.examples().then((examples) => {
