@@ -2,8 +2,11 @@
 -- twice with a generic, a state machine reset without a clock, a signed comparison. vhdl_twin.v says the same in
 -- Verilog, and gives the reference trace this netlist replays (#299).
 --
--- Made with GHDL and its Yosys plugin (OSS CAD Suite for Linux; the one for Windows has no GHDL):
---   yosys -m ghdl -q -p "ghdl --std=08 vhdl_twin.vhd -e vhdl_twin; hierarchy -check -top vhdl_twin; proc; opt; memory -nomap; opt; write_json vhdl_twin.ghdl.json"
+-- Made with GHDL and Yosys, in a directory where vhdl_twin.v is not the Verilog twin, which this would overwrite:
+--   ghdl synth --std=08 --out=verilog vhdl_twin.vhd -e vhdl_twin > vhdl_twin.v
+--   yosys -q -p "read_verilog vhdl_twin.v; hierarchy -check -top vhdl_twin; proc; opt; memory -nomap; opt; write_json vhdl_twin.ghdl.json"
+-- and with the Yosys plugin of GHDL (OSS CAD Suite for Linux; the one for Windows has none):
+--   yosys -m ghdl -q -p "ghdl --std=08 vhdl_twin.vhd -e vhdl_twin; hierarchy -check -top vhdl_twin; proc; opt; memory -nomap; opt; write_json vhdl_twin.plugin.json"
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;

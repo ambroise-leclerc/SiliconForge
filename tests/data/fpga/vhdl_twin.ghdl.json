@@ -1,8 +1,9 @@
 {
-  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, Clang /usr/bin/clang++ 21.1.8)",
+  "creator": "Yosys 0.72+141 (git sha1 af1f8ac0d, Release, GNU /usr/bin/x86_64-w64-mingw32-g++ 15.2.1)",
   "modules": {
     "stage_Brtl_1": {
       "attributes": {
+        "src": "vhdl_twin.v:26.1-49.10"
       },
       "ports": {
         "clk": {
@@ -19,7 +20,7 @@
         }
       },
       "cells": {
-        "$auto$ff.cc:338:slice$35": {
+        "$auto$ff.cc:338:slice$163": {
           "hide_name": 1,
           "type": "$dffe",
           "parameters": {
@@ -43,8 +44,8 @@
             "Q": [ 4, 5, 6, 7, 8, 9, 10, 11 ]
           }
         },
-        ":103": {
-          "hide_name": 0,
+        "$vhdl_twin.v:41$add$8": {
+          "hide_name": 1,
           "type": "$add",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -67,8 +68,8 @@
             "Y": [ 20, 21, 22, 23, 24, 25, 26, 27 ]
           }
         },
-        ":108": {
-          "hide_name": 0,
+        "$vhdl_twin.v:43$ternary$9": {
+          "hide_name": 1,
           "type": "$mux",
           "parameters": {
             "WIDTH": "00000000000000000000000000001000"
@@ -91,48 +92,61 @@
         }
       },
       "netnames": {
-        "$auto$ghdl.cc:868:import_module$26": {
-          "hide_name": 1,
-          "bits": [ 20, 21, 22, 23, 24, 25, 26, 27 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$27": {
-          "hide_name": 1,
-          "bits": [ 12, 13, 14, 15, 16, 17, 18, 19 ],
-          "attributes": {
-          }
-        },
         "clk": {
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
+            "src": "vhdl_twin.v:27.11-27.14"
           }
         },
         "count": {
           "hide_name": 0,
           "bits": [ 4, 5, 6, 7, 8, 9, 10, 11 ],
           "attributes": {
-            "src": "vhdl_twin.vhd:21.12",
-            "init": "00000000"
+            "src": "vhdl_twin.vhd:21.12"
           }
         },
         "enable": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
+            "src": "vhdl_twin.v:28.11-28.17"
+          }
+        },
+        "n103": {
+          "hide_name": 0,
+          "bits": [ 20, 21, 22, 23, 24, 25, 26, 27 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:27.32"
+          }
+        },
+        "n108": {
+          "hide_name": 0,
+          "bits": [ 12, 13, 14, 15, 16, 17, 18, 19 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:25.9"
+          }
+        },
+        "n109": {
+          "hide_name": 0,
+          "bits": [ 4, 5, 6, 7, 8, 9, 10, 11 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:25.9",
+            "init": "00000000"
           }
         },
         "value": {
           "hide_name": 0,
           "bits": [ 4, 5, 6, 7, 8, 9, 10, 11 ],
           "attributes": {
+            "src": "vhdl_twin.v:29.17-29.22"
           }
         }
       }
     },
     "stage_Brtl_3": {
       "attributes": {
+        "src": "vhdl_twin.v:1.1-24.10"
       },
       "ports": {
         "clk": {
@@ -149,7 +163,7 @@
         }
       },
       "cells": {
-        "$auto$ff.cc:338:slice$32": {
+        "$auto$ff.cc:338:slice$166": {
           "hide_name": 1,
           "type": "$dffe",
           "parameters": {
@@ -173,8 +187,8 @@
             "Q": [ 4, 5, 6, 7, 8, 9, 10, 11 ]
           }
         },
-        ":116": {
-          "hide_name": 0,
+        "$vhdl_twin.v:16$add$2": {
+          "hide_name": 1,
           "type": "$add",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -197,8 +211,8 @@
             "Y": [ 20, 21, 22, 23, 24, 25, 26, 27 ]
           }
         },
-        ":121": {
-          "hide_name": 0,
+        "$vhdl_twin.v:18$ternary$3": {
+          "hide_name": 1,
           "type": "$mux",
           "parameters": {
             "WIDTH": "00000000000000000000000000001000"
@@ -221,48 +235,61 @@
         }
       },
       "netnames": {
-        "$auto$ghdl.cc:868:import_module$29": {
-          "hide_name": 1,
-          "bits": [ 20, 21, 22, 23, 24, 25, 26, 27 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$30": {
-          "hide_name": 1,
-          "bits": [ 12, 13, 14, 15, 16, 17, 18, 19 ],
-          "attributes": {
-          }
-        },
         "clk": {
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
+            "src": "vhdl_twin.v:2.11-2.14"
           }
         },
         "count": {
           "hide_name": 0,
           "bits": [ 4, 5, 6, 7, 8, 9, 10, 11 ],
           "attributes": {
-            "src": "vhdl_twin.vhd:21.12",
-            "init": "00000000"
+            "src": "vhdl_twin.vhd:21.12"
           }
         },
         "enable": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
+            "src": "vhdl_twin.v:3.11-3.17"
+          }
+        },
+        "n116": {
+          "hide_name": 0,
+          "bits": [ 20, 21, 22, 23, 24, 25, 26, 27 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:27.32"
+          }
+        },
+        "n121": {
+          "hide_name": 0,
+          "bits": [ 12, 13, 14, 15, 16, 17, 18, 19 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:25.9"
+          }
+        },
+        "n122": {
+          "hide_name": 0,
+          "bits": [ 4, 5, 6, 7, 8, 9, 10, 11 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:25.9",
+            "init": "00000000"
           }
         },
         "value": {
           "hide_name": 0,
           "bits": [ 4, 5, 6, 7, 8, 9, 10, 11 ],
           "attributes": {
+            "src": "vhdl_twin.v:4.17-4.22"
           }
         }
       }
     },
     "vhdl_twin": {
       "attributes": {
+        "src": "vhdl_twin.v:51.1-235.10",
         "top": "00000000000000000000000000000001"
       },
       "ports": {
@@ -308,7 +335,7 @@
         }
       },
       "cells": {
-        "$auto$ff.cc:338:slice$38": {
+        "$auto$ff.cc:338:slice$156": {
           "hide_name": 1,
           "type": "$adffe",
           "parameters": {
@@ -336,7 +363,7 @@
             "Q": [ 45, 46 ]
           }
         },
-        "$auto$simple.cc:214:make_patterns_logic$40": {
+        "$auto$simple.cc:214:make_patterns_logic$158": {
           "hide_name": 1,
           "type": "$ne",
           "parameters": {
@@ -360,7 +387,7 @@
             "Y": [ 48 ]
           }
         },
-        "$auto$simple.cc:214:make_patterns_logic$42": {
+        "$auto$simple.cc:214:make_patterns_logic$160": {
           "hide_name": 1,
           "type": "$ne",
           "parameters": {
@@ -384,7 +411,7 @@
             "Y": [ 51 ]
           }
         },
-        "$auto$simple.cc:231:make_patterns_logic$44": {
+        "$auto$simple.cc:231:make_patterns_logic$162": {
           "hide_name": 1,
           "type": "$reduce_and",
           "parameters": {
@@ -404,8 +431,225 @@
             "Y": [ 44 ]
           }
         },
-        ":12": {
-          "hide_name": 0,
+        "$procmux$125": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:216.7-217.25|vhdl_twin.v:217.9-217.24",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "0" ],
+            "B": [ "1" ],
+            "S": [ 4 ],
+            "Y": [ 52 ]
+          }
+        },
+        "$procmux$128": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000001000"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:216.7-217.25|vhdl_twin.v:217.9-217.24",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "x", "x", "x", "x", "x", "x", "x", "x" ],
+            "B": [ 9, 10, 11, 12, 13, 14, 15, 16 ],
+            "S": [ 4 ],
+            "Y": [ 53, 54, 55, 56, 57, 58, 59, 60 ]
+          }
+        },
+        "$procmux$131": {
+          "hide_name": 1,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000100"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:216.7-217.25|vhdl_twin.v:217.9-217.24",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "x", "x", "x", "x" ],
+            "B": [ 5, 6, 7, 8 ],
+            "S": [ 4 ],
+            "Y": [ 61, 62, 63, 64 ]
+          }
+        },
+        "$procmux$134": {
+          "hide_name": 1,
+          "type": "$pmux",
+          "parameters": {
+            "S_WIDTH": "00000000000000000000000000000100",
+            "WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:171.16-171.27|vhdl_twin.v:172.16-172.27|vhdl_twin.v:173.16-173.27|vhdl_twin.v:174.16-174.27|vhdl_twin.v:175.16-175.26",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "x", "x" ],
+            "B": [ "0", "0", "1", "0", "0", "1", "1", "1" ],
+            "S": [ 47, 65, 50, 66 ],
+            "Y": [ 39, 40 ]
+          }
+        },
+        "$procmux$140": {
+          "hide_name": 1,
+          "type": "$pmux",
+          "parameters": {
+            "S_WIDTH": "00000000000000000000000000000100",
+            "WIDTH": "00000000000000000000000000000010"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:152.16-152.27|vhdl_twin.v:153.16-153.25|vhdl_twin.v:154.16-154.27|vhdl_twin.v:155.16-155.25|vhdl_twin.v:156.16-156.26",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "x", "x" ],
+            "B": [ 67, 68, "0", "1", 69, 70, "0", "0" ],
+            "S": [ 47, 65, 50, 66 ],
+            "Y": [ 42, 43 ]
+          }
+        },
+        "$procmux$141_CMP0": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000100",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:151.11-151.14|vhdl_twin.v:155.7-155.15|vhdl_twin.v:170.11-170.14|vhdl_twin.v:174.7-174.15",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 71, 72, 73, 74 ],
+            "B": [ "1", "0", "0", "0" ],
+            "Y": [ 47 ]
+          }
+        },
+        "$procmux$142_CMP0": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000100",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:151.11-151.14|vhdl_twin.v:154.7-154.15|vhdl_twin.v:170.11-170.14|vhdl_twin.v:173.7-173.15",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 71, 72, 73, 74 ],
+            "B": [ "0", "1", "0", "0" ],
+            "Y": [ 65 ]
+          }
+        },
+        "$procmux$143_CMP0": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000100",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:151.11-151.14|vhdl_twin.v:153.7-153.15|vhdl_twin.v:170.11-170.14|vhdl_twin.v:172.7-172.15",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 71, 72, 73, 74 ],
+            "B": [ "0", "0", "1", "0" ],
+            "Y": [ 50 ]
+          }
+        },
+        "$procmux$144_CMP0": {
+          "hide_name": 1,
+          "type": "$eq",
+          "parameters": {
+            "A_SIGNED": "00000000000000000000000000000000",
+            "A_WIDTH": "00000000000000000000000000000100",
+            "B_SIGNED": "00000000000000000000000000000000",
+            "B_WIDTH": "00000000000000000000000000000100",
+            "Y_WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+            "src": "vhdl_twin.v:151.11-151.14|vhdl_twin.v:152.7-152.15|vhdl_twin.v:170.11-170.14|vhdl_twin.v:171.7-171.15",
+            "full_case": "00000000000000000000000000000001"
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ 71, 72, 73, 74 ],
+            "B": [ "0", "0", "0", "1" ],
+            "Y": [ 66 ]
+          }
+        },
+        "$vhdl_twin.v:124$add$41": {
+          "hide_name": 1,
           "type": "$add",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -423,13 +667,13 @@
             "Y": "output"
           },
           "connections": {
-            "A": [ 52, 53, 54, 55, 56, 57, 58, 59 ],
-            "B": [ 60, 61, 62, 63, 64, 65, 66, 67 ],
+            "A": [ 75, 76, 77, 78, 79, 80, 81, 82 ],
+            "B": [ 83, 84, 85, 86, 87, 88, 89, 90 ],
             "Y": [ 31, 32, 33, 34, 35, 36, 37, 38 ]
           }
         },
-        ":14": {
-          "hide_name": 0,
+        "$vhdl_twin.v:126$lt$42": {
+          "hide_name": 1,
           "type": "$lt",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000001",
@@ -449,11 +693,11 @@
           "connections": {
             "A": [ 9, 10, 11, 12, 13, 14, 15, 16 ],
             "B": [ "1", "0", "1", "1", "1", "1", "1", "1" ],
-            "Y": [ 68 ]
+            "Y": [ 91 ]
           }
         },
-        ":16": {
-          "hide_name": 0,
+        "$vhdl_twin.v:128$ternary$43": {
+          "hide_name": 1,
           "type": "$mux",
           "parameters": {
             "WIDTH": "00000000000000000000000000000001"
@@ -470,12 +714,12 @@
           "connections": {
             "A": [ "0" ],
             "B": [ "1" ],
-            "S": [ 68 ],
+            "S": [ 91 ],
             "Y": [ 41 ]
           }
         },
-        ":48": {
-          "hide_name": 0,
+        "$vhdl_twin.v:132$ternary$44": {
+          "hide_name": 1,
           "type": "$mux",
           "parameters": {
             "WIDTH": "00000000000000000000000000000010"
@@ -493,11 +737,11 @@
             "A": [ "x", "x" ],
             "B": [ "1", "0" ],
             "S": [ 4 ],
-            "Y": [ 69, 70 ]
+            "Y": [ 67, 68 ]
           }
         },
-        ":55": {
-          "hide_name": 0,
+        "$vhdl_twin.v:140$eq$47": {
+          "hide_name": 1,
           "type": "$eq",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -520,8 +764,8 @@
             "Y": [ 49 ]
           }
         },
-        ":57": {
-          "hide_name": 0,
+        "$vhdl_twin.v:142$ternary$48": {
+          "hide_name": 1,
           "type": "$mux",
           "parameters": {
             "WIDTH": "00000000000000000000000000000010"
@@ -539,34 +783,11 @@
             "A": [ "x", "x" ],
             "B": [ "1", "1" ],
             "S": [ 49 ],
-            "Y": [ 71, 72 ]
+            "Y": [ 69, 70 ]
           }
         },
-        ":66": {
-          "hide_name": 0,
-          "type": "$pmux",
-          "parameters": {
-            "S_WIDTH": "00000000000000000000000000000100",
-            "WIDTH": "00000000000000000000000000000010"
-          },
-          "attributes": {
-            "src": "vhdl_twin.vhd:88.13"
-          },
-          "port_directions": {
-            "A": "input",
-            "B": "input",
-            "S": "input",
-            "Y": "output"
-          },
-          "connections": {
-            "A": [ "x", "x" ],
-            "B": [ 69, 70, "0", "1", 71, 72, "0", "0" ],
-            "S": [ 47, 73, 50, 74 ],
-            "Y": [ 42, 43 ]
-          }
-        },
-        ":73": {
-          "hide_name": 0,
+        "$vhdl_twin.v:159$eq$52": {
+          "hide_name": 1,
           "type": "$logic_not",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -582,11 +803,11 @@
           },
           "connections": {
             "A": [ 45, 46 ],
-            "Y": [ 47 ]
+            "Y": [ 71 ]
           }
         },
-        ":76": {
-          "hide_name": 0,
+        "$vhdl_twin.v:161$eq$53": {
+          "hide_name": 1,
           "type": "$eq",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -606,11 +827,11 @@
           "connections": {
             "A": [ 45, 46 ],
             "B": [ "1", "0" ],
-            "Y": [ 73 ]
+            "Y": [ 72 ]
           }
         },
-        ":79": {
-          "hide_name": 0,
+        "$vhdl_twin.v:163$eq$54": {
+          "hide_name": 1,
           "type": "$eq",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -630,11 +851,11 @@
           "connections": {
             "A": [ 45, 46 ],
             "B": [ "0", "1" ],
-            "Y": [ 50 ]
+            "Y": [ 73 ]
           }
         },
-        ":82": {
-          "hide_name": 0,
+        "$vhdl_twin.v:165$eq$55": {
+          "hide_name": 1,
           "type": "$eq",
           "parameters": {
             "A_SIGNED": "00000000000000000000000000000000",
@@ -657,39 +878,36 @@
             "Y": [ 74 ]
           }
         },
-        ":85": {
+        "first": {
           "hide_name": 0,
-          "type": "$pmux",
+          "type": "stage_Brtl_1",
           "parameters": {
-            "S_WIDTH": "00000000000000000000000000000100",
-            "WIDTH": "00000000000000000000000000000010"
           },
           "attributes": {
-            "src": "vhdl_twin.vhd:96.5"
+            "src": "vhdl_twin.vhd:64.5",
+            "module_not_derived": "00000000000000000000000000000001"
           },
           "port_directions": {
-            "A": "input",
-            "B": "input",
-            "S": "input",
-            "Y": "output"
+            "clk": "input",
+            "enable": "input",
+            "value": "output"
           },
           "connections": {
-            "A": [ "x", "x" ],
-            "B": [ "0", "0", "1", "0", "0", "1", "1", "1" ],
-            "S": [ 47, 73, 50, 74 ],
-            "Y": [ 39, 40 ]
+            "clk": [ 2 ],
+            "enable": [ "1" ],
+            "value": [ 75, 76, 77, 78, 79, 80, 81, 82 ]
           }
         },
-        ":94": {
+        "n94": {
           "hide_name": 0,
           "type": "$mem_v2",
           "parameters": {
             "ABITS": "00000000000000000000000000000011",
             "INIT": "010001010000011100111111111100111100110101101000",
-            "MEMID": "\\:94",
+            "MEMID": "\\n94",
             "OFFSET": "00000000000000000000000000000000",
             "RD_ARST_VALUE": "xxxxxx",
-            "RD_CE_OVER_SRST": "1",
+            "RD_CE_OVER_SRST": "0",
             "RD_CLK_ENABLE": "1",
             "RD_CLK_POLARITY": "1",
             "RD_COLLISION_X_MASK": "0",
@@ -734,25 +952,6 @@
             "WR_EN": [ ]
           }
         },
-        "first": {
-          "hide_name": 0,
-          "type": "stage_Brtl_1",
-          "parameters": {
-          },
-          "attributes": {
-            "src": "vhdl_twin.vhd:64.5"
-          },
-          "port_directions": {
-            "clk": "input",
-            "enable": "input",
-            "value": "output"
-          },
-          "connections": {
-            "clk": [ 2 ],
-            "enable": [ "1" ],
-            "value": [ 52, 53, 54, 55, 56, 57, 58, 59 ]
-          }
-        },
         "ram": {
           "hide_name": 0,
           "type": "$mem_v2",
@@ -762,7 +961,7 @@
             "MEMID": "\\ram",
             "OFFSET": "00000000000000000000000000000000",
             "RD_ARST_VALUE": "xxxxxxxx",
-            "RD_CE_OVER_SRST": "1",
+            "RD_CE_OVER_SRST": "0",
             "RD_CLK_ENABLE": "1",
             "RD_CLK_POLARITY": "1",
             "RD_COLLISION_X_MASK": "0",
@@ -801,10 +1000,10 @@
             "RD_DATA": [ 17, 18, 19, 20, 21, 22, 23, 24 ],
             "RD_EN": [ "1" ],
             "RD_SRST": [ "0" ],
-            "WR_ADDR": [ 5, 6, 7, 8 ],
+            "WR_ADDR": [ 61, 62, 63, 64 ],
             "WR_CLK": [ 2 ],
-            "WR_DATA": [ 9, 10, 11, 12, 13, 14, 15, 16 ],
-            "WR_EN": [ 4, 4, 4, 4, 4, 4, 4, 4 ]
+            "WR_DATA": [ 53, 54, 55, 56, 57, 58, 59, 60 ],
+            "WR_EN": [ 52, 52, 52, 52, 52, 52, 52, 52 ]
           }
         },
         "second": {
@@ -813,7 +1012,8 @@
           "parameters": {
           },
           "attributes": {
-            "src": "vhdl_twin.vhd:65.5"
+            "src": "vhdl_twin.vhd:65.5",
+            "module_not_derived": "00000000000000000000000000000001"
           },
           "port_directions": {
             "clk": "input",
@@ -823,86 +1023,81 @@
           "connections": {
             "clk": [ 2 ],
             "enable": [ 4 ],
-            "value": [ 60, 61, 62, 63, 64, 65, 66, 67 ]
+            "value": [ 83, 84, 85, 86, 87, 88, 89, 90 ]
           }
         }
       },
       "netnames": {
-        "$auto$ghdl.cc:868:import_module$10": {
+        "$0$memwr$\\ram$vhdl_twin.v:217$29_ADDR[3:0]$62": {
           "hide_name": 1,
-          "bits": [ 71, 72 ],
+          "bits": [ 61, 62, 63, 64 ],
           "attributes": {
+            "src": "vhdl_twin.vhd:74.21"
           }
         },
-        "$auto$ghdl.cc:868:import_module$11": {
+        "$0$memwr$\\ram$vhdl_twin.v:217$29_DATA[7:0]$63": {
           "hide_name": 1,
-          "bits": [ 50 ],
+          "bits": [ 53, 54, 55, 56, 57, 58, 59, 60 ],
           "attributes": {
+            "src": "vhdl_twin.vhd:74.21"
           }
         },
-        "$auto$ghdl.cc:868:import_module$12": {
+        "$0$memwr$\\ram$vhdl_twin.v:217$29_EN[7:0]$64": {
           "hide_name": 1,
-          "bits": [ 74 ],
+          "bits": [ 52, 52, 52, 52, 52, 52, 52, 52 ],
           "attributes": {
+            "src": "vhdl_twin.vhd:74.21"
           }
         },
-        "$auto$ghdl.cc:868:import_module$13": {
-          "hide_name": 1,
-          "bits": [ 42, 43 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$14": {
-          "hide_name": 1,
-          "bits": [ 47 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$15": {
-          "hide_name": 1,
-          "bits": [ 73 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$4": {
-          "hide_name": 1,
-          "bits": [ 68 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$6": {
-          "hide_name": 1,
-          "bits": [ 69, 70 ],
-          "attributes": {
-          }
-        },
-        "$auto$ghdl.cc:868:import_module$9": {
-          "hide_name": 1,
-          "bits": [ 49 ],
-          "attributes": {
-          }
-        },
-        "$auto$simple.cc:213:make_patterns_logic$39": {
+        "$auto$simple.cc:213:make_patterns_logic$157": {
           "hide_name": 1,
           "bits": [ 48 ],
           "attributes": {
           }
         },
-        "$auto$simple.cc:213:make_patterns_logic$41": {
+        "$auto$simple.cc:213:make_patterns_logic$159": {
           "hide_name": 1,
           "bits": [ 51 ],
           "attributes": {
           }
         },
-        "$auto$simple.cc:230:make_patterns_logic$43": {
+        "$auto$simple.cc:230:make_patterns_logic$161": {
           "hide_name": 1,
           "bits": [ 44 ],
           "attributes": {
           }
         },
+        "$procmux$135_CMP": {
+          "hide_name": 1,
+          "bits": [ 47 ],
+          "attributes": {
+            "src": "vhdl_twin.v:170.5-176.12"
+          }
+        },
+        "$procmux$136_CMP": {
+          "hide_name": 1,
+          "bits": [ 65 ],
+          "attributes": {
+            "src": "vhdl_twin.v:170.5-176.12"
+          }
+        },
+        "$procmux$137_CMP": {
+          "hide_name": 1,
+          "bits": [ 50 ],
+          "attributes": {
+            "src": "vhdl_twin.v:170.5-176.12"
+          }
+        },
+        "$procmux$138_CMP": {
+          "hide_name": 1,
+          "bits": [ 66 ],
+          "attributes": {
+            "src": "vhdl_twin.v:170.5-176.12"
+          }
+        },
         "a": {
           "hide_name": 0,
-          "bits": [ 52, 53, 54, 55, 56, 57, 58, 59 ],
+          "bits": [ 75, 76, 77, 78, 79, 80, 81, 82 ],
           "attributes": {
             "src": "vhdl_twin.vhd:60.12"
           }
@@ -911,11 +1106,12 @@
           "hide_name": 0,
           "bits": [ 5, 6, 7, 8 ],
           "attributes": {
+            "src": "vhdl_twin.v:55.17-55.21"
           }
         },
         "b": {
           "hide_name": 0,
-          "bits": [ 60, 61, 62, 63, 64, 65, 66, 67 ],
+          "bits": [ 83, 84, 85, 86, 87, 88, 89, 90 ],
           "attributes": {
             "src": "vhdl_twin.vhd:60.15"
           }
@@ -924,26 +1120,28 @@
           "hide_name": 0,
           "bits": [ 2 ],
           "attributes": {
+            "src": "vhdl_twin.v:52.11-52.14"
           }
         },
         "current": {
           "hide_name": 0,
           "bits": [ 45, 46 ],
           "attributes": {
-            "src": "vhdl_twin.vhd:59.12",
-            "init": "00"
+            "src": "vhdl_twin.vhd:59.12"
           }
         },
         "din": {
           "hide_name": 0,
           "bits": [ 9, 10, 11, 12, 13, 14, 15, 16 ],
           "attributes": {
+            "src": "vhdl_twin.v:56.17-56.20"
           }
         },
         "dout": {
           "hide_name": 0,
           "bits": [ 17, 18, 19, 20, 21, 22, 23, 24 ],
           "attributes": {
+            "src": "vhdl_twin.v:57.17-57.21"
           }
         },
         "dout_r": {
@@ -957,18 +1155,189 @@
           "hide_name": 0,
           "bits": [ 41 ],
           "attributes": {
+            "src": "vhdl_twin.v:61.11-61.15"
+          }
+        },
+        "n12": {
+          "hide_name": 0,
+          "bits": [ 31, 32, 33, 34, 35, 36, 37, 38 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:66.15"
+          }
+        },
+        "n15": {
+          "hide_name": 0,
+          "bits": [ 91 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:67.34"
+          }
+        },
+        "n16": {
+          "hide_name": 0,
+          "bits": [ 41 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:67.17"
+          }
+        },
+        "n32": {
+          "hide_name": 0,
+          "bits": [ 5, 6, 7 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:77.44"
+          }
+        },
+        "n48": {
+          "hide_name": 0,
+          "bits": [ 67, 68 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:89.30"
+          }
+        },
+        "n50": {
+          "hide_name": 0,
+          "bits": [ 71 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:89.17"
+          }
+        },
+        "n52": {
+          "hide_name": 0,
+          "bits": [ 72 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:90.17"
+          }
+        },
+        "n53": {
+          "hide_name": 0,
+          "bits": [ 5, 6, 7, 8, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0" ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:91.38"
+          }
+        },
+        "n55": {
+          "hide_name": 0,
+          "bits": [ 49 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:91.38"
+          }
+        },
+        "n57": {
+          "hide_name": 0,
+          "bits": [ 69, 70 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:91.30"
+          }
+        },
+        "n59": {
+          "hide_name": 0,
+          "bits": [ 73 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:91.17"
+          }
+        },
+        "n61": {
+          "hide_name": 0,
+          "bits": [ 74 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:92.17"
+          }
+        },
+        "n62": {
+          "hide_name": 0,
+          "bits": [ 71, 72, 73, 74 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:88.13"
+          }
+        },
+        "n66": {
+          "hide_name": 0,
+          "bits": [ 42, 43 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:88.13"
+          }
+        },
+        "n73": {
+          "hide_name": 0,
+          "bits": [ 71 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:96.39"
+          }
+        },
+        "n76": {
+          "hide_name": 0,
+          "bits": [ 72 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:96.55"
+          }
+        },
+        "n79": {
+          "hide_name": 0,
+          "bits": [ 73 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:96.71"
+          }
+        },
+        "n82": {
+          "hide_name": 0,
+          "bits": [ 74 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:96.86"
+          }
+        },
+        "n83": {
+          "hide_name": 0,
+          "bits": [ 71, 72, 73, 74 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:96.5"
+          }
+        },
+        "n85": {
+          "hide_name": 0,
+          "bits": [ 39, 40 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:96.5"
+          }
+        },
+        "n88": {
+          "hide_name": 0,
+          "bits": [ 45, 46 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:87.9"
+          }
+        },
+        "n89": {
+          "hide_name": 0,
+          "bits": [ 17, 18, 19, 20, 21, 22, 23, 24 ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:72.9"
+          }
+        },
+        "n90": {
+          "hide_name": 0,
+          "bits": [ 25, 26, 27, 28, "0", 29, 30, "0" ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:72.9"
+          }
+        },
+        "n96": {
+          "hide_name": 0,
+          "bits": [ 92, 93, 94, 95, "0", 96, 97, "0" ],
+          "attributes": {
+            "src": "vhdl_twin.vhd:77.29"
           }
         },
         "reset": {
           "hide_name": 0,
           "bits": [ 3 ],
           "attributes": {
+            "src": "vhdl_twin.v:53.11-53.16"
           }
         },
         "rom": {
           "hide_name": 0,
           "bits": [ 25, 26, 27, 28, "0", 29, 30, "0" ],
           "attributes": {
+            "src": "vhdl_twin.v:58.17-58.20"
           }
         },
         "rom_r": {
@@ -982,18 +1351,21 @@
           "hide_name": 0,
           "bits": [ 39, 40 ],
           "attributes": {
+            "src": "vhdl_twin.v:60.17-60.22"
           }
         },
         "sum": {
           "hide_name": 0,
           "bits": [ 31, 32, 33, 34, 35, 36, 37, 38 ],
           "attributes": {
+            "src": "vhdl_twin.v:59.17-59.20"
           }
         },
         "we": {
           "hide_name": 0,
           "bits": [ 4 ],
           "attributes": {
+            "src": "vhdl_twin.v:54.11-54.13"
           }
         }
       }
