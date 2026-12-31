@@ -48,6 +48,7 @@ export const createMenu = ({examples = [], openShortcuts, openFile, arrange, det
   command("simulation.step", "Step", click("step"), ["Simulation"]);
   command("simulation.reset", "Reset", click("reset"), ["Simulation"]);
   speeds.forEach((speed, index) => command(`simulation.speed.${speed.value}`, speed.label, pick("speed", speed.value), ["Simulation", "Speed"], {lead: index === 0}));
+  command("help.welcome", "Welcome…", click("welcome-open"), ["Help"]);
   command("help.shortcuts", "Keyboard Shortcuts", () => openShortcuts?.(), ["Help"]);
 
   const separator = {separator: true};

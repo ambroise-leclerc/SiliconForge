@@ -71,6 +71,7 @@ Options:
   --workspace <dir>   Working directory of the editor, the bench and the terminal (default: the current directory)
   --new-window        Open a window even from the terminal of a window, which is otherwise refused: the firmware
                       is loaded into the open one (MCP tool load_firmware)
+  --no-welcome        Open on the board, without the welcome screen shown when no firmware, circuit or chip is named
   --saas              Serve the interface to the public (ADR 0012): no window, no agent terminal, no MCP server. Each
                       visit of / gets a session of its own at /s/<id>/, with its emulation and its working directory
                       (<data>/sessions/<id>/, 16 MiB, 256 files), seeded with the sources and the scenario of the
@@ -131,6 +132,8 @@ std::optional<Options> parseOptions(const std::vector<std::string>& arguments) {
         }
         if (argument == "--new-window") {
             options.newWindow = true;
+        } else if (argument == "--no-welcome") {
+            options.welcome = false;
         } else if (argument == "--headless") {
             options.headless = true;
         } else if (argument == "--mcp-port") {

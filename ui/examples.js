@@ -66,10 +66,17 @@ export const createExamples = ({api, showError}) => {
   /** The circuit of an example, drawn once: on its breadboard, else the parts it uses as the catalog draws them (five at most). */
   const draw = (example) => {
     if (arts.has(example.id)) return arts.get(example.id);
+    const {host, start} = picture(example);
+    arts.set(example.id, host);
+    // Drawn when the card comes in sight: a board is hundreds of shapes, and the gallery has a card an example.
+    starts.set(host, start);
+    return host;
+  };
+  /** A drawing of the circuit of an example: the element that holds it, and what draws it once that is in the page. */
+  const picture = (example) => {
     const host = make("span", "ex-art");
     host.setAttribute("aria-hidden", "true");
     host.inert = true;  // A picture: nothing in it takes a click or the focus
-    arts.set(example.id, host);
     const types = (catalog?.types ?? []).filter((entry) => entry.type !== "wire" && (entry.usedIn ?? []).includes(example.circuit)).slice(0, 5);
     const root = host.attachShadow({mode: "open"});
     const sheet = document.createElement("link");
@@ -81,8 +88,7 @@ export const createExamples = ({api, showError}) => {
       + " .board > :not(svg) { display: none; }";
     const row = make("div", "row");
     root.append(sheet, fit, row);
-    // Drawn when the card comes in sight: a board is hundreds of shapes, and the gallery has a card an example.
-    starts.set(host, async () => {
+    const start = async () => {
       if (await drawBoard(example, root, row)) { host.dataset.drawn = "board"; return; }
       host.dataset.drawn = "parts";
       for (const entry of types) {
@@ -93,8 +99,8 @@ export const createExamples = ({api, showError}) => {
           row.append(preview);
         } catch { /* The card keeps its words */ }
       }
-    });
-    return host;
+    };
+    return {host, start};
   };
   const cards = () => [...body.querySelectorAll(".ex-card")];
   const render = () => {
@@ -152,12 +158,16 @@ export const createExamples = ({api, showError}) => {
     veil.hidden = false;
     field.value = "";
     field.focus();
+    await ready();
+    if (opened) render();
+  };
+  /** Asks the application for the examples and the catalog that draws them, once. */
+  const ready = async () => {
     try {
       if (!examples.length) examples = await api.examples();
       // The catalog draws the cards: asked again at the next opening when it did not come, and the drawings made without it go.
       if (!catalog) { catalog = await api.catalog().catch(() => null); if (catalog) { stash.replaceChildren(); arts.clear(); starts.clear(); } }
     } catch (error) { examples = []; console.warn(error.message ?? error); }
-    if (opened) render();
   };
   const choose = async (id) => {
     close();
@@ -188,7 +198,9 @@ export const createExamples = ({api, showError}) => {
   });
   veil.addEventListener("pointerdown", (event) => { if (event.target === veil) close(); });
   return {
-    open, close,
+    open, close, ready,
+    /** The circuit of an example, drawn for another place than the gallery: {host, start}. After `ready`. */
+    picture,
     get isOpen() { return opened; },
     get element() { return panel; },
     /** The ids of the examples shown, in order. */

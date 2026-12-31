@@ -45,6 +45,7 @@ struct Options {
     std::optional<std::filesystem::path> firmware;
     bool                         headless{false};
     bool                         newWindow{false};
+    bool                         welcome{true};  ///< --no-welcome: the window never opens on the welcome screen.
     bool                         help{false};
     bool                         explicitMcu{false};
     std::optional<std::filesystem::path> mcuFile;
@@ -130,8 +131,11 @@ struct SelectedCircuit {
 
 /// What the session may do: everything on the workstation, the limits of ADR 0012 with --saas.
 [[nodiscard]] inline Capabilities capabilities(const Options& options) {
-    if (!options.saas)
-        return Capabilities::workstation();
+    if (!options.saas) {
+        auto all    = Capabilities::workstation();
+        all.welcome = options.welcome && !options.firmware && !options.circuit && !options.explicitMcu && !options.mcuFile;
+        return all;
+    }
     auto limits = Capabilities::saas();
     if (options.maxSpeed)
         limits.maxSpeed = *options.maxSpeed;
