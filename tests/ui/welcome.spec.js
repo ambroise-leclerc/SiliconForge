@@ -96,14 +96,12 @@ describe("The welcome screen", () => {
 
   it("leaves when something else is loaded under it, as an agent does", async () => {
     await reopen();
-    await new Promise((resolve) => setTimeout(resolve, 200));  // It has seen what is under it
     await sf().selectCircuit("led-buttons");
     await until(() => !panel(), "the welcome screen gone", 10000);
     // A firmware of the same name as the one there: the names say nothing, the program is new all the same.
     await sf().loadExample("buttons");
     await sf().waitFor((state) => state.firmware === "buttons.hex", 20000);
     await reopen();
-    await new Promise((resolve) => setTimeout(resolve, 200));
     await sf().loadExample("buttons");
     await until(() => !panel(), "the welcome screen gone again", 10000);
   });

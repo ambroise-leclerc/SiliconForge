@@ -21,6 +21,9 @@ export const createWelcome = ({api, gallery, files, openCircuit, showError}) => 
   veil.append(panel);
   let opened = false, opener = null, under = null, openings = 0;
 
+  /** What is loaded, in a frame; the serial output starts again with each program, one of the same name included. */
+  const stamp = (frame) => (frame ? `${frame.chipRevision}:${frame.circuitRevision}:${frame.serialRevision}:${frame.firmware ?? ""}` : null);
+
   const button = (className, text, action) => {
     const element = make("button", className, text);
     element.type = "button";
@@ -82,7 +85,7 @@ export const createWelcome = ({api, gallery, files, openCircuit, showError}) => 
     if (opened) return;
     opened = true;
     opener = from;
-    under = null;
+    under = stamp(api.state);
     const opening = ++openings;
     const title = make("h2", "wl-title", "Welcome to SiliconForge");
     title.id = "welcome-title";
@@ -148,8 +151,7 @@ export const createWelcome = ({api, gallery, files, openCircuit, showError}) => 
     /** A frame of the emulation: once something else than what was under it is loaded (by the agent, say), it leaves. */
     update: (frame) => {
       if (!opened) return;
-      // The serial output starts again with each program loaded, one of the same name included.
-      const now = `${frame.chipRevision}:${frame.circuitRevision}:${frame.serialRevision}:${frame.firmware ?? ""}`;
+      const now = stamp(frame);
       under ??= now;
       if (now !== under) close();
     },
