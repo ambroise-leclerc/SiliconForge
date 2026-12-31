@@ -16,6 +16,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 - La photorésistance (30 ms, 300 ms vers le noir) et la thermistance (5 s) ont un temps de réponse par défaut ; `responseTime` à 0 rend la réponse immédiate d’avant (#132).
 
 ### Added
+- Un design FPGA fabrique ses horloges avec l’oscillateur interne et les PLL de sa puce (`OSC`, `OSCZ`, `rPLL`, `PLLVR`), à leurs rapports et phases exacts ; la section Design les nomme et dit pourquoi une PLL ne se verrouille pas. L’exemple « FPGA clocks » en montre deux (#344).
 - Le VHDL se construit aussi sous Windows : un design démarré en VHDL passe par `ghdl synth`, les mêmes commandes partout, et un GHDL décompressé se désigne par `SILICONFORGE_GHDL`. Un projet déjà démarré garde ses commandes (#299).
 - L’inspecteur d’un FPGA donne la somme des courants de ses broches par banque d’E/S ; il ne montrait aucune somme, les broches n’étant comptées que par port d’AVR (#304).
 - Le VHDL est qualifié au-delà du clignotant : la netliste que GHDL fait d’un design à mémoire, table, entités à générique et automate rejoue à l’identique la trace de référence d’Icarus Verilog (#299).

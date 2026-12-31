@@ -1,0 +1,10 @@
+// The pins of a Sipeed Tang Nano 4K (GW1NSR-4C, QFN48): its 27 MHz oscillator, its LED (lit by a high pin), its key
+// S2, whose bank is at 1.8 V, and a pin of its upper header for the LED of the breadboard.
+IO_LOC "clk" 45;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_LOC "led" 10;
+IO_PORT "led" IO_TYPE=LVCMOS33;
+IO_LOC "osc_led" 39;
+IO_PORT "osc_led" IO_TYPE=LVCMOS33;
+IO_LOC "key" 15;
+IO_PORT "key" IO_TYPE=LVCMOS18 PULL_MODE=UP;

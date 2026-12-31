@@ -72,9 +72,12 @@ public:
     /// drive, arithmetic wider than 64 bits.
     /// `primitives` is the netlist of the primitives of a vendor (see fpga::primitives()): a cell whose type is a module
     /// the netlist does not define, or only declares, is one of those when the vendor has it.
-    [[nodiscard]] static std::expected<Design, DescriptionError> build(const Netlist& netlist, std::string_view top = {}, const Netlist* primitives = nullptr);
+    /// `clockPrimitives` names those the chip makes clocks with (its oscillator, its PLL): see generators().
+    [[nodiscard]] static std::expected<Design, DescriptionError> build(const Netlist& netlist, std::string_view top = {}, const Netlist* primitives = nullptr,
+                                                                       std::span<const std::string> clockPrimitives = {});
     /// Reads the text of a netlist, then builds its design.
-    [[nodiscard]] static std::expected<Design, DescriptionError> parse(std::string_view json, std::string_view top = {}, const Netlist* primitives = nullptr);
+    [[nodiscard]] static std::expected<Design, DescriptionError> parse(std::string_view json, std::string_view top = {}, const Netlist* primitives = nullptr,
+                                                                       std::span<const std::string> clockPrimitives = {});
 
     [[nodiscard]] std::string_view           name() const noexcept { return topName; }
     [[nodiscard]] std::span<const Port>      ports() const noexcept { return portList; }
@@ -102,6 +105,56 @@ public:
         explicit operator bool() const noexcept { return mask != 0; }
     };
     [[nodiscard]] Input input(std::size_t port, u32 bit) const noexcept;
+
+    /// A bit the owner reads.
+    struct Net {
+        u32 slot{0};
+        u8  bit{0};
+        friend bool operator==(const Net&, const Net&) = default;
+    };
+    /// A cell that makes clocks: the oscillator of the chip, a PLL (#344). The design knows no time, so it does not run
+    /// it: its outputs are inputs of the design, which the owner drives through their handles, and what it is given is
+    /// read by the owner once the design has settled.
+    struct Generator {
+        struct Output {
+            std::string name;
+            Input       input;
+        };
+        struct Given {
+            std::string      name;
+            std::vector<Net> bits;  ///< Least significant first
+        };
+        std::string         type;  ///< "PLLVR"
+        std::string         path;  ///< "video.pll"
+        Constants           parameters{};
+        std::vector<Output> outputs{};  ///< Those that are connected, of one bit each
+        std::vector<Given>  inputs{};
+
+        [[nodiscard]] const Given* given(std::string_view port) const noexcept {
+            for (const auto& one : inputs)
+                if (one.name == port)
+                    return &one;
+            return nullptr;
+        }
+    };
+    [[nodiscard]] std::span<const Generator> generators() const noexcept { return generatorList; }
+    [[nodiscard]] bool                       level(Net net) const noexcept { return bit({net.slot, net.bit}); }
+    /// A constant of the netlist, or a net nothing drives: it never changes.
+    [[nodiscard]] static bool constant(Net net) noexcept { return net.slot == 0; }
+    /// Where a net comes from, when it is as it is a bit of an input port of the top.
+    struct PortBit {
+        std::size_t port{0};
+        u32         bit{0};
+    };
+    [[nodiscard]] std::optional<PortBit> portOf(Net net) const noexcept;
+    /// Where a net comes from, when it is as it is an output of a generator.
+    struct GeneratorOutput {
+        std::size_t generator{0};
+        std::size_t output{0};
+    };
+    [[nodiscard]] std::optional<GeneratorOutput> generatorOf(Net net) const noexcept;
+    /// Finds again the edges of an input nothing follows.
+    void findQuiet(Input& input) const noexcept;
     /// Applies a level through its handle. True when settle() has something to do; false when the level is the one the
     /// bit had, or when nothing follows this edge: the design is then as settled as it was.
     bool drive(const Input& input, bool level) noexcept {
@@ -287,6 +340,7 @@ private:
     std::vector<std::vector<u32>> portTristates;  ///< Per port, when it has a releasable bit: per bit, 1 + its index in `tristates`, 0 for none
     std::vector<Signal> signalList;
     std::vector<Bits>   signalBits;
+    std::vector<Generator> generatorList;
     Statistics          stats;
 
     std::vector<u64>         slots;

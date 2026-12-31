@@ -6,6 +6,9 @@
   "type": "object",
   "required": ["formatVersion", "name", "architecture", "clockHz", "supplyVoltage", "package"],
   "additionalProperties": false,
+  "definitions": {
+    "range": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2}
+  },
   "properties": {
     "formatVersion": {"const": 1},
     "name": {"type": "string", "minLength": 1},
@@ -51,6 +54,33 @@
         "registers": {"type": "integer", "minimum": 0},
         "blockRams": {"type": "integer", "minimum": 0},
         "plls": {"type": "integer", "minimum": 0}
+      }
+    },
+    "clocking": {
+      "description": "How the chip makes clocks inside (#344): the primitives a design instantiates for it, and what the documentation of the vendor says of them. Frequencies are in hertz; a range is [lowest, highest].",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "oscillator": {
+          "type": "object",
+          "required": ["primitive", "hz"],
+          "additionalProperties": false,
+          "properties": {
+            "primitive": {"type": "string", "minLength": 1},
+            "hz": {"description": "The frequency its parameter FREQ_DIV divides, for the speed grade of the chip of the board. The real one is within some percent of it.", "type": "integer", "minimum": 1}
+          }
+        },
+        "pll": {
+          "type": "object",
+          "required": ["primitive", "detectorHz", "vcoHz", "outputHz"],
+          "additionalProperties": false,
+          "properties": {
+            "primitive": {"type": "string", "minLength": 1},
+            "detectorHz": {"description": "The input clock divided by IDIV.", "$ref": "#/definitions/range"},
+            "vcoHz": {"description": "CLKOUT multiplied by ODIV.", "$ref": "#/definitions/range"},
+            "outputHz": {"description": "CLKOUT.", "$ref": "#/definitions/range"}
+          }
+        }
       }
     },
     "oscillators": {
