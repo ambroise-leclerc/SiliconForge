@@ -149,14 +149,16 @@ public:
     [[nodiscard]] int solverIterations() const noexcept;
     /// What the pin gives (positive) or takes (negative) in the last solution, in amperes: an output, or an input clipped by its protection diodes; 0 otherwise.
     [[nodiscard]] double pinCurrent(std::string_view pin) const;
-    /// What the pins of one port of the MCU give and take together, in amperes, both positive. The two are kept apart: the
-    /// data sheets limit each on its own.
+    /// What the pins of one port of the chip, or of one of its I/O banks, give and take together, in amperes, both
+    /// positive. The two are kept apart: the data sheets limit each on its own.
     struct PortCurrent {
-        std::string port;  ///< "B" for PB0 to PB7.
+        std::string port;         ///< "B" for PB0 to PB7; the number of a bank, "0".
         double      sourced{0};
         double      sunk{0};
+        bool        bank{false};  ///< The pins of an I/O bank, which share a supply (#304), and not those of a port
     };
-    /// The sums by port of what pinCurrent says, for every port of the chip plugged in, in alphabetical order.
+    /// The sums of what pinCurrent says, for the chip plugged in: by I/O bank for the pins whose description names one
+    /// (an FPGA), by port for those named as a port ("PB5"). The ports in alphabetical order, then the banks by number.
     [[nodiscard]] std::vector<PortCurrent> portCurrents() const;
     /// Nets where two sources impose different voltages, described for a human.
     [[nodiscard]] const std::vector<std::string>& shorts() const noexcept { return shortCircuits; }

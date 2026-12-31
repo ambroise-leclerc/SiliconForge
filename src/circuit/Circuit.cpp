@@ -345,6 +345,7 @@ struct Circuit::Model {
         int                   applied{0};  ///< 0: nothing yet, 1: released, 2: a voltage.
         double                appliedVolts{0};
         double                slope{0};  ///< V/s over the last step, when the sources did not change: to date a crossing.
+        std::optional<unsigned> bank;        ///< The I/O bank of the pin, when the description of the chip names one.
         double                bankVolts{0};  ///< The supply of the I/O bank of the pin, when the board gives it one of its own (#304).
         /// What feeds the pin: its output driven high, its pull-up, its protection diode and its input thresholds are at
         /// the voltage of its bank, else at the voltage of the chip.
@@ -2866,8 +2867,10 @@ std::expected<void, LoadError> Circuit::attach(core::Device& mcu) {
             }
         }
         // The bank of the pin has a supply of its own on this board: 1.8 V for the keys of a Tang Nano (#304).
-        if (board && board->contains("banks") && described.contains("bank") && described.at("bank").is_number_unsigned())
-            entry.bankVolts = board->at("banks").value(std::to_string(described.at("bank").get<unsigned>()), 0.0);
+        if (described.contains("bank") && described.at("bank").is_number_unsigned())
+            entry.bank = described.at("bank").get<unsigned>();
+        if (entry.bank && board && board->contains("banks"))
+            entry.bankVolts = board->at("banks").value(std::to_string(*entry.bank), 0.0);
         if (package.contains("electrical")) {  // The pin drivers of the data sheet (mcus/*.json "electrical")
             const auto& electrical = package.at("electrical");
             entry.rHigh            = electrical.value("outputResistanceHigh", defaultOutputResistance);
@@ -3641,18 +3644,23 @@ double Circuit::pinCurrent(std::string_view pin) const {
 }
 
 std::vector<Circuit::PortCurrent> Circuit::portCurrents() const {
-    std::map<char, PortCurrent> ports;
+    std::map<char, PortCurrent>     ports;
+    std::map<unsigned, PortCurrent> banks;
     for (std::size_t k = 0; k < model->chip.size() && k < model->pinOut.size(); ++k) {
-        const auto& name = model->chip[k].name;  // "PB5": the port, then the bit.
-        if (!model->chip[k].pin || name.size() < 3 || name.front() != 'P')
+        const auto& entry = model->chip[k];
+        const auto& name  = entry.name;  // "PB5": the port, then the bit.
+        if (!entry.pin || (!entry.bank && (name.size() < 3 || name.front() != 'P')))
             continue;
-        auto& sum = ports[name[1]];
-        sum.port  = std::string(1, name[1]);
+        auto& sum = entry.bank ? banks[*entry.bank] : ports[name[1]];
+        sum.bank  = entry.bank.has_value();
+        sum.port  = entry.bank ? std::to_string(*entry.bank) : std::string(1, name[1]);
         const auto amperes = -model->pinOut[k];
         (amperes > 0 ? sum.sourced : sum.sunk) += std::abs(amperes);
     }
     std::vector<PortCurrent> result;
     for (auto& [letter, sum] : ports)
+        result.push_back(std::move(sum));
+    for (auto& [number, sum] : banks)
         result.push_back(std::move(sum));
     return result;
 }
