@@ -736,7 +736,7 @@ export const createInspector = (api, editor) => {
     return row;
   };
 
-  // The currents of the chip (#137): each pin that carries any, then the sums by port, as the electrical model has them now.
+  // The currents of the chip (#137): each pin that carries any, then the sums by port, or by I/O bank for an FPGA (#304), as the electrical model has them now.
   const milliamps = (amperes) => `${(amperes * 1000).toFixed(Math.abs(amperes) < 0.01 ? 2 : 1)} mA`;
   let currentsState = null;  // The last state received.
   const fillCurrents = (section) => {
@@ -745,7 +745,7 @@ export const createInspector = (api, editor) => {
       .map((pin) => [pin.label || pin.name, `${pin.amps > 0 ? "gives" : "takes"} ${milliamps(Math.abs(pin.amps))}`]);
     for (const port of currentsState?.ports ?? []) {
       if (port.sourced < 1e-5 && port.sunk < 1e-5) continue;
-      rows.push([`Port ${port.port}`, `gives ${milliamps(port.sourced)}, takes ${milliamps(port.sunk)}`]);
+      rows.push([`${port.bank ? "Bank" : "Port"} ${port.port}`, `gives ${milliamps(port.sourced)}, takes ${milliamps(port.sunk)}`]);
     }
     if (!rows.length) rows.push(["Currents", "no pin carries any"]);
     const drawn = JSON.stringify(rows);

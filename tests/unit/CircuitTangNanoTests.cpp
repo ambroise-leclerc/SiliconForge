@@ -430,6 +430,34 @@ const Scenario theLedOfTheBlinkExampleIsNotSeenTurnedRound{"A LED beside the pul
     });
 }};
 
+const Scenario theCurrentsOfAnFpgaAreAddedUpByBank{"The currents of the pins of an FPGA are added up by I/O bank", {"circuit", "fpga"}, [] {
+    // The LED of the example on the pin 10, of the bank 0; the key S2 on the pin 15, of the bank 3, fed at 1.8 V.
+    auto model = circuit::Circuit::create(circuit::builtinDescription("fpga-blink"), circuit::Library::builtin());
+    require(model);
+    auto chip = fpga::create("gw1nsr-4c");
+    require(chip != nullptr);
+    // The pin 10 driven high all the time: a design that ties it to one.
+    auto design = fpga::Design::parse(R"({"modules": {"top": {"ports": {"led": {"direction": "output", "bits": ["1"]}}, "cells": {}, "netnames": {}}}})");
+    require(design);
+    const auto placed = fpga::Constraints::parseCst("IO_LOC \"led\" 10;\n");
+    require(placed);
+    require(chip->configure(std::move(*design), *placed));
+    require((*model)->attach(*chip));
+    (*model)->update();
+    const auto led = (*model)->pinCurrent("IOT7A");
+    check(led > 0.001);  // The LED of the breadboard behind its 150 ohm, and the one of the board
+    const auto sums = (*model)->portCurrents();
+    require(sums.size() == 4);
+    for (std::size_t bank = 0; bank < sums.size(); ++bank) {
+        check(sums[bank].bank);
+        checkEqual(sums[bank].port, std::to_string(bank));
+    }
+    checkEqual(sums[0].sourced, approx(led).epsilon(1e-9));
+    checkEqual(sums[0].sunk, 0.0);
+    for (std::size_t bank = 1; bank < sums.size(); ++bank)
+        check(sums[bank].sourced < 1e-5 && sums[bank].sunk < 1e-5);
+}};
+
 const Scenario aPinOnTheGroundIsNoSource{"A LED with its anode on a ground that a pin is plugged on is still reported turned round", {"circuit", "diagnostics"}, [] {
     // An ATmega328P on a breadboard: D2 (the leg e6) wired to the ground rail, the anode of a LED on that rail too, its
     // cathode through a resistor and a wire to D3 (the leg e7).
