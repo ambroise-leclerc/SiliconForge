@@ -416,6 +416,89 @@ const Scenario anEdgeNothingFollows{"An input found once knows the edges nothing
     });
 }};
 
+const Scenario onlyWhatChangedIsTakenAtAnEdge{"With one clock, a register whose inputs did not change is left alone, and none that has something to take is", {"fpga", "design"}, [] {
+    const auto built = [](const std::string& ports, const std::string& cells) {
+        auto       design = Design::parse(netlist(ports, cells));
+        const auto note   = info(design ? std::string{} : design.error().path + ": " + design.error().message);
+        require(design);
+        return std::move(*design);
+    };
+    const auto edge = [](Design& design, Design::Input clock) {
+        if (design.drive(clock, true))
+            require(design.settle());
+        if (design.drive(clock, false))
+            require(design.settle());
+    };
+    then("a bit only a register reads changes between two edges, and is taken at the next one", [&] {
+        // Driven through its handle, a bit no cell follows asks for no settle(): the register still has to know.
+        auto design = built(R"("clk": {"direction": "input", "bits": [2]}, "d": {"direction": "input", "bits": [3]}, "q": {"direction": "output", "bits": [4]})",
+                            R"("r": {"type": "$dff", "parameters": {"CLK_POLARITY": 1, "WIDTH": 1}, "connections": {"CLK": [2], "D": [3], "Q": [4]}})");
+        require(design.settle());
+        const auto clock = design.input(*design.findPort("clk"), 0), data = design.input(*design.findPort("d"), 0);
+        const auto q     = *design.findPort("q");
+        edge(design, clock);
+        edge(design, clock);
+        check(!design.level(q, 0));
+        check(!design.drive(data, true));  // Nothing follows it before the clock
+        check(!design.level(q, 0));
+        edge(design, clock);
+        check(design.level(q, 0));
+        edge(design, clock);
+        check(design.level(q, 0));
+        (void)design.drive(data, false);
+        edge(design, clock);
+        check(!design.level(q, 0));
+    });
+    then("a register reset without the clock takes its data again once the reset is over, though it did not change", [&] {
+        auto design = built(R"("clk": {"direction": "input", "bits": [2]}, "rst": {"direction": "input", "bits": [5]}, "d": {"direction": "input", "bits": [3]},
+                               "q": {"direction": "output", "bits": [4]})",
+                            R"("r": {"type": "$adff", "parameters": {"CLK_POLARITY": 1, "ARST_POLARITY": 1, "ARST_VALUE": "0", "WIDTH": 1},
+                               "connections": {"CLK": [2], "ARST": [5], "D": [3], "Q": [4]}})");
+        require(design.settle());
+        const auto clock = design.input(*design.findPort("clk"), 0);
+        const auto rst = *design.findPort("rst"), q = *design.findPort("q");
+        design.set(*design.findPort("d"), 1);
+        edge(design, clock);
+        edge(design, clock);
+        check(design.level(q, 0));
+        design.set(rst, 1);
+        require(design.settle());
+        check(!design.level(q, 0));  // At once
+        design.set(rst, 0);
+        require(design.settle());
+        check(!design.level(q, 0));
+        edge(design, clock);
+        check(design.level(q, 0));
+    });
+    then("of two ports that write one word, the later one has the last word even when only the other changed", [&] {
+        // Port 0 writes the data a, port 1 the data b, both in the word 0 at each edge; it is read at once.
+        auto design = built(R"("clk": {"direction": "input", "bits": [2]}, "a": {"direction": "input", "bits": [3]}, "b": {"direction": "input", "bits": [4]},
+                               "q": {"direction": "output", "bits": [5]})",
+                            R"("m": {"type": "$mem_v2", "parameters": {"MEMID": "\\m", "SIZE": 2, "OFFSET": 0, "ABITS": 1, "WIDTH": 1, "INIT": "xx", "RD_PORTS": 1, "WR_PORTS": 2,
+                               "RD_CLK_ENABLE": "0", "RD_CLK_POLARITY": "0", "RD_TRANSPARENCY_MASK": "00", "RD_COLLISION_X_MASK": "00", "RD_WIDE_CONTINUATION": "0",
+                               "RD_CE_OVER_SRST": "0", "RD_ARST_VALUE": "0", "RD_SRST_VALUE": "0", "RD_INIT_VALUE": "x",
+                               "WR_CLK_ENABLE": "11", "WR_CLK_POLARITY": "11", "WR_PRIORITY_MASK": "0010", "WR_WIDE_CONTINUATION": "00"},
+                               "connections": {"RD_CLK": ["0"], "RD_EN": ["1"], "RD_ARST": ["0"], "RD_SRST": ["0"], "RD_ADDR": ["0"], "RD_DATA": [5],
+                               "WR_CLK": [2, 2], "WR_EN": ["1", "1"], "WR_ADDR": ["0", "0"], "WR_DATA": [3, 4]}})");
+        require(design.settle());
+        const auto clock = design.input(*design.findPort("clk"), 0);
+        const auto a = *design.findPort("a"), b = *design.findPort("b"), q = *design.findPort("q");
+        design.set(b, 1);
+        edge(design, clock);
+        edge(design, clock);
+        check(design.level(q, 0));
+        for (const u64 other : {1, 0, 1, 0}) {
+            design.set(a, other);
+            edge(design, clock);
+            check(design.level(q, 0));  // What b says
+        }
+        design.set(b, 0);
+        design.set(a, 1);
+        edge(design, clock);
+        check(!design.level(q, 0));
+    });
+}};
+
 const Scenario whatCannotRunIsRefused{"What cannot be run is refused, with the cell that is in the way", {"fpga", "design"}, [] {
     const std::string in = R"("a": {"direction": "input", "bits": [2]}, "y": {"direction": "output", "bits": [3]})";
     const auto        gate = [](const char* name, const char* type, const char* a, const char* b, const char* y) {

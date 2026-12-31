@@ -110,6 +110,7 @@ public:
             return false;
         if (level ? input.quietRise : input.quietFall) {
             slots[input.slot] = value;
+            markDue(input.slot);  // No cell reads it; a register may, when its own clock says so
             if (input.domain != 0xFFFFFFFF)
                 clockDomains[input.domain].last = level;
             return poweringOn;  // The first settle() is still due
@@ -234,6 +235,16 @@ private:
         bool             last{false};
         std::vector<u32> rising, falling;  ///< Registers
         std::vector<u32> risingWrites, fallingWrites;  ///< Write ports of memories
+        std::vector<u64> risingDue, fallingDue;        ///< Which bits of `due` each edge clocks
+    };
+    /// What reads a word: nodes, in `fanout`, and what is clocked, in `dueMarks`. Together, for a write to find both.
+    struct SlotReaders {
+        u32 fanFirst{0}, fanCount{0}, dueFirst{0}, dueCount{0};
+    };
+    /// Bits of a word of `due`: some of what is clocked (registers, then write ports of memories).
+    struct DueMark {
+        u32 word{0};
+        u64 mask{0};
     };
     /// The registers one signal resets, whatever the clock.
     struct AsyncDomain {
@@ -254,6 +265,13 @@ private:
     void               propagate() noexcept;
     bool               settle(bool clocked);
     bool               settleInputClocks(bool clocked);
+    void               settleOneClock(bool clocked);
+    void               followRegisters();
+    /// What is clocked and reads this word has something new to take at its next edge.
+    void markDue(u32 slot) noexcept {
+        for (u32 index = readersOf[slot].dueFirst, last = index + readersOf[slot].dueCount; index != last; ++index)
+            due[dueMarks[index].word] |= dueMarks[index].mask;
+    }
     [[nodiscard]] u64  sample(const Register& one) const noexcept;
     void               commitWrites() noexcept;
 
@@ -275,7 +293,7 @@ private:
     std::vector<u64>         slots;
     std::vector<u8>          inputSlot;   ///< 1 for the words an input port writes
     std::vector<u8>          watched;     ///< 1 for the words a watched port reads
-    std::vector<u32>         slotFanFirst, slotFanCount;  ///< Nodes that read each word, in `fanout`
+    std::vector<SlotReaders> readersOf;   ///< Per word
     std::vector<u32>         fanout;
     std::vector<Piece>       pieces;
     std::vector<Node>        nodes;       ///< In evaluation order
@@ -296,9 +314,15 @@ private:
     u32                      dirtyFrom{0}, dirtyTo{0};
     bool                     changed{false};  ///< A word a watched port reads was written
     bool                     poweringOn{true};
+    bool                     oneClock{false};  ///< One clock, an input, and no reset without a clock that is not an input: see settle()
     std::vector<Source>      watchedBits;
     std::vector<u8>          watchedLevels;   ///< What takeChange() last saw of them
     std::vector<u32>         triggered;   ///< Scratch of settle()
+    /// In a design with one clock, the registers and the write ports that read a word written since their last edge: the
+    /// others would take what they have (#297). A bit each, the registers first; empty with several clocks.
+    std::vector<u64>                  due;
+    std::vector<DueMark>              dueMarks;
+    std::vector<std::vector<DueMark>> memoryDue;  ///< Per memory: what a word of it that changes makes due
     std::vector<u32>         edges;       ///< Scratch of settleInputClocks(): the domains whose clock has an edge
     std::vector<u64>         sampled;
 };
