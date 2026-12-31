@@ -1417,33 +1417,43 @@ public:
         return project::detail::toUtf8(relative);
     }
 
-    /// Starts a design for `board` in a project directory that has no manifest (#384): writes the files of
-    /// starter::files(), none over a file that is there. Returns `{"board", "created": [paths], "kept": [paths]}`, the
-    /// files that were there already being kept as they are.
-    [[nodiscard]] std::string startProject(const std::string& board) {
-        const auto* known = starter::find(board);
+    /// Starts a design in a project directory that has no manifest (#384): writes the files of starter::files(), none
+    /// over a file that is there. `asked` is the board, for a design in Verilog, or JSON {"board", "language"} with
+    /// "verilog" or "vhdl". Returns `{"board", "language", "created": [paths], "kept": [paths]}`, the files that were
+    /// there already being kept as they are.
+    [[nodiscard]] std::string startProject(const std::string& asked) {
+        // A board by its name, in Verilog; or JSON {"board", "language"} for a design in another language.
+        std::string board = asked, language = "verilog";
+        if (const nlohmann::json request = nlohmann::json::parse(asked, nullptr, false); request.is_object()) {
+            board    = request.value("board", std::string{});
+            language = request.value("language", std::string{"verilog"});
+        }
+        const auto* known   = starter::find(board);
+        const auto  written = starter::languageOf(language);
         if (!known)
             throw webfront::BridgeError{std::string{error_code::projectExists}, "No design is started for the board: " + board};
+        if (!written)
+            throw webfront::BridgeError{std::string{error_code::projectExists}, "A design is started in verilog or in vhdl, not in " + language};
         std::error_code error;
         const auto      manifest = sources.directory() / std::string{siliconforge::project::manifestName};
         if (std::filesystem::exists(std::filesystem::symlink_status(manifest, error)))
             throw webfront::BridgeError{std::string{error_code::projectExists},
                                         std::format("The project has a manifest already ({}): nothing was written", siliconforge::project::manifestName)};
         nlohmann::json created = nlohmann::json::array(), kept = nlohmann::json::array();
-        for (const auto& file : starter::files(*known)) {
-            if (const auto written = sources.create(file.path, file.content); written)
+        for (const auto& file : starter::files(*known, *written)) {
+            if (const auto made = sources.create(file.path, file.content); made)
                 created.push_back(file.path);
-            else if (written.error().code == project::code::fileChanged && file.path == siliconforge::project::manifestName)
+            else if (made.error().code == project::code::fileChanged && file.path == siliconforge::project::manifestName)
                 // A manifest came while the other files were written: the project is another's, and is not this design.
                 throw webfront::BridgeError{std::string{error_code::projectExists},
                                             std::format("A manifest appeared while the design was started ({}): it was kept; written before it: {}",
                                                         siliconforge::project::manifestName, created.dump())};
-            else if (written.error().code == project::code::fileChanged)  // A file is there already: it is the person's
+            else if (made.error().code == project::code::fileChanged)  // A file is there already: it is the person's
                 kept.push_back(file.path);
             else
-                throw webfront::BridgeError{written.error().code, std::format("{} (written before it: {})", written.error().message, created.dump())};
+                throw webfront::BridgeError{made.error().code, std::format("{} (written before it: {})", made.error().message, created.dump())};
         }
-        return nlohmann::json{{"board", board}, {"created", std::move(created)}, {"kept", std::move(kept)}}.dump();
+        return nlohmann::json{{"board", board}, {"language", language}, {"created", std::move(created)}, {"kept", std::move(kept)}}.dump();
     }
 
     /// The project of the working directory as a project for Gowin EDA (#301, GowinProject.hpp), from its manifest:
