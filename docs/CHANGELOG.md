@@ -17,6 +17,7 @@ références. Le détail des mécanismes reste dans l’ADR, le guide ou la pull
 
 ### Added
 - Un design FPGA fabrique ses horloges avec l’oscillateur interne et les PLL de sa puce (`OSC`, `OSCZ`, `rPLL`, `PLLVR`), à leurs rapports et phases exacts ; la section Design les nomme et dit pourquoi une PLL ne se verrouille pas. L’exemple « FPGA clocks » en montre deux (#344).
+- Le VHDL se construit aussi sous Windows : un design démarré en VHDL passe par `ghdl synth`, les mêmes commandes partout, et un GHDL décompressé se désigne par `SILICONFORGE_GHDL`. Un projet déjà démarré garde ses commandes (#299).
 - L’inspecteur d’un FPGA donne la somme des courants de ses broches par banque d’E/S ; il ne montrait aucune somme, les broches n’étant comptées que par port d’AVR (#304).
 - Le VHDL est qualifié au-delà du clignotant : la netliste que GHDL fait d’un design à mémoire, table, entités à générique et automate rejoue à l’identique la trace de référence d’Icarus Verilog (#299).
 - Un design se démarre depuis la fenêtre en Verilog ou en VHDL : en VHDL, son source est `rtl/blink.vhd` et ses commandes passent par GHDL. Le dialogue prévient quand GHDL manque sur le poste (#299).

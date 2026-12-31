@@ -319,8 +319,8 @@ SiliconForge is a demonstrator. The next developments include:
   bitstream is programmed into the board from the window (openFPGALoader), and the project is exported for Gowin EDA,
   the tools of the maker of the chip: neither step was tried on a real board or in Gowin EDA. The engine is checked
   against Icarus Verilog and is still slower than real time at 27 MHz. A design written in VHDL runs too, synthesised
-  by GHDL ([checked on Linux, French](docs/FPGA.md#en-vhdl); the Windows distribution of the open toolchain has no
-  GHDL). A design makes its clocks with the internal oscillator and the PLLs of the chip
+  by GHDL ([checked on Linux and Windows, French](docs/FPGA.md#en-vhdl); on Windows GHDL is installed apart). A design
+  makes its clocks with the internal oscillator and the PLLs of the chip
   ([internal clocks, French](docs/FPGA.md#horloges-internes)) ([ADR 0015, French](docs/adr/0015-ihm-environnements.md)).
 - **A first physical target** ([#65](https://github.com/ambroise-leclerc/SiliconForge/issues/65)): extending the
   bench to a real board.

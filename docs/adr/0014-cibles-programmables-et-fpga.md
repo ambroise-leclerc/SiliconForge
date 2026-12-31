@@ -140,7 +140,7 @@ ou `design` ; la session enregistre l’un ou l’autre.
 | Langage | Chemin | Statut |
 | --- | --- | --- |
 | Verilog, SystemVerilog | Lu par Yosys | Chemin nominal, sans dépendance de plus |
-| VHDL | GHDL et `ghdl-yosys-plugin` | Pris en charge ; le greffon est dit expérimental par ses auteurs. Qualifié le 2026-12-30 sous Linux (GHDL 7.0.0-dev de l’OSS CAD Suite) : un design à mémoire, table, entités à générique et automate rejoue la trace de référence d’Icarus Verilog, et la chaîne va jusqu’au bitstream (`docs/FPGA.md`, « En VHDL »). Pas sous Windows, dont la distribution n’a pas GHDL ; pas essayé sous macOS |
+| VHDL | GHDL, qui l’écrit en Verilog (`ghdl synth`), puis Yosys | Pris en charge, par les mêmes commandes sur les trois systèmes. Le greffon `ghdl-yosys-plugin`, retenu d’abord, n’est distribué pour Windows par personne et est dit expérimental par ses auteurs. Qualifié sous Linux et sous Windows : un design à mémoire, table, entités à générique et automate rejoue la trace de référence d’Icarus Verilog, et la chaîne va jusqu’au bitstream (`docs/FPGA.md`, « En VHDL »). Pas essayé sous macOS |
 | Amaranth, SpinalHDL, Chisel… | Génèrent du Verilog | Une commande du manifeste, sans prise en charge dédiée |
 
 Le moteur ne lit que la netlist : un langage de plus ne le touche pas.
@@ -202,9 +202,9 @@ Chaque type de cellule de Yosys a son test. Ce que le moteur ne simule pas est �
 
 - Le greffon GHDL est-il fourni par OSS CAD Suite sous Windows ? Constat du 2026-12-29 sur la distribution du
   2026-12-28 : non, ni GHDL ni son greffon n’y sont (`docs/FPGA.md`). Le VHDL n’est donc pas homogène entre les
-  systèmes avec cette seule distribution : il faudra une autre source de GHDL sous Windows, ou le dire dans
-  l’interface avant de le proposer. C’est le second qui est fait : le dialogue qui démarre un design en VHDL prévient
-  quand GHDL n’est pas sur le poste (#299). Une source de GHDL pour Windows reste à choisir.
+  systèmes avec cette seule distribution. Réglé (#299) : une version publiée par GHDL la complète sous Windows, trouvée
+  dans le `PATH` ou par `SILICONFORGE_GHDL`, et le design passe par `ghdl synth` au lieu du greffon. Le dialogue qui
+  démarre un design en VHDL prévient quand GHDL n’est pas sur le poste et dit où le trouver.
 - Les états X et Z. Décidé pour Z (#345) : la haute impédance existe aux ports du sommet, où est une broche. Un tampon
   à trois états y pilote ou relâche la broche, et le design relit le niveau de la broche ; l’intérieur du design
   reste à deux états. Restent ouverts : les bus trois états internes, et X pour montrer un registre non initialisé.

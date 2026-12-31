@@ -13,10 +13,10 @@ opt`, stops at the generic cells of Yosys (`$add`, `$mux`, `$dff`…), word by w
 a vendor: what the engine runs (ADR 0014). `alu` is also mapped to gates (`alu.gates.json`) and to lookup tables
 (`alu.lut.json`).
 
-`vhdl_twin.ghdl.json` is not made from a Verilog source: it is what GHDL and its Yosys plugin write for
-`vhdl_twin.vhd` (GHDL 7.0.0-dev of the OSS CAD Suite for Linux of 2026-12-28; the command is at the head of the
-source, and the suite for Windows has no GHDL). `vhdl_twin.v` says the same in Verilog: `regenerate.js` makes its
-netlist and its trace as for the others, and the netlist of GHDL replays that trace too (#299).
+`vhdl_twin.ghdl.json` and `vhdl_twin.plugin.json` are made from `vhdl_twin.vhd` (the commands are at its head): the
+first through the Verilog `ghdl synth` writes (GHDL 6.1.0, the release for Windows), the second through the Yosys
+plugin of GHDL (7.0.0-dev, OSS CAD Suite for Linux of 2026-12-28). `vhdl_twin.v` says the same in Verilog:
+`regenerate.js` makes its netlist and its trace as for the others, and both replay that trace too (#299).
 
 `tristate.json` is `tristate.v` through the `tribuf` pass, which makes tristate buffers of the pins that are released
 (the command is at the head of the source); it has no trace: its pins are checked on the chip (#345).
