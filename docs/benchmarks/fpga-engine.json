@@ -32,5 +32,11 @@
     "memories": 4.5,
     "chip-alone": 131.4,
     "design-alone": 27.6
+  },
+  "onlyWhatChanged": {
+    "date": "2026-12-31",
+    "note": "#297: when the clocks are inputs, an edge reads again only the registers and the write ports one of whose inputs changed. Best of three runs of five rounds of 0.05 s, old and new taken in turn, idle machine; the inputs of these designs do not move, which is what registers that have nothing to take gain from. blink has one register, which changes at each edge: nothing to gain. registers has a ripple counter, a register that clocks another: it stays on the general path and loses 5 %; which change costs it was looked for and not found.",
+    "before": {"blink": 9.2, "blink-quiet": 18.8, "registers": 4.4, "alu": 18.8, "alu-gates": 10.4, "memories": 4.5, "chip-alone": 148.6, "design-alone": 27.4},
+    "after": {"blink": 8.9, "blink-quiet": 18.4, "registers": 4.2, "alu": 34.1, "alu-gates": 34.2, "memories": 36.5, "chip-alone": 149.0, "design-alone": 27.6}
   }
 }
