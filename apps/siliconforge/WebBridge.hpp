@@ -3661,7 +3661,7 @@ private:
                 const auto microamps = [](double amperes) { return std::round(amperes * 1e6) / 1e6; };
                 state["ports"]       = nlohmann::json::array();
                 for (const auto& port : circuit->portCurrents())
-                    state["ports"].push_back({{"port", port.port}, {"sourced", microamps(port.sourced)}, {"sunk", microamps(port.sunk)}});
+                    state["ports"].push_back({{"port", port.port}, {"bank", port.bank}, {"sourced", microamps(port.sourced)}, {"sunk", microamps(port.sunk)}});
             }
             state["registers"] = nlohmann::json::array();
             if (processor)
