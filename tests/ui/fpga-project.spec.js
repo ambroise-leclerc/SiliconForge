@@ -261,6 +261,12 @@ describe("An FPGA project in the window", () => {
     // The circuit has no issue: the pull-down of the board on the pin 10 does not make the LED look turned round.
     expect(sf().circuitEditor.diagnostics.diagnostics).toEqual([]);
     if (window.webFrontCapture) await webFrontCapture.screenshot("fpga-blink");
+    // The inspector of the chip adds its currents up by I/O bank (#304): the pin 10 that lights the LEDs is of the bank 0.
+    sf().circuitEditor.select([":chip"]);
+    const currents = () => sf().circuitEditor.inspector.element.querySelector(".ins-currents")?.textContent ?? "";
+    await until(() => currents().includes("Bank 0"), () => `the current of the bank, got ${currents()}`, 20000);
+    expect(currents()).not.toContain("Port ");
+    sf().circuitEditor.select([]);
     await until(() => (sf().component("led")?.brightness ?? 1) < 0.1 && (sf().component("board:led")?.brightness ?? 1) < 0.1, "the LEDs off", 20000);
     expect(sf().state.pins.find((pin) => pin.name === "IOT7A").output).toBe(true);
     // The key S2 of the board pulls the pin 15 low: the counter is held at zero, and the LEDs stay off.

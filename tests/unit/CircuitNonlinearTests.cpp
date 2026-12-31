@@ -526,7 +526,7 @@ const Scenario theCurrentsOfAPortAreAddedUp{"The currents of the pins of a port 
             require(d != ports.end());
             checkEqual(d->sourced, approx(bench.circuit().pinCurrent("D6")).epsilon(1e-9));
             checkEqual(d->sunk, approx(-bench.circuit().pinCurrent("D7")).epsilon(1e-9));
-            check(std::ranges::all_of(ports, [](const auto& p) { return p.port == "D" || (p.sourced == 0 && p.sunk == 0); }));
+            check(std::ranges::all_of(ports, [](const auto& p) { return !p.bank && (p.port == "D" || (p.sourced == 0 && p.sunk == 0)); }));
         });
     });
 }};
