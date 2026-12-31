@@ -51,6 +51,9 @@ public:
 
     /// Finds the clocks of the design, stopped. Time starts again from zero.
     void build(const Design& design, const Clocking& chip, u64 timeBase, const PinClocks& pins);
+    /// Finds them again at the tick `now`, once the clock of a bit of an input port has changed. The clocks that do not
+    /// come from it go on as they are; the others stop, and the design is told. Returns `now` in the new ticks.
+    u64 change(Design& design, const Clocking& chip, u64 timeBase, const PinClocks& pins, std::size_t port, u32 bit, u64 now);
     void clear();
     /// Whether the design makes no clock: everything below then has nothing to do.
     [[nodiscard]] bool empty() const noexcept { return makers.empty(); }

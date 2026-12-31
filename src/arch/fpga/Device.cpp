@@ -193,7 +193,12 @@ std::expected<void, DescriptionError> Device::setOscillator(std::string_view pin
     if (hz != 0)
         oscillators.push_back({*index, *half, clock + *half, false, {}});
     resolve();
-    makeClocks();  // A PLL this clock feeds has another one, or none
+    // A PLL this clock feeds has another one, or none.
+    if (const auto& fed = bindings[*index]; loaded && fed && !internal.empty()) {
+        tick = internal.change(*loaded, clockingOfChip, timeBase, [this](std::size_t port, u32 bit) { return pinClock(port, bit); }, fed->port, fed->bit, tick);
+        internal.resolve(*loaded, trace != nullptr);
+        pending = true;
+    }
     // The design sees the level the oscillator starts with; without one, the level of the pin again.
     if (const auto& bound = bindings[*index]; loaded && bound && (!bound->output || bound->bidirectional)) {
         loaded->drive(bound->port, bound->bit, hz != 0 ? false : pinList[*index].level());
@@ -457,6 +462,11 @@ RunResult Device::run(Cycles budget) {
                 pending = internal.advance(*loaded, tick) || pending;
                 if (pending)
                     settle();
+                // Many of them may come before anything of the board does: a stop that is asked for does not wait.
+                if (stop.load(std::memory_order_relaxed)) {
+                    stop.store(false, std::memory_order_relaxed);
+                    return {StopReason::Requested, clock - start};
+                }
                 continue;
             }
             // At the start of a cycle, together with what the board does then.
