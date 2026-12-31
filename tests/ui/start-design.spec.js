@@ -92,7 +92,9 @@ describe("Starting a design from the window", () => {
     expect(files()).toEqual(["rtl/blink.vhd", `${board}.cst`, ".gitignore", "siliconforge.json"]);
     expect(dialog.querySelector("[data-readout=needs]").textContent).toContain("GHDL");
     const ghdl = build().toolchain?.tools.find((tool) => tool.name === "ghdl");
-    expect(dialog.querySelector("[data-readout=missing]").hidden).toBe(Boolean(!ghdl || ghdl.found));
+    const missing = dialog.querySelector("[data-readout=missing]");
+    expect(missing.hidden).toBe(Boolean(!ghdl || ghdl.found));
+    if (!missing.hidden) expect(missing.textContent).toContain("SILICONFORGE_GHDL");  // Where to get it, and how to name it
     if (window.webFrontCapture) await webFrontCapture.screenshot("start-design-vhdl");
     dialog.querySelector("button[value=cancel]").click();
     expect(await asked).toBeNull();
