@@ -1,0 +1,21 @@
+{
+  "oscillator": {
+    "primitive": "OSCZ",
+    "hz": 250000000
+  },
+  "pll": {
+    "primitive": "PLLVR",
+    "detectorHz": [
+      3000000,
+      400000000
+    ],
+    "vcoHz": [
+      600000000,
+      1200000000
+    ],
+    "outputHz": [
+      3125000,
+      600000000
+    ]
+  }
+}

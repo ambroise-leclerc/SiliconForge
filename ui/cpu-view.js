@@ -16,6 +16,12 @@ export const createCpuView = ({summarize, after}) => {
   let previousRegisters = new Map();
   let cpuShown = {layout: null};  // What the section shows: the elements of its registers and the values written in them
 
+  /** A clock the design makes inside: "pll.CLKOUT 74.25 MHz", and why it does not run when it cannot. */
+  const clockText = ({name, hz, running, problem}) => {
+    const frequency = hz === null ? "" : ` ${hz >= 1e6 ? `${Number((hz / 1e6).toPrecision(6))} MHz` : `${Number((hz / 1e3).toPrecision(6))} kHz`}`;
+    return `${name}${frequency}${problem ? `, does not run: ${problem}` : running ? "" : ", stopped"}`;
+  };
+
   /** For a chip a design configures: what the design is made of, where the registers of a processor are. */
   function renderDesign(s) {
     const design = s.design;
@@ -23,13 +29,14 @@ export const createCpuView = ({summarize, after}) => {
       ["Design", design.top], ["Cells", design.cells], ["Registers", `${design.registers} bits`],
       ...(design.latches ? [["Latches", `${design.latches} bits`]] : []),
       ...(design.memoryBits ? [["Memories", `${design.memoryBits} bits`]] : []),
-      ["Ports", design.ports], ...(design.settled ? [] : [["State", "does not settle"]]),
+      ["Ports", design.ports], ...(design.clocks ?? []).map((clock) => ["Clock", clockText(clock), clock.problem]), ...(design.settled ? [] : [["State", "does not settle"]]),
     ];
     // The name of the design comes from a file: it is text, never markup.
-    $("special").replaceChildren(...facts.map(([name, value]) => {
+    $("special").replaceChildren(...facts.map(([name, value, problem]) => {
       const fact = document.createElement("span"), label = document.createElement("b");
       label.textContent = name;
       fact.append(label, String(value));
+      if (problem) fact.dataset.problem = "true";
       return fact;
     }));
     summarize(design ? `${design.top} · ${design.cells} cells · ${design.registers} register bits` : "no design");
