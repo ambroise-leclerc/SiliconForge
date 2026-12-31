@@ -1512,7 +1512,7 @@ void Design::reset() {
         slots[slot] = value;
     memoryWords = memoryInitial;
     sampled.resize(registers.size());
-    triggered.resize(registers.size());
+    triggered.reserve(registers.size());
     std::ranges::fill(due, ~u64{0});  // Everything takes its data at its first edge
     const auto isInput = [&](const Source& source) { return source.slot == 0 || inputSlot[source.slot] != 0; };
     oneClock = clockDomains.size() == 1 && isInput(clockDomains.front().clock) &&
@@ -1645,7 +1645,7 @@ void Design::settleOneClock(bool clocked) {
         return;
     // Every register takes its data, and every write port its address, before any register shows its new value.
     const auto& edge  = now ? domain.risingDue : domain.fallingDue;
-    std::size_t count = 0;
+    triggered.clear();  // Shared with the general path, which leaves its own list there
     sampledWrites.clear();
     for (std::size_t word = 0; word < due.size(); ++word) {
         auto pending = due[word] & edge[word];
@@ -1653,15 +1653,15 @@ void Design::settleOneClock(bool clocked) {
         for (; pending != 0; pending &= pending - 1) {
             const auto id = word * 64 + static_cast<std::size_t>(std::countr_zero(pending));
             if (id < registers.size()) {
-                triggered[count] = static_cast<u32>(id);
-                sampled[count++] = sample(registers[id]);
+                sampled[triggered.size()] = sample(registers[id]);
+                triggered.push_back(static_cast<u32>(id));
             } else {
                 const auto& port = memoryWrites[id - registers.size()];
                 sampledWrites.push_back({port.memory, read(port.address), read(port.data), read(port.enable)});
             }
         }
     }
-    for (std::size_t index = 0; index < count; ++index)
+    for (std::size_t index = 0; index < triggered.size(); ++index)
         (void)write(registers[triggered[index]].q, sampled[index]);
     if (!sampledWrites.empty())
         commitWrites();
