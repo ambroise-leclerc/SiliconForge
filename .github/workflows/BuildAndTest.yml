@@ -20,7 +20,8 @@ jobs:
     # GCC 16 and the AVR toolchain come from Ubuntu 26.04.
     container: ubuntu:26.04
     # The build lasts 12 to 20 minutes: the same compilation takes from 5 to 11 minutes from one run to the next.
-    timeout-minutes: 45
+    # The packages of the public archives of Ubuntu have taken from one and a half to twenty minutes before it.
+    timeout-minutes: 65
     env:
       CC: gcc-16
       CXX: g++-16
@@ -119,7 +120,8 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     container: ubuntu:26.04
-    timeout-minutes: 20
+    # Up to twenty minutes for the packages, then the specs.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
