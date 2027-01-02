@@ -7,7 +7,9 @@ F_CPU  ?= 16000000UL
 CC     := avr-gcc
 OBJCOPY:= avr-objcopy
 # Recursive: a firmware for another chip sets MCU and F_CPU for its own target below.
-CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror
+# The debug information of the ELF files names the sources from here, not by their path on the machine that compiles.
+CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Os -g -std=gnu11 -Wall -Wextra -Werror \
+          -ffile-prefix-map=$(CURDIR)=.
 
 FIRMWARE := blink uart_echo timer0_isr pwm demo counter buttons pwm_setpoint rgb_fade buzzer_melody tft_spi tft_parallel lcd1602 lcd1602_i2c \
             shift_register_chase servo_sweep ws2812_rainbow ws2812_white thermostat \
